@@ -65,23 +65,16 @@ export const fail = (e: unknown) => {
   redraw();
 };
 
-/** Where Tasktap shows itself (host presence rules), as the host last said it to both
- *  pages at once (the `ui` event `where`, and the reply to `host.where`). Until it has said, the notch is where
- *  Tasktap is, as it is with the window behind. */
-export const where: Where = { front: false, full: false, notch: true, place: null, question: null, window: '' };
+/** The host reports the front workspace window and its waiting prompt. */
+export const where: Where = { front: false, place: null, question: null, window: '' };
 /** Takes what the host said; the answer is whether anything changed. A host that says nothing (a page shown without
  *  the app, as the headless checks show it) changes nothing. */
 export function heardWhere(w: Partial<Where> | null | undefined) {
   if (!w || typeof w !== 'object') return false;
   const before = JSON.stringify(where);
-  Object.assign(where, { front: !!w.front, full: !!w.full, notch: !!w.notch, place: w.place ?? null, question: w.question ?? null, window: w.window ?? '' });
+  Object.assign(where, { front: !!w.front, place: w.place ?? null, question: w.question ?? null, window: w.window ?? '' });
   return JSON.stringify(where) !== before;
 }
-/** Whether a waiting question is shown by this page now, the rule both pages and their question sheets follow: the
- *  window while it is in front, the notch otherwise, and never both (rule 3). The notch opens by itself only where
- *  this holds; the window's sheets come down for a question only where it holds. */
-export const asksHere = (here: 'notch' | 'window') => (here === 'window' ? where.front : where.notch && !where.front);
-
 /** The core's words, shown as they are, as a sentence: begun with a capital and ended with a stop. */
 export const sentence = (s: string) => s.replace(/^./, (c) => c.toUpperCase()).replace(/([^.!?…])$/, '$1.');
 
@@ -108,13 +101,11 @@ export function settleFocus() {
 /** A key cap is shown only where pressing its key does something now (design/ui-directions/NOTES.md §13). An element
  *  whose own keys act while the keyboard is inside it is marked `data-keys`, and is `data-held` while the keyboard is
  *  in it; a cap inside one that is not held is not shown (parts.css). `data-keys="window"`: keys the window answers
- *  wherever its keyboard is (⌃⌥J, ⌘T). `strict`: the page's own window must have the keyboard too, as the notch must,
- *  which opens by itself without it. */
-let strict = false;
+ *  wherever its keyboard is (⌃⌥J, ⌘T). */
 export function markHeld() {
-  const on = !strict || document.hasFocus(), at = on ? document.activeElement : null;
+  const at = document.activeElement;
   for (const el of document.querySelectorAll<HTMLElement>('[data-keys]'))
-    el.toggleAttribute('data-held', el.dataset.keys === 'window' ? on : !!at && at !== document.body && (el.contains(at)
+    el.toggleAttribute('data-held', el.dataset.keys === 'window' ? true : !!at && at !== document.body && (el.contains(at)
       // `field`: the keys act from the Composer's field it stands under too (a question asked at the Composer).
       || (el.dataset.keys === 'field' && at.id === 'capture-input' && !!el.closest('form')?.contains(at))));
 }
@@ -131,17 +122,15 @@ export const QUIET = 600;
  *  core's answer. What Return would do that changes by itself counts again only `QUIET` ms later (NOTES §13). */
 export const byPerson = () => /^(key|pointer|mouse|click|input|beforeinput|composition|paste|drop|touch)/.test(window.event?.type ?? '');
 /** Keeps `data-held` as the keyboard moves, in this page and between its window and others. */
-export function watchHeld(notch = false) {
-  strict = notch;
+export function watchHeld() {
   const soon = () => queueMicrotask(markHeld);
   document.addEventListener('focusin', soon, true);
   document.addEventListener('focusout', soon, true);
   addEventListener('focus', soon);
   addEventListener('blur', soon);
 }
-/** Whether the person is at this page now: the workspace's window while it is in front, as the host says it for both
- *  pages (presence.rs), the notch's while it is open with the keyboard; in either, with this page's own keyboard. */
-export const inFront = () => document.hasFocus() && (strict || where.front);
+/** Whether this workspace has the keyboard. */
+export const inFront = () => document.hasFocus() && where.front;
 
 /** The agent a new run uses: the `agent` preference, else the first the core lists. */
 export function agent(): AgentHealth | undefined {
@@ -161,7 +150,7 @@ export const OWN = 'own';
 /** An agent's name, as the core says it: its row of the agents carries it, so no page keeps a list of its own. ChatGPT,
  *  which is no agent and has no row, by its own name. */
 export const agentName = (id: string | null | undefined) =>
-  (id ? (id === CHATGPT ? 'ChatGPT' : id === OWN ? 'Local model' : (records.agents.get(id)?.name ?? ownName(id) ?? id)) : 'Agent');
+  (id?.trim().toLowerCase() === 'external' || id?.trim().toLowerCase() === 'unknown' ? 'Unknown agent' : id ? (id === CHATGPT ? 'ChatGPT' : id === OWN ? 'Local model' : (records.agents.get(id)?.name ?? ownName(id) ?? id)) : 'Agent');
 /** Whether a thought was run by an agent Tasktap hears nothing of but its end (the plain tier: Aider, and the ones
  *  the person added). Such a thought is not done, it has ended: nothing says whether the work was done, so no page
  *  calls it a result, and where its outcome would stand is the one sentence that says so (`endedSays`). */

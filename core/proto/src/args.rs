@@ -7,9 +7,8 @@ use crate::ids::{
     TerminalId, ThoughtId, Time,
 };
 use crate::records::{
-    Collection, Isolate, Mode, MotionAmbient, MotionPalette, MotionStyle, PrefKey, PrefValue,
-    Question, QuestionKind, QuestionSource, Response, Set, Shortcut, Source, Stroke, TextSize,
-    Thought, TurnResult,
+    Collection, Isolate, Mode, MotionAmbient, PrefKey, PrefValue, Question, QuestionKind,
+    QuestionSource, Response, Set, Shortcut, Source, Stroke, TextSize, Thought, TurnResult,
 };
 use crate::{MAX_LINE, MAX_TEXT};
 use serde::{Deserialize, Serialize};
@@ -91,10 +90,6 @@ pub enum PutTarget {
 pub enum PrefPatch {
     Hold(u32),
     Agent(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] Option<String>),
-    MotionStyle(MotionStyle),
-    MotionPalette(MotionPalette),
-    MotionHue(u16),
-    MotionLumen(bool),
     MotionAmbient(MotionAmbient),
     TerminalFont(#[serde(deserialize_with = "crate::within::<MAX_FONT, _, _>")] String),
     TerminalSize(#[serde(deserialize_with = "ranged::<8, 32, _, _>")] u8),
@@ -172,10 +167,6 @@ impl From<PrefPatch> for PrefValue {
         match patch {
             PrefPatch::Hold(seconds) => PrefValue::Hold(seconds),
             PrefPatch::Agent(agent) => PrefValue::Agent(agent),
-            PrefPatch::MotionStyle(v) => PrefValue::MotionStyle(v),
-            PrefPatch::MotionPalette(v) => PrefValue::MotionPalette(v),
-            PrefPatch::MotionHue(v) => PrefValue::MotionHue(v),
-            PrefPatch::MotionLumen(v) => PrefValue::MotionLumen(v),
             PrefPatch::MotionAmbient(v) => PrefValue::MotionAmbient(v),
             PrefPatch::TerminalFont(v) => PrefValue::TerminalFont(v),
             PrefPatch::TerminalSize(v) => PrefValue::TerminalSize(v),

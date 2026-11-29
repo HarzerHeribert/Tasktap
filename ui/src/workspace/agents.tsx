@@ -3,7 +3,7 @@ import { Failed, Loading, Refused } from '../signs/index.tsx';
 // Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
 // the agents that are installed, each one line: its mark, its name and its version, and at the right only what wants the
 // person (signed out, with Sign in; a start command that fails, and why; Change for one of their own). A chevron opens a
-// row, closed to begin with and not remembered: its account, what of it the notch cannot do, the switches for what it
+// row, closed to begin with and not remembered: its account, what of it the workspace cannot do, the switches for what it
 // does only when let (off until turned on), and the command that starts it where the person starts it their own way (a
 // program of theirs around it, arguments of theirs): empty, Tasktap starts it as always. The ones that are not installed
 // are folded into one line at the end, and with them the person's own that they removed: such an agent is kept, so that
@@ -30,9 +30,9 @@ export const canSignIn = (a: AgentHealth) => !!signIn[a.id];
 export const signInTo = (a: AgentHealth) => (dismiss(), newTerminal(LOOSE, { title: `Sign in to ${a.name}`, type: signIn[a.id] }));
 
 /** What an opened row says about its agent, a line each: whose models it runs, where its name does not say, and what of it
- *  the notch cannot do, in the words of what the core says its runs can (its row's `events`, `permissions`,
+ *  the workspace cannot do, in the words of what the core says its runs can (its row's `events`, `permissions`,
  *  `questions`): of one that reports nothing Tasktap hears only when it ends, and what one asks where nothing outside
- *  its terminal can answer is answered there. Nothing is said of what the notch does answer. */
+ *  its terminal can answer is answered there. Nothing is said of what the workspace does answer. */
 const family: Record<string, string> = { agy: 'Gemini' };
 const about = (a: AgentHealth): [string, string][] => {
   const [p, q] = [a.permissions === 'terminal', a.questions === 'terminal'];

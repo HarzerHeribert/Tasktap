@@ -1,15 +1,8 @@
-//! The native code the notch needs under Tauri (from trials/tauri-notch): a real non-activating
-//! NSPanel that hosts Tauri's WKWebView, placement in AppKit points, pointer events and the
-//! keyboard handed back at fold; plus the folder panel. Public AppKit API only.
-use crate::geometry::{Geometry, Rect};
+//! AppKit support for workspace windows, the folder picker and pasteboard.
 use block2::RcBlock;
-use objc2::{define_class, msg_send, rc::Retained, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{
-    NSApplication, NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSModalResponseOK, NSOpenPanel, NSPanel,
-    NSResponder, NSScreen, NSStatusWindowLevel, NSView, NSWindow, NSWindowCollectionBehavior as Behavior,
-    NSWindowStyleMask as Style,
-};
-use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
+use objc2::{msg_send, rc::Retained, MainThreadMarker};
+use objc2_app_kit::{NSApplication, NSEvent, NSModalResponseOK, NSOpenPanel, NSWindow};
+use objc2_foundation::NSPoint;
 use std::{path::PathBuf, ptr::NonNull};
 
 /// “The workspace”. Keep Tasktap’s printed shortcuts on every keyboard layout.
@@ -29,159 +22,10 @@ pub fn keep_shortcut_labels() {
     }
 }
 
-define_class!(
-    // NotchPanel in main.swift: borderless panels refuse key status unless a subclass allows it.
-    #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "TasktapNotchPanel"]
-    struct NotchPanel;
-    impl NotchPanel {
-        #[unsafe(method(canBecomeKeyWindow))]
-        fn can_become_key(&self) -> bool { true }
-        #[unsafe(method(canBecomeMainWindow))]
-        fn can_become_main(&self) -> bool { false }
-    }
-);
-
 pub fn mtm() -> MainThreadMarker {
     MainThreadMarker::new().expect("main thread")
 }
 
-fn panel(ptr: usize) -> &'static NSPanel {
-    unsafe { &*(ptr as *const NSPanel) }
-}
-
-/// Creates the panel non-activating from the start (only then does AppKit keep the app inactive
-/// when it becomes key) and moves Tauri's WKWebView into it. Tauri's own window stays hidden.
-pub fn make_panel(webview: usize) -> usize {
-    unsafe {
-        let rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(246.0, 54.0));
-        let p: Retained<NotchPanel> = msg_send![NotchPanel::alloc(mtm()), initWithContentRect: rect,
-            styleMask: Style::Borderless | Style::NonactivatingPanel, backing: NSBackingStoreType::Buffered, defer: false];
-        p.setReleasedWhenClosed(false);
-        p.setFloatingPanel(true);
-        p.setHidesOnDeactivate(false);
-        p.setLevel(NSStatusWindowLevel + 1);
-        // On every space, and not on a full-screen app's (host presence rules): there it shows
-        // only while the person has opened it (`over_full_screen`).
-        p.setCollectionBehavior(Behavior::CanJoinAllSpaces);
-        p.setBackgroundColor(Some(&NSColor::clearColor()));
-        p.setOpaque(false);
-        p.setHasShadow(false);
-        p.setAcceptsMouseMovedEvents(true);
-        let view = &*(webview as *const NSView);
-        view.removeFromSuperview();
-        p.setContentView(Some(view));
-        Retained::into_raw(p) as usize
-    }
-}
-
-fn rect(r: NSRect) -> Rect {
-    Rect { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height }
-}
-
-pub fn geometry(s: &NSScreen) -> Geometry {
-    Geometry::new(
-        rect(s.frame()),
-        rect(s.visibleFrame()),
-        s.safeAreaInsets().top,
-        rect(s.auxiliaryTopLeftArea()),
-        rect(s.auxiliaryTopRightArea()),
-        s.backingScaleFactor(),
-    )
-}
-pub fn screens() -> Vec<Retained<NSScreen>> {
-    NSScreen::screens(mtm()).iter().collect()
-}
-pub fn screen_frame(s: &NSScreen) -> Rect {
-    rect(s.frame())
-}
-pub fn pointer() -> (f64, f64, bool) {
-    let p = NSEvent::mouseLocation();
-    (p.x, p.y, NSEvent::pressedMouseButtons() != 0)
-}
-/// A screen, as the notch is anchored to one. Every screen of a Mac is in one set of coordinates, the pointer's
-/// and the panel's too, so nothing here asks which screen; Windows does (edge.rs).
-pub type Screen = Retained<NSScreen>;
-pub fn within(_: &NSScreen, x: f64, y: f64) -> (f64, f64) {
-    (x, y)
-}
-/// What only the tab on Windows needs: its outline as a window's shape, a click that gives the open sheet the
-/// keyboard, and the pointer read while it is open. A panel has all three from AppKit.
-pub fn outline(_: usize, _: &NSScreen, _: &Geometry, _: &[(f64, f64)]) {}
-pub fn focusable(_: usize, _: bool) {}
-pub fn watching(_: usize, _: bool) {}
-/// The panel is put away while Tasktap's window is in front (presence.rs). A full-screen app's space is one it does
-/// not join, so there it is not drawn without being hidden.
-pub fn hidden(_: usize) -> bool {
-    crate::presence::front()
-}
-/// Whether the panel shows over a full-screen app's space: only while the person has it open there. Ordered out and
-/// in again when that changes, so that the system places it anew.
-pub fn over_full_screen(ptr: usize, on: bool) {
-    let p = panel(ptr);
-    let want = if on { Behavior::CanJoinAllSpaces | Behavior::FullScreenAuxiliary } else { Behavior::CanJoinAllSpaces };
-    if p.collectionBehavior() != want {
-        p.setCollectionBehavior(want);
-        if p.isVisible() {
-            p.orderOut(None);
-            p.orderFrontRegardless();
-        }
-    }
-}
-/// Whether a full-screen app or a presentation is in front: what the active app has put into effect for the whole
-/// system (full screen, or the menu bar hidden as a presentation hides it), or a full-screen space the folded panel
-/// is not on.
-pub fn full_screen(ptr: usize) -> bool {
-    use objc2_app_kit::NSApplicationPresentationOptions as Options;
-    let options = NSApplication::sharedApplication(mtm()).currentSystemPresentationOptions();
-    let away = ptr != 0 && {
-        let p = panel(ptr);
-        p.isVisible() && !p.collectionBehavior().contains(Behavior::FullScreenAuxiliary) && !p.isOnActiveSpace()
-    };
-    options.intersects(Options::FullScreen | Options::HideMenuBar) || away
-}
-pub fn frame(ptr: usize, _: &NSScreen) -> Rect {
-    rect(panel(ptr).frame())
-}
-pub fn set_frame(ptr: usize, _: &NSScreen, r: Rect) {
-    let target = NSRect::new(NSPoint::new(r.x, r.y), NSSize::new(r.w, r.h));
-    if panel(ptr).frame() != target {
-        panel(ptr).setFrame_display(target, true)
-    }
-}
-pub fn show(ptr: usize) {
-    match hidden(ptr) {
-        true => panel(ptr).orderOut(None),
-        false => panel(ptr).orderFrontRegardless(),
-    }
-}
-pub fn ignore_mouse(ptr: usize, ignore: bool) {
-    if panel(ptr).ignoresMouseEvents() != ignore {
-        panel(ptr).setIgnoresMouseEvents(ignore)
-    }
-}
-/// The 1.2 shortcut path: the panel becomes key without activating the app.
-pub fn make_key(ptr: usize) {
-    panel(ptr).orderFrontRegardless();
-    panel(ptr).makeKeyWindow()
-}
-pub fn is_key(ptr: usize) -> bool {
-    panel(ptr).isKeyWindow()
-}
-/// Ordering the panel out and straight back in hands the keyboard back to the app in use,
-/// where 1.2 kept it in the closed notch.
-pub fn give_back_key(ptr: usize) {
-    let p = panel(ptr);
-    if p.isKeyWindow() {
-        p.orderOut(None);
-        p.orderFrontRegardless()
-    }
-}
-pub fn window_number(ptr: usize) -> isize {
-    panel(ptr).windowNumber()
-}
-/// The number of an ordinary window, as `screencapture -l` takes it.
 pub fn ns_window_number(ptr: usize) -> isize {
     unsafe { &*(ptr as *const NSWindow) }.windowNumber()
 }
@@ -193,8 +37,7 @@ pub fn order_front(ptr: usize) {
 pub fn order_back(ptr: usize) {
     unsafe { &*(ptr as *const NSWindow) }.orderBack(None)
 }
-/// Whether this app is the active one, as other apps see it (not `NSApp.isActive`, which a key
-/// non-activating panel also sets; see trials/tauri-notch/RESULT.md).
+/// Whether this app is active.
 pub fn app_active() -> bool {
     objc2_app_kit::NSRunningApplication::currentApplication().isActive()
 }
@@ -304,50 +147,6 @@ pub fn watch_active(changed: impl Fn(bool) + 'static) {
     observe(&names, None, false, move |name| changed(name == names[0]));
 }
 
-/// Calls `changed` when the space in front or the app in front changes: when a full-screen app may have come or gone.
-pub fn watch_spaces(changed: impl Fn() + 'static) {
-    let names = ["NSWorkspaceActiveSpaceDidChangeNotification", "NSWorkspaceDidActivateApplicationNotification"];
-    observe(&names, None, true, move |_| changed());
-}
-
-/// Calls `elsewhere` when the person clicks anywhere outside this app (a global monitor sees only other apps'
-/// events), and when the panel loses the keyboard: what folds an open sheet on Windows folds the notch here too.
-pub fn watch_elsewhere(ptr: usize, elsewhere: impl Fn() + 'static) {
-    let elsewhere = std::rc::Rc::new(elsewhere);
-    let clicked = elsewhere.clone();
-    let mask = NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown;
-    let block = RcBlock::new(move |_: NonNull<NSEvent>| clicked());
-    std::mem::forget(NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &block));
-    let object: &objc2::runtime::AnyObject = panel(ptr).as_ref();
-    observe(&["NSWindowDidResignKeyNotification"], Some(object), false, move |_| elsewhere());
-}
-
-/// The folder panel is open: the keyboard going to it is not the keyboard going elsewhere.
-static PICKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn picking() -> bool {
-    PICKING.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Calls `moved` on the main thread for every pointer move or drag, in any app; nothing runs
-/// while the pointer rests. Global monitors see events sent to other apps, the local one ours.
-pub fn watch_pointer(moved: impl Fn() + 'static) {
-    let mask = NSEventMask::MouseMoved
-        | NSEventMask::LeftMouseDragged
-        | NSEventMask::RightMouseDragged
-        | NSEventMask::OtherMouseDragged
-        | NSEventMask::LeftMouseUp;
-    let moved = std::rc::Rc::new(moved);
-    let other = moved.clone();
-    let global = RcBlock::new(move |_: NonNull<NSEvent>| other());
-    let local = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
-        moved();
-        event.as_ptr()
-    });
-    // The monitors live as long as the app; AppKit keeps them.
-    std::mem::forget(NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &global));
-    std::mem::forget(unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &local) });
-}
-
 /// The clipboard's text, or with `text`, the clipboard set to it (the workspace's Copy and Paste
 /// buttons; ⌘C and ⌘V go through the Edit menu).
 pub fn clipboard(text: Option<&str>, private: bool) -> Option<String> {
@@ -397,7 +196,7 @@ pub fn snapshot(webview: *mut std::ffi::c_void, path: PathBuf, done: impl Fn(boo
     };
 }
 
-/// “The workspace”. WebKit copies the configuration at creation. Give the notch
+/// “The workspace”. WebKit copies the configuration at creation. Give the workspace
 /// and each workspace window their own configuration before wry makes the view.
 pub fn writing_configuration() -> Retained<objc2_web_kit::WKWebViewConfiguration> {
     use objc2::{runtime::NSObjectProtocol, sel};
@@ -559,18 +358,7 @@ pub fn pick_folder(at: Option<&str>) -> Option<PathBuf> {
     if let Some(at) = at {
         open.setDirectoryURL(Some(&NSURL::fileURLWithPath_isDirectory(&NSString::from_str(at), true)));
     }
-    // The panel needs this app active; the app the person was in gets it back afterwards, so the
-    // notch can take the keyboard again without activating anything.
-    let previous = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication();
-    #[allow(deprecated)]
-    NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
-    PICKING.store(true, std::sync::atomic::Ordering::Relaxed);
     let chosen = open.runModal() == NSModalResponseOK;
-    PICKING.store(false, std::sync::atomic::Ordering::Relaxed);
-    #[allow(deprecated)]
-    if let Some(app) = previous {
-        app.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
-    }
     chosen.then(|| open.URL().and_then(|url| url.path()).map(|p| PathBuf::from(p.to_string()))).flatten()
 }
 

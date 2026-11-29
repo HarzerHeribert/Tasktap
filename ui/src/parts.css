@@ -258,7 +258,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .cap-ask[data-held] .qa.rows>.ans.on{background:var(--sel);color:var(--fg)}
 .capture.asks .cap::after{--edge:linear-gradient(90deg,var(--asks),#f3d3a6 40%,var(--asks));opacity:.9}
 
-/* “The picture panel”: Draw accompanies the Composer in the notch and window. */
+/* “The picture panel”: Draw accompanies the Composer in the workspace window. */
 .cap-draw{height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 
 /* “Tools” and “Three stages”. Keep drawn geometry in drawings/index.tsx. */

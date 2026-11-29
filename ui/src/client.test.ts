@@ -110,12 +110,12 @@ test('a stream keeps within the credit each side grants and gives credit back as
 
 test('host calls go to the host, and a failed call rejects with its code', async () => {
   const { client, sent, host, push } = fake();
-  const notch = client.call('host.notch', { open: true });
+  const ready = client.call('host.ready', {});
   await settle();
   const call = JSON.parse(host[0]!) as { id: number; name: string };
-  assert.equal(call.name, 'host.notch');
+  assert.equal(call.name, 'host.ready');
   push({ t: 'reply', id: call.id, ok: null });
-  assert.equal(await notch, null);
+  assert.equal(await ready, null);
   const stop = client.call('thought.stop', { id: T1 });
   await settle();
   push({ t: 'reply', id: lastCall(sent).id, err: { code: 'gone', message: 'no such thought' } });

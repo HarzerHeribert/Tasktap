@@ -596,7 +596,7 @@ mod tests {
         assert_eq!(next(&told), json!({"ready": true}));
         next(&told);
         speech.audio(&signal[..3200]).unwrap();
-        assert_eq!(speech.listen("other", "notch", &[], |_| {}).unwrap_err(), "busy");
+        assert_eq!(speech.listen("other", "second-window", &[], |_| {}).unwrap_err(), "busy");
         speech.audio(&signal[..3200]).unwrap();
         speech.end("two", true);
         assert_eq!(next(&told), json!({"error": "engine"}));

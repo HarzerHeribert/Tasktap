@@ -267,7 +267,7 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
       const t = q.thought_id ? records.thoughts.get(q.thought_id) : undefined;
       return (
         <Frame title={t ? quote(title(t)) : 'A question'} acts={[cancel]}>
-          <Ask q={q} size="notch" terminal={q.session_id ? () => { dismiss(); void focusSession(q.session_id!); } : undefined} />
+          <Ask q={q} size="sheet" terminal={q.session_id ? () => { dismiss(); void focusSession(q.session_id!); } : undefined} />
         </Frame>
       );
     }
@@ -336,7 +336,7 @@ export function Sheets() {
     if (!opening) return;
     // The sheet takes the keyboard at once, without the ring a key press would show: the first thing a person would
     // use where there is one (a field, the first answer, Settings' open section), else the sheet, whose keys then act.
-    focus(sheet?.querySelector<HTMLElement>('#capture-input, #find-text, .field input, .ask-notch .ans, .reply input, [role=tab][aria-selected=true]') ?? sheet);
+    focus(sheet?.querySelector<HTMLElement>('#capture-input, #find-text, .field input, .ask-sheet .ans, .reply input, [role=tab][aria-selected=true]') ?? sheet);
   }, [key]);
   // Tab stays inside the sheet, from the moment it is there; the trap of the sheet before goes the same moment (one
   // that came by itself would give Shift-Tab to the Composer behind this one).

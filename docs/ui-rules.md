@@ -48,3 +48,5 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 | Done | The key names the outcome. Its check draws itself over 300 ms, with sparks at the press that kept the thing. | The completed check. |
 
 Nothing blinks. Only Working repeats. Use the named values in `ui/src/tokens.css`. Keep meaning, focus and hit areas intact under Reduce Motion.
+
+**Status menu.** Put a capture failure first, followed by one item per waiting terminal. Each item names its agent, project and prompt. Separate these items from Open Tasktap and Settings, and separate Quit Tasktap from both. A prompt takes the keyboard to its terminal. The icon uses the workspace amber for a waiting terminal and a live level for background recording.

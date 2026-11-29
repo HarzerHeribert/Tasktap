@@ -31,7 +31,7 @@ export type Options = {
   clear?: string;
   pad?: number;
   feather?: number;
-  /** Draws only while true (the notch while it is open). */
+  /** Draws only while true (the workspace while it is open). */
   active?: boolean;
   /** May draw into the context's own canvas rather than be a copy. */
   primary?: boolean;

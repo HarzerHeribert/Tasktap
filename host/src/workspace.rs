@@ -2,8 +2,7 @@
 //! not out, and a window of its own for each workspace that is (`pop`). Each is a real titled window whose close,
 //! minimise and zoom buttons sit over the page's own top row (1.2's layout), its frame kept in
 //! `<data>/host.json` between launches; the application menu; the Dock icon that brings the
-//! window back. Closing the window leaves the notch running.
-use crate::notch;
+//! window back. Closing the window leaves the status menu available.
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::PathBuf;
@@ -68,10 +67,6 @@ struct Out {
 struct Settings {
     /// The window's frame in points: x, y, width, height.
     frame: Option<[f64; 4]>,
-    /// Windows: the display the tab hangs on ("main", "pointer" or a display's own name), or "off" for no tab.
-    /// Kept here and not among the core's preferences: a display belongs to this machine. None is "main".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    tab: Option<String>,
     /// The workspaces that were out, which come back in their windows at the next start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     windows: Vec<Out>,
@@ -83,6 +78,8 @@ struct State {
     rules: FrameRules,
     /// The windows whose page's first paint showed them.
     shown: Vec<String>,
+    pages: std::collections::HashSet<String>,
+    destinations: std::collections::HashMap<String, String>,
     /// The workspaces to bring back in their windows, one after another as each window shows.
     queue: Vec<String>,
 }
@@ -156,20 +153,15 @@ pub fn start(data: PathBuf) {
     let settings: Settings =
         std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let queue = settings.windows.iter().map(|w| w.project.clone()).collect();
-    *STATE.lock().unwrap() = Some(State { path, settings, rules: FrameRules::default(), shown: Vec::new(), queue });
-}
-
-/// Windows: where the tab hangs, as the person chose it ("main" until they do; in a review build "off", since the
-/// person's own Tasktap has its tab there).
-#[cfg(windows)]
-pub fn tab() -> String {
-    let default = if crate::REVIEW { "off" } else { "main" };
-    STATE.lock().unwrap().as_ref().and_then(|st| st.settings.tab.clone()).unwrap_or_else(|| default.into())
-}
-#[cfg(windows)]
-pub fn set_tab(display: &str) {
-    with(|st| st.settings.tab = Some(display.to_owned()));
-    save();
+    *STATE.lock().unwrap() = Some(State {
+        path,
+        settings,
+        rules: FrameRules::default(),
+        shown: Vec::new(),
+        pages: Default::default(),
+        destinations: Default::default(),
+        queue,
+    });
 }
 
 /// The window the keys and the menu speak of: the one that has or last had the keyboard, else the main window.
@@ -187,15 +179,34 @@ fn keyed(app: &AppHandle) -> String {
 /// New Task over what it shows ("new-task"). A window made for it is told so as it opens.
 pub fn capture(app: &AppHandle, to: &str) {
     let label = keyed(app);
-    if app.get_webview_window(&label).is_none() {
-        let _ = raise(app, &label, Some(&format!("capture:{to}")));
-        return;
-    }
-    let _ = raise(app, &label, None);
-    // Not `capture`: that is what the notch's page is told, and a page hears what any page is told.
-    let _ = app.emit_to(&label, "ui", json!({"do": "capture-key", "to": to}));
+    let _ = raise(app, &label, Some(&format!("capture:{to}")));
 }
 
+// The existing workspace owns background dictation, including after login or closing its window.
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+static HELD: AtomicBool = AtomicBool::new(false);
+pub fn prepare_background(app: &AppHandle) -> tauri::Result<()> {
+    if app.get_webview_window(LABEL).is_none() {
+        BACKGROUND.store(true, Ordering::Relaxed);
+        if let Err(error) = make_or_raise(app, LABEL, None) {
+            BACKGROUND.store(false, Ordering::Relaxed);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+pub fn background_key(app: &AppHandle, down: bool) {
+    HELD.store(down, Ordering::Relaxed);
+    if down && prepare_background(app).is_err() {
+        return;
+    }
+    let _ = app.emit_to(LABEL, "ui", json!({"do": if down { "capture-down" } else { "capture-up" }}));
+    // A tap can finish before a newly created page installed its listeners.
+    if !down && !with(|st| st.pages.contains(LABEL)) {
+        capture(app, "new-task");
+    }
+}
 /// Shows the main window, made the first time; with `at`, the page shows that session's or terminal's tab (a
 /// workspace that is out has the window that shows it brought forward by that page). A passive run (the checks)
 /// never gives it the keyboard.
@@ -204,7 +215,14 @@ pub fn show(app: &AppHandle, at: Option<&str>) -> tauri::Result<()> {
 }
 
 fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
-    let passive = notch::NOTCH.lock().unwrap().passive;
+    if label == LABEL {
+        BACKGROUND.store(false, Ordering::Relaxed);
+    }
+    make_or_raise(app, label, at)
+}
+
+fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
+    let passive = crate::passive_run();
     if let Some(window) = app.get_webview_window(label) {
         window.unminimize()?;
         window.show()?;
@@ -213,7 +231,16 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
         }
         // “The workspace”: return the caret after the native window is in place.
         if let Some(at) = at {
-            app.emit_to(label, "ui", json!({"do": "focus", "at": at}))?;
+            let ready = with(|st| {
+                if st.pages.contains(label) {
+                    return true;
+                }
+                st.destinations.insert(label.to_owned(), at.to_owned());
+                false
+            });
+            if ready {
+                app.emit_to(label, "ui", json!({"do": "focus", "at": at}))?;
+            }
         }
         return Ok(());
     }
@@ -278,7 +305,7 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
         .transparent(true)
         .effects(effects)
         .visible(false)
-        .focused(!passive && !plan)
+        .focused(!passive && !plan && !BACKGROUND.load(Ordering::Relaxed))
         // A check reads the terminal while the window sits behind the person's own apps, where
         // WebKit would stop drawing it.
         .background_throttling(if passive || plan {
@@ -357,6 +384,10 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
         }
         // Whether the window is in front (presence.rs): on the Mac the window taking or losing the keyboard, beside the
         // app's own activation (main.rs); on Windows the window in front, as the foreground hook tells it (edge.rs).
+        #[cfg(windows)]
+        if let WindowEvent::Focused(key) = event {
+            crate::presence::told(&handle, Some(*key), Some(key.then_some(label)));
+        }
         #[cfg(target_os = "macos")]
         if let WindowEvent::Focused(key) = event {
             focused(&handle, label, *key);
@@ -364,6 +395,8 @@ fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
         if let WindowEvent::Destroyed = event {
             with(|st| {
                 st.rules.closed(label);
+                st.pages.remove(label);
+                st.destinations.remove(label);
                 st.shown.retain(|l| l != label);
             });
             HOME.lock().unwrap().retain(|(l, _)| l != label);
@@ -459,7 +492,7 @@ fn tell_out(app: &AppHandle, back: Option<&str>) {
 fn put_back(app: &AppHandle, project: &str) {
     with(|st| st.settings.windows.retain(|w| w.project != project));
     tell_out(app, Some(project));
-    if project.starts_with("plan-") || notch::NOTCH.lock().unwrap().passive {
+    if project.starts_with("plan-") || crate::passive_run() {
         return;
     }
     if let Some(window) = app.get_webview_window(LABEL) {
@@ -497,6 +530,18 @@ fn pop(app: &AppHandle, project: &str, size: Option<(f64, f64)>) -> Result<(), S
 /// main window, which lets go of the workspace, and starts the next window that was open at the last quit.
 pub fn ready(app: &AppHandle, label: &str, by: &str) {
     let Some(window) = app.get_webview_window(label) else { return };
+    if by != "fallback" {
+        let at = with(|st| {
+            st.pages.insert(label.to_owned());
+            st.destinations.remove(label)
+        });
+        if let Some(at) = at {
+            let _ = app.emit_to(label, "ui", json!({"do":"focus","at":at}));
+        }
+        if label == LABEL && HELD.load(Ordering::Relaxed) {
+            let _ = app.emit_to(LABEL, "ui", json!({"do":"capture-down"}));
+        }
+    }
     if with(|st| {
         st.shown.iter().any(|l| l == label) || {
             st.shown.push(label.to_owned());
@@ -505,7 +550,10 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
     }) {
         return;
     }
-    let passive = notch::NOTCH.lock().unwrap().passive;
+    if label == LABEL && BACKGROUND.load(Ordering::Relaxed) {
+        return;
+    }
+    let passive = crate::passive_run();
     if label.starts_with("ws-plan-") || passive && detached_tab(label) {
         // “The workspace”: showing the second screen preserves the terminal's keyboard.
         // The ordinary show operation can make a window key even without a set_focus call.
@@ -534,11 +582,6 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
     println!("{}", json!({"event": "window", "label": label, "ms": crate::since_start(), "by": by}));
     if label.starts_with(PREFIX) {
         tell_out(app, None);
-    }
-    // The tab's page is made after the window's first picture, not before it.
-    #[cfg(windows)]
-    if label == LABEL {
-        crate::edge::ready(app);
     }
     let next = with(|st| (!st.queue.is_empty()).then(|| st.queue.remove(0)));
     if let Some(project) = next {
@@ -598,7 +641,7 @@ fn about() -> AboutMetadata<'static> {
 
 /// `host.window`, for the window whose page asks (`page`): `do` minimize, maximize or close, for the page's own caption
 /// buttons and its menu (Windows; the buttons' window in chrome.rs does the same for the pointer); `quit`, for the
-/// menu's Exit: closing the window leaves the app in the notification area, as it leaves the notch on a Mac. And
+/// menu's Exit: closing the window leaves the app in the notification area, as it leaves the status item on a Mac. And
 /// `pop {project, w, h}`: the workspace goes out into a window of its own; `front {project, at?}`: that window comes
 /// forward, at `at`; `title {text}`: the window's name, the project's; `out`: the projects whose windows are shown;
 /// `menu {id}`: a command that only the main window carries out.
@@ -745,7 +788,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
 /// A menu command: the window's own are its page's, the window being the one that has or last had the keyboard; New
 /// Task and New Terminal open it first; Open Workspace and Settings are the main window's. Commands for a tab act
-/// only while a workspace window is the key window, so ⌘W in the notch never closes a tab behind it.
+/// only while a workspace window is the key window, so a background tab keeps running.
 pub fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "show" => drop(show(app, None)),
@@ -784,7 +827,7 @@ mod tests {
         assert!(!rules.ready("ws-plan-one"));
         second.store(true, Ordering::Relaxed);
         assert!(rules.ready("ws-plan-one"));
-        assert!(!rules.ready("notch"));
+        assert!(!rules.ready("unrelated"));
     }
 
     #[test]
@@ -822,7 +865,7 @@ mod tests {
     fn a_workspace_window_is_named_by_its_project_and_no_other_page_is_a_workspace_window() {
         assert_eq!(label_of("p1"), "ws-p1");
         assert!(is_window(LABEL) && is_window("ws-p1"));
-        assert!(!is_window("notch"));
+        assert!(!is_window("unrelated"));
     }
 
     #[test]

@@ -1,10 +1,10 @@
 /* Instrument: the app's one design-token file (design/ui-directions/NOTES.md §4). Nothing else names a colour, a size,
-   a radius or a duration, unless it is truly local to one component. Dark only: the material is the notch's. */
+   a radius or a duration, unless it is truly local to one component. Dark only. */
 :root{
   /* surfaces */
-  --bg:#0a0a0b;        /* window, sidebar, tab bar, rail: one black, the notch's */
+  --bg:#0a0a0b;        /* window, sidebar, tab bar, rail: one black */
   --raised:#111113;    /* nothing floats in the window; kept for host-drawn panels */
-  --sheet:#000;        /* sheets and the notch */
+  --sheet:#000;        /* sheets */
   --hover:#141416;     /* a row or control under the pointer */
   --sel:#1a1a1d;       /* selected row, pressed row */
   --fill:#17171a;      /* quiet button, answer under the pointer */
@@ -70,7 +70,7 @@
   --ui:system-ui,-apple-system,"Segoe UI Variable","Segoe UI",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,"Cascadia Mono",Consolas,monospace;
   --f-thought:400 round(20px*var(--ts),1px)/round(28px*var(--ts),1px) var(--ui);   /* the Composer's thought */
-  --f-question:500 round(16px*var(--ts),1px)/round(22px*var(--ts),1px) var(--ui);  /* a question, wherever it is asked; the thought in the notch and the capture sheet; a find field */
+  --f-question:500 round(16px*var(--ts),1px)/round(22px*var(--ts),1px) var(--ui);  /* a question, wherever it is asked; a thought in the capture sheet; a find field */
   --f-title:600 round(13px*var(--ts),1px)/round(18px*var(--ts),1px) var(--ui);     /* where you are: the window's and a sheet's title; and the word on a key and on the default answer */
   --f-label:500 round(13px*var(--ts),1px)/round(18px*var(--ts),1px) var(--ui);     /* a row's label: a thought, a workspace, a setting */
   --f-text:400 round(13px*var(--ts),1px)/round(18px*var(--ts),1px) var(--ui);      /* running text: a brief, an answer, a summary */
@@ -88,12 +88,11 @@
   --fade:24px;         /* how far content dissolves at an edge it scrolls beyond */
   --settings-row:36px; --cap-w:720px;
   --lead:32px;         /* space for a leading mark */
-  --notch-w:420px;
   --sheet-s:480px; --sheet-m:640px; --sheet-l:900px;  /* a sheet: a quick decision, a form or a list, a view to read */
   /* radii */
   --r1:3px;   /* controls, key caps */
   --r2:6px;   /* host-drawn panels */
-  --r3:10px;  /* bottom corners of sheets and of the notch */
+  --r3:10px;  /* bottom corners of sheets */
   --r4:20px;  /* the Composer's surface */
   --hairline:1px; --optical-inset:2px;
   --r-tick:1px; --r-small:2px; --r-round:50%;

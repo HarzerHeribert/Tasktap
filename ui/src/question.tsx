@@ -41,7 +41,7 @@ export function keys(q: Question, e: KeyboardEvent, terminal?: () => void): bool
   return true;
 }
 
-/** The answers and the reply field. `cls` is the answer's look: key cap and label, or a ruled row in the notch. */
+/** The answers and the reply field. `cls` is the answer's look: key cap and label, or a ruled row in the reply sheet. */
 export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () => void; who?: string; on?: number }) {
   const agent = who ?? agentName(records.sessions.get(q.session_id ?? '')?.agent ?? records.thoughts.get(q.thought_id ?? '')?.agent);
   if (q.reply_via === 'terminal')
@@ -81,7 +81,7 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
   );
 }
 
-export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Question; size: 'notch' | 'pane' | 'cap'; terminal?: () => void; who?: string; class?: string; on?: number }) {
+export function Ask({ q, size, terminal, who, class: cls = '', on }: { q: Question; size: 'sheet' | 'pane' | 'cap'; terminal?: () => void; who?: string; class?: string; on?: number }) {
   const [expanded, expand] = useState(false);
   return size === 'cap' ? (
     <div class={`ask-cap ${cls}`} data-question={q.id} data-keys="field">

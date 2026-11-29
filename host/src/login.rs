@@ -10,8 +10,7 @@
 //!   written there, with `--login` after it.
 //!
 //! A review build ("Tasktap Review") and a check's run (`TASKTAP_PASSIVE`) never ask the system for anything here: not
-//! to register, and not even for the state. Started at login the app opens no window: only the notch (on Windows the
-//! tab) and its icon (`started_at_login`).
+//! to register, and not even for the state. At login the status icon appears and the workspace stays hidden (`started_at_login`).
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::time::Duration;

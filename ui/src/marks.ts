@@ -33,3 +33,6 @@ export const MARKS: Record<string, string> = {
 /** The model servers the marks above know: an address whose host or path names one (a word of it, as `ollama.lan` or
  *  `/ollama/v1`) shows its mark, and so does Ollama's own port. */
 export const SERVERS = ['ollama'];
+
+// The two bitmap marks in ui/public come from Aider-AI/aider's website favicon
+// and Charm's Crush artwork at https://stuff.charm.sh/crush/charm-crush.png.

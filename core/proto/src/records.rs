@@ -732,14 +732,6 @@ pub enum PrefValue {
     /// The agent a new run uses when its capture names none; none: the
     /// first agent the core has.
     Agent(Option<String>),
-    /// The form the app's motion draws in the open notch and the workspace.
-    MotionStyle(MotionStyle),
-    /// The colour of the motion's lights; custom takes `motion_hue`.
-    MotionPalette(MotionPalette),
-    /// Degrees on the colour wheel for the custom palette; the pages read it modulo 360.
-    MotionHue(u16),
-    /// Lumen's light (coloured light behind the form and a beam across it) is on.
-    MotionLumen(bool),
     /// The light in the window's black: none, held still, or breathing while something happens.
     MotionAmbient(MotionAmbient),
     /// The terminals' font family; empty: the look's own.
@@ -1104,7 +1096,7 @@ pub const KEY_PREFS: [PrefKey; 5] = [
 /// registers only while one waits (design §12), in the order of its table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnswerKey {
-    /// Goes to the question: the notch, or the window, with the keyboard
+    /// Goes to the question in its window, with the keyboard
     /// on its answers.
     Question,
     Yes,
@@ -1214,7 +1206,7 @@ words! {
 
 words! {
     pub enum PrefKey {
-        Hold, Agent, MotionStyle, MotionPalette, MotionHue, MotionLumen, MotionAmbient,
+        Hold, Agent, MotionAmbient,
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
@@ -1261,10 +1253,6 @@ impl PrefKey {
         match self {
             PrefKey::Hold => PrefValue::Hold(DEFAULT_HOLD),
             PrefKey::Agent => PrefValue::Agent(None),
-            PrefKey::MotionStyle => PrefValue::MotionStyle(MotionStyle::Slats),
-            PrefKey::MotionPalette => PrefValue::MotionPalette(MotionPalette::Chromatic),
-            PrefKey::MotionHue => PrefValue::MotionHue(265),
-            PrefKey::MotionLumen => PrefValue::MotionLumen(false),
             PrefKey::MotionAmbient => PrefValue::MotionAmbient(MotionAmbient::Breathing),
             PrefKey::TerminalFont => PrefValue::TerminalFont(String::new()),
             PrefKey::TerminalSize => PrefValue::TerminalSize(14),
@@ -1301,10 +1289,6 @@ impl PrefValue {
         match self {
             PrefValue::Hold(_) => PrefKey::Hold,
             PrefValue::Agent(_) => PrefKey::Agent,
-            PrefValue::MotionStyle(_) => PrefKey::MotionStyle,
-            PrefValue::MotionPalette(_) => PrefKey::MotionPalette,
-            PrefValue::MotionHue(_) => PrefKey::MotionHue,
-            PrefValue::MotionLumen(_) => PrefKey::MotionLumen,
             PrefValue::MotionAmbient(_) => PrefKey::MotionAmbient,
             PrefValue::TerminalFont(_) => PrefKey::TerminalFont,
             PrefValue::TerminalSize(_) => PrefKey::TerminalSize,

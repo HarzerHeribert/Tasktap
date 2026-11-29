@@ -15,14 +15,10 @@ export interface Bridge {
   onframe: (frame: string | Uint8Array) => void;
 }
 
-/** Where Tasktap shows itself, as the host tells both pages (host/src/presence.rs): Tasktap's window is in front; a
- *  full-screen app or a presentation is; the notch is where Tasktap is (its glance shows, a question opens it by
- *  itself); and where the waiting question is, which one, with null while none waits. */
+/** Keyboard focus and the place of a terminal prompt. */
 export type Where = {
   front: boolean;
-  full: boolean;
-  notch: boolean;
-  place: 'strip' | 'line' | 'notch' | 'notification' | 'icon' | null;
+  place: 'strip' | 'line' | 'icon' | null;
   question: string | null;
   /** The workspace window in front (its label): the one that has or last had the keyboard. */
   window?: string;
@@ -30,7 +26,7 @@ export type Where = {
 
 /** The host's abilities this slice has. */
 export type HostCalls = HostUpdateCalls & {
-  'host.notch': { args: { open?: boolean; key?: boolean; height?: number; wing?: number; line?: number; hit?: number[] }; result: null };
+  'host.voice_status': { args: { error?: string }; result: null };
   /** The workspace window, in front, showing a session's or terminal's tab when `at` names one. */
   'host.show': { args: { surface: 'workspace'; at?: SessionId }; result: null };
   'host.pick': { args: { folder: true; at?: string }; result: string | null };
@@ -56,11 +52,6 @@ export type HostCalls = HostUpdateCalls & {
    *  says what its window shows: the New task sheet, a workspace's visible terminals,
    *  or anything else. */
   'host.where': { args: { shows?: 'new-task' | 'terminals' | 'elsewhere'; terminals?: string[] }; result: Where };
-  /** Windows: the display the tab at the top of the screen hangs on: `main`, `pointer` (where it was last
-   *  opened), a display's own name, or `off` for no tab. With `display` the host keeps the choice, in its own
-   *  file since a display belongs to this machine, and carries it out. The reply is the choice and the displays
-   *  there are. A Mac's host has no such call. */
-  'host.tab': { args: { display?: string }; result: { display: string; displays: { name: string; primary: boolean; width: number; height: number }[] } };
   /** Has the system open a web address, or a path inside a folder the person opened (a file of text in the default
    *  text editor; anything else, and with `reveal`, shown in Finder). The host refuses everything else. `probe`:
    *  nothing is opened, and the reply is what would be, or null. A path is taken from `cwd` unless it is whole. */

@@ -15,13 +15,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use tasktap_proto::{
     encode_control, Auth, CallId, Control, Decoder, DeviceId, Frame, Glance, Hello, Outcome, PrefKey, PrefValue,
-    QuestionId, QuestionKind, QuestionState, Register, Reply, ReplyVia, Request, Role, Secret, Set, Shortcut, Versions,
+    QuestionId, QuestionKind, QuestionState, Register, ReplyVia, Request, Role, Secret, Set, Shortcut, Versions,
     Welcome, VERSION,
 };
 
 /// What the host's own connection watches: `glance`, the folders, the preferences the host acts on (`Prefs`), and the
 /// open questions, which the answer keys and the rule of where Tasktap shows itself need to know (presence.rs).
-const WATCHED: [&str; 6] = ["glance", "projects", "prefs", "questions", "sessions", "terminals"];
+const WATCHED: [&str; 8] =
+    ["glance", "projects", "prefs", "questions", "sessions", "terminals", "agents", "dictations"];
 
 /// The preferences the host acts on, as the core's records have them: the global keys it registers (keys.rs) and
 /// whether it asks for new versions by itself (update.rs). A preference with no row is its default.
@@ -74,8 +75,7 @@ impl Prefs {
 pub enum Heard {
     /// The open questions changed.
     Questions,
-    /// `host.notify` (design §12): a question opened.
-    Notify(Value),
+    Status(crate::tray::Status),
 }
 
 /// A connection to the core: its socket in the data folder, or on Windows its named pipe.
@@ -309,11 +309,7 @@ impl Core {
                 key: self.key.clone(),
                 register: Some(Register { name: crate::NAME.into() }),
             }),
-            // The host's own connection answers `host.notify`; a page's answers nothing.
-            abilities: match role {
-                Role::Host => vec!["host.notify".into()],
-                _ => Vec::new(),
-            },
+            abilities: Vec::new(),
         };
         let mut bytes = Vec::new();
         encode_control(&Control::Hello(hello), &mut bytes).map_err(io::Error::other)?;
@@ -393,6 +389,7 @@ impl Link {
         let me = link.clone();
         std::thread::spawn(move || loop {
             me.read(&mut stream, &mut decoder, &glance, &prefs, &heard);
+            heard(Heard::Status(crate::tray::Status::default()));
             me.writer.lock().unwrap().take();
             for (_, waiter) in me.waiting.lock().unwrap().drain() {
                 waiter(Outcome::Err(tasktap_proto::Error::new(tasktap_proto::Code::Gone, "the core went away")));
@@ -514,6 +511,10 @@ impl Link {
     ) {
         // “The workspace”. Count a terminal once, even if two prompts share it.
         let mut sessions = HashMap::new();
+        let mut agents = HashMap::new();
+        let mut projects = HashMap::new();
+        let mut levels = HashMap::new();
+        let mut last_status = None;
         let mut running = std::collections::HashSet::new();
         let mut latest: Option<Glance> = None;
         let mut sent = None;
@@ -524,25 +525,6 @@ impl Link {
                     Ok(Some(Frame::Control(Control::Reply(r)))) => {
                         if let Some(w) = self.waiting.lock().unwrap().remove(&r.id.0) {
                             w(r.outcome)
-                        }
-                    }
-                    // The core's call on this host: `host.notify`, answered at once.
-                    Ok(Some(Frame::Control(Control::Call(r)))) => {
-                        let outcome = match r.name.as_str() {
-                            "host.notify" => {
-                                heard(Heard::Notify(r.args));
-                                Outcome::Ok(Value::Null)
-                            }
-                            name => Outcome::Err(tasktap_proto::Error::new(
-                                tasktap_proto::Code::Unknown,
-                                format!("this host has no {name}"),
-                            )),
-                        };
-                        let mut bytes = Vec::new();
-                        if encode_control(&Control::Reply(Reply { id: r.id, outcome }), &mut bytes).is_ok() {
-                            if let Some(w) = self.writer.lock().unwrap().as_mut() {
-                                let _ = w.write_all(&bytes);
-                            }
                         }
                     }
                     Ok(Some(Frame::Control(Control::Change(c)))) => {
@@ -567,7 +549,10 @@ impl Link {
                                         sessions.remove(&id.uuid().to_string());
                                     }
                                     for row in rows.put {
-                                        sessions.insert(row.id.uuid().to_string(), row.terminal_id);
+                                        sessions.insert(
+                                            row.id.uuid().to_string(),
+                                            (row.terminal_id, row.project_id, row.agent),
+                                        );
                                     }
                                 }
                                 Set::Terminals(rows) => {
@@ -595,6 +580,7 @@ impl Link {
                                         let asks = crate::presence::Asks {
                                             id: q.id.uuid().to_string(),
                                             session: q.session_id.map(|s| s.uuid().to_string()),
+                                            prompt: q.prompt,
                                             terminal: q.reply_via == ReplyVia::Terminal,
                                             confirm: q.kind == QuestionKind::Confirm,
                                         };
@@ -602,7 +588,33 @@ impl Link {
                                     }
                                     asked = true;
                                 }
+                                Set::Dictations(rows) => {
+                                    for id in rows.del {
+                                        levels.remove(&id);
+                                    }
+                                    for row in rows.put {
+                                        if row.phase == tasktap_proto::DictationPhase::Recording {
+                                            levels.insert(row.id, row.level);
+                                        } else {
+                                            levels.remove(&row.id);
+                                        }
+                                    }
+                                }
+                                Set::Agents(rows) => {
+                                    for id in rows.del {
+                                        agents.remove(&id);
+                                    }
+                                    for row in rows.put {
+                                        agents.insert(row.id, row.name);
+                                    }
+                                }
                                 Set::Projects(rows) => {
+                                    for id in &rows.del {
+                                        projects.remove(id);
+                                    }
+                                    for row in &rows.put {
+                                        projects.insert(row.id, row.name.clone());
+                                    }
                                     let mut folders = self.folders.lock().unwrap();
                                     folders.retain(|(id, _)| {
                                         !rows.del.contains(id) && rows.put.iter().all(|p| p.id != *id)
@@ -614,19 +626,38 @@ impl Link {
                         }
                         if let Some(mut facts) = latest.clone() {
                             let open = self.questions.lock().unwrap();
-                            let terminals = open
+                            let mut terminals = open
                                 .iter()
                                 .filter_map(|(id, q)| {
-                                    let terminal = sessions.get(q.session.as_ref()?)?.as_ref()?;
-                                    running.contains(terminal).then_some((*id, *terminal))
+                                    let (terminal, project, agent) = sessions.get(q.session.as_ref()?)?;
+                                    let terminal = (*terminal)?;
+                                    running.contains(&terminal).then(|| {
+                                        (
+                                            *id,
+                                            terminal,
+                                            crate::tray::Prompt::new(
+                                                terminal.uuid().to_string(),
+                                                agents.get(agent).unwrap_or(agent),
+                                                projects.get(project).map_or("Scratch", String::as_str),
+                                                &q.prompt,
+                                            ),
+                                        )
+                                    })
                                 })
                                 .collect::<Vec<_>>();
-                            if !terminals.iter().any(|(id, _)| Some(*id) == facts.question) {
-                                facts.question = terminals.iter().map(|(q, _)| *q).min_by_key(|q| q.uuid());
+                            terminals.sort_by_key(|(id, ..)| id.uuid());
+                            if !terminals.iter().any(|(id, ..)| Some(*id) == facts.question) {
+                                facts.question = terminals.iter().map(|(q, ..)| *q).min_by_key(|q| q.uuid());
                             }
-                            facts.needs_you =
-                                terminals.into_iter().map(|(_, t)| t).collect::<std::collections::HashSet<_>>().len()
-                                    as u32;
+                            let mut seen = std::collections::HashSet::new();
+                            let prompts: Vec<_> =
+                                terminals.into_iter().filter_map(|(_, t, p)| seen.insert(t).then_some(p)).collect();
+                            facts.needs_you = prompts.len() as u32;
+                            let status = crate::tray::Status { prompts, level: levels.values().max().copied() };
+                            if last_status.as_ref() != Some(&status) {
+                                last_status = Some(status.clone());
+                                heard(Heard::Status(status));
+                            }
                             drop(open);
                             if sent.as_ref() != Some(&facts) {
                                 sent = Some(facts.clone());
@@ -843,8 +874,11 @@ mod tests {
                         _ => panic!("unexpected call {}", call.name),
                     };
                     let mut out = Vec::new();
-                    encode_control(&Control::Reply(Reply { id: call.id, outcome: Outcome::Ok(answer) }), &mut out)
-                        .unwrap();
+                    encode_control(
+                        &Control::Reply(tasktap_proto::Reply { id: call.id, outcome: Outcome::Ok(answer) }),
+                        &mut out,
+                    )
+                    .unwrap();
                     peer.write_all(&out).unwrap();
                 }
             }

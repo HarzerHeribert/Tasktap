@@ -168,3 +168,5 @@ Drawings use one 24-unit hand. White light draws what is there; one muted colour
 The project toolbar puts stages and facts on one line beside the view keys. A narrow pane moves the stage facts into the tooltips and accessible names. A key and its shortcut share a single face.
 
 Slats belong in readings such as voice level and usage. Popups use a plain ground. Keep plain dividers neutral. Reserve lit edges for white keys, selected rows, stages and cards, keyboard focus and the Composer.
+
+**Status menu.** Put a capture failure first, followed by one item per waiting terminal. Each item names its agent, project and prompt. Separate these items from Open Tasktap and Settings, and separate Quit Tasktap from both. A prompt takes the keyboard to its terminal. The icon uses the workspace amber for a waiting terminal and a live level for background recording.

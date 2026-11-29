@@ -4,7 +4,7 @@ import { Failed, Loading } from '../signs/index.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Row } from './form.tsx';
 import { call, records } from '../page.ts';
-import { Motion, lookOf } from '../motion/motion.tsx';
+import { Motion } from '../motion/motion.tsx';
 import { LevelVoice } from '../speech/level.ts';
 
 function useVisible(el: { current: HTMLElement | null }) {
@@ -277,7 +277,7 @@ export function AudioPicture({ url }: { url: string }) {
   return (
     <div class="picture-audio">
       <Motion
-        look={{ ...lookOf(records.prefs), style: 'slats' }}
+        look={{ style: 'slats', palette: 'chromatic', hue: 265, lumen: false }}
         state={playing ? 'listening' : 'idle'}
         source={voice}
         min={[32, 20]}

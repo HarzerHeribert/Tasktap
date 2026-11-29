@@ -15,7 +15,7 @@ review = []
 
 [dependencies]
 # The pages are always the built ones in ../ui/dist, embedded at compile time.
-tauri = { version = "2.12", features = ["macos-private-api", "custom-protocol"] }
+tauri = { version = "2.12", features = ["macos-private-api", "custom-protocol", "tray-icon"] }
 # Global shortcuts that work with no window focused (Carbon hot keys, no permission needed).
 tauri-plugin-global-shortcut = "2"
 # Updates (src/update.rs): checked against the app's own key, downloaded and installed on the person's word.
@@ -31,7 +31,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # already through Tauri.
 png = "0.18"
 
-# The notch panel, the folder panel and the pasteboard are AppKit's (src/native.rs).
+# The folder panel and the pasteboard are AppKit's (src/native.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = "0.3"
@@ -41,9 +41,6 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebV
 block2 = "0.6"
 # The login records, to know a start at login (src/login.rs); in the tree already.
 libc = "0.2"
-# The one notification Tasktap sends, a question over a full-screen app (src/notify.rs); in the tree already.
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
-
 # The core's named pipe, read and written from two threads, its name and whose it is; the
 # clipboard and the power state (src/windows.rs); the window's caption buttons, its colours and
 # dark menus (src/chrome.rs); the tab's window and the icon in the notification area (src/edge.rs,

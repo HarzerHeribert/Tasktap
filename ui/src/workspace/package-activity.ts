@@ -1,4 +1,4 @@
-// The part, Home and the notch read the same package return and helper line.
+// The part and session read the same package return and helper line.
 import { useEffect, useState } from 'preact/hooks';
 import type { PackageActivity, Thought } from '../../../core/proto/protocol.ts';
 import type { PackageSummaryPage } from '../../../core/proto/protocol.ts';

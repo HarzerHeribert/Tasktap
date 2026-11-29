@@ -2,17 +2,12 @@
 // element the engine draws into.
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { type MotionAmbient, PREF_DEFAULTS, type Pref } from '../../../core/proto/protocol.ts';
+import type { MotionAmbient } from '../../../core/proto/protocol.ts';
 import { type Look, type Options, View } from './engine.ts';
 import type { MotionState } from './state.ts';
 
 export type { Look } from './engine.ts';
 export type { MotionState } from './state.ts';
-
-export function lookOf(prefs: Map<string, Pref>): Look {
-  const v = <K extends keyof typeof PREF_DEFAULTS>(k: K) => (prefs.get(k)?.value ?? PREF_DEFAULTS[k]) as (typeof PREF_DEFAULTS)[K];
-  return { style: v('motion_style'), palette: v('motion_palette'), hue: v('motion_hue'), lumen: v('motion_lumen') };
-}
 
 export function Motion({ class: cls, children, ...o }: Options & { class?: string; children?: ComponentChildren }) {
   const el = useRef<HTMLSpanElement>(null);
@@ -35,7 +30,7 @@ export const debug = {
 
 /** The level of the effects, in both pages: the person's choice (the core's `motion_ambient`: off, still, breathing),
  *  with Full held at Still while the system asks for less: Reduce Motion, or Low Power Mode (which the host tells both
- *  pages). The notch's glow and the session marks follow this setting. */
+ *  pages). The board and the session marks follow this setting. */
 export type Effects = 'off' | 'still' | 'full';
 export const power = { low: false };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');

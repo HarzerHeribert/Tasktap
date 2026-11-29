@@ -28,7 +28,7 @@ export function lights(palette: PaletteId, hue: number): Lights {
 const iridescent = (t: number): RGB => [0, 0.33, 0.67].map((o) => 0.55 + 0.45 * Math.cos(6.2832 * (t + o))) as RGB;
 const css = (c: RGB) => `rgb(${c.map((x) => Math.round(255 * Math.min(1, x))).join(' ')})`;
 
-/** The palette as the stops of a gradient that repeats, for light drawn by CSS (the glow behind the notch). */
+/** The palette as the stops of a gradient that repeats, for light drawn by CSS (the glow behind the workspace). */
 export function stops(palette: PaletteId, hue: number): string {
   const L = lights(palette, hue);
   const mid = L.a.map((v, i) => (v + L.b[i]!) / 2) as RGB;

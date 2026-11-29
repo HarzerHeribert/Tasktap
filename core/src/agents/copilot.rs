@@ -28,7 +28,7 @@
 //!
 //! A `permissionRequest` hook decides: Copilot shows its own dialog only
 //! once the hook has answered nothing, so while the hook waits the person
-//! answers from the notch. `{"behavior": "allow"}` allows, and `"deny"`
+//! answers from the workspace. `{"behavior": "allow"}` allows, and `"deny"`
 //! with a `message` denies and tells the model why.
 //!
 //! What it does not tell: a turn the person interrupts (Ctrl+C) fires no

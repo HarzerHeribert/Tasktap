@@ -2,7 +2,7 @@
 //! newest GitHub Release; the version it names is downloaded and its signature checked against the public key built
 //! into this app, and it is installed only when the person says so (Settings › About).
 //!
-//! When it looks: when About is shown, and at the first capture of a day (the capture key, or the notch taking the
+//! When it looks: when About is shown, and at the first capture of a day (the capture key, or the workspace taking the
 //! keyboard), while the person lets it (the `update_checks` preference, Settings › About); with that off, only when
 //! they ask for one check there. Never at start, so the window waits for nothing, and never on a timer: at rest the
 //! app wakes for nothing, and after a look nothing of it is left running. Only a build of the release workflow looks

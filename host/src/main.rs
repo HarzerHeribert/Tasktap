@@ -12,6 +12,7 @@ mod picture;
 // Opening Tasktap when the computer starts: the system's own login item, or Run entry on Windows.
 mod login;
 #[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
 mod native;
 mod open;
 mod presence;
@@ -519,6 +520,8 @@ fn command(app: &AppHandle, line: &str) {
             let workspace = workspace.and_then(|w| w.ns_window().ok()).map(|w| native::ns_window_number(w as usize));
             #[cfg(windows)]
             let workspace = workspace.and_then(|w| w.hwnd().ok()).map(|w| w.0 as isize);
+            #[cfg(target_os = "linux")]
+            let workspace = workspace.map(|w| w.label().to_owned());
             // The labels of the windows that are open, for a check of the windows of workspaces that are out.
             let mut windows: Vec<_> = app.webview_windows().into_keys().collect();
             windows.sort();
@@ -612,6 +615,13 @@ fn data_folder() -> std::path::PathBuf {
         #[cfg(target_os = "macos")]
         None => std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
             .join("Library/Application Support")
+            .join(NAME),
+        #[cfg(target_os = "linux")]
+        None => std::env::var_os("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
+            })
             .join(NAME),
         // The person's own, never roaming: the core's database and its pipe belong to this machine.
         #[cfg(windows)]
@@ -809,7 +819,7 @@ fn main() {
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => drop(workspace::show(app, None)),
-        RunEvent::ExitRequested { code: None, api, .. } if !passive_run() => api.prevent_exit(),
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         RunEvent::ExitRequested { .. } => {
             // A core still starting is ended: none starts after the app that asked for it has gone. Here already,
             // and not only at the end, since over SSH (no desktop) the event loop is never seen to end.

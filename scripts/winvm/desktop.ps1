@@ -379,7 +379,7 @@ function Soon($expr, $want, $tries = 15, $page = 'workspace') {
 }
 # The native tray library's Windows message asks it to open the same popup as a right click.
 function Icon-Menu([IntPtr]$helper, [uint32]$id, $process) {
-    [Tasktap.Desk]::Tell($helper, 6005, 1, 0)
+    [Tasktap.Desk]::Tell($helper, 6002, 1, 0x205)
     for ($i = 0; $i -lt 25; $i++) {
         Start-Sleep -Milliseconds 100
         $menu = [Tasktap.Desk]::Every() | Where-Object { $_.Class -eq '#32768' -and $_.ProcessId -eq $process.Id } | Select-Object -First 1

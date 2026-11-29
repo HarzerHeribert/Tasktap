@@ -78,7 +78,7 @@ export type HostCalls = HostUpdateCalls & {
   'host.login': { args: { on?: boolean; open?: boolean }; result: HostLogin };
 };
 /** Whether Tasktap opens when the computer starts, as the system says (host/src/login.rs); or why this copy cannot. */
-export type HostLogin = { state: 'off' | 'on' | 'approve' } | { state: 'unavailable'; why: 'review' | 'check' | 'unsigned' | 'uninstalled' };
+export type HostLogin = { state: 'off' | 'on' | 'approve' } | { state: 'unavailable'; why: 'review' | 'check' | 'unsigned' | 'uninstalled' | 'unsupported' };
 export type { HostUpdate } from '../../core/proto/protocol.ts';
 type AllCalls = { [K in keyof Calls]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & HostCalls;
 export type Name = keyof AllCalls;

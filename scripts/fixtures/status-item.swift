@@ -31,12 +31,19 @@ guard let extra = attribute(app,"AXExtrasMenuBar") else {
 let items = children(extra as! AXUIElement)
 guard let item = items.first(where:{ words($0).contains("Tasktap") }) else { exit(4) }
 print(words(item))
-if args[3] == "choose" {
+if args[3] == "choose" || args[3] == "first" {
     guard args.count == 5 else { exit(5) }
     // AppKit can track the menu synchronously until an item is chosen.
     DispatchQueue.global().async { _ = AXUIElementPerformAction(item,kAXPressAction as CFString) }
     for _ in 0..<40 {
-        for entry in children(item).flatMap(children) where words(entry).contains(args[4]) {
+        let entries = children(item).flatMap(children)
+        if args[3] == "first", let first = entries.first {
+            print(words(first))
+            guard words(first).contains(args[4]) else { exit(8) }
+            if let menu = children(item).first { _ = AXUIElementPerformAction(menu,kAXCancelAction as CFString) }
+            exit(0)
+        }
+        for entry in entries where words(entry).contains(args[4]) {
             print(words(entry))
             exit(AXUIElementPerformAction(entry,kAXPressAction as CFString) == .success ? 0 : 6)
         }

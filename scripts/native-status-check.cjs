@@ -63,7 +63,7 @@ async function check() {
     assert(await app.until('workspace',"__ws.current()?.id !== '"+prompt.terminal+"'",'true'));
     const selected=read('choose','Which cue starts the timer?');
     console.log('AX selection',selected.status,selected.stdout.trim(),selected.stderr.trim());
-    if(selected.status!==0) app.send('menu tray-terminal-'+prompt.terminal);
+    assert.equal(selected.status,0,selected.stderr);
     app.send('where system');
     assert(await app.until('workspace',"__ws.current()?.id",prompt.terminal));
     const caret=await app.until('workspace',"document.activeElement === __ws.engines.get(__ws.current()?.id)?.term.textarea",'true');
@@ -91,13 +91,16 @@ async function check() {
     app.send('capture-up');
     await status(s=>!!s.error);
     await record('error');
+    const first=read('first',(await app.state()).status.error);
+    assert.equal(first.status,0,first.stderr);
+    console.log('First menu item',first.stdout.trim());
     app.send('capture-down');
     await status(s=>!s.error);
     app.send('capture-up');
     assert.equal(access.status,0,'Accessibility must expose the waiting status item');
     assert.match(access.stdout,/terminal waits/);
-    if(display==='awake') assert.equal(selected.status,0,'Accessibility must choose the waiting terminal');
-    else console.log('Native menu activation and system keyboard focus require an awake, unlocked display.');
+    assert.equal(selected.status,0,'Accessibility must choose the waiting terminal');
+    if(display!=='awake') console.log('System keyboard focus and display footage require an awake, unlocked display.');
     assert.match(recording.stdout,/recording/);
   } finally {
     rolling=false;

@@ -1,6 +1,6 @@
 // The app's motion against the lab it came from (design/motion-lab), in headless Chromium on the GPU:
 // 1. The same uniforms through the lab's shaders and the app's (ui/src/motion) must give the same pixels, for every
-//    style, state and size, with Lumen off; the largest difference per channel is reported.
+//    style, state and size; the largest difference per channel is reported.
 // 2. Side by side, the lab page and the app's engine draw each style in each state at the app's two sizes, and the
 //    pairs are saved for the eye.
 // node scripts/motion-fidelity.cjs <outdir>
@@ -14,7 +14,7 @@ const { microphone, wavSamples } = require('./page-microphone.cjs');
 const root = path.resolve(__dirname, '..');
 const { chromium } = require('playwright');
 
-const STYLES = ['slats', 'glyphs', 'resonator'];
+const STYLES = ['slats'];
 const STATES = ['idle', 'listening', 'thinking', 'working', 'needs', 'done', 'failed'];
 /** The app's two sizes, in device pixels as drawn: a capture sheet and a project picture. */
 const SIZES = [['sheet', 432, 300], ['picture', 640, 124]];
@@ -200,7 +200,7 @@ async function main(out) {
         el.className = 'motion';
         el.style.cssText = 'width:600px;height:124px';
         document.body.append(el);
-        new window.app.View(el).set({ look: { style: 'slats', palette: 'chromatic', hue: 265, lumen: true }, state: 'working', primary: scale === 1, scale });
+        new window.app.View(el).set({ look: { style: 'slats' }, state: 'working', primary: scale === 1, scale });
       }
     });
     await rp.waitForTimeout(1500);
@@ -250,7 +250,7 @@ async function main(out) {
             el.className = 'motion';
             el.style.cssText = `width:${w}px;height:${h}px`;
             document.body.append(el);
-            new window.app.View(el).set({ look: { style, palette: 'chromatic', hue: 265, lumen: false }, state, primary: true });
+            new window.app.View(el).set({ look: { style }, state, primary: true });
           }, { style, state, w, h });
           await Promise.all([lp.waitForTimeout(1600), ap.waitForTimeout(1600)]);
           const name = `${size}-${style}-${state}`;

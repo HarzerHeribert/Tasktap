@@ -12,7 +12,9 @@ use std::time::Duration;
 #[cfg(target_os = "macos")]
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::utils::config::{BackgroundThrottlingPolicy, WindowEffectsConfig};
-use tauri::utils::{WindowEffect, WindowEffectState};
+#[cfg(any(windows, target_os = "macos"))]
+use tauri::utils::WindowEffect;
+use tauri::utils::WindowEffectState;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 #[cfg(target_os = "macos")]
 use tauri::Wry;
@@ -343,6 +345,7 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Resul
     let window = builder.build()?;
     #[cfg(windows)]
     crate::chrome::dress(app, &window);
+    #[cfg(any(windows, target_os = "macos"))]
     let confined = with(|st| st.rules.begin(&label));
     #[cfg(target_os = "macos")]
     {
@@ -373,7 +376,9 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Resul
     let named = label.clone();
     window.on_window_event(move |event| {
         let label = &named;
-        if let WindowEvent::ThemeChanged(_) = event { crate::tray::redraw(&handle); }
+        if let WindowEvent::ThemeChanged(_) = event {
+            crate::tray::redraw(&handle);
+        }
         if let WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::CloseRequested { .. } = event {
             remember(label);
         }
@@ -384,8 +389,8 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Resul
             crate::native::seen(&view, !view.is_minimized().unwrap_or(false));
         }
         // Whether the window is in front (presence.rs): on the Mac the window taking or losing the keyboard, beside the
-        // app's own activation (main.rs); on Windows the window in front, as the foreground hook tells it (edge.rs).
-        #[cfg(windows)]
+        // app's own activation (main.rs); on Windows workspace focus and the current foreground process.
+        #[cfg(not(target_os = "macos"))]
         if let WindowEvent::Focused(key) = event {
             crate::presence::told(&handle, Some(*key), Some(key.then_some(label)));
         }
@@ -415,7 +420,7 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Resul
         }
     });
     // And whether any of it can be seen: on the Mac a window on another Space can stay the key window of the active
-    // app (presence.rs `seen`); on Windows the window in front is asked as it is minimised and put back (edge.rs).
+    // app (presence.rs `seen`); on Windows the window in front is asked as it is minimised and put back.
     #[cfg(target_os = "macos")]
     if let Ok(ptr) = window.ns_window() {
         let (handle, label) = (app.clone(), label.clone());

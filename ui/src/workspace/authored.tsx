@@ -13,7 +13,7 @@ import { blockSentence } from './written.ts';
 /** The writer's name in words, for titles and accessible names. */
 export function authorName(author?: PlanAuthor | null) {
   if (!author) return 'Unknown agent';
-  return author.kind === 'agent' ? agentName(author.agent) : author.kind === 'helper' ? 'Helper' : 'You';
+  return author.kind === 'agent' ? (author.agent?.trim() ? agentName(author.agent) : 'Unknown agent') : author.kind === 'helper' ? 'Helper' : 'You';
 }
 
 /** An agent's product mark beside what it wrote. The person's entries have no agent mark. Older blocks carry a neutral dot. The helper is no product and is named by its word. */

@@ -277,7 +277,7 @@ export function AudioPicture({ url }: { url: string }) {
   return (
     <div class="picture-audio">
       <Motion
-        look={{ style: 'slats', palette: 'chromatic', hue: 265, lumen: false }}
+        look={{ style: 'slats' }}
         state={playing ? 'listening' : 'idle'}
         source={voice}
         min={[32, 20]}

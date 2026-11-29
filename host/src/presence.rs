@@ -128,7 +128,7 @@ struct State {
     /// The workspace window that has the keyboard, or had it last: the one the rule, the keys and the menu speak of.
     last: String,
     /// The windows of which none is on screen, as the Mac says it (native.rs `watch_seen`); Windows asks it with the
-    /// window in front (edge.rs).
+    /// current foreground process.
     unseen: Vec<String>,
     /// A check's run says where the window is instead of the system, which never puts a passive run in front.
     told: Option<bool>,
@@ -183,7 +183,22 @@ pub fn front() -> bool {
     with(|st| st.front)
 }
 
-/// What both pages are told: where Tasktap is, the window it is in (`window`), and where the waiting question is.
+/// WebView2 can keep focus on its child window when another process becomes active.
+/// Read the foreground process for each tray update, including each microphone sample.
+#[cfg(windows)]
+pub fn status_front() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    with(|st| st.told).unwrap_or_else(|| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+        pid == std::process::id()
+    })
+}
+
+#[cfg(not(windows))]
+pub use front as status_front;
+
+/// What the workspace is told: where Tasktap is, the window it is in (`window`), and where the waiting question is.
 fn verdict(s: &Situation) -> Value {
     json!({"do": "where", "front": s.front, "window": last(), 
         "place": s.question().map(Place::word), "question": s.question.as_ref().map(|q| q.id.clone())})

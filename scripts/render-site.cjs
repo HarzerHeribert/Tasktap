@@ -12,7 +12,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 /** What the site's part of the app is made from: the app's pages and their dependencies, the stand-in for the host and
  *  the core with its records, the protocol, the fixtures and this recipe. One hash of every file's path and bytes, in
  *  order; tests left out. When it differs from the one in site/app/SOURCE, something here would make other pictures. */
-const INPUTS = ['core/tests/fixtures/project-plan', 'scripts/project-surface-check.cjs', 'ui/src', 'ui/public', 'host/src/tray.rs', 'host/icons/tray/dark-32.png', 'ui/workspace.html', 'ui/vite.config.ts', 'ui/package-lock.json', 'site/site.css', 'site/index.html',
+const INPUTS = ['core/tests/fixtures/project-plan', 'scripts/project-surface-check.cjs', 'ui/src', 'ui/public', 'host/src/tray.rs', 'host/icons/tray', 'core/proto/samples', 'ui/workspace.html', 'ui/vite.config.ts', 'ui/package-lock.json', 'site/site.css', 'site/index.html',
   'site/site.js', 'scripts/render-site.cjs', 'scripts/site-story.cjs', 'scripts/craft-scenes.cjs', 'scripts/project-picture-check.cjs', 'scripts/surface-fixtures.cjs', 'scripts/motion-pages.cjs', 'scripts/instrument-fixtures.cjs', 'core/proto/protocol.ts', 'core/tests/fixtures/project-plan'];
 function inputs(base = root) {
   // The files git keeps, so a stray local file counts for nothing, read as they are in the working tree.

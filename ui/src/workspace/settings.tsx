@@ -89,6 +89,7 @@ const NOT_HERE: Record<Extract<HostLogin, { state: 'unavailable' }>['why'], stri
   review: 'This copy is Tasktap Review, which never opens by itself; your own Tasktap can.',
   check: 'This copy runs for a check, so it never opens by itself.',
   unsigned: 'Only a signed Tasktap app can open when you log in, and this copy is not one; the Tasktap you install can.',
+  unsupported: 'Opening at login is unavailable on Linux.',
   uninstalled: 'Only the Tasktap its installer put in place can open when you sign in, and this copy is not that one.',
 };
 /** The row: a switch, read back from the system after every change; on a Mac, macOS may first ask the person to allow
@@ -100,7 +101,7 @@ function LoginRow() {
   if (!login) return null;
   const set = (on: boolean) => void call('host.login', { on }).then((r) => (keep(r), say('')), (e: unknown) => say(sentence(e instanceof Error ? e.message : String(e))));
   const err = said && <Failed as="span" class="v">{said}</Failed>;
-  if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Tasktap Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Tasktap app', uninstalled: 'Requires an installed copy of Tasktap'}[login.why]}</span>{err}</Row>;
+  if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Tasktap Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Tasktap app', uninstalled: 'Requires an installed copy of Tasktap', unsupported: 'Unavailable on Linux'}[login.why]}</span>{err}</Row>;
   const toggle = <Switch on={login.state !== 'off'} name={LOGIN} set={set} />;
   if (login.state === 'approve') {
     return (

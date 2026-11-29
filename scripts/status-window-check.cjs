@@ -37,7 +37,7 @@ async function check() {
         await page.evaluate(id=>__fake.emit({do:'focus',at:'terminal:'+id}),terminal);
         await page.waitForFunction(id=>__ws.current()?.id===id && document.activeElement===__ws.engines.get(id)?.term.textarea,terminal);
         await page.close();
-        const names=['claude','codex','cursor','copilot','agy','pi','opencode','qwen','goose','crush','droid','aider','external',null];
+        const names=['claude','codex','cursor','copilot','agy','pi','opencode','qwen','goose','crush','droid','aider','gemini','Claude Code','external',null];
         const part=await visit(browser,server.url,'part','many',({plan})=>{
           const first=plan.items.find(i=>i.element.key.startsWith('flow/timer/'));
           assert(first);
@@ -53,7 +53,7 @@ async function check() {
           const found=await marks.evaluateAll((nodes,name)=>nodes.some(node=>{
             const svg=node.querySelector('svg');
             return svg && (svg.querySelector('path') || svg.querySelector('image')) &&
-              (node.title.toLowerCase().includes(name) || (name==='agy' && /antigravity/i.test(node.title)) || (name==='qwen' && /qwen/i.test(node.title)));
+              (node.title.toLowerCase().includes(name.toLowerCase()) || (name==='agy' && /antigravity/i.test(node.title)) || (name==='qwen' && /qwen/i.test(node.title)));
           }),name);
           assert(found,'Missing product mark for '+name);
         }

@@ -31,6 +31,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # already through Tauri.
 png = "0.18"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+libc = "0.2"
+
 # The folder panel and the pasteboard are AppKit's (src/native.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

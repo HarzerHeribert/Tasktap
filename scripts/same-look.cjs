@@ -3,8 +3,8 @@
 // fixture records. Everything that could differ from one run to the next is held: the date, Math.random (the light's
 // grain is random), and the page's own clock (performance.now, frames, timers), which this script moves by hand, so
 // that the motion settles through the same frames in both builds; endless CSS animations stand at their start.
-//   stills  Home in every form, palette and effects level; every state of the motion at each level; each text size;
-//           Lumen; the busy, quiet and first Homes, a workspace and the sidebar away; at one and two pixels to a
+//   stills  The workspace at each effects level; every state of the motion at each level; each text size;
+//           the busy, quiet and first Homes, a workspace and the sidebar away; at one and two pixels to a
 //           with a camera cutout and without
 //   motion  Home's band in its loops at Full, on a display of --hz (240): every frame either build draws
 //           (engine.ts stats.seen), compared at the moments both draw
@@ -125,8 +125,6 @@ const INIT = (debug, clock) => {
 const init = (debug, clock = true) => `(${INIT})(${JSON.stringify(debug ?? null)}, ${clock});`;
 const prefs = (o) => Object.entries(o).filter(([, v]) => v !== undefined).map(([id, value]) => ({ id, value, rev: 1 }));
 const LEVELS = ['breathing', 'still', 'off'];
-const FORMS = ['slats', 'glyphs', 'resonator'];
-const PALETTES = ['chromatic', 'chrome', 'warm', 'cool', 'custom'];
 const STATES = ['idle', 'listening', 'thinking', 'working', 'needs', 'done', 'failed'];
 const LASTING = new Set(['listening', 'thinking', 'working', 'needs']);
 const level = (l) => (l === 'breathing' ? 'full' : l);
@@ -138,17 +136,11 @@ function stills() {
   const all = [];
   const dprs = QUICK ? [2] : [1, 2];
   const ws = (name, o) => dprs.forEach((dpr) => all.push({ page: 'workspace', name: `${name}@${dpr}x`, dpr, ...o }));
-  for (const l of LEVELS)
-    for (const style of QUICK ? ['slats'] : FORMS)
-      for (const palette of QUICK ? ['chromatic', 'warm'] : PALETTES)
-        ws(`home-${level(l)}-${style}-${palette}`, { prefs: { motion_ambient: l, motion_style: style, motion_palette: palette, motion_hue: palette === 'custom' ? 160 : undefined } });
   // At Full a lasting state is a picture only in the window not in use (light.tsx: it rests there).
   for (const l of LEVELS)
     for (const state of STATES) ws(`state-${level(l)}-${state}`, { prefs: { motion_ambient: l }, state, active: !(l === 'breathing' && LASTING.has(state)) });
   for (const l of LEVELS)
     for (const text of ['small', 'large']) ws(`text-${level(l)}-${text}`, { prefs: { motion_ambient: l, text_size: text } });
-  for (const l of LEVELS)
-    for (const state of ['idle', 'needs']) ws(`lumen-${level(l)}-${state}`, { prefs: { motion_ambient: l, motion_lumen: true }, state, active: !(l === 'breathing' && state === 'needs') });
   for (const l of LEVELS) {
     for (const s of ['busy', 'quiet', 'first']) ws(`scene-${level(l)}-${s}`, { prefs: { motion_ambient: l }, scene: s });
     ws(`workspace-${level(l)}`, { prefs: { motion_ambient: l }, scene: 'workspace', act: (p, r) => p.evaluate((id) => window.__ws.show(id), r.ids.projects.cuegrid) });
@@ -324,15 +316,7 @@ const DRIVE = async ({ hz, seconds, script, keep }) => {
 
 async function runMotion(browser, report) {
   const runs = [];
-  for (const style of arg('--forms') ? arg('--forms').split(',') : QUICK ? ['slats'] : FORMS) {
-    runs.push({ name: `${style}-working`, prefs: { motion_style: style }, script: [[0, 'working']] });
-    runs.push({ name: `${style}-needs`, prefs: { motion_style: style }, script: [[0, 'needs']] });
-  }
-  if (!QUICK) {
-    runs.push({ name: 'slats-thinking', prefs: {}, script: [[0, 'thinking']] });
-    runs.push({ name: 'slats-working-to-done', prefs: {}, script: [[0, 'working'], [2, 'done']] });
-    runs.push({ name: 'slats-lumen-working', prefs: { motion_lumen: true }, script: [[0, 'working']] });
-  }
+  for (const state of ['working', 'needs']) runs.push({ name: state, prefs: {}, script: [[0, state]] });
   const seconds = QUICK ? 2 : 4, keep = [500, 1000, 1500, 2000, 2500, 3000, 3500].filter((k) => k < seconds * 1000);
   const res = {};
   for (const [tag, dist] of Object.entries(BUILDS)) {

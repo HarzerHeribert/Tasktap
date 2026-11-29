@@ -128,7 +128,7 @@ scripts/winvm/gpu.sh --dry-run                       # over SSH alone: is the sc
 scripts/winvm/gpu.sh                                 # builds at HEAD there, then the round: every state at the window's size, effects Full
 scripts/winvm/gpu.sh --no-build --effects still,off --seconds 30
 scripts/winvm/gpu.sh --no-build --size full          # the window over the whole display (2560 x 1440 there)
-scripts/winvm/gpu.sh --no-build --lumen on,off --states listening,working,question,tab-question
+scripts/winvm/gpu.sh --no-build --states listening,working,question,tab-question
 scripts/winvm/gpu.sh --no-build --rest               # the proof alone (checklist item 35): the floor, then the app at rest, in front and behind
 scripts/winvm/gpu.sh --rehearse                      # in the VM, over SSH: every state for a few seconds, to prove the round's mechanics
 ```

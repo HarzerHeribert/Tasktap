@@ -168,18 +168,23 @@ fn light_surface() -> bool {
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 fn light_surface() -> bool {
-    false
+    use gtk::prelude::*;
+    gtk::Settings::default().is_some_and(|s| {
+        !s.is_gtk_application_prefer_dark_theme()
+            && !s.gtk_theme_name().is_some_and(|name| name.to_lowercase().contains("dark"))
+    })
 }
 
 fn refresh(app: &AppHandle) -> tauri::Result<()> {
     let mut st = STATE.lock().unwrap();
     let waits = !st.status.prompts.is_empty();
-    let level = st.status.level.filter(|_| !crate::presence::front());
+    let level = st.status.level.filter(|_| !crate::presence::status_front());
     #[cfg(target_os = "macos")]
     let light = mac::light();
     #[cfg(not(target_os = "macos"))]
     let light = light_surface();
     if st.shown != Some((waits, level, light)) {
+        #[cfg(any(windows, target_os = "macos"))]
         let text = description(waits, level);
         let image = picture(waits, level, light);
         #[cfg(target_os = "macos")]

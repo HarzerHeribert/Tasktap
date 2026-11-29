@@ -172,6 +172,7 @@ function heardHere(id: string, h: Heard) {
     reset();
     hearing = '';
     talk.said = WHY[h.error] ?? WHY.engine!;
+    voiceStatus(talk.said);
     // The host removed a model it could not read: Settings offers it again.
     if (h.error === 'model') void model().catch(() => {});
     if (row) void call('dictation.cancel', { id }).catch(() => {});
@@ -179,12 +180,17 @@ function heardHere(id: string, h: Heard) {
   }
 }
 
+/** A capture failure stays in the status menu until the next capture begins. */
+const voiceStatus = (error?: string) => void call('host.voice_status', error ? {error} : {}).catch(() => {});
+
 /** Starts a dictation for `target`, its words for `field`. False when it could not start; `talk.said` says why. */
 export async function begin(target: DictationTarget, field: Field | null): Promise<boolean> {
   if (talk.id || talk.asking) return false;
+  voiceStatus();
   const here = !pref('speech_by');
   if (here && !ready()) {
     talk.said = 'service';
+    voiceStatus(needs());
     redraw();
     return false;
   }
@@ -247,6 +253,7 @@ export async function begin(target: DictationTarget, field: Field | null): Promi
       talk.said = e instanceof DOMException && e.name === 'NotAllowedError'
         ? `The microphone was not allowed. Tasktap can be allowed in ${MICROPHONE}.`
         : typeof e === 'string' ? (WHY[e] ?? e) : e instanceof Error ? e.message : String(e);
+      voiceStatus(talk.said);
       if (e === 'model') void model().catch(() => {});
     }
     redraw();
@@ -265,6 +272,7 @@ function finish() {
     if (talk.id !== id) return;
     reset();
     talk.said = e instanceof Error ? e.message : String(e);
+    voiceStatus(talk.said);
     redraw();
   });
   redraw();
@@ -313,7 +321,10 @@ export function follow() {
   // Gone or failed while the helper still runs (cancelled elsewhere, or the core waited too long): it is ended.
   if ((!row || row.phase === 'failed') && hearing === talk.id) (stop(hearing, true), (hearing = ''));
   if (!row) return (shut(), reset());
-  if (row.phase === 'failed') shut();
+  if (row.phase === 'failed') {
+    shut();
+    if (row.error && row.error !== talk.said) { talk.said = row.error; voiceStatus(row.error); }
+  }
   if (row.phase !== 'heard') return;
   place(row.text);
   cancel();

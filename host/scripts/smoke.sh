@@ -1,11 +1,8 @@
 #!/bin/bash
 # host/scripts/smoke.sh: builds Tasktap with a core that has the fixture agent, runs it on a
 # temporary data folder and drives it through its debug channel: a core ten seconds slow to start (the window shown
-# before it is there, and a quit while it starts leaving nothing running), the notch (a thought saved for
-# later before any folder is open and sent to one, capture, a run, a trust prompt, a question,
-# affirm, the result; where Tasktap shows itself: the notch put away while the window is in front, a question in
-# the strip, Needs you or a line in the title bar, the capture key and the answer keys by the rule, the notch that folds
-# untouched or at a click elsewhere, the notification over a full-screen app), Home (first run, the agents' rings, the question in full, the Folds, Earlier,
+# before it is there, and a quit while it starts leaving nothing running), capture, trust and a waiting terminal,
+# a question answered in the terminal and its result in the window. Also checks
 # For later), the sidebar's slide, scrolling without bars, and the workspace (a run's
 # terminal, a question in its pane's strip, a shell typed into, splits, a moved tab, a divider,
 # the sheets, Move to sidebar and restore, Stop, text size, Keep and Discard of a run
@@ -189,7 +186,7 @@ quit() {
 # failed on that, in every run, with every read answered.)
 send() { local line; for line in "$@"; do echo "$line" >&3; done; }
 reports() { grep -c "\"event\":\"report\",\"label\":\"$1\"" "$log"; }
-# The data of the next report from page $1 after sending it $2: `ask notch "text #sheet"`.
+# The data of the next report from page $1 after sending it $2: `ask workspace "text .sheet"`.
 ask() {
   local before; before=$(reports "$1")
   send "${2%% *} $1 ${2#* }"
@@ -224,7 +221,7 @@ fixture_project() {
 
 shot() {
   [ -n "${SHOTS:-}" ] || return 0
-  mkdir -p "$SHOTS"; send "snapshot ${2:-notch} $SHOTS/$1.png"; sleep 0.5
+  mkdir -p "$SHOTS"; send "snapshot ${2:-workspace} $SHOTS/$1.png"; sleep 0.5
 }
 # A line typed into the workspace's shown terminal.
 hstate() { send state; sleep 0.5; grep '"event":"state"' "$log" | tail -1 | python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
@@ -343,8 +340,6 @@ done
   && [ "$(js workspace "document.querySelectorAll('.empty-window button').length")" = 1 ] \
   && pass "the welcome finishes in the empty window with one folder key" || fail "empty window" "$walked"
 metal="(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage))(document.querySelector('.sheet .cap-row .key'))"
-# The light: Home's chrome is drawn once and then nothing while nothing happens, the notch draws no form at all, and
-# the person's choice reaches both pages at once.
 # A Mac may ask for reduced motion (Accessibility, Reduce motion; GitHub's Mac runners have it on): then the light is
 # held still at every level and the sidebar does not slide, as the person asked, and the steps hold the app to that.
 reduced="$(js workspace "String(matchMedia('(prefers-reduced-motion: reduce)').matches)")"
@@ -402,7 +397,7 @@ if part "A thought saved for later before a folder is open, then sent to one"; t
 send capture
 until_has workspace "text .sheet #dest-chip" 5 "For later" || fail "capture opens without a project"
 send "type workspace Hello from the smoke" "key workspace Enter"
-until_has notch "eval (t => t?.mode + ' ' + t?.placed)([...__records.thoughts.values()].find(t=>t.text==='Hello from the smoke'))" 5 "note kept" \
+until_has workspace "eval (t => t?.mode + ' ' + t?.placed)([...__ws.records.thoughts.values()].find(t=>t.text==='Hello from the smoke'))" 5 "note kept" \
   && pass "an unassigned thought is saved directly in For later" || fail "an unassigned thought is saved"
 # Saving a note keeps the Composer ready for another. Escape returns to Home.
 ask workspace "key Escape" >/dev/null
@@ -433,9 +428,7 @@ press workspace ".sheet" o true >/dev/null
 until_has workspace "text #sidebar" 10 "project" && pass "choosing a folder there opens it as a workspace" || fail "the folder opens"
 project=$(js workspace "[...__ws.records.projects.values()].find(p=>p.kind==='folder')?.id")
 until_has workspace "$(thought 'Hello from the smoke' phase)" 10 "working" && pass "it is sent there and starts immediately" || fail "the saved thought starts"
-until_has notch "eval String(!document.querySelector('.notch-count'))" 5 "true" \
-  && pass "a working agent leaves the notch empty" || fail "working agent in the notch"
-shot collapsed-working
+[ "$(hstate 'd["status"]["description"]')" = Tasktap ] || fail "a running terminal leaves the status icon at rest"
 fi
 
 if part "Capture in a project"; then
@@ -452,13 +445,12 @@ js workspace "(__ws.call('thought.stop',{id:[...__ws.records.thoughts.values()].
 fi
 
 if part "The run, its questions and its result"; then
-send "hover in"
-until_has notch "eval String(!document.querySelector('#sheet'))" 3 "true" || fail "hover opened a notch panel"
 js workspace "(__ws.focusSession([...__ws.records.thoughts.values()].find(t=>t.text==='Hello from the smoke').session_id),1)" >/dev/null
 until_has workspace "$(screen)" 10 "fixture-agent" || fail "the agent's terminal opens"
 term_line "print:Do you trust the files in this folder?"
-until_has notch "eval String(!!document.querySelector('.prompt-count'))" 10 "true" || fail "the trust prompt has a count"
-ask notch "click .prompt-count" >/dev/null
+until_has workspace "eval [...__ws.records.questions.values()].some(q=>q.state==='open')" 10 True || fail "a prompt is open"
+terminal=$(hstate 'd["status"]["prompts"][0]["terminal"]')
+send "menu tray-terminal-$terminal"
 shot trust workspace
 until_has workspace "text .strip" 5 "asks in its terminal" \
   && pass "the trust prompt shows in its pane's strip, which sends the keyboard to the terminal" || fail "the trust prompt shows in its pane"
@@ -474,11 +466,12 @@ done
   && pass "rule 5: on a question only its terminal answers, ⌃⌥Y, ⌃⌥N and ⌃⌥J each bring the window to that terminal, and none answers for the person" \
   || fail "the answer keys on a terminal question" "$moved of 3"
 term_line "event:ready"
-until_has notch "eval String(![...__records.questions.values()].some(q => q.state==='open' && q.reply_via==='terminal'))" 5 "true" || fail "the answered trust prompt clears"
+until_has workspace "eval String(![...__ws.records.questions.values()].some(q => q.state==='open' && q.reply_via==='terminal'))" 5 "true" || fail "the answered trust prompt clears"
 term_line "event:turn_started"
 term_line "ask:Deploy to staging?"
-until_has notch "eval String(!!document.querySelector('.prompt-count'))" 10 "true" || fail "a question has a count"
-ask notch "click .prompt-count" >/dev/null
+until_has workspace "eval [...__ws.records.questions.values()].some(q=>q.state==='open')" 10 True || fail "a prompt is open"
+terminal=$(hstate 'd["status"]["prompts"][0]["terminal"]')
+send "menu tray-terminal-$terminal"
 shot answer workspace
 until_has workspace "text .strip" 5 "Deploy to staging?" && ask workspace "text .strip" | grep -q "Yes" \
   && pass "the same question shows in its pane's strip with the same answers" || fail "the question shows in its pane"
@@ -514,77 +507,21 @@ for _ in $(seq 1 30); do [ "$(yes_count)" = 2 ] && break; sleep 0.3; done
   && pass "the strip's key 1, pressed while it has the keyboard, answers the agent" || fail "the strip's keys answer"
 fi
 
-if part "Where Tasktap shows itself: the window or the notch, one place at a time"; then
-# The system never puts a passive run's window in front, so the check says where it is as the system would
-# (`where front|behind`, `where full on|off`); nothing here needs the window drawn, so it stays where it is, behind,
-# and the keyboard stays where it is throughout. `hotkey` is a key from any app as the system tells of it.
-closed="String(!document.querySelector('#sheet'))"
-waiting="String(!!document.querySelector('.prompt-count'))"
-open_q() { echo "eval [...__records.questions.values()].filter(q=>q.state==='open'&&q.prompt==='$1').length"; }
-js workspace "(__ws.show('$project'), 1)" >/dev/null
-send "where front"
-until_has workspace "eval __where.front + ' ' + __where.notch" 3 "true false" && [ "$(hstate 'd["notch"]["hidden"]')" = True ] \
-  && until_has workspace "eval String(__ws.ui.active)" 3 "true" \
-  && pass "rule 1: with Tasktap's window in front the notch is put away, and both pages hear it from the host at once" || fail "the window in front puts the notch away" "$(hstate 'd["where"]')"
+if part "The status menu and the workspace"; then
+send "where behind"
 term_line "ask:Rule one?"
-until_has workspace "text .strip" 10 "Rule one?" && sleep 1 && [ "$(js notch "$closed")" = true ] && [ "$(js workspace "__where.place")" = strip ] \
-  && pass "rule 1: a question asked while the window shows its terminal is in the strip under it, and the notch does not open" || fail "a question with the window in front" "$(js workspace "JSON.stringify(__where)")"
-js workspace "(__ws.command('settings'), 1)" >/dev/null
-until_has workspace "text .asks-line" 5 "Rule one?" && [ "$(js workspace "__where.place")" = line ] \
-  && pass "rule 1: elsewhere in the window (Settings) one quiet line in the title bar says who asks and what" || fail "the line that leads to the question" "$(js workspace "JSON.stringify(__where)")"
-shot where-line workspace
-send "hotkey capture"
-until_has workspace "eval __ws.ui.sheet?.kind" 3 "capture" && [ "$(js notch "$closed")" = true ] \
-  && pass "rule 1: the capture key over Settings opens New Task in the window, not the notch" || fail "the capture key over a sheet" "$(js workspace "__ws.ui.sheet?.kind")"
-js workspace "(__ws.dismiss(), __ws.show('later'), document.activeElement?.blur(), 1)" >/dev/null
-until_has workspace "eval __where.place" 3 "line" || fail "For later points to the prompt in its terminal"
-send "hotkey capture"
-until_has workspace "eval document.activeElement?.id + ' ' + __ws.ui.sheet?.kind" 3 "capture-input capture" && [ "$(js notch "$closed")" = true ] \
-  && pass "the capture key in For later focuses the New task field" || fail "the capture key in For later"
-send "hotkey j"
-until_has workspace "eval __ws.ui.view + ' ' + !!document.activeElement?.closest('.strip [data-question]')" 5 "$project true" \
-  && pass "rule 5: ⌃⌥J with the window in front goes to the question under its terminal, with the keyboard on its answers" || fail "the answer key in the window"
-send "where behind"
-until_has workspace "eval String(__where.notch)" 3 "true" && [ "$(hstate 'd["notch"]["hidden"]')" = False ] && sleep 1 \
-  && [ "$(js notch "$closed")" = true ] && [ "$(js notch "$waiting")" = true ] \
-  && pass "rule 3: the window going behind with the question unanswered brings the count back, and opens nothing" || fail "the window behind with a question waiting"
-send answer
-until_has workspace "text .strip" 5 "Rule one?" || fail "the answer key opens the waiting question"
-send "where front"
-until_has notch "eval $closed" 3 "true" && [ "$(hstate 'd["notch"]["hidden"]')" = True ] \
-  && pass "rule 3: the window coming in front folds the open notch: the question is in one place" || fail "the window in front folds the notch"
-send "where behind"
+until_has workspace "eval [...__ws.records.questions.values()].some(q=>q.state==='open' && q.prompt==='Rule one?')" 10 True || fail "a fixture terminal waits"
+[ "$(hstate 'd["status"]["description"]')" = "Tasktap — a terminal waits" ] || fail "waiting terminal status"
+terminal=$(hstate 'd["status"]["prompts"][0]["terminal"]')
+send "menu tray-terminal-$terminal"
+until_has workspace "eval __ws.current()?.id" 5 "$terminal" || fail "status menu selects the waiting terminal"
 send "hotkey y"
-until_has notch "$(open_q 'Rule one?')" 10 "0" && until_has workspace "$(screen)" 5 "answer:yes" \
-  && pass "rule 5: ⌃⌥Y from another app answers a yes-or-no question through the core" || fail "Yes from another app"
-# The pointer is not on the notch: the check's own hover above left it there as far as the page knows.
-send "hover out"
-term_line "ask:Rule four?"
-until_has notch "eval $waiting" 10 "true" && send "hover in" && [ "$(js notch "$closed")" = true ] \
-  && pass "a waiting question leaves only its count at the notch" || fail "a waiting question at the notch"
-send "hover out"
-send "hotkey n"
-until_has notch "$(open_q 'Rule four?')" 10 "0" && pass "rule 5: ⌃⌥N from another app answers no through the core" || fail "No from another app"
-send "where full on"
-term_line "ask:Rule six?"
-until_has notch "$(open_q 'Rule six?')" 10 "1" && sleep 1 && [ "$(js notch "$closed")" = true ] \
-  && grep '"event":"notify"' "$log" | grep '"body":"Rule six?"' | grep -q '"shown":true' \
-  && pass "rule 6: over a full-screen app the notch does not open, and the question is the one system notification (said, not posted, by a check)" \
-  || fail "a question over a full-screen app" "$(grep '"event":"notify"' "$log" | tail -1)"
-send "where full off" "where system"
-send "hotkey y"
-until_has notch "$(open_q 'Rule six?')" 10 "0" || fail "the last question is answered"
-grep '"event":"notify"' "$log" | grep '"body":"Rule one?"' | grep -q '"shown":false' \
-  && pass "rule 6: a question while the window or the notch can show it sends no notification" || fail "no notification without full screen"
-js workspace "(__ws.show('$project'), 1)" >/dev/null
+until_has workspace "$(screen)" 10 "answer:yes" || fail "answer from another app"
 term_line "event:turn_finished:All green."
-until_has notch "eval String(!!document.querySelector('.result-count') && !document.querySelector('.prompt-count'))" 5 "true" || fail "the result has its own notch key"
-until_has workspace "eval document.querySelector('.tabw.on .st')?.dataset.s + ' ' + document.querySelector('.row.s.sel .st')?.dataset.s" 5 "ready ready" \
-  && pass "the tab and the sidebar row mark the unread result" || fail "the result marks"
-shot collapsed-done
-shot pane-result workspace
-# Pressing a result opens its report.
-ask notch "click .result-count" >/dev/null
+until_has workspace "eval [...__ws.records.results.values()].some(r=>r.summary==='All green.')" 10 True || fail "the result reaches the window"
+[ "$(hstate 'd["status"]["description"]')" = Tasktap ] || fail "a result leaves the icon at rest"
+send "where system"
+js workspace "(__ws.open({kind:'review',thought:[...__ws.records.results.values()].find(r=>r.summary==='All green.').thought_id,report:true}),1)" >/dev/null
 until_has workspace "text .result-pane" 5 "All green." || fail "the result opens in the workspace"
 shot result workspace
 fi
@@ -801,9 +738,9 @@ sleep 0.3
 # A sheet taller than the window: it says there is more below, then, scrolled to its end, more above.
 js workspace "(__ws.open({ kind: 'settings', at: 'about' }), 1)" >/dev/null
 more="document.querySelector('.set-pane').dataset.more"
-[ -z "$(js workspace "$bars")" ] && [ -z "$(js notch "$bars")" ] && until_has workspace "eval $more" 3 "down" \
+[ -z "$(js workspace "$bars")" ] && until_has workspace "eval $more" 3 "down" \
   && js workspace "(document.querySelector('.set-pane').scrollTop = 9999, 1)" >/dev/null && until_has workspace "eval $more" 3 "up" \
-  && pass "no scroller in either page shows a bar; one with more beyond an edge says which, for its content to dissolve there" || fail "scrolling without bars" "$(js workspace "$bars") $(js notch "$bars") $(js workspace "$more")"
+  && pass "no scroller in either page shows a bar; one with more beyond an edge says which, for its content to dissolve there" || fail "scrolling without bars" "$(js workspace "$bars") $(js workspace "$more")"
 # Settings is one sheet with its sections at its left: a section by its key, the arrows in the list, and it is the
 # window's: on the window's centre with the sidebar open. ⌘W closes it, as it closes whatever is in front.
 at="__ws.ui.sheet?.at + ' ' + document.querySelector('.set-nav [aria-selected=true]')?.textContent.replace(/[^A-Za-z]/g, '') + ' ' + document.activeElement?.id"
@@ -946,12 +883,12 @@ fi
 js workspace "(__ws.open({ kind: 'settings', at: 'appearance' }), 1)" >/dev/null
 sizes="[getComputedStyle(document.body).fontSize, getComputedStyle(document.body).lineHeight, document.documentElement.dataset.text].join(' ')"
 choose_in "Text size" "Large"
-until_has workspace "eval $sizes" 3 "15px 21px large" && until_has notch "eval $sizes" 3 "15px 21px large" || fail "large text in both pages" "$(js workspace "$sizes") | $(js notch "$sizes")"
+until_has workspace "eval $sizes" 3 "15px 21px large" || fail "large text in both pages" "$(js workspace "$sizes")"
 shot settings-large workspace
 choose_in "Text size" "Small"
-until_has workspace "eval $sizes" 3 "12px 17px small" && until_has notch "eval $sizes" 3 "12px 17px small" && choose_in "Text size" "Default" \
-  && until_has workspace "eval $sizes" 3 "13px 18px default" && until_has notch "eval $sizes" 3 "13px 18px default" \
-  && pass "text size scales the type roles of the workspace and the notch at once: small, default, large" || fail "text size" "$(js workspace "$sizes") | $(js notch "$sizes")"
+until_has workspace "eval $sizes" 3 "12px 17px small" && choose_in "Text size" "Default" \
+  && until_has workspace "eval $sizes" 3 "13px 18px default" \
+  && pass "text size scales the type roles of the workspace: small, default, large" || fail "text size" "$(js workspace "$sizes")"
 js workspace "(__ws.dismiss(), 1)" >/dev/null
 # The terminal: scrolled back, a pill says how many lines are below and returns to the end.
 if [ -z "$only" ] || [ -n "${shell:-}" ]; then
@@ -1410,15 +1347,15 @@ until_has workspace "eval __ws.records.previews.size + ' ' + document.querySelec
 js workspace "(__ws.show('$project'), 1)" >/dev/null
 terminals=$(ask workspace "eval __ws.records.terminals.size")
 
-# Closing the window leaves the notch; showing it again comes back to the same workspace.
+# Closing the window leaves the status menu; showing it again comes back to the same workspace.
 panes=$(ask workspace "eval __ws.L.panes(__ws.layout('$project')).length")
 send "close workspace"
 sleep 1
-until_has notch "eval String(!!window.__records && !document.querySelector('#sheet'))" 3 "true" && [ "$(ask workspace "eval 1")" = None ] || fail "the workspace window closes"
+[ "$(hstate 'len(d["windows"])')" = 0 ] || fail "the workspace window closes"
 send "show"
 until_has workspace "eval __ws.ui.ready" 10 "True" && js workspace "(__ws.show('$project'), 1)" >/dev/null \
   && until_has workspace "eval document.querySelectorAll('.pane:not([hidden])').length" 5 "$panes" \
-  && pass "closing the workspace window leaves the notch; it comes back with its workspace" || fail "close and show the window"
+  && pass "closing the workspace window leaves the status menu; it comes back with its workspace" || fail "close and show the window"
 layout=$(ask workspace "eval JSON.stringify(__ws.layout('$project'))")
 panes=$(ask workspace "eval __ws.L.panes(__ws.layout('$project')).length")
 running=$(ask workspace "eval [...__ws.records.terminals.values()].filter(t=>t.state==='running').length")

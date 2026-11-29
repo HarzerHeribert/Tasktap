@@ -8,7 +8,7 @@
 #   host/scripts/gpu.sh --print-powermetrics   the command the owner starts first in a second window, with his
 #                                              password: the graphics power
 #   host/scripts/gpu.sh --rest                 the proof alone: the floor and the app at rest (Home with and without
-#                                              the caret, the notch); fails when the app at rest draws
+#                                              the caret); fails when the app at rest draws
 #   host/scripts/gpu.sh --dry-run              starts nothing: whether a round could start now, the floor for five
 #                                              seconds, what it would measure and for how long
 #   host/scripts/gpu.sh --rehearse             every state for five seconds, to prove the round's mechanics on a Mac in

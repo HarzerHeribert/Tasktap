@@ -20,7 +20,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { cap, followSpeech, takeDrawing } from '../capture.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
 import { LevelVoice } from '../speech/level.ts';
-import { audio, live, loudness, recording, talk } from '../speech/record.ts';
+import { audio, begin, cancel, end, live, loudness, recording, talk } from '../speech/record.ts';
 import { I, Key, Mark, plural } from '../ui.tsx';
 import { COMMANDS, commands, hit, keyName, recorder, tip, watchLayout } from '../keys.ts';
 import { mac, shownPath, titled } from '../system.ts';
@@ -476,7 +476,7 @@ function toQuestion(id: string) {
   }
 
 }
-/** Where the host, or the notch through it, sends the window: a session's terminal, a part of Settings, a waiting
+/** Where the host sends the window: a session's terminal, a part of Settings, a waiting
  *  question, or the capture key's field for a window made for it. */
 let pendingDestination: string | undefined;
 function arrive(at: string) {
@@ -501,6 +501,13 @@ function arrive(at: string) {
     show(project);
   }
   else if (at.startsWith('result:') || at.startsWith('report:')) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
+  else if (at.startsWith('terminal:')) {
+    // “Terminals first”. The status menu can arrive while the window is covered.
+    // Give an already attached terminal the caret even before its next animation frame.
+    const id = at.slice(9);
+    dismiss();
+    if (focusSession(id,at) && current()?.id === id) focus(engines.get(id)?.term.textarea);
+  }
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
   else if (at.startsWith('capture:')) captureKey();
   else if (at.startsWith('draw:tasktap.draw.')) void takeDrawing(at.slice(5)).then(drawing => openPad(drawing.project, drawing.intent), fail);
@@ -539,15 +546,37 @@ function followWhere(w: Partial<Where>) {
   redraw();
   if (here && !was) (greet(region || 'main'), refresh());
 }
-void listen<{ do: string; at?: string; id?: string; low?: boolean; url?: string; over?: string; down?: string; max?: boolean; out?: string[]; back?: string | null }>('ui', ({ payload }) => {
-  if (payload.do === 'focus' && payload.at) arrive(payload.at);
+// “Terminals first”. A tap opens New task. Holding the global shortcut starts
+// voice in this workspace while the other application keeps the keyboard.
+let held = false, speaking = false, holdTimer = 0;
+function backgroundKey(down: boolean, talkOnly: boolean) {
+  if (down === held) return;
+  held = down;
+  if (down) {
+    holdTimer = window.setTimeout(() => {
+      speaking = true;
+      if (talk.id) cancel();
+      const project = records.projects.get(localStorage.getItem('tasktap.lastProject') ?? '');
+      void begin({kind:'thought', id:uuid7(), text:'', source:'voice', strokes:[],
+        ...(project?.open && project.kind === 'folder' ? {project_id:project.id} : {mode:'note'})},null);
+    },180);
+  } else {
+    clearTimeout(holdTimer);
+    if (speaking) end();
+    else if (!talkOnly) void call('host.show',{surface:'workspace',at:'capture:new-task'}).catch(fail);
+    speaking = false;
+  }
+}
+void listen<{ do: string; talk?: boolean; at?: string; id?: string; low?: boolean; url?: string; over?: string; down?: string; max?: boolean; out?: string[]; back?: string | null }>('ui', ({ payload }) => {
+  if (payload.do === 'capture-down' || payload.do === 'capture-up') backgroundKey(payload.do === 'capture-down', payload.talk === true);
+  else if (payload.do === 'focus' && payload.at) arrive(payload.at);
   // What the pointer does on the caption buttons, and whether the window is maximised (Windows).
   else if (payload.do === 'caption') captionSaid(payload);
   // A preview's frame tried to leave this machine: the host stopped it, and the person is offered the address.
   else if (payload.do === 'stopped' && payload.url) stop(payload.url);
   else if (payload.do === 'menu' && payload.id) command(payload.id === 'split-right' ? 'board-or-split' : payload.id);
   // The capture key, with this window in front or brought there: the caret goes where a thought is typed. (Its own
-  // word: every page hears what the host says to any page, and `capture` is the notch's.)
+  // The host sends the command to the selected workspace only.
   else if (payload.do === 'capture-key') captureKey();
   // Where Tasktap shows itself changed: the window came in front or went behind, or the question moved.
   else if (payload.do === 'where') followWhere(payload as unknown as Partial<Where>);

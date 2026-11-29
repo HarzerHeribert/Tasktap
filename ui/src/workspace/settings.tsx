@@ -6,21 +6,17 @@ import { Failed, Loading } from '../signs/index.tsx';
 // reads by itself and names what the person decides, and the answer readable at a glance with its options completing the
 // label's sentence. What changes for them is its hint, one sentence in plain words, said in the foot of the window while
 // the row has the pointer or the keyboard and nowhere else; a problem says what to do, and stays in the row.
-// Every choice the core keeps is a preference (`prefs`), written at once, so the notch and the workspace both follow;
+// Every choice the core keeps is a preference (`prefs`), written at once, so all open windows follow;
 // nothing is shown that the core cannot keep.
 import { getVersion } from '@tauri-apps/api/app';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { MotionAmbient, MotionPalette, MotionStyle, Shortcut, TextSize } from '../../../core/proto/protocol.ts';
+import type { MotionAmbient, Shortcut, TextSize } from '../../../core/proto/protocol.ts';
 import type { HostLogin } from '../client.ts';
 import { type Answering, TALK, answerUsual, hit, keyName, recorder, tip } from '../keys.ts';
 import { serves, talkKey } from '../page.ts';
-import { CALM, HERE, KEPT, KEYS_KEPT, MICROPHONE, mac } from '../system.ts';
-import { setVoice } from '../motion/engine.ts';
-import { Motion, lookOf } from '../motion/motion.tsx';
-import { stops } from '../motion/palette.ts';
+import { CALM, HERE, KEPT, KEYS_KEPT, mac } from '../system.ts';
 import { ready as hearsHere } from '../speech/local.ts';
-import { Voice } from '../motion/voice.ts';
 import { I, Key } from '../ui.tsx';
 import { BehaviourPane } from './behaviour.tsx';
 import { AgentsPane } from './agents.tsx';
@@ -47,9 +43,7 @@ function go(at: Section, byKey = false) {
   redraw();
 }
 
-const styles: [MotionStyle, string][] = [['slats', 'Slats'], ['glyphs', 'Glyphs'], ['resonator', 'Resonator']];
-const palettes: [MotionPalette, string][] = [['chrome', 'Chrome'], ['chromatic', 'Chromatic'], ['warm', 'Warm'], ['cool', 'Cool'], ['custom', 'Custom']];
-const effects: [MotionAmbient, string][] = [['off', 'Off'], ['still', 'Still'], ['breathing', 'Full']];
+const effects: [MotionAmbient, string][] = [['still', 'Still'], ['breathing', 'Full']];
 // Sizes whose cells differ by a whole pixel in the Default face.
 const sizes: [number, string][] = [12, 14, 15, 16, 18].map((n) => [n, String(n)]);
 const heights: [number, string][] = [[100, '1.0'], [110, '1.1'], [120, '1.2'], [130, '1.3']];
@@ -87,7 +81,6 @@ function ReadFailure({ name, retry }: { name: string; retry: () => void }) {
 const readCapture = () => call('host.capture_key', {});
 const readLogin = () => call('host.login', {});
 const readAnswers = () => call('host.answer_key', {});
-const readDisplays = () => call('host.tab', {});
 /** What a row of a global key says in a copy that takes none, in place of its recorder. */
 const NO_KEYS = 'This copy is Tasktap Review, which takes no keys from other apps, so they stay your own Tasktap’s.';
 const LOGIN = 'Open Tasktap when the computer starts';
@@ -96,18 +89,19 @@ const NOT_HERE: Record<Extract<HostLogin, { state: 'unavailable' }>['why'], stri
   review: 'This copy is Tasktap Review, which never opens by itself; your own Tasktap can.',
   check: 'This copy runs for a check, so it never opens by itself.',
   unsigned: 'Only a signed Tasktap app can open when you log in, and this copy is not one; the Tasktap you install can.',
+  unsupported: 'Opening at login is unavailable on Linux.',
   uninstalled: 'Only the Tasktap its installer put in place can open when you sign in, and this copy is not that one.',
 };
 /** The row: a switch, read back from the system after every change; on a Mac, macOS may first ask the person to allow
  *  it in Login Items, which the row opens. What the system refuses is said under it. */
-function LoginRow({ tabOff }: { tabOff: boolean }) {
+function LoginRow() {
   const { value: login, set: keep, failed, retry } = useSetting(readLogin);
   const [said, say] = useState('');
   if (failed) return <ReadFailure name="login status" retry={retry} />;
   if (!login) return null;
   const set = (on: boolean) => void call('host.login', { on }).then((r) => (keep(r), say('')), (e: unknown) => say(sentence(e instanceof Error ? e.message : String(e))));
   const err = said && <Failed as="span" class="v">{said}</Failed>;
-  if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Tasktap Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Tasktap app', uninstalled: 'Requires an installed copy of Tasktap'}[login.why]}</span>{err}</Row>;
+  if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Tasktap Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Tasktap app', uninstalled: 'Requires an installed copy of Tasktap', unsupported: 'Unavailable on Linux'}[login.why]}</span>{err}</Row>;
   const toggle = <Switch on={login.state !== 'off'} name={LOGIN} set={set} />;
   if (login.state === 'approve') {
     return (
@@ -117,9 +111,7 @@ function LoginRow({ tabOff }: { tabOff: boolean }) {
       </Row>
     );
   }
-  const only = mac ? 'only the notch' : tabOff ? 'only its icon' : 'only its tab and icon';
-  const hint = mac ? `When you log in, Tasktap opens without a window, ${only}, so its keys work at once; System Settings lists it under Login Items.`
-    : `When you sign in, Tasktap opens without a window, ${only}, so its keys work at once; Windows lists it under Startup apps.`;
+  const hint = mac ? 'Tasktap’s menu bar icon and shortcuts become available at login.' : 'Tasktap’s tray icon and shortcuts become available at sign-in.';
   return <Row name={LOGIN} hint={hint}>{toggle}{err}</Row>;
 }
 
@@ -128,44 +120,7 @@ const ANSWER_ROWS: [Answering, string, string][] = [
   ['yes', 'Key to answer Yes, from any app', 'Answers Yes to the waiting question'],
   ['no', 'Key to answer No, from any app', 'Answers No to the waiting question'],
 ];
-/** A display as Windows numbers it: its own name there is `\\.\DISPLAY2`. */
-const displayName = (name: string) => name.replace(/^\\\\\.\\DISPLAY(\d+)$/, 'Display $1');
 const same = (a: Shortcut | null, b: Shortcut | null) => JSON.stringify(a && [a.control, a.alt, a.shift, a.meta, a.code]) === JSON.stringify(b && [b.control, b.alt, b.shift, b.meta, b.code]);
-
-// The microphone, only between the person's two clicks and only while Appearance is shown. Nothing is recorded.
-let trial: Voice | null = null;
-let asking = false;
-let said = '';
-function stopTrial() {
-  trial?.close();
-  trial = null;
-  setVoice(null);
-  ui.voice = false;
-  redraw();
-}
-async function toggleTrial() {
-  if (trial) return stopTrial();
-  if (asking) return;
-  asking = true;
-  said = '';
-  redraw();
-  try {
-    const v = await Voice.microphone();
-    if (ui.sheet?.kind !== 'settings' || ui.sheet.at !== 'appearance') v.close();
-    else {
-      trial = v;
-      v.onend = stopTrial;
-      setVoice(v);
-      ui.voice = true;
-    }
-  } catch (e) {
-    said = e instanceof DOMException && e.name === 'NotAllowedError'
-      ? `The microphone was not allowed. Tasktap can be allowed in ${MICROPHONE}.`
-      : e instanceof Error ? e.message : String(e);
-  }
-  asking = false;
-  redraw();
-}
 
 /** How a thought gets in and what happens to it once it is sent: the key from any app first, whether Tasktap opens when
  *  the computer starts (the key does nothing until it runs), the keys that answer a question from any app, then where
@@ -173,30 +128,24 @@ async function toggleTrial() {
 function ThoughtsPane() {
 
   const sends = pref('return_sends'), days = pref('keep_days'), stored = pref('capture_key');
-  const globalKey = useSetting(readCapture), answerKeys = useSetting(readAnswers), display = useSetting(readDisplays, !mac);
+  const globalKey = useSetting(readCapture), answerKeys = useSetting(readAnswers);
   const capture = globalKey.value?.key, takes = globalKey.value?.takes !== false;
-  const answers = answerKeys.value, tab = display.value;
+  const answers = answerKeys.value;
   const setCapture = (key: Shortcut | null) => call('host.capture_key', { key }).then(globalKey.set);
   const setAnswer = (which: Answering) => (key: Shortcut | null) => call('host.answer_key', { which, key }).then(answerKeys.set);
-  const setTab = (name: string) => call('host.tab', { display: name }).then(display.set, fail);
-  const places: [string, string][] = !tab ? [] : [['main', 'Main display'], ['pointer', 'Where you last opened it'],
-    ...(tab.displays.length > 1 || !['main', 'pointer', 'off'].includes(tab.display)
-      ? [...new Set([...tab.displays.map((d) => d.name), ...(['main', 'pointer', 'off'].includes(tab.display) ? [] : [tab.display])])].map((name): [string, string] => [name, displayName(name)])
-      : []),
-    ['off', 'None']];
   // The stored key is not the one in use: the system refused it when the app started.
   const lost = capture !== undefined && stored && !same(stored, capture);
-  const KEY = 'Key to start a task, from any app', TAB = 'Display that shows Tasktap’s tab', ENDS = `${RETURN} key when writing a task`;
+  const KEY = 'Key to start a task, from any app', ENDS = `${RETURN} key when writing a task`;
   const DELETE = 'Delete finished tasks after';
 
   return (
     <>
       {globalKey.failed ? <ReadFailure name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
         : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Tasktap; record a different one.`
-          : !mac && tab?.display === 'off' ? 'Press the key to open New task.' : 'Tap the key to open New task. Hold the key in another app to speak.'}>
+          : 'Tap the key to open New task. Hold the key in another app to speak.'}>
         {capture !== undefined && <Recorder name={KEY} value={capture} own={!!stored} usual={USUAL} set={setCapture} />}
       </Row>}
-      <LoginRow tabOff={tab?.display === 'off'} />
+      <LoginRow />
       {answerKeys.failed && <ReadFailure name="the answer keys" retry={answerKeys.retry} />}
       {answers && ANSWER_ROWS.map(([which, name, hint]) => (
         answers.takes !== false && takes ? (
@@ -205,15 +154,6 @@ function ThoughtsPane() {
           </Row>
         ) : <Row key={which} name={name} hint={NO_KEYS}><span class="v">None for this copy</span></Row>
       ))}
-      {display.failed && <ReadFailure name="the Windows display" retry={display.retry} />}
-      {tab && (
-        <Row name={TAB} hint={tab.display === 'off' ? 'No tab: the key brings Tasktap’s window forward, and its icon stays in the notification area.'
-          : tab.display === 'main' ? 'The tab hangs at the top of the main display, and the key opens it on the display the pointer is on.'
-            : tab.display === 'pointer' ? 'The tab stays on the display where the key last opened it.'
-              : `The tab hangs on ${displayName(tab.display)}, and on the main display while that one is not connected.`}>
-          <Choice name={TAB} value={tab.display} all={places} set={setTab} />
-        </Row>
-      )}
       <Row name={ENDS} hint={`${sends ? `Shift${mac ? '-' : '+'}${RETURN} starts a new line instead` : `${mac ? 'Command-Return' : 'Ctrl+Enter'} sends it`}; in a reply to an agent, ${RETURN} always sends.`}>
         <Choice name={ENDS} value={sends} all={returns} set={(v) => setPref({ id: 'return_sends', patch: v })} />
       </Row>
@@ -226,7 +166,7 @@ function ThoughtsPane() {
 }
 
 /** How voice becomes text (consent.tsx), and the key held to talk: stored as the preference it is, which the core
- *  holds to the rule of a shortcut. It is the page's own key, heard only while Tasktap has the keyboard. */
+ *  holds to the rule of a shortcut. The focused field hears the key locally, and the host hears it while another app has the keyboard. */
 function VoicePane() {
   // Through the host, as every key a person records: one another app holds would never reach Tasktap (keys.rs).
   const setTalk = (key: Shortcut | null) => call('host.talk_key', { key });
@@ -234,7 +174,7 @@ function VoicePane() {
   return (
     <>
       <Speech />
-      <Row name={TALKS} hint={set ? 'In Tasktap only: in an empty field, letting go sends your words as a task (E first keeps them to edit); elsewhere they are typed.'
+      <Row name={TALKS} hint={set ? 'The talk key starts a spoken task from another app and dictates into the focused field in Tasktap.'
         : 'Voice is not set up yet: choose above where your speech becomes text.'}>
         <Recorder name={TALKS} value={talkKey()} own={!!pref('talk_key')} usual={TALK} set={setTalk} />
       </Row>
@@ -242,38 +182,15 @@ function VoicePane() {
   );
 }
 
-/** The microphone trial shows the selected form responding to the live level. */
+/** “Terminals first”. Appearance sets the type and motion of the workspace. */
 function AppearancePane() {
-  const look = lookOf(records.prefs);
-  // Leaving the section, or the sheet, ends the trial there and then (not after the next frame, which a window not
-  // drawn may be long without).
-  useLayoutEffect(() => () => void (trial && stopTrial()), []);
   return (
     <>
       <Row name="Text size" hint="Of everything but a terminal, which has its own.">
         <Choice name="Text size" value={pref('text_size')} all={texts} set={(v) => setPref({ id: 'text_size', patch: v })} />
       </Row>
-      <Row name="Form"><Choice name="Form" value={look.style} all={styles} set={(v) => setPref({ id: 'motion_style', patch: v })} /></Row>
-      <Row name="Colour">
-        <Choice name="Colour" value={look.palette} all={palettes.map(([id, name]) => [id, <><i class="sw" style={{ background: `linear-gradient(90deg,${stops(id, look.hue)})` }} />{name}</>])} set={patch => setPref({id:"motion_palette", patch})} />
-        {look.palette === 'custom' && (
-          <input class="hue" type="range" min={0} max={359} aria-label="Hue" defaultValue={String(look.hue)} style={{ '--hue': look.hue }}
-            onInput={(e) => setPref({ id: 'motion_hue', patch: Number(e.currentTarget.value) })} />
-        )}
-      </Row>
-      <Row name="Lumen" hint="Coloured light behind the form and a beam across it.">
-        <Switch on={look.lumen} name="Lumen" set={(on) => setPref({ id: 'motion_lumen', patch: on })} />
-      </Row>
-      <Row name="Effects" hint={`Full animates the agent marks and the motion preview. Still holds the preview in place. Off hides the preview. ${CALM}, Full behaves as Still.`}>
-        <Choice name="Effects" value={pref('motion_ambient')} all={effects} set={(v) => setPref({ id: 'motion_ambient', patch: v })} />
-      </Row>
-      <Row name="Microphone" hint="The form listens while this is on and this sheet is open. Nothing is recorded or sent anywhere.">
-        {/* Quiet while the system asks, and keeps the keyboard: a disabled key would drop it to the page. */}
-        <button type="button" class={asking ? 'btn is-off' : 'btn'} aria-pressed={!!trial} aria-disabled={asking} onClick={() => void toggleTrial()}>
-          {trial ? 'Stop listening' : 'Try with the microphone'}
-        </button>
-        {trial && <Motion class="preview" look={look} state="listening" />}
-        {said && <Failed as="span" class="v">{said}</Failed>}
+      <Row name="Effects" hint={`Full animates workspace changes and working agent marks. Still keeps them stationary. ${CALM}, Full behaves as Still.`}>
+        <Choice name="Effects" value={pref('motion_ambient') === 'off' ? 'still' : pref('motion_ambient')} all={effects} set={(v) => setPref({ id: 'motion_ambient', patch: v })} />
       </Row>
     </>
   );

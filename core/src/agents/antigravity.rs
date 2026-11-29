@@ -235,7 +235,7 @@ impl Agent for Antigravity {
         "agy"
     }
 
-    /// What it asks, it asks in its terminal: the notch shows it and the
+    /// What it asks, it asks in its terminal: the workspace shows it and the
     /// person answers there.
     fn caps(&self) -> Caps {
         Caps {

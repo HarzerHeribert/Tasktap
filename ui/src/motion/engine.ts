@@ -1,8 +1,8 @@
 import { duration } from './timing.ts';
 // The motion: the lab's styles drawn live into the views of a page, with one WebGL 2 context for all of them. A view
-// is an element the engine fills with a canvas, told what to show: a look (style, palette, Lumen), a state, how many
+// is an element the engine fills with a canvas, told what to show: a drawing, a state, how many
 // pixels to draw per device pixel, how bright the metal is, and where the words are that it must keep clear. States
-// blend as the lab blends them (0.3 s), and so does Lumen when it is switched. A frame is drawn only while something
+// blend as the lab blends them (0.3 s). A frame is drawn only while something
 // moves: a settled idle, done or failed, Reduce Motion with nothing changing, a view out of sight, an inactive view
 // and a hidden page draw nothing at all, and with no view ever shown no context is made. All of its timing is time
 // passed, never a count of frames, so it runs alike on every display, whatever its rate and however that varies.
@@ -14,13 +14,12 @@ import { duration } from './timing.ts';
 // The largest primary view draws into the context's own canvas; any other view is a copy (a 2D canvas) of a frame
 // drawn there just before it, as the lab draws its small sizes.
 import { HEAD } from './head.ts';
-import { LUMEN } from './lumen.ts';
 import { pace as cadence } from './pace.ts';
-import { lights, type PaletteId } from './palette.ts';
+import { LIGHTS } from './palette.ts';
 import { STATES, type MotionState } from './state.ts';
 import { STYLES, type Size, type StyleId } from './styles.ts';
 
-export type Look = { style: Exclude<StyleId, 'glyph' | 'mark'>; palette: PaletteId; hue: number; lumen: boolean };
+export type Look = { style: 'slats' };
 export type Options = {
   look: Look;
   /** A picture plays its own audio without replacing the microphone of another view. */
@@ -31,7 +30,7 @@ export type Options = {
   clear?: string;
   pad?: number;
   feather?: number;
-  /** Draws only while true (the notch while it is open). */
+  /** Draws only while true (the workspace while it is open). */
   active?: boolean;
   /** May draw into the context's own canvas rather than be a copy. */
   primary?: boolean;
@@ -84,7 +83,7 @@ const RESULT = 0.88;
 const WAY = 0.8;
 const VERT = '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}';
 const UNI = { res: 2, org: 2, n: 1, irid: 1, dim: 1, light: 1, hoff: 1, aux: 1, ph: '4fv', v: '4fv', w: '4fv', p: '1fv', st: '1fv',
-  sig: '3fv', ta: '3fv', tb: '3fv', bg: '3fv', lm: '4fv', holes: '4fv', gone: '4fv', hole: '4fv', pose: '3fv', was: 2 } as const;
+  sig: '3fv', ta: '3fv', tb: '3fv', bg: '3fv', holes: '4fv', gone: '4fv', hole: '4fv', pose: '3fv', was: 2 } as const;
 /** A pulse (head.ts pulse): the seconds one unit of its clock takes, and the units it lasts until the form's ends
  *  have settled too: it rises in half a unit, falls to nothing in 2.2 more, and reaches the ends 0.9 later. */
 const BEAT = 2, PULSE = 3.6;
@@ -219,7 +218,7 @@ function render(s: Surface, id: StyleId, w: number, h: number, U: Uniforms, wait
  *  the glyphs at the sidebar's foot and in the wiper's wake are made of, and the mark. Null where the page cannot
  *  draw. It waits for the style's program if that is not built yet (`built` says). `light`: the studio as it is over
  *  a light backdrop, where chrome is silver cut by dark reflections. */
-export function still(style: StyleId, look: Look, state: MotionState, size: number, aux: number, phase: number, light = 0): HTMLCanvasElement | null {
+export function still(style: StyleId, state: MotionState, size: number, aux: number, phase: number, light = 0): HTMLCanvasElement | null {
   const S = context(), g = S?.gl;
   if (!S || !g || g.isContextLost()) return null;
   const fb = g.createFramebuffer(), rb = g.createRenderbuffer();
@@ -228,12 +227,12 @@ export function still(style: StyleId, look: Look, state: MotionState, size: numb
     g.bindRenderbuffer(g.RENDERBUFFER, rb);
     g.renderbufferStorage(g.RENDERBUFFER, g.RGBA8, size, size);
     g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, rb);
-    const s = STATES.indexOf(state), P = lights(look.palette, look.hue), st = new Float32Array(7);
+    const s = STATES.indexOf(state), P = LIGHTS, st = new Float32Array(7);
     st[s] = 1;
     // Half the palette's iridescence: an object this small in full colour reads as coloured, not as metal.
     render(S, style, size, size, {
       res: [0, 0], org: [0, 0], n: 1, irid: P.irid * 0.5, dim: DIM[s]!, light, hoff: 0, aux, ph: [phase, 0, 0, 9], p: new Float32Array(8), st, sig: SIGNAL[s]!,
-      ta: P.a, tb: P.b, v: [0, 0, 0, 0.4], w: [0, 0, 0.4, 0], bg: [0, 0, 0], lm: [0, 0, 1, 0], holes: new Float32Array(HOLES * 4), gone: new Float32Array(HOLES * 4), hole: [0, 0, 0, 1], pose: [0, 0, 0], was: [9, 0],
+      ta: P.a, tb: P.b, v: [0, 0, 0, 0.4], w: [0, 0, 0.4, 0], bg: [0, 0, 0], holes: new Float32Array(HOLES * 4), gone: new Float32Array(HOLES * 4), hole: [0, 0, 0, 1], pose: [0, 0, 0], was: [9, 0],
     }, true);
     const px = new Uint8Array(size * size * 4);
     g.readPixels(0, 0, size, size, g.RGBA, g.UNSIGNED_BYTE, px);
@@ -269,7 +268,7 @@ type Key = { at: number; layer: number; sim: ReturnType<View['save']> };
 
 export class View {
   readonly el: HTMLElement;
-  o: Options = { look: { style: 'slats', palette: 'chromatic', hue: 265, lumen: false }, state: 'idle' };
+  o: Options = { look: { style: 'slats' }, state: 'idle' };
   dirty = true;
   /** Pictures of this view the page has drawn: frames and keyframes. */
   drawn = 0;
@@ -289,7 +288,7 @@ export class View {
   private stale = true;
   /** The next change of its words is taken at once, with no fade: they moved, or the view did. */
   private snap = true;
-  // The lab's per-column animation: state weights (and what each follows), seconds in the state, phases, and Lumen's own.
+  // The lab's per-column animation: state weights (and what each follows), seconds in the state and phases.
   private stW = new Float32Array(7);
   private stV = new Float32Array(7);
   /** How much of its pace a calm view's own motion has: 0 at rest. */
@@ -298,8 +297,6 @@ export class View {
   private ph = [0, 0, 0, 9];
   private aux = 0;
   private onz = 0;
-  private lm = 0;
-  private lph = 0;
   /** The pulse passing through a posed view, and the one before it, which may still be settling: when each began
    *  (the view's clock, ms) and its strength; when the next is due; how many there have been; the kick last answered. */
   private pulse = { began: -1e9, strength: 0, was: -1e9, weak: 0, due: 0, n: 0, kick: 0, on: false };
@@ -388,7 +385,6 @@ export class View {
     this.stW.fill(0);
     this.stV.fill(0);
     this.stW[STATES.indexOf(this.o.state)] = this.stV[STATES.indexOf(this.o.state)] = 1;
-    this.lm = this.o.look.lumen ? 1 : 0;
     this.stT = 9;
   }
 
@@ -429,9 +425,6 @@ export class View {
     // A calm view's own motion runs while its state lasts, or for its moment: it gathers way and loses it evenly.
     const to = this.o.pace !== 'calm' ? 1 : +(this.stT < MOMENT[s]! && !(this.o.rest && s < 5) && !reduced.matches);
     this.go += Math.max(-dt / WAY, Math.min(dt / WAY, to - this.go));
-    const d = +this.o.look.lumen - this.lm;
-    if (Math.abs(d) > 0.004) this.moving = true;
-    this.lm += d * (1 - Math.exp(-dt / 0.3));
     // A clearing that has just come in under new words comes in evenly.
     if (this.hole[3]! < 1) (this.hole[3] = Math.min(1, this.hole[3]! + dt / CLEAR)), (this.moving = true);
     this.stT += dt;
@@ -476,20 +469,17 @@ export class View {
   uniforms(adv: number, n: number): Uniforms {
     const now = this.clock;
     adv *= (this.o.tempo ?? 1) * this.go;
-    const C = STYLES[this.o.look.style], P = lights(this.o.look.palette, this.o.look.hue), p = this.p, w = this.stW, r = reduced.matches;
+    const C = STYLES[this.o.look.style], P = LIGHTS, p = this.p, w = this.stW, r = reduced.matches;
     const V = this.o.source ?? voice ?? SILENT;
-    let lp = 0, amb = 0;
     for (let k = 0; k < 8; k++) {
       let x = 0;
       for (let i = 0; i < 7; i++) x += w[i]! * C.p[i]![k]!;
       p[k] = x;
     }
-    for (let i = 0; i < 7; i++) (lp += w[i]! * LUMEN[i]![1]!), (amb += w[i]! * LUMEN[i]![7]!);
     if (!r) {
       this.ph[0]! += adv * p[1]!;
       this.ph[1]! += adv * V.level * p[0]!;
       this.aux += adv * p[7]!;
-      this.lph += adv * lp;
       this.onz += (V.onsets - this.onz) * (1 - Math.exp(-adv / 0.09));
       this.ph[2] = this.onz;
       // In a calm view a question waiting is its two beats at the view's tempo, a slower and gentler insistence,
@@ -512,7 +502,7 @@ export class View {
       res: [0, 0], org: [0, 0], n, irid: P.irid, dim, light: 0, hoff: V.hoff, aux: this.aux, ph: this.ph, p, st: w, sig, ta: P.a, tb: P.b,
       v: [r ? V.slow : V.level, r ? V.slow : V.fast, r ? 0 : V.onset, V.bright],
       w: [r ? V.slow : V.vowel, r ? 0 : V.sib, V.pitch, r ? V.slow : V.activity],
-      bg: [0, 0, 0], lm: [this.lm, this.lph, amb, 0], holes: this.holes, gone: this.gone, hole: this.hole,
+      bg: [0, 0, 0], holes: this.holes, gone: this.gone, hole: this.hole,
       pose: [this.o.pose ?? 0, (now - this.pulse.began) / 1000 / BEAT, this.pulse.strength], was: [(now - this.pulse.was) / 1000 / BEAT, this.pulse.weak],
     };
   }
@@ -726,12 +716,12 @@ export class View {
   }
 
   private save() {
-    return { clock: this.clock, stW: this.stW.slice(), stV: this.stV.slice(), go: this.go, stT: this.stT, ph: this.ph.slice(), aux: this.aux, onz: this.onz, lm: this.lm, lph: this.lph, pulse: { ...this.pulse } };
+    return { clock: this.clock, stW: this.stW.slice(), stV: this.stV.slice(), go: this.go, stT: this.stT, ph: this.ph.slice(), aux: this.aux, onz: this.onz, pulse: { ...this.pulse } };
   }
   private load(s: Key['sim']) {
     this.stW.set(s.stW);
     this.stV.set(s.stV);
-    Object.assign(this, { clock: s.clock, go: s.go, stT: s.stT, ph: s.ph.slice(), aux: s.aux, onz: s.onz, lm: s.lm, lph: s.lph, pulse: { ...s.pulse } });
+    Object.assign(this, { clock: s.clock, go: s.go, stT: s.stT, ph: s.ph.slice(), aux: s.aux, onz: s.onz, pulse: { ...s.pulse } });
   }
 
   /** For the checks: what is on screen at `now`: each picture with its share, and the view's clocks at that moment

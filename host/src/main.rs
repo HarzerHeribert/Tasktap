@@ -1,43 +1,30 @@
 // A window's program on Windows: started from the Start menu it opens no console.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-//! Tasktap: the host, on the Mac and on Windows. It starts the core, gives each page one pass-through to it
-//! (design §12), answers the page's `host.*` calls, places the notch panel (on Windows the tab at the top edge,
-//! with its icon in the notification area) and binds the global shortcuts. Everything else is the core's or the
-//! page's.
+//! Workspace windows, the status menu and global shortcuts for “Terminals first”.
 #[cfg(windows)]
 mod chrome;
 mod core;
-// The tab's window on Windows: what native.rs is to the Mac's notch panel.
-#[cfg(windows)]
-mod edge;
 // Windows shows no frame yet: what holds one to this machine there is not built, so its server is not called.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod frames;
-mod geometry;
 mod keys;
 mod picture;
 // Opening Tasktap when the computer starts: the system's own login item, or Run entry on Windows.
+// Linux has no packaged login integration. Its reply is shared with the tested login model.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 mod login;
 #[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
 mod native;
-mod notch;
-mod notify;
 mod open;
-// Where Tasktap shows itself: the notch, or the window, or a system notification (the plan’s “Home”).
 mod presence;
 mod speech;
 #[rustfmt::skip] // The core owns this shared file and formats it with its rules.
 #[path = "../../core/src/move_gate.rs"]
 mod move_gate;
 mod takeover;
-mod update;
-// Where the tab hangs on a Windows display: arithmetic, tested on every system.
-#[cfg(any(windows, test))]
-mod tab;
-// The notification-area icon: its picture and its words are tested on every system.
-#[cfg(any(windows, test))]
-#[cfg_attr(not(windows), allow(dead_code))]
 mod tray;
+mod update;
 mod workspace;
 
 use crate::core::{Core, Link, Stream};
@@ -50,9 +37,9 @@ use std::time::Instant;
 use tasktap_proto::{QuestionId, Role};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody};
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Emitter, Manager, RunEvent};
 #[cfg(target_os = "macos")]
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, RunEvent};
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
 /// The app's own state. The core and the host's connection to it are there once the core has started, which the
@@ -69,8 +56,7 @@ struct Host {
 /// Which app this is. A build with the `review` feature (only `scripts/build-review.sh` sets it, with
 /// `tauri.review.conf.json` for the bundle's name and identifier) is Tasktap Review: the same app, to try beside the
 /// person's own Tasktap while it runs. It has a data folder of its own, and with it its own core, socket or pipe,
-/// copy of the core and device key; no notch (on Windows no tab until one is chosen in its Settings), since the
-/// person's own is in the same place; and no global key at all, recorded or not, which its pages then name none of.
+/// copy of the core and device key. It leaves the installed app’s global keys available.
 pub(crate) const REVIEW: bool = cfg!(feature = "review");
 pub(crate) const NAME: &str = if REVIEW { "Tasktap Review" } else { "Tasktap" };
 
@@ -245,12 +231,8 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
     let call: Value = serde_json::from_str(frame).unwrap_or_default();
     let (id, args) = (call["id"].clone(), &call["args"]);
     let outcome = match call["name"].as_str().unwrap_or_default() {
-        "host.notch" => {
-            // The notch takes the keyboard for a thought: a capture, at which the updater looks once a day.
-            if args["key"].as_bool() == Some(true) {
-                update::daily(app);
-            }
-            notch::request(app, args);
+        "host.voice_status" => {
+            tray::capture_status(app, args["error"].as_str());
             Ok(Value::Null)
         }
         "host.show" => workspace::show(app, args["at"].as_str()).map(|_| Value::Null).map_err(|e| e.to_string()),
@@ -275,19 +257,17 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
             // Modal to the window that asks: the workspace's, or the tab's, whose sheet stays open behind it.
             #[cfg(windows)]
             Err(_) => {
-                edge::picking(true);
                 presence::pause(workspace::is_window(page));
                 let chosen = native::pick_folder(
                     app.get_webview_window(page).and_then(|w| w.hwnd().ok()).map(|w| w.0 as isize),
                     args["at"].as_str(),
                 );
                 presence::pause(false);
-                edge::picking(false);
                 chosen.map(|folder| json!(folder))
             }
         },
         "host.window" => workspace::window(app, page, args),
-        "host.clipboard" => Ok(json!(native::clipboard(args["text"].as_str(), notch::NOTCH.lock().unwrap().passive))),
+        "host.clipboard" => Ok(json!(native::clipboard(args["text"].as_str(), passive_run()))),
         "host.power" => Ok(json!(native::low_power())),
         // What each key prints in the keyboard layout in use, by its place: a Mac's web view cannot say (keys.ts
         // `watchLayout`); on Windows the page asks its own web view.
@@ -298,7 +278,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
             Some((core, link)) => {
                 let mut roots: Vec<_> = link.folders.lock().unwrap().iter().map(|(_, folder)| folder.clone()).collect();
                 roots.push(core.data.join("worktrees"));
-                return reply_frame(&id, open::open(args, &roots, notch::NOTCH.lock().unwrap().passive));
+                return reply_frame(&id, open::open(args, &roots, passive_run()));
             }
             None => Err(STARTING.into()),
         },
@@ -314,9 +294,6 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         // New versions: what is known, a look (About is shown), or the install the person asked for (update.rs).
         tasktap_proto::HOST_UPDATE => update::call(app, args),
         tasktap_proto::HOST_RESTART => update::restart_installed(app),
-        // Windows: which display the tab hangs on, or none.
-        #[cfg(windows)]
-        "host.tab" => edge::setting(app, args),
         // Where a preview's frame loads a file from (frames.rs): given only once the web view is held to this
         // machine's own addresses.
         "host.frame" if !workspace::confined(page) => Err("The preview frame is unavailable.".into()),
@@ -392,21 +369,14 @@ fn heard(app: &AppHandle, heard: core::Heard) {
     match heard {
         core::Heard::Questions => {
             presence::question(app, asks(app));
-            let open: Vec<String> = match app.state::<Host>().link.get() {
-                Some(link) => link.questions.lock().unwrap().values().map(|q| q.id.clone()).collect(),
-                None => Vec::new(),
-            };
-            notify::settle(&open);
         }
-        core::Heard::Notify(args) => notify::asked(&args),
+        core::Heard::Status(state) => tray::update(app, state),
     }
 }
 
 /// The answer keys are registered only while a question waits, so they take no keys from other
 /// apps the rest of the time (keys.rs). On Windows the icon in the notification area follows the counts.
 fn glance(app: &AppHandle, g: tasktap_proto::Glance) {
-    #[cfg(windows)]
-    tray::set(Some([g.working, g.needs_you, g.done, g.failed]));
     let question = g.question;
     let host = app.state::<Host>();
     let before = std::mem::replace(&mut *host.question.lock().unwrap(), question);
@@ -417,16 +387,11 @@ fn glance(app: &AppHandle, g: tasktap_proto::Glance) {
     }
 }
 
-/// A thought from anywhere: what the capture key does, also from the icon in the notification area (Windows).
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn capture(app: &AppHandle) {
-    pressed(app, presence::Key::Capture);
+fn passive_run() -> bool {
+    std::env::var_os("TASKTAP_PASSIVE").is_some()
 }
 
-/// A key from any app, where the rule sends it (host presence rules): with the window in front the
-/// caret goes to Home's field or New Task opens over what shows, and ⌃⌥J goes to the question in the window; from
-/// another app the notch opens with the keyboard; a question only its terminal answers brings the window to that
-/// terminal on J, Y and N alike; Yes and No are the core's to carry out otherwise, which never answers for the person.
+/// The global shortcut either opens a terminal prompt or starts a task.
 fn pressed(app: &AppHandle, key: presence::Key) {
     // The first capture of a day is when a new version is looked for (update.rs).
     if key == presence::Key::Capture {
@@ -437,30 +402,41 @@ fn pressed(app: &AppHandle, key: presence::Key) {
     match goes {
         presence::Goes::Field => workspace::capture(app, "field"),
         presence::Goes::NewTask => workspace::capture(app, "new-task"),
-        presence::Goes::NotchField => notch::capture(app),
-        presence::Goes::NotchQuestion => notch::answer(app),
         presence::Goes::Question(id) => drop(workspace::show(app, Some(&format!("question:{id}")))),
         presence::Goes::Core(action) => input(app, action),
         presence::Goes::Nothing => {}
     }
 }
 
-// Change 15. Keep both edges of a background capture gesture on the same
-// page, even if focus changes before release. A tap opens New task there.
-static CAPTURE_AT_NOTCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// “Terminals first”: the workspace records a held shortcut without taking focus.
+static BACKGROUND_KEY: Mutex<Option<(Shortcut, bool)>> = Mutex::new(None);
+
+pub fn background_held() -> bool {
+    BACKGROUND_KEY.lock().unwrap().is_some()
+}
 
 fn shortcut_event(app: &AppHandle, key: &Shortcut, state: ShortcutState) {
-    use std::sync::atomic::Ordering;
-    if keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system).as_ref() == Some(key) {
-        if state == ShortcutState::Released && CAPTURE_AT_NOTCH.swap(false, Ordering::SeqCst) {
-            notch::tell(app, json!({"do":"capture-up"}));
+    if state == ShortcutState::Released {
+        let held = {
+            let mut held = BACKGROUND_KEY.lock().unwrap();
+            held.take_if(|(pressed, _)| pressed == key)
+        };
+        if let Some((_, talk)) = held {
+            workspace::background_key(app, false, talk);
+            keys::sync_talk(app, presence::status_front());
+        }
+        return;
+    }
+    let talk = keys::background_talk(key);
+    let capture = keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system).as_ref() == Some(key);
+    if (talk || capture) && !presence::status_front() {
+        if background_held() {
             return;
         }
-        if state == ShortcutState::Pressed && !presence::front() && notch::NOTCH.lock().unwrap().panel != 0 {
-            CAPTURE_AT_NOTCH.store(true, Ordering::SeqCst);
-            notch::tell(app, json!({"do":"capture-down"}));
-            return;
-        }
+        *BACKGROUND_KEY.lock().unwrap() = Some((*key, talk));
+        update::daily(app);
+        workspace::background_key(app, true, talk);
+        return;
     }
     if state == ShortcutState::Pressed {
         shortcut(app, key);
@@ -480,22 +456,6 @@ fn shortcut(app: &AppHandle, shortcut: &Shortcut) {
     }
 }
 
-/// The Mac: whether a full-screen app or a presentation is in front, asked when the system says the space or the app
-/// in front changed, and once more a moment later, since a space takes its time to settle. Never on a timer.
-#[cfg(target_os = "macos")]
-fn full_screen(app: &AppHandle, again: bool) {
-    let panel = notch::NOTCH.try_lock().map(|st| st.panel).unwrap_or(0);
-    presence::full(app, native::full_screen(panel));
-    if again {
-        let handle = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(700));
-            let inner = handle.clone();
-            let _ = handle.run_on_main_thread(move || full_screen(&inner, false));
-        });
-    }
-}
-
 /// The debug channel (TASKTAP_DEBUG=1): one command per line on standard input, so a check can
 /// drive this app through its own process, never through the keyboard or pointer.
 fn command(app: &AppHandle, line: &str) {
@@ -510,11 +470,22 @@ fn command(app: &AppHandle, line: &str) {
         eval(format!("(async()=>{{try{{return await ({expr})}}catch(e){{return 'error: '+e}}}})().then(data=>window.__TAURI_INTERNALS__.invoke('debug_report',{{label:{label:?},data:data??null}}))"))
     };
     match verb {
-        "capture" => notch::capture(app),
-        "answer" => notch::answer(app),
+        "capture" => pressed(app, presence::Key::Capture),
+        "capture-down" => workspace::background_key(app, true, false),
+        "capture-up" => workspace::background_key(app, false, false),
+        "talk-down" | "talk-up" => {
+            let key = keys::TALK.lock().unwrap().as_ref().and_then(keys::system);
+            if let Some(key) = key {
+                shortcut_event(
+                    app,
+                    &key,
+                    if verb == "talk-down" { ShortcutState::Pressed } else { ShortcutState::Released },
+                );
+            }
+        }
+        "answer" => pressed(app, presence::Key::Answer),
         "affirm" => input(app, "answer.affirm"),
         "deny" => input(app, "answer.deny"),
-        "hover" => notch::tell(app, json!({"do": if rest == "in" { "hover-enter" } else { "hover-exit" }})),
         "show" => drop(workspace::show(app, (!rest.is_empty()).then_some(rest))),
         // Size the disposable Review window even when macOS has no active display for restoring its frame.
         "resize" if REVIEW || std::env::var_os("TASKTAP_PASSIVE").is_some() => {
@@ -543,8 +514,6 @@ fn command(app: &AppHandle, line: &str) {
         "where" => match (label, arg) {
             ("front" | "behind", _) => presence::tell(app, Some(label == "front")),
             ("system", _) => presence::tell(app, None),
-            ("full", "on" | "off") => presence::tell_full(app, Some(arg == "on")),
-            ("full", _) => presence::tell_full(app, None),
             _ => log(json!({"event": "where", "state": presence::state()})),
         },
         // `hotkey <capture|j|y|n>`: a key from any app, as the system tells of it.
@@ -557,25 +526,9 @@ fn command(app: &AppHandle, line: &str) {
                 _ => presence::Key::Capture,
             },
         ),
-        // `elsewhere`: a click outside the app, as the Mac's monitor tells of it (Windows: the keyboard went to another
-        // window, as its watch tells of it).
-        #[cfg(target_os = "macos")]
-        "elsewhere" => notch::elsewhere(app),
-        #[cfg(windows)]
-        "elsewhere" => notch::tell(app, json!({"do": "away"})),
-        "menu" => workspace::on_menu(app, rest),
+        "menu" => tray::menu_event(app, rest),
         // `shortcut`: the capture key, as the system tells of it.
-        "shortcut" => {
-            if let Some(key) = keys::CAPTURE.lock().unwrap().as_ref().and_then(keys::system) {
-                shortcut(app, &key)
-            }
-        }
-        // `tab`: what the tab's windows and the icon are now. `tab <display>`: the setting, as Settings sets it.
-        // `fullscreen on|off`: the workspace window over the whole display, as a film or a game is.
-        #[cfg(windows)]
-        "tab" if rest.is_empty() => log(edge::state()),
-        #[cfg(windows)]
-        "tab" => log(json!({"event": "tab", "set": edge::setting(app, &json!({"display": rest}))})),
+        "shortcut" => pressed(app, presence::Key::Capture),
         #[cfg(windows)]
         "fullscreen" => {
             if let Some(window) = app.get_webview_window(workspace::LABEL) {
@@ -593,11 +546,13 @@ fn command(app: &AppHandle, line: &str) {
             let workspace = workspace.and_then(|w| w.ns_window().ok()).map(|w| native::ns_window_number(w as usize));
             #[cfg(windows)]
             let workspace = workspace.and_then(|w| w.hwnd().ok()).map(|w| w.0 as isize);
+            #[cfg(target_os = "linux")]
+            let workspace = workspace.map(|w| w.label().to_owned());
             // The labels of the windows that are open, for a check of the windows of workspaces that are out.
-            let mut windows: Vec<_> = app.webview_windows().into_keys().filter(|l| workspace::is_window(l)).collect();
+            let mut windows: Vec<_> = app.webview_windows().into_keys().collect();
             windows.sort();
             log(
-                json!({"event": "state", "notch": notch::state(), "question": *app.state::<Host>().question.lock().unwrap(),
+                json!({"event": "state", "status": tray::state(), "question": *app.state::<Host>().question.lock().unwrap(),
                 "workspace": workspace, "windows": windows, "where": presence::state()}),
             )
         }
@@ -676,6 +631,7 @@ fn command(app: &AppHandle, line: &str) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn tell_power(app: &AppHandle) {
     let _ = app.emit("ui", json!({"do": "power", "low": native::low_power()}));
 }
@@ -686,6 +642,13 @@ fn data_folder() -> std::path::PathBuf {
         #[cfg(target_os = "macos")]
         None => std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
             .join("Library/Application Support")
+            .join(NAME),
+        #[cfg(target_os = "linux")]
+        None => std::env::var_os("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
+            })
             .join(NAME),
         // The person's own, never roaming: the core's database and its pipe belong to this machine.
         #[cfg(windows)]
@@ -749,6 +712,7 @@ fn main() {
                 update::allow(prefs.checks);
                 keys::talk(prefs.talk);
                 let _ = app.run_on_main_thread(move || {
+                    keys::sync_talk(app, presence::status_front());
                     keys::prefer(app, prefs.capture);
                     keys::answers(app, prefs.answers);
                 });
@@ -791,10 +755,9 @@ fn main() {
             true => PermissionResponse::Allow,
             false => PermissionResponse::Deny,
         })
-        .on_menu_event(|app, event| workspace::on_menu(app, event.id().as_ref()))
+        .on_menu_event(|app, event| tray::menu_event(app, event.id().as_ref()))
         .setup(move |app| {
             let passive = std::env::var_os("TASKTAP_PASSIVE").is_some();
-            notch::NOTCH.lock().unwrap().passive = passive;
             // In the Dock with a menu, as 1.2 was; a passive run (the checks) stays out of both.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(if passive {
@@ -810,61 +773,13 @@ fn main() {
                 native::keep_shortcut_labels();
             }
 
-            // Tauri's own window stays hidden; its web view moves into a real non-activating panel,
-            // shown once the page asks: tao makes every window visible at launch key. Windows has no
-            // counterpart yet, and so no notch page either: there the workspace window is the app. A review
-            // build has none either, as on Windows: the person's own Tasktap has its notch in the same place, and
-            // the capture key, once one is chosen, opens the workspace's.
+            tray::start(app.handle())?;
             #[cfg(target_os = "macos")]
-            if !REVIEW {
-                let window = WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("notch.html".into()))
-                    .with_webview_configuration(native::writing_configuration())
-                    .decorations(false)
-                    .transparent(true)
-                    .shadow(false)
-                    .resizable(false)
-                    .focused(false)
-                    .visible(false)
-                    .accept_first_mouse(true)
-                    .visible_on_all_workspaces(true)
-                    .inner_size(246.0, 54.0)
-                    .build()?;
-                let handle = app.handle().clone();
-                window.with_webview(move |webview| {
-                    native::suppress_writing_button(webview.inner());
-                    native::tab_to_controls(webview.inner());
-                    let mut st = notch::NOTCH.lock().unwrap();
-                    st.panel = native::make_panel(webview.inner() as usize);
-                    notch::position(&handle, &mut st);
-                })?;
-                // A passive run (the checks) is driven by its debug channel alone: the person's own
-                // pointer passing the notch must not open or hold it while a check reads it.
-                // What the system says of where the person is, which decides where Tasktap shows itself
-                // (presence.rs): a full-screen app or a presentation coming or going, a click outside the app or
-                // the panel losing the keyboard. A passive run hears none of it and is told by its check.
-                if !notch::NOTCH.lock().unwrap().passive {
-                    let handle = app.handle().clone();
-                    native::watch_pointer(move || notch::moved(&handle));
-                    let handle = app.handle().clone();
-                    native::watch_spaces(move || full_screen(&handle, true));
-                    full_screen(app.handle(), false);
-                    let (handle, panel) = (app.handle().clone(), notch::NOTCH.lock().unwrap().panel);
-                    native::watch_elsewhere(panel, move || notch::elsewhere(&handle));
-                }
-            }
-            // This app becoming the active one or not (a review build's too, which has no notch: its window is
-            // where it shows itself).
-            #[cfg(target_os = "macos")]
-            if !notch::NOTCH.lock().unwrap().passive {
+            if !passive_run() {
                 let handle = app.handle().clone();
                 native::watch_active(move |active| presence::told(&handle, Some(active), None));
                 presence::told(app.handle(), Some(native::app_active()), None);
             }
-
-            // Windows: the helper window, the icon in the notification area and what says when to hide the tab.
-            // The tab's own window is made once the workspace has drawn (workspace::ready).
-            #[cfg(windows)]
-            edge::start(passive);
 
             #[cfg(target_os = "macos")]
             {
@@ -889,12 +804,9 @@ fn main() {
                 question: Mutex::default(),
             });
             let _ = APP.set(app.handle().clone());
-            // Opened by the system at login: no window, only the notch (on Windows the tab, made now as the window's
-            // first picture would have made it) and the icon. The capture key and the icon bring the window.
             if login::started_at_login() {
+                workspace::prepare_background(app.handle())?;
                 log(json!({"event": "login-start"}));
-                #[cfg(windows)]
-                edge::ready(app.handle());
             } else {
                 workspace::show(app.handle(), None)?;
             }
@@ -930,20 +842,12 @@ fn main() {
         })
         .build(context)
         .expect("Tasktap failed to start");
-    // Closing the workspace never quits: the notch's own (hidden) Tauri window stays open. The
-    // Dock icon brings the workspace back; Quit in the menu ends the app. On Windows the app stays in the
-    // notification area, with or without the tab: its icon brings the workspace back, and Quit in the icon's menu
-    // or Exit in the window's ends it. A check's run has no icon and ends with its last window, as before. A review
-    // build on the Mac has no notch window, so closing the workspace leaves it in the Dock in the same way.
-    #[cfg_attr(windows, allow(unused_variables))]
+    // The status menu stays available after the last workspace closes.
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => drop(workspace::show(app, None)),
-        RunEvent::ExitRequested { code: None, api, .. }
-            if (cfg!(windows) || REVIEW) && !notch::NOTCH.lock().unwrap().passive =>
-        {
-            api.prevent_exit()
-        }
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
         RunEvent::ExitRequested { .. } => {
             // A core still starting is ended: none starts after the app that asked for it has gone. Here already,
             // and not only at the end, since over SSH (no desktop) the event loop is never seen to end.
@@ -953,8 +857,6 @@ fn main() {
         }
         RunEvent::Exit => {
             core::abandon();
-            #[cfg(windows)]
-            edge::end();
             log(json!({"event": "quit"}))
         }
         _ => {}

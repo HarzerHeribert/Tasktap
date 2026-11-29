@@ -11,7 +11,7 @@
 // timer that comes late: its form's phase, its pulse and the seconds in its state may be off by no more than two
 // frames' worth, so nothing stalls, lurches or loses the uneven rhythm of its pulses (which the same generator sets).
 // And, in the workspace page itself in real time, that the layers' real opacities add up to one in every frame.
-// usage: node scripts/carry-check.cjs [--out folder] [--styles slats,glyphs,resonator] [--seconds 36] [--hz 120] [--late ms] [--json file] [--quick]
+// usage: node scripts/carry-check.cjs [--out folder] [--styles slats] [--seconds 36] [--hz 120] [--late ms] [--json file] [--quick]
 //   headless Chromium on the GPU (ui/dist must be built for the last part). --out: slow-motion strips of the worst
 //   moment of each run: the truth, the carried picture and their difference eight times over, refresh by refresh.
 //   --late: every timer fires up to that many ms late. --quick: Slats only, 16 s. Exit status 1 on a failure.
@@ -50,7 +50,7 @@ window.rig = { View, stats };
 </script>`);
   fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
 <iframe src="rig.html" width="${W}" height="${H}" style="border:0;display:block"></iframe><iframe src="rig.html" width="${W}" height="${H}" style="border:0;display:block"></iframe>`);
-  const server = await createServer({ root: dir, configFile: false, logLevel: 'error', server: { port: 0, host: '127.0.0.1', fs: { allow: [root, dir] } } });
+  const server = await createServer({ root: dir, configFile: false, logLevel: 'error', optimizeDeps: { noDiscovery: true, include: [] }, server: { hmr: false, watch: null, port: 0, host: '127.0.0.1', fs: { allow: [root, dir] } } });
   await server.listen();
   return { url: server.resolvedUrls.local[0], close: () => server.close().then(() => fs.rmSync(dir, { recursive: true, force: true })) };
 }
@@ -68,7 +68,7 @@ async function motionFixture(browser, server) {
     const view = new rig.View(el), debug = {state:'idle'};
     function redraw() {
       el.dataset.state = debug.state || 'idle';
-      view.set({look:{style:'slats',palette:'chromatic',hue:265,lumen:false},state:el.dataset.state,
+      view.set({look:{style:'slats'},state:el.dataset.state,
         primary:true,soft:true,pace:'calm',rest:false,pose:1,pulse:1,every:el.dataset.state==='working'?5:0,tempo:0.3});
     }
     window.__motion = {debug,stats:rig.stats,redraw};
@@ -233,7 +233,7 @@ const ADD = (seconds) => new Promise((done) => {
 });
 
 async function main() {
-  const quick = has('--quick'), styles = (quick ? 'slats' : arg('--styles', 'slats,glyphs,resonator')).split(','), seconds = Number(arg('--seconds', quick ? 16 : 36)), hz = Number(arg('--hz', 120));
+  const quick = has('--quick'), styles = (quick ? 'slats' : arg('--styles', 'slats')).split(','), seconds = Number(arg('--seconds', quick ? 16 : 36)), hz = Number(arg('--hz', 120));
   const out = arg('--out', ''), late = Number(arg('--late', 0)), failures = [], rows = [], rows2 = [], json = {};
   if (out) fs.mkdirSync(out, { recursive: true });
   const server = await rigServer(), browser = await chromium.launch({ headless: true, args: GPU });
@@ -252,12 +252,11 @@ async function main() {
       return r;
     };
     const f2 = (x) => x.toFixed(2);
-    for (const style of styles)
-      for (const lumen of [false, true]) {
-        const look = { style, palette: 'chromatic', hue: 265, lumen };
+    for (const style of styles) {
+        const look = { style };
         // Agents working, with its pulses at their own uneven times; and a question waiting, with its two beats.
         for (const [state, o] of [['working', { state: 'working', every: 15 }], ['needs', { state: 'needs', every: 0 }]]) {
-          const name = `${style}${lumen ? ' with Lumen' : ''}, ${state}`, r = await run(name, look, [[0.2, o]], seconds);
+          const name = `${style}, ${state}`, r = await run(name, look, [[0.2, o]], seconds);
           rows.push([name, `${Math.round(r.share * 100)} %`, r.keys.toFixed(1), r.fast.toFixed(0), r.frames.toFixed(1), f2(r.carried.mean), r.carried.p999, r.carried.most, f2(r.moved.mean), r.moved.p999, r.moved.most]);
           if (r.share < 0.8) failures.push(`${name}: the compositor carried it for only ${Math.round(r.share * 100)} % of the time`);
           if (r.carried.p999 > LIMIT.p999(r.moved) || r.carried.mean > LIMIT.mean(r.moved)) failures.push(`${name}: the carried picture is off the truth by ${f2(r.carried.mean)} levels on average and ${r.carried.p999} at the 99.9th percentile (${f2(LIMIT.mean(r.moved))} and ${Math.round(LIMIT.p999(r.moved))} at most: what the truth moves in one refresh)`);
@@ -266,7 +265,7 @@ async function main() {
     // Through changes: work begins, a question comes, is answered, focus sends a pulse, a result arrives, rest. The
     // carried engine goes back and forth between the compositor and the page; its clocks must be the truth's.
     for (const style of styles) {
-      const look = { style, palette: 'chromatic', hue: 265, lumen: false };
+      const look = { style };
       const script = [[0.2, { state: 'working', every: 15 }], [6.13, { state: 'needs', every: 0 }], [11.31, { state: 'working', every: 15 }], [14.07, { kick: 1 }], [17.5, { state: 'done', every: 0 }], [21, { state: 'idle' }]];
       const name = `${style}, through changes${late ? `, timers up to ${late} ms late` : ''}`, r = await run(name, look, script, 23);
       rows2.push([name, `${Math.round(r.share * 100)} %`, f2(r.clocks.phase), f2(r.clocks.pulse), f2(r.clocks.state), f2(r.clocks.jump), f2(r.off.mean), r.off.p999]);

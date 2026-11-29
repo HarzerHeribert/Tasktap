@@ -38,7 +38,7 @@ function switchProject(id:string){
 
 export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { challengePoint?:string; boardPin?:string; question?: string; face?: { part: string; brief?: string } };
 
-// “The picture panel”: Draw on the notch opens the pad in the window. Carry
+// “The picture panel”: Draw on the workspace opens the pad in the window. Carry
 // the sentence and the agent chosen in this Composer, including on first open.
 function draw(project: string | undefined, hooks: Hooks) {
   if (hooks.draw) return hooks.draw(project);
@@ -68,13 +68,13 @@ export async function takeDrawing(key: string): Promise<{project?: string; inten
 
 type Hooks = {
   draw?: (project?: string) => void;
-  /** After the folder panel: the notch takes the keyboard back. */
+  /** After the folder panel: the workspace takes the keyboard back. */
   picked?: () => void;
   /** The sent thought started; the page may put the capture away. */
   started?: () => void;
   /** An agent that cannot run was chosen: the page shows where it is signed in. */
   agents?: (row:HTMLButtonElement) => void;
-  /** Voice is not set up yet: the page leads to where it is (Setup's step in the window, Settings from the notch). */
+  /** Voice is not set up yet: the page leads to where it is (Setup's step in the window, Settings from the workspace). */
   speech?: () => void;
 };
 

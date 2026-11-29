@@ -103,7 +103,7 @@ The plan keeps a mark for "agreed" on each element. Set the mark with `tasktap p
 
 `tasktap project question --at <element> <question>` writes an open question at its element and returns at once. Each `--answer` gives a choice; the board shows the choices as decision shortcuts at the element. A question is plan content: it stands quietly at its element, counts as nothing the person owes and is never amber. A decision written with `decide`, or by the person with the Decision tool, settles the question.
 
-When an agent needs the person's answer before it can go on, it asks in its own terminal, the way its tool asks. The notch and the sidebar show that a terminal waits.
+When an agent needs the person's answer before it can go on, it asks in its own terminal, the way its tool asks. The status icon and the sidebar show that a terminal waits.
 
 ## Pictures
 
@@ -117,7 +117,7 @@ A draw-back is an SVG in the colours of the original scratch. To place numbered 
 <metadata id="tasktap-points">[{"kind":"Misread","x":55,"y":30,"question":"What does the blue bar do?","answers":["Compose a task","Search"]}]</metadata>
 ```
 
-A file ending in `.picture.json` can compare several panels in a single sealed asset. Use one of the kinds Before and after, States, Examples and Sizes and themes. A panel has a name and inline HTML, or a written input and output. An optional frame is window, menu, notch or banner. Native components arrive as captures. The fingerprint covers the entire file, including its panels.
+A file ending in `.picture.json` can compare several panels in a single sealed asset. Use one of the kinds Before and after, States, Examples and Sizes and themes. A panel has a name and inline HTML, or a written input and output. An optional frame is window, menu or banner. Native components arrive as captures. The fingerprint covers the entire file, including its panels.
 
 ```json
 {"kind":"Examples","panels":[{"name":"Rate service down","input":"Exchange €10","output":"Show the last available rate."}]}

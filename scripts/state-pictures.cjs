@@ -33,11 +33,8 @@ async function visit(browser, url, screen, state, prepare, video) {
       (screen === 'pad' ? 'draw' : 'project') +
       (view ? '&focus=review:' + id + '/' + view : '')
     : '';
-  const notch = screen.startsWith('notch');
-  if (notch && state === 'longest')
-    records.prefs.push({id:'speech_by',value:{server:'https://service.test',model:'fixture'},rev:2});
   const page = await open(browser, {
-    label: notch ? 'notch' : 'workspace',
+    label: 'workspace',
     records,
     url,
     query,
@@ -50,29 +47,7 @@ async function visit(browser, url, screen, state, prepare, video) {
   });
   page.setDefaultTimeout(12000);
   try {
-    if (notch) {
-      await page.evaluate(() =>
-        __fake.emit({
-          do: 'geometry',
-          width: 185,
-          height: 32,
-          cutout: true,
-          compact: false,
-          surfaceWidth: 432,
-          surfaceOffset: 0,
-          span: 560,
-          pixel: 2,
-          corner: 10,
-          available: 700,
-          collapsed: false,
-        }),
-      );
-      if (state === 'longest') {
-        await page.evaluate(() => { __speech.talk.source = 'tone'; __fake.emit({do:'capture-down'}); });
-        await page.locator('.notch-voice').waitFor();
-      }
-      await page.waitForTimeout(100);
-    } else if (!query) {
+    if (!query) {
       await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
       if (screen === 'later') await page.evaluate(() => __ws.show('later'));
       else if (screen === 'startup') await page.locator('.deck,.empty-window,.welcome').first().waitFor();
@@ -266,25 +241,6 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
             try {
               for (const width of sizes) {
                 await page.setViewportSize({ width, height: 760 });
-                if (screen.startsWith('notch'))
-                  await page.evaluate(
-                    (w) =>
-                      __fake.emit({
-                        do: 'geometry',
-                        width: 185,
-                        height: 32,
-                        cutout: true,
-                        compact: false,
-                        surfaceWidth: Math.min(w - 16, 432),
-                        surfaceOffset: 0,
-                        span: Math.min(w, 560),
-                        pixel: 2,
-                        corner: 10,
-                        available: 700,
-                        collapsed: false,
-                      }),
-                    width,
-                  );
                 await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
                 // Rule 1. A failure reason can be longer than the normal value.
                 // Check its actual bounds at the narrowest width.

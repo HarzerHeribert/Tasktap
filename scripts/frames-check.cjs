@@ -106,66 +106,28 @@ async function check(browser, url, record) {
     assert.deepEqual(page.errors,[]);
   } finally { await context.close(); }
   records.prefs.push({id:'speech_by',value:{server:'https://service.test',model:'fixture'},rev:3});
-  const notch = await open(browser,{label:'notch',records,url,dpr:1});
+  const background = await open(browser,{label:'workspace',records,url,dpr:1});
   try {
-    await notch.evaluate(()=>__fake.emit({do:'geometry',width:185,height:32,cutout:true,wing:0,corner:8}));
-    await notch.evaluate(()=>__fake.emit({do:'hover-enter'}));
-    const count=notch.locator('.notch-count');
-    await notch.keyboard.press('Tab');
-    await count.locator('.prompt-count').focus();
-    assert(await count.evaluate(el=>{
-      const css=getComputedStyle(el), join=getComputedStyle(el,'::before');
-      return css.borderBottomLeftRadius==='0px' && el.querySelector('button').matches(':focus-visible') && join.width==='8px' && join.pointerEvents==='none';
-    }),'The count joins the housing with its own focus and hit area');
-    await notch.evaluate(()=>__fake.emit({do:'geometry',width:104,height:20,cutout:false,wing:0}));
-    await notch.waitForFunction(()=>!document.querySelector('.notch-count').hasAttribute('data-cutout'));
-    assert(await count.evaluate(el=>getComputedStyle(el).borderBottomLeftRadius===getComputedStyle(el).borderBottomRightRadius),'The free-standing count keeps both corners');
-    await count.locator('.prompt-count').click();
-    assert.deepEqual(await notch.evaluate(()=>__fake.shown),{surface:'workspace',at:'question:'+ids.question});
-    assert.equal(await notch.locator('#sheet,[role=dialog],textarea').count(),0);
-    await notch.evaluate(()=>{__fake.emit({do:'capture-down'});__fake.emit({do:'capture-up'});});
-    await notch.waitForFunction(()=>__fake.shown.at==='capture:new-task');
+    await background.evaluate(()=>{__fake.emit({do:'capture-down'});__fake.emit({do:'capture-up'});});
+    await background.waitForFunction(()=>__fake.shown.at==='capture:new-task');
     if (browser.browserType().name() === 'chromium') {
-      await microphone(notch, {hz:440,gain:0.5});
-      await notch.reload();
-      await notch.locator('.notch-count').waitFor();
-      await notch.evaluate(project => {
+      await microphone(background, {hz:440,gain:0.5});
+      await background.reload();
+      await workspaceReady(background);
+      await background.evaluate(project => {
         localStorage.setItem('tasktap.lastProject', project);
         __fake.emit({do:'capture-down'});
       }, id);
-      await notch.waitForFunction(() => __hears() && __speech.live(), null, {timeout:5000});
-      await notch.getByRole('status').getByText(records.projects.find(p => p.id === id).name).waitFor();
-      await notch.setViewportSize({width:360,height:400});
-      await notch.evaluate(() => __fake.emit({do:'geometry',width:185,height:32,cutout:true,offset:0}));
-      const voiceBox = await notch.getByRole('status').boundingBox();
-      assert(voiceBox.x + voiceBox.width <= 360, 'The voice target stays on the display.');
-      await notch.waitForTimeout(300);
-      await notch.evaluate(() => __fake.emit({do:'capture-up'}));
-      await notch.waitForFunction(() => !__hears());
-      await notch.waitForFunction(() => __fake.records.thoughts.some(t => t.source === 'voice'), null, {timeout:5000});
-      assert.equal(await notch.evaluate(() => __fake.shown?.at),undefined);
-      assert.equal(await notch.evaluate(() => __fake.records.thoughts.find(t => t.source === 'voice').project_id), id);
+      await background.waitForFunction(() => __speech.live(), null, {timeout:5000});
+      await background.waitForTimeout(300);
+      await background.evaluate(() => __fake.emit({do:'capture-up'}));
+      await background.waitForFunction(() => !__speech.live());
+      await background.waitForFunction(() => __fake.records.thoughts.some(t => t.source === 'voice'), null, {timeout:5000});
+      assert.equal(await background.evaluate(() => __fake.shown?.at),undefined);
+      assert.equal(await background.evaluate(() => __fake.records.thoughts.find(t => t.source === 'voice').project_id), id);
     }
-    for (const planItem of [true,false]) {
-      const pending = structuredClone(records);
-      pending.questions = [];
-      const result = {...records.thoughts[0],workdir:null,status:'done',read:false,mode:'ask',reason:null};
-      pending.thoughts = [result];
-      pending.homeNeeds = planItem ? {[id]:[{kind:'picture',key:'picture/timer',title:'Timer',question:null,agent:null}]} : {};
-      const next = await open(browser,{label:'notch',records:pending,url,dpr:1});
-      try {
-        assert.equal(await next.locator('.prompt-count').count(),0);
-        await next.getByRole('button',{name:'Open result for '+result.text}).click();
-        assert.equal(await next.evaluate(() => __fake.shown.at),'report:'+result.id);
-        assert.equal(await next.locator('.needs-you, .home').count(),0);
-      } finally {await next.context().close();}
-    }
-    const quiet = fixture('empty','notch');
-    const idle = await open(browser,{label:'notch',records:quiet.records,url,dpr:1});
-    assert.equal(await idle.locator('button,[role=status]').count(),0);
-    await idle.context().close();
-    assert.deepEqual(notch.errors,[]);
-  } finally {await notch.context().close();}
+    assert.deepEqual(background.errors,[]);
+  } finally {await background.context().close();}
 }
 (async()=>{
   const server=await serve(path.join(root,'ui/dist'));
@@ -185,7 +147,7 @@ async function check(browser, url, record) {
         await check(browser,server.url,false);
         if(engine===chromium && process.argv.includes('--record')) await check(browser,server.url,true);
       } finally {await browser.close();}
-      console.log(engine.name()+' passed the frame, navigation, scrollback, board and notch checks.');
+      console.log(engine.name()+' passed the frame, navigation, scrollback, board and background capture checks.');
     }
   } finally {await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

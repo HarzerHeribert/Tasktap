@@ -1,6 +1,6 @@
 #!/bin/bash
 # host/scripts/measure.sh [runs]: the cost of Tasktap, measured as the rebuild plan measured
-# 1.2's baseline: the workspace open on one idle shell terminal, the notch collapsed. Per run:
+# 1.2's baseline: the workspace open on one idle shell terminal. Per run:
 # launch to the window on screen; top over 60 s (processor use, context switches; wakeups a second)
 # and physical footprint for the host, its WebKit processes and its core. In the first run, after
 # the idle measure: typing delay (30 keys) and a 1.3 MB burst in that terminal. Launches the built

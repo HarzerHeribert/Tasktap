@@ -5,7 +5,7 @@
 # gpu.ps1 run there in the test account's desktop through the tower's desktop helper, and fetches the table and the
 # second-by-second samples into a folder outside the repository.
 #   scripts/winvm/gpu.sh [ref] [--out DIR] [--no-build] [--size window|full] [--effects full,still,off]
-#                        [--lumen on,off] [--states rest,working,...] [--seconds 60]
+#                        [--states rest,working,...] [--seconds 60]
 #   scripts/winvm/gpu.sh --rest        the proof alone (checklist item 35): the floor and the app at rest, a minute
 #                                      each; fails when the page draws a frame, when with no caret or with Tasktap
 #                                      not in front the app uses more than 0.01 % of the graphics processor in any
@@ -19,13 +19,12 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 ref='' out='' build=1 dry=0 rehearse=0 args=''
-usage() { echo 'usage: gpu.sh [ref] [--out DIR] [--no-build] [--size window|full] [--effects full,still,off] [--lumen on,off] [--states rest,working,...] [--seconds 60] [--rest] [--dry-run|--rehearse]' >&2; exit 2; }
+usage() { echo 'usage: gpu.sh [ref] [--out DIR] [--no-build] [--size window|full] [--effects full,still,off] [--states rest,working,...] [--seconds 60] [--rest] [--dry-run|--rehearse]' >&2; exit 2; }
 while (($#)); do
   case $1 in
     --out) [[ $# -ge 2 ]] || usage; out=$2; shift ;;
     --size) [[ $# -ge 2 && $2 =~ ^(window|full)$ ]] || usage; args+=" -Size $2"; shift ;;
     --effects) [[ $# -ge 2 && $2 =~ ^(full|still|off)(,(full|still|off))*$ ]] || usage; args+=" -Effects ${2//,/:}"; shift ;;
-    --lumen) [[ $# -ge 2 && $2 =~ ^(on|off)(,(on|off))?$ ]] || usage; args+=" -Lumen ${2//,/:}"; shift ;;
     --states) [[ $# -ge 2 && $2 =~ ^[a-z,-]+$ ]] || usage; args+=" -States ${2//,/:}"; shift ;;
     --seconds) [[ $# -ge 2 && $2 =~ ^[0-9]+$ ]] || usage; args+=" -Seconds $2"; shift ;;
     --rest) args+=' -States rest:rest-unfocused:rest-behind:tab-rest' ;;

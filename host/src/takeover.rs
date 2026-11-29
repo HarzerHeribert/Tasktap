@@ -152,6 +152,12 @@ fn running() -> bool {
     NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(OLD_ID)).count() > 0
 }
 
+// Tasktap Next was released for macOS and Windows.
+#[cfg(target_os = "linux")]
+fn running() -> bool {
+    false
+}
+
 #[cfg(windows)]
 fn running() -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
@@ -219,4 +225,19 @@ fn a_move_names_only_existing_backups_and_keeps_the_reason_for_a_failed_repair()
     assert!(body.contains("sample: git is not installed"));
     let failed = failure(old, new, "the folder could not be put back").body;
     assert!(failed.contains("Old") && failed.contains("New") && failed.contains("could not be put back"));
+}
+
+#[cfg(target_os = "linux")]
+pub fn tell(words: &Words) {
+    use gtk::prelude::*;
+    let dialog = gtk::MessageDialog::new(
+        None::<&gtk::Window>,
+        gtk::DialogFlags::MODAL,
+        gtk::MessageType::Info,
+        gtk::ButtonsType::Ok,
+        &words.title,
+    );
+    dialog.set_secondary_text(Some(&words.body));
+    dialog.run();
+    dialog.close();
 }

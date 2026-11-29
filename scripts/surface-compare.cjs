@@ -11,7 +11,7 @@ const screens = {
   '05-Renders': ['picture-audio', 'picture-before-and-after', 'picture-examples', 'picture-frames', 'picture-gif', 'picture-html',
     'picture-jpeg', 'picture-local', 'picture-pdf', 'picture-png', 'picture-shader', 'picture-sizes-and-themes', 'picture-states',
     'picture-svg', 'picture-text', 'picture-thumbnail', 'picture-video', 'picture-webp'],
-  '06-Main': ['home', 'notch-needs'],
+  '06-Main': ['startup'],
   '07-Project': ['project', 'settings-projects'],
   '08-Part': ['part-decisions', 'part-flow', 'part-looks', 'part-states'],
   '09-Look': ['look'],

@@ -34,7 +34,7 @@ export function useBoardView(project: string) {
     if (el.dataset.zoom !== String(z) || fitted) {
       el.dataset.zoom = String(z);
       // Let the plane carry small pinch movements. Repainting every caption
-      // at every notch of a wheel costs a frame in WKWebView.
+      // at every wheel tick costs a frame in WKWebView.
       const ratio = z / (detailZoom.current ?? z);
       const log = Math.log2(z);
       if (

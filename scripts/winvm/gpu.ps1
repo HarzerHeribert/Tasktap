@@ -30,8 +30,6 @@ param(
     [ValidateSet('window', 'full')] [string]$Size = 'window',
     # The levels of Settings › Appearance › Effects to measure each state at, in this order.
     [string]$Effects = 'full',
-    # Lumen on, off or both, for the states it changes; empty: as the app starts.
-    [string]$Lumen = '',
     # The states, in the round's order; empty: all of them.
     [string]$States = '',
     [int]$Seconds = 60,
@@ -374,7 +372,7 @@ function Card-Open {
 function Card-Read { $v = [Tasktap.Meter]::Last; if ($v -and [Tasktap.Meter]::Age() -lt 2) { , $v } }
 
 # ——— The states, in the round's order. `window`: the app's window in front and seen (else it is minimised and the
-# tab is what shows); `lumen`: Lumen changes what it draws; `settle`: seconds before the measure (focus entering the
+# tab is what shows); `settle`: seconds before the measure (focus entering the
 # window sends a pulse of 7.2 s); `enter`, `tick` (each second, measured or not), `leave`; `read`: a number read at
 # both ends of the measure, said a second (not `count`, which a table answers with its own number of keys).
 $catalogue = [ordered]@{
@@ -383,12 +381,9 @@ $catalogue = [ordered]@{
     # Tasktap not in front: the round's own Notepad, small in the display's corner beside the app's window, is. Settled
     # as `rest` is: bringing the window in front first sends the pulse of focus, which runs on behind for 7.2 s.
     'rest-behind'  = @{ what = 'at rest on Home, the caret in its field, another program in front beside the window'; window = $true; settle = 10; enter = { Up; Show 'home'; Behind }; leave = { Unbehind } }
-    'tab-rest'     = @{ what = 'the tab at the top edge at rest, the window minimised'; settle = 6; enter = { Down } }
     # Opened as the capture key opens it: told `hover in`, the tab of an app that is not passive folds again at once,
     # since the real pointer is not on it (the tower's round, 2026-11-19).
-    'tab-open'     = @{ what = 'the tab open with the caret in its field, as the capture key opens it, the window minimised'; settle = 3; leave = { Send 'key notch Escape' }
-        enter = { Down; Send 'capture'; Start-Sleep -Seconds 1; if (-not (Tab-Open)) { $script:noted = 'the tab DID NOT OPEN' } } }
-    'sidebar'      = @{ what = 'Home, the sidebar opening and closing: one slide a second'; window = $true; lumen = $true; settle = 3
+    'sidebar'      = @{ what = 'Home, the sidebar opening and closing: one slide a second'; window = $true; settle = 3
         enter = { Up; Show 'home'; $script:slides = 0 }
         tick = { Send "eval workspace (__ws.command('sidebar'), 1)"; $script:slides++ }
         leave = { if ($slides % 2) { Start-Sleep -Milliseconds 400; $null = Js "(__ws.command('sidebar'), 1)" } } }
@@ -396,11 +391,10 @@ $catalogue = [ordered]@{
         enter = { Up; Printing }
         read = { $n = Js "Math.max(0, ...(__ws.text().match(/^\d+(?= a line)/gm) ?? ['0']).map(Number))" 3; if ("$n" -match '^\d+$') { [double]$n } }
         leave = { $null = Js "(__ws.engines.get('$shell')?.term.input('\x03', true), 1)"; Start-Sleep -Seconds 1; $null = Js "(__ws.call('terminal.stop', { id: '$shell' }), 1)"; Show 'home' } }
-    'listening'    = @{ what = 'listening on Home, to the level the checks'' tone makes (no microphone)'; window = $true; lumen = $true; settle = 4; enter = { Up; Show 'home'; Tone $true }; leave = { Tone $false } }
-    'thinking'     = @{ what = 'a thought on its way: placed and held before it starts'; window = $true; lumen = $true; settle = 4; enter = { Up; Held; Show 'home' } }
-    'working'      = @{ what = 'agents working: the fixture agent in its turn'; window = $true; lumen = $true; settle = 4; enter = { Up; Working; Show 'home' } }
-    'question'     = @{ what = 'a question waiting, on Home'; window = $true; lumen = $true; settle = 4; enter = { Up; Asking; Show 'home' } }
-    'tab-question' = @{ what = 'the tab glowing for a question, folded, the window minimised'; lumen = $true; settle = 4; enter = { Asking; Down; Folded } }
+    'listening'    = @{ what = 'listening on Home, to the level the checks'' tone makes (no microphone)'; window = $true; settle = 4; enter = { Up; Show 'home'; Tone $true }; leave = { Tone $false } }
+    'thinking'     = @{ what = 'a thought on its way: placed and held before it starts'; window = $true; settle = 4; enter = { Up; Held; Show 'home' } }
+    'working'      = @{ what = 'agents working: the fixture agent in its turn'; window = $true; settle = 4; enter = { Up; Working; Show 'home' } }
+    'question'     = @{ what = 'a question waiting, on Home'; window = $true; settle = 4; enter = { Up; Asking; Show 'home' } }
 }
 
 # ——— Driving the app through its debug channel (app.ps1), as the smoke script does.
@@ -458,19 +452,6 @@ function Behind {
 function Unbehind {
     if ($notepad -ne [IntPtr]::Zero) { [Tasktap.Meter]::Close($notepad); $script:notepad = [IntPtr]::Zero; Start-Sleep -Milliseconds 500 }
     Remove-Item "$Out\tasktap-gpu-behind-$PID.txt" -ErrorAction SilentlyContinue
-}
-# Whether the tab is open, as the app says; and the tab folded, as Escape folds it: a question may open it by itself.
-function Tab-Open {
-    Send 'state'
-    $state = Until '"event":"state"' 5
-    [bool]($state -and -not (ConvertFrom-Json $state).notch.collapsed)
-}
-function Folded {
-    if (Tab-Open) {
-        Send 'key notch Escape'
-        Start-Sleep -Seconds 1
-        $script:noted = "the tab had opened on the question by itself and was folded$(if (Tab-Open) { ', and it STAYED OPEN' })"
-    }
 }
 # The level the checks' tone gives a recording (a 220 Hz tone swelling three times a second: record.ts), reported ten
 # times a second as the core reports a recording's level. It goes where the core's report goes (the page's records), so
@@ -612,9 +593,9 @@ function Wait($seconds, $tick) { for ($i = 0; $i -lt $seconds; $i++) { Second; i
 # `Measure`: that is Measure-Object's alias, and an alias goes before a function.)
 $rows = [Collections.Generic.List[object]]::new()
 function Page-Now { if ($proc -and -not $proc.HasExited) { Js "[__motion.stats.frames, document.querySelector('.light')?.dataset.state ?? 'none', (c => c ? c.width + 'x' + c.height : 'none')(document.querySelector('.band canvas')), document.querySelectorAll('canvas').length, document.activeElement?.id || document.activeElement?.tagName || 'none']" 3 } }
-function Measure-State($state, $effects, $lumen, $settle, $length = $Seconds) {
+function Measure-State($state, $effects, $settle, $length = $Seconds) {
     $spec = if ($state -eq 'floor') { @{ settle = 0 } } else { $catalogue[$state] }
-    $script:name = "$state $effects$(if ($lumen) { " lumen $lumen" })"
+    $script:name = "$state $effects"
     Wait $settle $spec.tick
     $window = $spec.window -and -not $Rehearse
     $visible = if ($window) { [Tasktap.Meter]::Seen($workspace) } else { 9 }
@@ -637,7 +618,7 @@ function Measure-State($state, $effects, $lumen, $settle, $length = $Seconds) {
     if ($visible -lt 9 -or $visibleAfter -lt 9) { $notes += "COVERED: $visible and $visibleAfter of 9 points seen" }
     if ($c.others -gt 5) { $notes += "another program up to $(F $c.others) % of an engine" }
     $row = [ordered]@{
-        state = $state; effects = $effects; lumen = $lumen; s = $c.n
+        state = $state; effects = $effects; s = $c.n
         app3d = $c.app3d / $n; max3d = $c.max3d; other = $c.other / $n; mb = $c.memory / 1MB; comp = $c.comp / $n
         util = $util; utilsd = $(if ($c.cards) { [Math]::Sqrt([Math]::Max(0, $c.utilsq / $c.cards - $util * $util)) } else { [double]::NaN })
         power = $power; powersd = $(if ($c.cards) { [Math]::Sqrt([Math]::Max(0, $c.powersq / $c.cards - $power * $power)) } else { [double]::NaN })
@@ -647,7 +628,7 @@ function Measure-State($state, $effects, $lumen, $settle, $length = $Seconds) {
     }
     $rows.Add($row)
     Say 'ROW' $name "app 3D $(F $row.app3d 3) % (most $(F $row.max3d 3)), other engines $(F $row.other 3) %, $(F $row.mb) MB; compositor $(F $row.comp 3) %; card $(F $util) %, $(F $power) W; page $(F $frames) frames/s; card P$(F $row.pstate 0), memory $(F $row.memclock 0) MHz; processor $(F $row.cpu 2) % of a core$(if ($row.notes) { "; $($row.notes)" })"
-    if ($state -in 'rest', 'rest-unfocused', 'rest-behind', 'tab-rest') {
+    if ($state -in 'rest', 'rest-unfocused', 'rest-behind') {
         Check-Rest $row $state "$($spec.what), effects $effects"
     }
     $row
@@ -670,13 +651,13 @@ function Check-Rest($row, $state, $what) {
 
 # ——— The table: one row a state, the floor first.
 function Table {
-    $head = '{0,-13} {1,-6} {2,-5} {3,4} {4,8} {5,8} {6,8} {7,7} {8,8} {9,12} {10,14} {11,8} {12,8} {13,7}  {14}' -f 'state', 'effect', 'lumen', 's', 'app 3D%', 'max 3D%', 'other%', 'app MB', 'dwm 3D%', 'card % (+fl)', 'card W (+fl)', 'page f/s', 'P/mem', 'CPU %', 'notes'
+    $head = '{0,-13} {1,-6} {2,4} {3,8} {4,8} {5,8} {6,7} {7,8} {8,12} {9,14} {10,8} {11,8} {12,7}  {13}' -f 'state', 'effect', 's', 'app 3D%', 'max 3D%', 'other%', 'app MB', 'dwm 3D%', 'card % (+fl)', 'card W (+fl)', 'page f/s', 'P/mem', 'CPU %', 'notes'
     $text = @($head, ('-' * $head.Length))
     foreach ($r in $rows) {
         $floor = $r.state -eq 'floor'
         $card = if ($floor) { "$(F $r.util)±$(F $r.utilsd)" } else { "$(F $r.util) ($(if ($idle) { F ($r.util - $idle.util) } else { '-' }))" }
         $watt = if ($floor) { "$(F $r.power)±$(F $r.powersd)" } else { "$(F $r.power) ($(if ($idle) { F ($r.power - $idle.power) } else { '-' }))" }
-        $text += '{0,-13} {1,-6} {2,-5} {3,4} {4,8} {5,8} {6,8} {7,7} {8,8} {9,12} {10,14} {11,8} {12,8} {13,7}  {14}' -f $r.state, $r.effects, $r.lumen, $r.s,
+        $text += '{0,-13} {1,-6} {2,4} {3,8} {4,8} {5,8} {6,7} {7,8} {8,12} {9,14} {10,8} {11,8} {12,7}  {13}' -f $r.state, $r.effects, $r.s,
             $(if ($floor) { '-' } else { F $r.app3d 3 }), $(if ($floor) { '-' } else { F $r.max3d 3 }), $(if ($floor) { '-' } else { F $r.other 3 }), $(if ($floor) { '-' } else { F $r.mb 0 }),
             (F $r.comp 3), $card, $watt, (F $r.frames), "P$(F $r.pstate 0)/$(F $r.memclock 0)", $(if ($floor) { '-' } else { F $r.cpu 2 }), $r.notes
     }
@@ -694,16 +675,14 @@ $unknown = @($chosen | Where-Object { -not $catalogue.Contains($_) })
 if ($unknown) { throw "No such state: $($unknown -join ', '). The states: $($catalogue.Keys -join ', ')" }
 $levels = @($Effects -split '[ ,:]+' | Where-Object { $_ })
 if (@($levels | Where-Object { $_ -notin 'full', 'still', 'off' })) { throw "Effects are full, still or off; not $Effects" }
-$lumens = @($Lumen -split '[ ,:]+' | Where-Object { $_ })
 $plan = [Collections.Generic.List[object]]::new()
 $skipped = @()
 foreach ($state in $catalogue.Keys) {
     if ($chosen -and $state -notin $chosen) { continue }
     if ($Size -eq 'full' -and -not $catalogue[$state].window) { $skipped += $state; continue }
     foreach ($level in $levels) {
-        $applies = $catalogue[$state].lumen -and ($level -ne 'off' -or $state -eq 'tab-question')
         # The focus' pulse is settled once, at the state's first level; a later one needs a moment for the change.
-        foreach ($l in $(if ($lumens -and $applies) { $lumens } else { @('') })) { $plan.Add(@{ state = $state; effects = $level; lumen = $l; settle = $(if ($plan.Count -and $plan[$plan.Count - 1].state -eq $state) { [Math]::Min(3, $catalogue[$state].settle) } else { $catalogue[$state].settle }) }) }
+        $plan.Add(@{ state = $state; effects = $level; settle = $(if ($plan.Count -and $plan[$plan.Count - 1].state -eq $state) { [Math]::Min(3, $catalogue[$state].settle) } else { $catalogue[$state].settle }) })
     }
 }
 # As the tower's rounds take it: the floor, the app's start, each state's minute and settling, and entering each state.
@@ -734,8 +713,8 @@ if ($DryRun) {
         Tell "Windows' counters answer: $($t.Instances) engines of processes; the busiest process now: $(if ($t.TopUse -gt 0) { "$(Who $t.TopPid), $(F $t.TopUse 2) % of its $($t.TopKind) engine" } else { 'none' }); the compositor $(F (Kind $t.Compositor '3D') 2) % of its 3D engine."
     }
     foreach ($need in $needs.Keys) { Tell ('{0,-7} {1}: {2}' -f $(if ($need -in $missing) { 'MISSING' } else { 'there' }), $need, $needs[$need]) }
-    Tell "The round: the floor, then $($plan.Count) states of $Seconds s at the window's size '$Size', effects $($levels -join ', ')$(if ($lumens) { ", Lumen $($lumens -join ', ') where it applies" }): about $([Math]::Ceiling($estimate / 60)) minutes$(if ($estimate -gt 900) { ', OVER the quarter of an hour: a round this long is refused' })."
-    foreach ($p in $plan) { Tell "  $($p.state), effects $($p.effects)$(if ($p.lumen) { ", Lumen $($p.lumen)" }): $($catalogue[$p.state].what)" }
+    Tell "The round: the floor, then $($plan.Count) states of $Seconds s at the window's size '$Size', effects $($levels -join ', '): about $([Math]::Ceiling($estimate / 60)) minutes$(if ($estimate -gt 900) { ', OVER the quarter of an hour: a round this long is refused' })."
+    foreach ($p in $plan) { Tell "  $($p.state), effects $($p.effects): $($catalogue[$p.state].what)" }
     foreach ($s in $skipped) { Tell "  not at full size: $s (the window is minimised for it, so its size changes nothing)" }
     exit [int]($missing.Count -gt 0 -or -not $screen.ready -or -not $source -or ($counters -and -not $remote))
 }
@@ -776,7 +755,7 @@ try {
     Say 'INFO' "commit $at, $triple, $([Environment]::OSVersion.VersionString), session $session$(if ($Rehearse) { ', a REHEARSAL: no desktop and no card, every figure meaningless' })"
     Say 'INFO' "no sound for as long as the round runs: $(Sounds-Off) sounds of this account's for the system's events are off, and its warning beep; both are put back at the end"
     $screen = [Windows.Forms.Screen]::PrimaryScreen
-    Say 'INFO' "the main display: $($screen.Bounds.Width) x $($screen.Bounds.Height) at $([Tasktap.Meter]::Refresh()) Hz; the card read through $(if ($source) { $source } else { 'nothing' }); the compositor is process $dwm; $(if ($lumens) { "Lumen $($lumens -join ', ') where it applies; " })about $([Math]::Ceiling($estimate / 60)) minutes"
+    Say 'INFO' "the main display: $($screen.Bounds.Width) x $($screen.Bounds.Height) at $([Tasktap.Meter]::Refresh()) Hz; the card read through $(if ($source) { $source } else { 'nothing' }); the compositor is process $dwm; about $([Math]::Ceiling($estimate / 60)) minutes"
     foreach ($s in $skipped) { Say 'SKIP' "$s at full size: the window is minimised for it, so its size changes nothing" }
 
     # The floor: the card with no app, and whether another program uses it already (a game): then nothing is measured.
@@ -789,7 +768,7 @@ try {
     }
     # Until the floor is known, the first seconds stand in for it in the watch's rules.
     if ($now) { [Tasktap.Meter]::IdleUtil = $now[0]; [Tasktap.Meter]::IdlePower = $now[1] }
-    $null = Measure-State 'floor' '' '' 0
+    $null = Measure-State 'floor' '' 0
     $floor = $rows[0]
     if ($floor.s -and -not [double]::IsNaN($floor.power)) {
         $idle = @{ util = $floor.util; power = $floor.power; temp = $floor.temp; fan = $floor.fan }
@@ -814,8 +793,7 @@ try {
     # No microphone, whatever happens: in both pages asking for one fails before the system is asked, and the recorder's
     # source is the checks' tone. Nothing in the round asks; this makes sure nothing can.
     $deaf = "(Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => Promise.reject(new DOMException('The graphics round never opens the microphone.', 'NotAllowedError')) }), typeof __speech === 'object' && (__speech.talk.source = 'tone'), String(navigator.mediaDevices.getUserMedia).includes('graphics round'))"
-    if (-not (Has 'typeof __records' 'object' 20 'notch')) { throw 'the tab''s page does not run' }
-    if ("$(Js $deaf 3)" -ne 'true' -or "$(Js $deaf 3 'notch')" -ne 'true') { throw 'the microphone could not be taken away from the app''s pages: nothing is measured' }
+    if ("$(Js $deaf 3)" -ne 'true') { throw 'the microphone could not be taken away from the app''s pages: nothing is measured' }
     Send 'state'
     $state = Until '"event":"state"' 5
     $workspace = if ($state) { [IntPtr][long](ConvertFrom-Json $state).workspace } else { [IntPtr]::Zero }
@@ -843,8 +821,7 @@ try {
             $was = $p.state
         }
         Call 'put' "{`"c`":`"prefs`",`"id`":`"motion_ambient`",`"patch`":`"$(@{ full = 'breathing'; still = 'still'; off = 'off' }[$p.effects])`"}"
-        if ($p.lumen) { Call 'put' "{`"c`":`"prefs`",`"id`":`"motion_lumen`",`"patch`":$(if ($p.lumen -eq 'on') { 'true' } else { 'false' })}" }
-        $null = Measure-State $p.state $p.effects $p.lumen $p.settle
+        $null = Measure-State $p.state $p.effects $p.settle
     }
     if ($was -and $catalogue[$was].leave) { & $catalogue[$was].leave }
     # The floor once more, the app gone: the card's idle power is not one figure (on the tower it sat at 13 W before a
@@ -856,7 +833,7 @@ try {
     if (-not $proc.WaitForExit(10000)) { $proc.Kill($true) }
     Refresh-Ids
     if ($clock.Elapsed.TotalSeconds -lt 860 -or $Rehearse) {
-        $null = Measure-State 'floor' 'after' '' 5 ([Math]::Min(30, $Seconds))
+        $null = Measure-State 'floor' 'after' 5 ([Math]::Min(30, $Seconds))
         $after = $rows[$rows.Count - 1]
         Say 'INFO' "the floor again, the app gone: the card $(F $after.util) % busy, $(F $after.power) ± $(F $after.powersd) W, P$(F $after.pstate 0), memory clock up to $(F $after.memclock 0) MHz, against $(F $floor.power) W and P$(F $floor.pstate 0), $(F $floor.memclock 0) MHz before"
     }

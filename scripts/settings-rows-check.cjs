@@ -106,8 +106,8 @@ async function login(browser, url, system) {
   const asked = () => page.evaluate(() => JSON.stringify(window.__fake.logins.splice(0)));
   expect(await toggle.getAttribute('aria-checked') === 'false' && await asked() === '[{}]', `${at}: off, as the host read it from the system when Thoughts was shown`);
   const hint = await hintOf(page, row);
-  expect(mac ? /^When you log in, Tasktap opens without a window, only the notch, .*System Settings lists it under Login Items\.$/.test(hint)
-    : /^When you sign in, Tasktap opens without a window, only its tab and icon, .*Windows lists it under Startup apps\.$/.test(hint), `${at}: it says what changes: "${hint}"`);
+  expect(mac ? hint === 'Tasktap’s menu bar icon and shortcuts become available at login.'
+    : hint === 'Tasktap’s tray icon and shortcuts become available at sign-in.', 'The login switch names the shortcuts and status icon');
   await click(page, toggle);
   expect(await asked() === JSON.stringify([{ on: true }]) && await toggle.getAttribute('aria-checked') === 'true', `${at}: the pointer turns it on through host.login {on: true}, shown as the system then says`);
   await picture(page, 'thoughts-login-on', system);

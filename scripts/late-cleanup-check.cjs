@@ -58,23 +58,6 @@ const MIC = () => {
   if (typeof MediaDevices === 'function') Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: mic, configurable: true });
   if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: mic }, configurable: true });
 };
-async function trial(browser, url, system) {
-  const at = `${system}, Settings put away while the microphone trial listens`;
-  const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 1, system, init: MIC });
-  await page.evaluate(() => (window.__ws.open({ kind: 'settings', at: 'appearance' }), window.__motion.redraw()));
-  await settled(page);
-  await page.evaluate(() => [...document.querySelectorAll('.set-pane .btn')].find((b) => b.textContent === 'Try with the microphone').click());
-  const on = await page.waitForFunction(() => window.__ws.ui.voice === true && window.__mic, null, { timeout: 5000 }).then(() => true, () => false);
-  expect(on, `${at}: the trial listens`);
-  const off = await page.evaluate(new Function(`return (async () => {
-    window.__ws.dismiss();
-    ${RENDERED}
-    return [window.__ws.ui.voice, ...window.__mic.getTracks().map((t) => t.readyState)].join(' ');
-  })()`));
-  expect(off === 'false ended', `${at}: the microphone is off the moment the sheet goes (listening, track: ${off})`);
-  await done(page, at);
-}
-
 async function leftWhileAsking(browser, url, system) {
   const at = `${system}, returning Home while an agent awaits an answer`;
   const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 1, system });
@@ -118,7 +101,6 @@ async function main() {
       try {
         for (const system of systems) {
           await sectionKeys(browser, server.url, system);
-          await trial(browser, server.url, system);
           await leftWhileAsking(browser, server.url, system);
           await stablePrompt(browser, server.url, system);
         }

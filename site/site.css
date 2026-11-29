@@ -1,9 +1,4 @@
-/* The site is the app's look on a page that scrolls: Instrument (design/ui-directions/NOTES.md). Every colour, size,
-   radius and duration comes from the app's own token file, copied beside this one as app/tokens.css; the parts drawn
-   here (the key, a key cap, the quiet button, the mark, the tabs, an agent's seat) are the app's (ui/src/parts.css,
-   ui/src/workspace/window.css), restated because the app's stylesheets are written for a window that never scrolls.
-   The page adds what a window has no use for: larger type roles and a measure. Nothing here moves by itself: what
-   moves on the product page is the app's chrome and the app's own notch, as the story is scrolled. */
+/* The product and guide use the window’s dark tokens and type roles. */
 :root{
   --f-display:600 clamp(40px,4.8vw,64px)/1.04 var(--ui); --ls-display:-.03em;  /* the page's one headline */
   --f-head:600 clamp(26px,2.9vw,34px)/1.14 var(--ui); --ls-head:-.022em;        /* a section's headline */
@@ -76,7 +71,7 @@ kbd{display:inline-grid;place-items:center;min-width:var(--key-h);height:var(--k
 
 /* ——— the first screen ——— */
 .top{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;column-gap:var(--sp6);max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding:var(--sp6) var(--gut) var(--sp5)}
-.top-text{max-width:620px}
+.top-text{min-width:0;max-width:620px}
 h1{font:var(--f-display);letter-spacing:var(--ls-display);color:var(--fg);text-wrap:balance}
 .lead{margin-top:var(--sp5);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg2);max-width:27em;text-wrap:pretty}
 .fine{font:var(--f-small);color:var(--fg2)}
@@ -95,127 +90,19 @@ h1{font:var(--f-display);letter-spacing:var(--ls-display);color:var(--fg);text-w
 html:not(.js) .copy{display:none}
 .get-top .for-win,.win .get-top .for-mac{display:none}
 .win .get-top .for-win{display:block}
-/* The mark, large: one slab of the app's chrome, drawn by the app's own shader (app/chrome.js). Where the stage is
-   held the live chrome stands exactly on this picture and takes its place. */
-.mark-big{display:none;position:relative;mix-blend-mode:plus-lighter}
-.mark-big::before{content:"";position:absolute;inset:0;background:center/100% 100% no-repeat;filter:blur(2px)}
-/* The chrome's pictures are light on black (the app's motion.css): laid over the page as light, black is clear. The
-   mark's place holds a small picture of the mark from the first paint (app/mark.css, made with the mark's still), which
-   the still covers once it has come and the live chrome takes the place of. */
-.slot.form img,.form-still{mix-blend-mode:plus-lighter}
-.mark-big img{position:relative;width:100%;height:100%}
-html:not(.js) .mark-big{display:block;width:min(42vw,200px);aspect-ratio:320/460;margin-top:var(--sp5)}
-
-/* ——— the story: five chapters, each a few words, the chrome's form of it, and the notch as the app draws it ——— */
-.chrome,.seats,.chapters-nav,.form-still,.notch-still{display:none}
-.chapters{max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding-inline:var(--gut)}
-.chapter{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"text" "form" "shot";row-gap:var(--sp5);padding:clamp(40px,7vw,72px) 0;border-top:1px solid var(--line)}
-.ch-text{grid-area:text}
-.chapter h3{font:var(--f-beat);letter-spacing:var(--ls-display);color:var(--fg);text-wrap:balance}
-/* The keys a chapter has, as the app's caps, each with the few words of what the key does. */
-.caps{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp4);margin-top:var(--sp5);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg2)}
-.caps>span{display:inline-flex;align-items:center;gap:10px;min-width:0}
-.caps kbd{flex:none}
-.caps kbd{min-width:30px;height:30px;margin:0;padding:0 9px;border-radius:var(--r2);font:500 15px/30px var(--ui);vertical-align:0}
-.still{display:contents}
-/* A picture's place is kept before the picture is put in (site.js), at the picture's own shape; the picture fills
-   it, never wider than its place and never larger than it was drawn. */
-/* Nor is a picture ever taller than the window: on a phone turned on its side it is as wide as that height allows. */
-.slot{--tall:calc(100svh - var(--bar) - var(--sp4));display:block;position:relative;width:min(100%,480px,calc(var(--tall) * var(--r)));aspect-ratio:var(--r);margin-inline:auto}
-.slot picture{display:block}
-.slot img{width:100%;height:auto}
-.slot.form{grid-area:form;width:min(100%,560px,calc(var(--tall) * var(--r)))}
-/* What a ring is, as words over the chrome's still, where the rings stand in it: the seats' words, as they are where
-   the chrome is drawn live. Words, so they keep their size when the picture is shown smaller. */
-.labs{position:absolute;inset:0;pointer-events:none}
-.labs>span{position:absolute;left:var(--x);top:var(--y,61%);translate:-50% 0;display:grid;justify-items:center;white-space:nowrap}
-.labs b{font:500 13px/18px var(--mono);color:var(--fg2)}
-.labs .here b{color:var(--fg)}
-.labs em{margin-top:2px;font:var(--f-small);font-style:normal;color:var(--fg3)}
-.labs u{margin-top:4px;font:400 12px/16px var(--mono);color:var(--fg2);text-decoration:none}
-.labs u span{color:var(--fg3)}
-.labs>:nth-child(1){--x:24.29%}.labs>:nth-child(2){--x:50%}.labs>:nth-child(3){--x:75.71%}
-.labs[data-at=ask]>:nth-child(1){--x:19.57%;--y:57.1%}.labs[data-at=ask]>:nth-child(2){--y:63.5%}.labs[data-at=ask]>:nth-child(3){--x:80.43%;--y:57.1%}
-/* The notch hangs from the top edge of a screen: a hairline, and the app's own picture under it. */
-.slot.shot{grid-area:shot}
-.slot.shot::before{content:"";position:absolute;inset:0 calc(50% - 50vw) auto;height:1px;background:var(--line)}
-
-/* ——— held: the visitor's window is the screen. The notch hangs from its top edge at its true size; the chrome
-   stands under it and becomes each chapter's form as the page is scrolled; the chapter's words stand beside it. The
-   page scrolls as any page does: the stage is held by position:sticky, and site.js only reads where the page is. ——— */
-/* The bar is the screen's menu bar while the story is in sight: as high as the notch's housing, the room showing
-   through it, the notch cut into its middle. Past the story it is the page's bar again. */
-.held .bar{position:fixed;left:0;right:0;height:var(--menu);transition:background-color var(--t-sheet)}
-.held.in-story .bar{background:rgb(255 255 255/.035);box-shadow:none}
-/* The stage and the chapters share one place: the chapters give the story its length, the stage is held in it. */
-.held .story{display:grid;grid-template-columns:minmax(0,1fr)}
-.held :is(.stage,.chapters){grid-area:1/1}
-.held .stage{position:sticky;top:0;align-self:start;height:100svh;overflow:clip;background:var(--bg)}
-.held .chrome{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.held .top{position:absolute;inset:0;grid-template-columns:minmax(0,1fr) minmax(240px,.62fr);padding:max(var(--bar),184px) var(--gut) var(--sp6)}
-.held .mark-big{display:block;justify-self:center;height:min(50svh,460px);aspect-ratio:320/460}
-.held .stage.drawn .mark-big{visibility:hidden}
-/* Where the chrome cannot be drawn: the chapter's still of it in the chrome's place, as large as the chrome would be. */
-.held .stage.flat .form-still{display:block;position:absolute;left:var(--mx);top:var(--band);width:calc(var(--unit) * 560 / 120);height:auto;translate:-50% -43.42%;opacity:0;transition:opacity var(--t-sheet)}
-.held .stage.flat.formed .form-still:not(.loading){opacity:1}
-.held .stage.flat .chrome,.held .stage.flat .seat svg{display:none}
-/* The seats' words stand over the still as over the live chrome, and come and go with it. */
-.held .stage.flat .seats{transition:opacity var(--t-sheet)}
-.held .stage.flat:not(.formed) .seats,.held .stage.flat .form-still.loading~.seats{opacity:0}
-/* Scrolled away, the first screen is not seen and takes no pointer; a reader and the keyboard still reach it. */
-.held .stage.gone .top{pointer-events:none}
-.held .stage.gone .top-text{opacity:0}
-.held .stage.gone .mark-big{visibility:hidden}
-/* Where nothing is held the notch's place has no size and shows nothing; its page, once loaded, keeps its own size. */
-.notch{position:absolute;z-index:6;top:0;left:50%;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
-.held .notch{width:480px;height:480px;overflow:visible;visibility:visible;translate:-50% 0}
-.held .notch-still{display:block}
-.notch>*{position:absolute;top:0;left:50%;translate:-50% 0}
-.notch iframe{left:0;translate:none;width:480px;height:480px;border:0;background:none;color-scheme:dark;opacity:0;transition:opacity var(--t-sheet)}
-.notch-still{transition:opacity var(--t-sheet)}
-.notch-still.loading{opacity:0;transition:none}
-.stage.live iframe{opacity:1}
-.stage.live .notch-still{opacity:0}
-/* The count can be pressed before the scroll demonstrates the same action.
-   Only its small hit area crosses the page; the bar's links stay available. It is wide enough for the count of a
-   waiting terminal and the Result key beside it, which the app draws side by side. */
-.held.in-story .bar{pointer-events:none}
-.held.in-story .bar a{pointer-events:auto}
-.stage.live.count-waits .notch iframe{pointer-events:auto;clip-path:inset(0 calc(50% - 64px) calc(100% - 32px))}
-/* A chapter is one step of the page's scroll; its words are held on the screen while the step passes. */
-.held .chapters{max-width:none;padding:var(--beat) 0 calc(100svh - .65 * var(--beat));pointer-events:none}
-.held .chapter{display:block;height:var(--beat);padding:0;border:0;pointer-events:none;scroll-margin-top:calc(-1 * var(--bar) - var(--sp4))}
-.held .still{display:none}
-.held .ch-text{position:fixed;z-index:1;left:max(var(--gut),calc(50vw - var(--site-w) / 2));top:var(--band,62svh);width:var(--words,30vw);translate:0 -50%;opacity:0}
-.held .chapter.on .ch-text{opacity:1}
-.held .chapter h3{font:var(--f-poster)}
-.held.side .chapter h3{font-size:clamp(34px,3.3vw,46px)}
-/* The way past the story: where nothing is held, a line at the story's start; where the stage is held, beside the chapters' list. */
-.skip-story{max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding:0 var(--gut) var(--sp4);font:var(--f-small)}
-.held .skip-story{display:none}
-.past{color:var(--fg2);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
-.past:hover{text-decoration-color:var(--fg2)}
-/* The seats (parts.css .ring-o at rest): a fine circle for each project, where its agent's ring will stand, and what
-   the ring is: the project, its agent, what changed. Laid where the chrome draws the rings (chrome.js `lay`), by
-   transform and opacity alone, so nothing of the page is laid out again as they move. */
-.held .seats{display:block;position:absolute;inset:0;pointer-events:none}
-.seat{position:absolute;left:0;top:0;width:0;height:0;opacity:0}
-.seat>*{position:absolute;left:0;top:0;width:max-content;white-space:nowrap;font-style:normal;text-decoration:none;transform:translate(-50%,74px)}
-.seat svg{left:-101px;top:-101px;width:202px;height:202px;overflow:visible;fill:none;stroke:var(--line2);stroke-width:1px;transform:scale(.6)}
-.seat circle{vector-effect:non-scaling-stroke}
-.seat b{font:500 13px/18px var(--mono);color:var(--fg2)}
-.seat.here b{color:var(--fg)}
-.seat em{font:var(--f-small);color:var(--fg3);opacity:0}
-.seat u{font:400 12px/16px var(--mono);color:var(--fg2);opacity:0}
-.seat u span{color:var(--fg3)}
-/* The chapters, as the app's tabs: flat text, the lit edge on the one in view. */
-.held .chapters-nav{display:flex;align-items:center;gap:2px;position:absolute;left:max(calc(var(--gut) - var(--sp2)),calc(50% - var(--site-w) / 2 - var(--sp2)));bottom:var(--sp4)}
-.chapters-nav a{position:relative;display:inline-flex;align-items:center;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg3);white-space:nowrap}
-.chapters-nav a:hover{background:var(--hover);color:var(--fg)}
-.chapters-nav a:active{background:var(--sel)}
-.chapters-nav [aria-current]{color:var(--fg)}
-.chapters-nav [aria-current]::before{content:"";position:absolute;left:var(--sp2);right:var(--sp2);top:0;height:1px;background:var(--lit)}
-.chapters-nav .past{margin-left:var(--sp4);color:var(--fg2);text-decoration:underline}
+/* “Terminals first”. Each chapter shows the window at its photographed size. */
+.top{min-height:min(66svh,580px);grid-template-columns:minmax(0,1fr) auto}
+.product-mark{width:44px;height:44px;align-self:start;margin-block-start:var(--sp6)}
+.story-links{display:flex;gap:var(--sp4);flex-wrap:wrap}
+.story-links a{color:var(--fg2);padding-block:var(--sp3)}
+.story-links a:hover{color:var(--fg)}
+.chapter{scroll-margin-top:var(--bar);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,464px);align-items:center;gap:var(--sp6);border-top:1px solid var(--line);padding-block:clamp(32px,6vw,72px)}
+.chapter h2{font:var(--f-beat);letter-spacing:var(--ls-display)}
+.chapter p{max-width:36ch;margin-top:var(--sp3);font:var(--f-prose);color:var(--fg2)}
+.chapter picture img{display:block;width:100%;height:auto;max-width:464px;border-radius:var(--r2)}
+.status-mark{display:block;margin-top:var(--sp3)}
+.slot{display:block}
+@media(max-width:700px){.chapter{grid-template-columns:minmax(0,1fr)}.product-mark{display:none}.top{grid-template-columns:minmax(0,1fr)}.chapter picture img{max-width:min(100%,464px)}}
 
 /* ——— Tasktap's own window, once: the workspace with its terminals, as wide as the column, never panned ——— */
 .terminals{margin-top:var(--gap)}
@@ -275,15 +162,6 @@ h2{color:var(--fg);text-wrap:balance}
 .doc .rows dt{font:var(--f-label);color:var(--fg);padding-top:3px}
 
 /* ——— wider and narrower ——— */
-/* A wide window where nothing is held (Reduce Motion, or no way to draw the chrome): the mark beside the headline,
-   and each chapter's words and form beside the notch's picture. */
-@media(min-width:1000px){
-  html:not(.held) .top{grid-template-columns:minmax(0,1fr) auto;min-height:calc(100svh - var(--bar))}
-  html:not(.held) .mark-big{display:block;height:min(50svh,460px);aspect-ratio:320/460;margin-right:clamp(0px,6vw,96px)}
-  html:not(.held) .chapter{grid-template-columns:minmax(0,1fr) 480px;grid-template-areas:"text shot" "form shot";column-gap:clamp(40px,6vw,96px);align-items:start}
-  html:not(.held) .slot.form{margin-inline:0}
-  html:not(.held) .slot.shot::before{inset-inline:0}
-}
 @media(max-width:1135px) and (min-width:1000px){
   :root{--gut:24px}
   .get-top pre{font:var(--f-code)}
@@ -306,12 +184,6 @@ h2{color:var(--fg);text-wrap:balance}
   :root{--bar:48px}
   .top{padding-top:var(--sp5)}
   .lead{font:var(--f-prose);font-size:17px;line-height:26px}
-  /* The narrow picture is the notch's page at a phone's width. */
-  .slot.shot,.slot.form{width:min(100%,328px,calc(var(--tall) * var(--rs)));aspect-ratio:var(--rs)}
-  .labs>span{top:var(--y,62.2%)}
-  .labs b{font-size:12px}
-  .labs>:nth-child(1){--x:22.2%}.labs>:nth-child(3){--x:77.8%}
-  .labs[data-at=ask]>:nth-child(1){--x:17.1%;--y:58.4%}.labs[data-at=ask]>:nth-child(2){--y:64.6%}.labs[data-at=ask]>:nth-child(3){--x:82.9%;--y:58.4%}
   .doc .rows>div{grid-template-columns:minmax(0,1fr)}
   .keys{grid-template-columns:minmax(0,1fr)}
 }
@@ -321,12 +193,6 @@ h2{color:var(--fg);text-wrap:balance}
 }
 @media(max-width:520px){
   .terminals .slot{max-width:390px;aspect-ratio:390/580}
-}
-/* On the narrowest phones the notch's picture keeps its size, so its words stay as large as the app draws them: its
-   empty edges go past the screen's. */
-@media(max-width:367px){
-  .slot.shot{width:328px;margin-inline:calc(50% - 164px)}
-  .chapters{overflow-x:clip}
 }
 /* A phone on its side: Tasktap's window, too, is no taller than the screen. */
 @media(orientation:landscape) and (max-height:520px){
@@ -343,3 +209,10 @@ h2{color:var(--fg);text-wrap:balance}
   .skip-story a,.runs a{padding-block:16px}
 }
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+
+.status-demo{margin-top:var(--sp4)}
+.status-demo summary{display:flex;align-items:center;gap:var(--sp2);width:fit-content;cursor:pointer}
+.status-demo summary .status-mark{margin:0}
+.status-demo button{max-width:100%;white-space:normal;height:auto;margin-top:var(--sp2);padding:var(--sp2);text-align:left}
+.chapter iframe{width:100%;height:340px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg)}
+html:not(.js) .status-demo{display:none}

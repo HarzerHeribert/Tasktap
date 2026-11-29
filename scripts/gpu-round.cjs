@@ -8,7 +8,7 @@
 // What it reads, each second, without a password (scripts/gpu-sample.swift): the graphics processor's utilisation from
 // its own statistics, the graphics and processor time of each of the app's processes, WindowServer's and the busiest
 // other process's graphics time, the frames the page's light drew (`__motion.stats.frames`), the display's refresh
-// rate, and whether the window and the notch are on screen and uncovered. With the owner's help (`--print-powermetrics`
+// rate, and whether the window is on screen and uncovered. With the owner's help (`--print-powermetrics`
 // prints the command he starts in a second window, with his password), also the graphics processor's power as
 // powermetrics reports it, read from its log by time stamp at the end. Its graphics time per process is not read: on
 // this Mac it was 0.00 for every process in every sample of the rounds of 2026-11-20, WindowServer's too while the
@@ -41,16 +41,11 @@ const PASSIVE = !!process.env.GPU_ROUND_PASSIVE;
 // and half again: the app's processes' graphics time (ms a second, the measure's mean, the driver's count) and the
 // graphics processor's power over the floor (mW, judged only with powermetrics' log). Effects Full, and Still and Off
 // where they were measured (rest and working); elsewhere Still and Off are held to Full's. An app figure of 0 is
-// exactly zero in every second, at every level: at rest without the caret and the notch at rest (item 35). The notch
-// at rest and the notch open have no power guard: their power over the floor is within the floor's own noise (-6 mW and 8 mW that
-// day). Windows keeps its own limits (scripts/winvm).
 const GUARDS = {
   rest: { app: 7.4, mW: 231, //                4.904 ms/s, 154 mW
     still: { app: 7.2, mW: 258 }, //           4.803, 172
     off: { app: 7.8, mW: 156 } }, //           5.170, 104
   'rest-unfocused': { app: 0, mW: 89 }, //     0, 59
-  'notch-rest': { app: 0, mW: null }, //       0, -6
-  'notch-open': { app: 7.7, mW: null }, //     5.102, 8 (16 in the round before it: within the floor's own ±15)
   sidebar: { app: 76.6, mW: 1940 }, //         51.086, 1293
   terminal: { app: 37.0, mW: 165 }, //         24.692, 110
   listening: { app: 58.7, mW: 2255 }, //       39.133, 1503
@@ -59,7 +54,6 @@ const GUARDS = {
     still: { app: 5.8, mW: 243 }, //           3.858, 162
     off: { app: 6.1, mW: 156 } }, //           4.080, 104
   question: { app: 50.7, mW: 1952 }, //        33.808, 1301
-  'notch-question': { app: 0.33, mW: 137 }, // 0.221, 91
 };
 const guardOf = (state, effects) => GUARDS[state][effects] ?? GUARDS[state];
 // A floor the round refuses (`--force` overrides). The 1-minute load average counts the threads ready to run: a quiet
@@ -75,7 +69,7 @@ const usage = `usage: host/scripts/gpu.sh [--seconds 60] [--effects full,still,o
                           [--rehearse | --dry-run | --print-powermetrics | --self-test]`;
 const fail = (why) => { console.error(why); process.exit(2); };
 
-// ——— The states, in the round's order. `window`: the app's window in front and seen (else it is closed and the notch
+// ——— The states, in the round's order. `window`: the app's window in front and seen (else it is closed and the status icon
 // is what shows); `settle`: seconds before the measure (focus entering the window sends a pulse of 7.2 s); `still`:
 // at rest, where the page draws no frame (item 35); `enter`, `tick` (each second, measured or not), `leave`; `read`: a
 // number read at both ends of the measure, said a second. What each may cost is in GUARDS.
@@ -84,10 +78,6 @@ const catalogue = {
     enter: async () => { await up(); await view('home'); await js("(document.querySelector('.home #capture-input')?.focus(), 1)"); } },
   'rest-unfocused': { what: 'at rest on Home, nothing running, the caret taken out of its field', window: true, settle: 10, still: true,
     enter: async () => { await up(); await view('home'); await js('(document.activeElement?.blur(), 1)'); } },
-  'notch-rest': { what: 'the notch at rest, the window closed', settle: 6, still: true, enter: async () => down() },
-  'notch-open': { what: 'the notch open with the caret in its field, as the capture key opens it, the window closed', settle: 3,
-    enter: async () => { await down(); send('capture'); await sleep(1000); if (!(await notchOpen())) noted.push('the notch DID NOT OPEN'); },
-    leave: async () => { send('key notch Escape'); await sleep(800); } },
   sidebar: { what: 'Home, the sidebar opening and closing: one slide a second', window: true, settle: 3,
     enter: async () => { await up(); await view('home'); slides = 0; },
     tick: () => { send("eval workspace (__ws.command('sidebar'), 1)"); slides++; },
@@ -109,8 +99,6 @@ const catalogue = {
     enter: async () => { await up(); await working(); await view('home'); } },
   question: { what: 'a question waiting, on Home', window: true, settle: 4,
     enter: async () => { await up(); await asking(); await view('home'); } },
-  'notch-question': { what: 'the notch glowing for a question, folded, the window closed', settle: 4,
-    enter: async () => { await asking(); await down(); await folded(); } },
 };
 
 // ——— Options and the plan.
@@ -124,7 +112,7 @@ function options(argv) {
       case '--effects': o.effects = next().split(','); if (!o.effects.every((e) => ['full', 'still', 'off'].includes(e))) fail(usage); break;
       case '--size': o.size = next(); if (!['window', 'full'].includes(o.size)) fail(usage); break;
       case '--states': o.states = next().split(','); break;
-      case '--rest': o.states = ['rest', 'rest-unfocused', 'notch-rest']; break;
+      case '--rest': o.states = ['rest', 'rest-unfocused']; break;
       case '--app': o.app = path.resolve(next()); break;
       case '--core': o.core = path.resolve(next()); break;
       case '--out': o.out = path.resolve(next()); break;
@@ -214,7 +202,7 @@ function joinPowermetrics(rows, samples) {
 function verdict(row, pmFloor) {
   const g = guardOf(row.state, row.effects), reasons = [];
   if (row.n < 1) return ['no second was measured'];
-  if (row.unseen || row.noNotch) reasons.push('it was not seen in every second, so its figures mean nothing');
+  if (row.unseen) reasons.push('it was not seen in every second, so its figures mean nothing');
   if (catalogue[row.state].still && row.framesSeconds) reasons.push(`the page drew frames in ${row.framesSeconds} of its seconds`);
   if (g.app === 0 && row.appMax > 0) reasons.push(`the app's processes used the graphics processor in ${row.appSeconds.filter((x) => x > 0).length} of its seconds (most ${F(row.appMax, 3)} ms/s; its guard is exactly zero)`);
   if (g.app > 0 && row.app > g.app) reasons.push(`the app's processes used ${F(row.app, 3)} ms/s of graphics time (its guard ${g.app})`);
@@ -241,9 +229,9 @@ async function selfTest() {
   check("powermetrics' text: its graphics power", one.power === 22.5 && later.power === 31);
 
   // The guards on made-up rows, the floor at 10 mW: a state's mean against its guard, zero as zero in every second, a
-  // frame at rest, the power over the floor only where powermetrics' log is there, the notch at rest with no power guard.
+  // frame at rest, the power over the floor only where powermetrics' log is there.
   const zeros = Array(20).fill(0);
-  const row = (state, x) => ({ state, effects: 'full', n: 20, app: 0, appMax: 0, appSeconds: zeros, framesSeconds: 0, unseen: 0, noNotch: 0, pmN: 20, power: 10, ...x });
+  const row = (state, x) => ({ state, effects: 'full', n: 20, app: 0, appMax: 0, appSeconds: zeros, framesSeconds: 0, unseen: 0, pmN: 20, power: 10, ...x });
   const passes = (r) => verdict(r, { power: 10 }).length === 0;
   check('the guards: rest at its guards (7.3 ms/s, 231 mW over the floor) passes, though a second reached 9.5 ms/s', passes(row('rest', { app: 7.3, appMax: 9.5, power: 241 })));
   check("the guards: rest over its guard of the app's graphics time fails", !passes(row('rest', { app: 7.5, appMax: 9 })));
@@ -251,7 +239,6 @@ async function selfTest() {
   check('the guards: rest with a frame of the page fails', !passes(row('rest', { app: 5, framesSeconds: 1 })));
   check('the guards: rest without the caret, one second of 1 µs fails', !passes(row('rest-unfocused', { app: 0.00005, appMax: 0.001, appSeconds: [0.001, ...zeros.slice(1)] })));
   check('the guards: rest without the caret, nothing at all and 88 mW passes', passes(row('rest-unfocused', { power: 98 })));
-  check('the guards: the notch at rest has no power guard', passes(row('notch-rest', { power: 500, framesSeconds: null })));
   check('the guards: working over its power fails, and is not judged without the log', !passes(row('working', { app: 100, power: 3137 })) && passes(row('working', { app: 100, power: 9999, pmN: 0 })));
   check("the guards: working in Still is held to Still's own (5.8 ms/s), in Off to Off's power (156 mW)", !passes(row('working', { effects: 'still', app: 6 })) && passes(row('working', { effects: 'still', app: 5.7, power: 253 })) && !passes(row('working', { effects: 'off', app: 4, power: 167 })));
   check("the guards: a state without its own for Still is held to Full's", passes(row('sidebar', { effects: 'still', app: 70 })) && !passes(row('sidebar', { effects: 'off', app: 80 })));
@@ -486,7 +473,7 @@ async function workspaceRuns() {
 }
 
 // The window in front, as a person brings it there (Tasktap's own `show`, which makes it the active app's key
-// window), and seen; closed, as a person closes it, so that the notch is what shows.
+// window), and seen; closed, as a person closes it, while the status menu stays available.
 let upNote = '';
 async function up() {
   send('where system');
@@ -514,14 +501,6 @@ async function down() {
     await sleep(1000);
   }
   if (PASSIVE) send('where behind');
-}
-async function notchOpen() { const s = await hostState(); return !!s && s.notch && s.notch.collapsed === false; }
-async function folded() {
-  if (await notchOpen()) {
-    send('key notch Escape');
-    await sleep(1000);
-    noted.push(`the notch had opened on the question by itself and was folded${(await notchOpen()) ? ', and it STAYED OPEN' : ''}`);
-  }
 }
 // The level the checks' tone gives a recording (a 220 Hz tone swelling three times a second), reported ten times a
 // second where the core's report of a recording's level goes (the page's records): the page draws listening as it does
@@ -624,10 +603,10 @@ async function main() {
   // (The self-test's made-up round looks for one in its own folder alone.)
   const tasktaps = process.env.GPU_ROUND_FAKE ? `${o.out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/Tasktap\\.app/Contents/MacOS/` : '/Tasktap( Next| Review)?\\.app/Contents/MacOS/';
   try { others = execFileSync('pgrep', ['-fl', tasktaps], { encoding: 'utf8' }).trim(); } catch {}
-  if (others) hard.push(`another Tasktap is running (${others.split('\n').map((l) => l.split(' ').slice(1).join(' ').replace(/.*\/([^/]+\.app)\/.*/, '$1')).join(', ')}): its notch would lie over this one's. Quit it first`);
+  if (others) hard.push(`another Tasktap is running (${others.split('\n').map((l) => l.split(' ').slice(1).join(' ').replace(/.*\/([^/]+\.app)\/.*/, '$1')).join(', ')}): its window would lie over this one's. Quit it first`);
   const [px, py] = first.pointer;
   const inside = (x, y, [fx, fy, fw, fh]) => x >= fx && x < fx + fw && y >= fy && y < fy + fh;
-  if (inside(px, py, frame) || inside(px, py, [builtin.x + builtin.width / 2 - 250, builtin.y, 500, 80])) soft.push("the pointer is where the app's window or the notch will be: move it to a corner of the screen");
+  if (inside(px, py, frame) || inside(px, py, [builtin.x + builtin.width / 2 - 250, builtin.y, 500, 80])) soft.push("the pointer is where the app's window will be: move it to a corner of the screen");
   if (head.accelerator === '' || !head.responsible) hard.push(`this Mac does not answer what the round reads (accelerator '${head.accelerator}', responsible processes ${head.responsible})`);
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -760,8 +739,6 @@ async function main() {
     });
     child.stderr.on('data', (d) => appLog.push(String(d).trimEnd()));
     if (!(await event((x) => x.event === 'ready', 45000))) throw new Error('the app did not start');
-    if (!(await has('typeof __records', 'object', 20, 'notch'))) throw new Error("the notch's page does not run");
-    await deafen('notch');
     await workspaceRuns();
     say('INFO', "the microphone is taken away from both of the app's pages: asking for it fails there before the system is asked");
     await call('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
@@ -814,7 +791,6 @@ async function main() {
       if (spec.window && upNote) notes.push(upNote);
       notes.push(...noted.splice(0));
       if (spec.window && row.unseen) notes.push(`NOT SEEN in ${row.unseen} of its seconds (the window not on screen, covered or behind another)`);
-      if (!spec.window && row.noNotch) notes.push(`the notch NOT ON SCREEN in ${row.noNotch} of its seconds`);
       if (row.used) notes.push(`the Mac was used in ${row.used} of its seconds`);
       if (row.came.length) notes.push(`processes came and went: ${row.came.join(', ')}`);
       if (row.otherMax > LIMITS.other) notes.push(`another program up to ${F(row.otherMax, 1)} ms/s (${row.otherName})`);
@@ -849,7 +825,7 @@ async function main() {
   else say('INFO', `no powermetrics log for this round (${pmLog}): the graphics power is neither reported nor judged`);
 
   // The guards (GUARDS): each state against what it may cost; at rest no frame of the page, and without the caret and in
-  // the notch at rest no graphics time of the app's at all (item 35).
+  // the window at rest no graphics time of the app's at all (item 35).
   for (const row of rows.filter((r) => r.state !== 'floor')) {
     const g = guardOf(row.state, row.effects), spec = catalogue[row.state];
     const what = `${spec.what}, effects ${row.effects}`;
@@ -879,12 +855,12 @@ async function main() {
   if (stopped) table.push(`The round was stopped: ${stopped}`);
   fs.writeFileSync(path.join(out, 'table.txt'), table.join('\n') + '\n');
   const pmAt = new Map(usable.map((x) => [Math.round(x.end), x]));
-  const csv = ['epoch,time,state,effects,busy %,renderer %,tiler %,all ms/s,WindowServer ms/s,busiest other,other ms/s,app ms/s,app CPU ms/s,app processes,page frames,display Hz,window covered,notch on screen,screen,idle s,load,pm GPU mW'];
+  const csv = ['epoch,time,state,effects,busy %,renderer %,tiler %,all ms/s,WindowServer ms/s,busiest other,other ms/s,app ms/s,app CPU ms/s,app processes,page frames,display Hz,window covered,screen,idle s,load,pm GPU mW'];
   for (const { s, state, effects } of samples) {
     const x = pmAt.get(Math.round(s.t)) ?? pmAt.get(Math.round(s.t) + 1);
     csv.push([s.t, new Date(s.t * 1000).toTimeString().slice(0, 8), state, effects, s.gpu.device, s.gpu.renderer, s.gpu.tiler, F(s.all / 1e6 / s.dt, 3), F(s.ws / 1e6 / s.dt, 3),
       JSON.stringify(s.other.name ?? ''), F(s.other.gpu / 1e6 / s.dt, 3), F(s.app.gpu / 1e6 / s.dt, 4), F(s.app.cpu / 1e6 / s.dt, 2), s.app.procs.length, s.frames ?? '', s.display.hz,
-      s.win ? F(s.win.covered, 2) : '', s.notch ? 1 : 0, s.locked ? 'locked' : s.display.asleep ? 'asleep' : s.console ? 'on' : 'other user', s.idle, s.load,
+      s.win ? F(s.win.covered, 2) : '', s.locked ? 'locked' : s.display.asleep ? 'asleep' : s.console ? 'on' : 'other user', s.idle, s.load,
       x ? x.power : ''].join(','));
   }
   fs.writeFileSync(path.join(out, 'samples.csv'), csv.join('\n') + '\n');
@@ -918,7 +894,6 @@ function summary(got, spec = {}) {
     came: [...got.flatMap((s) => s.app.procs).reduce((m, p) => m.set(p.pid, [(m.get(p.pid)?.[0] ?? 0) + 1, p.path || p.name]), new Map()).values()]
       .filter(([k]) => k < got.length).map(([, file]) => file.replace(os.homedir(), '~')),
     unseen: spec.window ? got.filter((s) => !s.win || s.win.covered > 0.01 || s.win.over > 0).length : 0,
-    noNotch: spec.window === undefined && spec.what ? got.filter((s) => !s.notch).length : 0,
   };
 }
 function floorRefusals(f) {

@@ -120,9 +120,11 @@ jobs:
       - name: The page scripts parse
         run: for file in scripts/*.cjs; do node --check "$file"; done
       # Each check a step of its own, so that what each takes is in the run (scripts/ci.sh --steps).
+      - name: Narrow tabs and agent marks in Chromium and WebKit
+        run: node scripts/status-window-check.cjs
       - name: Every list keeps its columns
         run: node scripts/align-check.cjs
-      - name: The notch and the workspace render in every state without a page error
+      - name: The workspace renders in every state without a page error
         run: |
           node scripts/motion-pages.cjs "$RUNNER_TEMP/pages/states"
           node scripts/instrument-shots.cjs "$RUNNER_TEMP/pages/instrument" 1
@@ -208,7 +210,7 @@ jobs:
       - name: Lint
         run: cargo clippy -- -D warnings
         working-directory: host
-      - name: Notch geometry
+      - name: Native host, status menu and voice meter
         run: cargo test
         working-directory: host
       - name: The app carries its core and its identity, and seals with every program in it signed
@@ -289,7 +291,7 @@ jobs:
           node-version: '22'
           cache: npm
       - name: The site's scripts parse
-        run: for file in site/*.js site/src/*.js site/app/stage.js; do node --check "$file"; done
+        run: for file in site/*.js; do node --check "$file"; done
       - name: Build the site
         run: python3 scripts/build-site.py
       - run: npm ci --ignore-scripts --no-audit --no-fund

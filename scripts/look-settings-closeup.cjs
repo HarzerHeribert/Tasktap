@@ -89,36 +89,9 @@ async function closeUp(browser, url) {
       assert.ok(few.every((c) => c.chip) || few.every((c) => !c.chip), `${where} ${section} ${width}: a section's choices of a few have one form`);
     });
   }
-  // A palette chip shows its colours, in its menu too.
+  // “Terminals first”. The two remaining appearance choices fit on one surface.
   await at('appearance', {}, async (page) => {
-    const chip = page.getByRole('button', {name: 'Colour', exact: true});
-    assert.ok(await chip.locator('.sw').count(), `${where}: the Colour chip shows its colour`);
-    await chip.click();
-    await pause(page);
-    assert.equal(await page.locator('.surface-menu:popover-open .sw').count(), 5, `${where}: the Colour menu shows each palette's colours`);
-    // The chosen item's lit edge stands straight between the item's corners; a keyboard ring stands inside the item.
-    const m = await page.evaluate(() => { const b = document.querySelector('.surface-menu:popover-open [aria-checked=true]'), s = getComputedStyle(b);
-      return {shadow: s.boxShadow, size: s.backgroundSize}; });
-    assert.ok(m.shadow === 'none' && /2px/.test(m.size), `${where}: the chosen item's mark is a straight edge`);
-    // The item the arrows reach is lit, whichever way the menu opened.
-    await page.keyboard.press('ArrowDown');
-    assert.ok(await page.evaluate(() => getComputedStyle(document.activeElement).backgroundColor !== 'rgba(0, 0, 0, 0)'), `${where}: the item the arrows are on is lit`);
-    await page.keyboard.press('Escape');
-    // Opened by the keyboard, an item's ring stands inside it.
-    await chip.focus();
-    await page.keyboard.press('ArrowDown');
-    await pause(page);
-    await page.keyboard.press('ArrowDown');
-    assert.ok(await page.evaluate(() => document.activeElement.matches(':focus-visible') && parseFloat(getComputedStyle(document.activeElement).outlineOffset) < 0), `${where}: a menu item's ring stands inside it`);
-    await page.keyboard.press('Escape');
-    // The hue slider shows the keyboard's ring.
-    await chip.focus();
-    await page.keyboard.press('Tab');
-    assert.ok(await page.evaluate(() => document.activeElement.matches('input.hue:focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'), `${where}: the Hue slider shows its ring`);
-    // The chip's chevron is on the text's centre line.
-    const c = await page.evaluate(() => { const b = document.querySelector('.set-pane .surface-chip'), t = b.querySelector('.choice-name').getBoundingClientRect(), v = b.querySelector(':scope>.i').getBoundingClientRect();
-      return Math.abs((t.top + t.bottom) / 2 - (v.top + v.bottom) / 2); });
-    assert.ok(c < 0.75, `${where}: the chevron on the text's centre line (${c})`);
+    assert.deepEqual(await page.locator('.set-pane .set > .t').allTextContents(), ['Text size', 'Effects']);
   });
   // The roles' chips keep their mark and chevron at every width.
   await at('agents', {width: 360, text: 'large'}, async (page) => {
@@ -127,7 +100,7 @@ async function closeUp(browser, url) {
   });
   // The title, the sections and the foot's words start on one edge.
   await at('appearance', {}, async (page) => {
-    await page.locator('.set-pane .set').nth(4).hover();
+    await page.locator('.set-pane .set').last().hover();
     await pause(page);
     const x = await page.evaluate(() => ['#sheet-title', '.set-nav button span', '.sh-hint>span'].map((s) => { const r = document.createRange(); r.selectNodeContents(document.querySelector(s)); return Math.round(r.getBoundingClientRect().x); }));
     assert.equal(new Set(x).size, 1, `${where}: title, sections and foot on one edge: ${x}`);
@@ -137,7 +110,7 @@ async function closeUp(browser, url) {
     await at('appearance', {width, text}, async (page) => {
       const foot = () => page.evaluate(() => Math.round(document.querySelector('.sh-f').getBoundingClientRect().height));
       const rest = await foot();
-      await page.locator('.set-pane .set').nth(4).hover();
+      await page.locator('.set-pane .set').last().hover();
       await pause(page);
       assert.ok(await page.evaluate(() => { const h = document.querySelector('.sh-hint>span'); return h.textContent.endsWith('Full behaves as Still.') && h.scrollHeight <= h.clientHeight + 1 && h.getBoundingClientRect().bottom <= document.querySelector('.sh-f').getBoundingClientRect().bottom; }), `${where} ${width}: the Effects hint in full`);
       assert.equal(await foot(), rest, `${where} ${width}: the foot keeps its height`);

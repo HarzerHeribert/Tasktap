@@ -85,6 +85,8 @@ pub const MIGRATIONS: &[&str] = &[
     "CREATE TABLE plan_seen (device TEXT NOT NULL, project TEXT NOT NULL, place TEXT NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(device,project,place)) STRICT;
      DELETE FROM questions WHERE request_key LIKE 'plan %';
      DELETE FROM prefs WHERE id='before_ending';",
+    // “Terminals first”. These choices only styled the retired background surface.
+    "DELETE FROM prefs WHERE id IN ('motion_style','motion_palette','motion_hue','motion_lumen');",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.

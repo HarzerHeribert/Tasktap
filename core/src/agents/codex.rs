@@ -384,7 +384,7 @@ impl Agent for Codex {
     }
 }
 
-/// `request_user_input`'s questions as one question shown in the notch:
+/// `request_user_input`'s questions as one question shown in the workspace:
 /// the first, with its options as choices when it is the only one.
 fn asked(request: String, input: Option<&Value>) -> Ask {
     let questions: Vec<&Value> = (input.and_then(|i| i.get("questions")?.as_array()))

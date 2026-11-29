@@ -64,8 +64,8 @@ async function main() {
   fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
   for (const f of [
     'ui/src/tokens.css',
-    'site/app/shots/story-place.webp',
-    'site/app/shots/story-result.webp',
+    'site/app/shots/window-say.webp',
+    'site/app/shots/window-result.webp',
     'site/app/shots/chrome-mark.webp',
   ]) {
     fs.mkdirSync(path.dirname(path.join(folder, f)), { recursive: true });
@@ -322,37 +322,6 @@ async function main() {
       await result.locator('.files').waitFor();
       assert.equal(await page.getByRole('dialog').count(), 0);
     }
-    // The notch's native geometry and pointer events come from its host.
-    const records = scene('busy');
-    records.projects = [...records.projects, ...(await page.evaluate(() => [...__ws.records.projects.values()]))];
-    const notch = await open(browser, {
-      label: 'notch',
-      records,
-      url: server.url,
-      viewport: size,
-      dpr: 1,
-      projectFixture: await core.connect(),
-    });
-    await notch.evaluate(() => {
-      __fake.emit({
-        do: 'geometry',
-        width: 185,
-        height: 32,
-        cutout: true,
-        compact: false,
-        surfaceWidth: 432,
-        surfaceOffset: 0,
-        span: 560,
-        pixel: 1,
-        corner: 10,
-        offset: 0,
-        available: 700,
-        collapsed: false,
-      });
-    });
-    const count = notch.getByRole('button', {name:/Open waiting terminal/});
-    await count.waitFor();
-    await shot('notch-prompt', notch);
   } catch (e) {
     if (page) console.error((await page.locator('body').innerText()).slice(-2500));
     throw e;

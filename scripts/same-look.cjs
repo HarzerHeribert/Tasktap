@@ -3,22 +3,19 @@
 // fixture records. Everything that could differ from one run to the next is held: the date, Math.random (the light's
 // grain is random), and the page's own clock (performance.now, frames, timers), which this script moves by hand, so
 // that the motion settles through the same frames in both builds; endless CSS animations stand at their start.
-//   stills  Home in every form, palette and effects level; every state of the motion at each level; each text size;
-//           Lumen; the busy, quiet and first Homes, a workspace and the sidebar away; at one and two pixels to a
-//           point; and the notch and its tab (folded, working, glowing for a question, open on it, capture, a result)
+//   stills  The workspace at each effects level; every state of the motion at each level; each text size;
+//           the busy, quiet and first Homes, a workspace and the sidebar away; at one and two pixels to a
 //           with a camera cutout and without
 //   motion  Home's band in its loops at Full, on a display of --hz (240): every frame either build draws
 //           (engine.ts stats.seen), compared at the moments both draw
 //   slide   the sidebar sliding, at each effects level: how often each build drew the band and gave its canvas a new
 //           size in a slide each way (frames given at 60 a second), eight moments of the slide (its animation held at
 //           each) as a film strip, and the band at rest after it
-//   glow    the notch's glow for a question at fixed moments of its animations
 // Writes <out>/<before|after>/..., <out>/diff/... and <out>/report.json; says what differs. Exit status 1 when a
 // still or a motion frame differs that --expect does not name.
-// usage: node scripts/same-look.cjs <out> --before <dist> --after <dist> [--only stills,motion,slide,glow]
-//        [--quick] [--jobs 4] [--gpu] [--hz 240] [--hz-before n] [--hz-after n] [--forms slats,glyphs,resonator] [--expect name,name-prefix*] [--reuse]
+// usage: node scripts/same-look.cjs <out> --before <dist> --after <dist> [--only stills,motion,slide]
+//        [--quick] [--jobs 4] [--gpu] [--hz 240] [--hz-before n] [--hz-after n] [--expect name,name-prefix*] [--reuse]
 //   --reuse: the pictures already in <out> are taken as they are (delete one to have it drawn again).
-//   --forms: the forms whose loops the motion compares (in software the rings' program can take minutes to build).
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -29,7 +26,7 @@ const has = (n) => argv.includes(n);
 const arg = (n, or) => (has(n) ? argv[argv.indexOf(n) + 1] : or);
 const OUT = path.resolve(argv[0] || '');
 const BUILDS = { before: arg('--before'), after: arg('--after') };
-const ONLY = (arg('--only', 'stills,motion,slide,glow')).split(',');
+const ONLY = (arg('--only', 'stills,motion,slide')).split(',');
 const QUICK = has('--quick'), JOBS = Number(arg('--jobs', 4)), HZ = Number(arg('--hz', 240));
 /** Each build's display for the motion: a build on one display against the other on another. */
 const HZS = { before: Number(arg('--hz-before', HZ)), after: Number(arg('--hz-after', HZ)) };
@@ -38,7 +35,7 @@ const EXPECT = (arg('--expect', '')).split(',').filter(Boolean);
  *  took longer than the watchdog allows it: every context was lost. */
 const SOFT = ['--disable-gpu-watchdog'];
 if (require.main === module && (!argv[0] || !BUILDS.before || !BUILDS.after)) {
-  console.error('usage: node scripts/same-look.cjs <out> --before <dist> --after <dist> [--only stills,motion,slide,glow] [--quick] [--jobs 4] [--gpu] [--hz 240] [--expect a,b*]');
+  console.error('usage: node scripts/same-look.cjs <out> --before <dist> --after <dist> [--only stills,motion,slide] [--quick] [--jobs 4] [--gpu] [--hz 240] [--expect a,b*]');
   process.exit(2);
 }
 const expected = (name) => EXPECT.some((e) => (e.endsWith('*') ? name.startsWith(e.slice(0, -1)) : name === e));
@@ -127,8 +124,6 @@ const INIT = (debug, clock) => {
 const init = (debug, clock = true) => `(${INIT})(${JSON.stringify(debug ?? null)}, ${clock});`;
 const prefs = (o) => Object.entries(o).filter(([, v]) => v !== undefined).map(([id, value]) => ({ id, value, rev: 1 }));
 const LEVELS = ['breathing', 'still', 'off'];
-const FORMS = ['slats', 'glyphs', 'resonator'];
-const PALETTES = ['chromatic', 'chrome', 'warm', 'cool', 'custom'];
 const STATES = ['idle', 'listening', 'thinking', 'working', 'needs', 'done', 'failed'];
 const LASTING = new Set(['listening', 'thinking', 'working', 'needs']);
 const level = (l) => (l === 'breathing' ? 'full' : l);
@@ -140,30 +135,16 @@ function stills() {
   const all = [];
   const dprs = QUICK ? [2] : [1, 2];
   const ws = (name, o) => dprs.forEach((dpr) => all.push({ page: 'workspace', name: `${name}@${dpr}x`, dpr, ...o }));
-  for (const l of LEVELS)
-    for (const style of QUICK ? ['slats'] : FORMS)
-      for (const palette of QUICK ? ['chromatic', 'warm'] : PALETTES)
-        ws(`home-${level(l)}-${style}-${palette}`, { prefs: { motion_ambient: l, motion_style: style, motion_palette: palette, motion_hue: palette === 'custom' ? 160 : undefined } });
   // At Full a lasting state is a picture only in the window not in use (light.tsx: it rests there).
   for (const l of LEVELS)
     for (const state of STATES) ws(`state-${level(l)}-${state}`, { prefs: { motion_ambient: l }, state, active: !(l === 'breathing' && LASTING.has(state)) });
   for (const l of LEVELS)
     for (const text of ['small', 'large']) ws(`text-${level(l)}-${text}`, { prefs: { motion_ambient: l, text_size: text } });
-  for (const l of LEVELS)
-    for (const state of ['idle', 'needs']) ws(`lumen-${level(l)}-${state}`, { prefs: { motion_ambient: l, motion_lumen: true }, state, active: !(l === 'breathing' && state === 'needs') });
   for (const l of LEVELS) {
     for (const s of ['busy', 'quiet', 'first']) ws(`scene-${level(l)}-${s}`, { prefs: { motion_ambient: l }, scene: s });
     ws(`workspace-${level(l)}`, { prefs: { motion_ambient: l }, scene: 'workspace', act: (p, r) => p.evaluate((id) => window.__ws.show(id), r.ids.projects.cuegrid) });
     ws(`solo-${level(l)}`, { prefs: { motion_ambient: l }, act: (p) => p.evaluate(() => ((window.__ws.ui.sidebar = false), window.__motion.redraw())) });
   }
-  const notch = [
-    ['idle', 'quiet', []], ['working', 'normal', []], ['tab-question', 'busy', [], true], ['question', 'busy', [{ do: 'answer' }]],
-    ['capture', 'normal', [{ do: 'capture' }]], ['result', 'normal', [{ do: 'hover-enter' }], false, true],
-  ];
-  for (const l of LEVELS)
-    for (const cut of QUICK ? [false] : [true, false])
-      for (const [n, sc, act, fold, changes] of notch)
-        for (const dpr of dprs) all.push({ page: 'notch', name: `notch-${level(l)}-${cut ? 'cut' : 'plain'}-${n}@${dpr}x`, dpr, cut, act, fold, scene: sc, changes, prefs: { motion_ambient: l } });
   return all;
 }
 
@@ -210,19 +191,7 @@ async function picture(browser, url, s, file) {
   const records = scene(s.scene || 'normal', { now: FIXED.getTime(), changes: !!s.changes });
   records.prefs = prefs(s.prefs || {});
   let page;
-  if (s.page === 'notch') {
-    page = await open(browser, { label: 'notch', records, url, dpr: s.dpr, viewport: { width: 560, height: 420 }, fixed: FIXED, init: init() });
-    await page.evaluate(() => (document.documentElement.style.background = 'radial-gradient(110% 85% at 12% 0%,#41607c 0%,transparent 58%),radial-gradient(80% 80% at 92% 12%,#7b5c72 0%,transparent 52%),#172433'));
-    await page.evaluate((g) => window.__fake.emit(g), geometry(s.cut));
-    await page.evaluate(() => window.__clock.run(500));
-    for (const a of s.act) await page.evaluate((x) => window.__fake.emit(x), a);
-    await page.evaluate(() => window.__clock.run(500));
-    if (s.fold) await page.evaluate(() => document.querySelector('#tab')?.click());
-    await page.evaluate(() => window.__clock.run(1500));
-    await quiet(page);
-    await settle(page);
-    await freeze(page, 1000);
-  } else {
+  {
     // The window not in use until the records are in: before them the page has the default effects (Full), and in a
     // window in use a lasting state would move the light for as long as that takes.
     page = await open(browser, { label: 'workspace', records, url, dpr: s.dpr, fixed: FIXED, init: init({ state: s.state ?? 'idle', active: false }) });
@@ -346,15 +315,7 @@ const DRIVE = async ({ hz, seconds, script, keep }) => {
 
 async function runMotion(browser, report) {
   const runs = [];
-  for (const style of arg('--forms') ? arg('--forms').split(',') : QUICK ? ['slats'] : FORMS) {
-    runs.push({ name: `${style}-working`, prefs: { motion_style: style }, script: [[0, 'working']] });
-    runs.push({ name: `${style}-needs`, prefs: { motion_style: style }, script: [[0, 'needs']] });
-  }
-  if (!QUICK) {
-    runs.push({ name: 'slats-thinking', prefs: {}, script: [[0, 'thinking']] });
-    runs.push({ name: 'slats-working-to-done', prefs: {}, script: [[0, 'working'], [2, 'done']] });
-    runs.push({ name: 'slats-lumen-working', prefs: { motion_lumen: true }, script: [[0, 'working']] });
-  }
+  for (const state of ['working', 'needs']) runs.push({ name: state, prefs: {}, script: [[0, state]] });
   const seconds = QUICK ? 2 : 4, keep = [500, 1000, 1500, 2000, 2500, 3000, 3500].filter((k) => k < seconds * 1000);
   const res = {};
   for (const [tag, dist] of Object.entries(BUILDS)) {
@@ -502,42 +463,6 @@ async function runSlide(browser, report) {
   report.slide = out;
 }
 
-// ——— The notch's glow ———
-async function runGlow(browser, report) {
-  const out = {};
-  const times = [0, 400, 1100, 1700, 2600, 3400, 9000, 18000];
-  for (const [tag, dist] of Object.entries(BUILDS)) {
-    const server = await serve(path.resolve(dist));
-    const dir = path.join(OUT, tag, 'glow');
-    fs.mkdirSync(dir, { recursive: true });
-    for (const l of LEVELS) {
-      const records = scene('busy', { now: FIXED.getTime() });
-      records.prefs = prefs({ motion_ambient: l });
-      const page = await open(browser, { label: 'notch', records, url: server.url, dpr: 2, viewport: { width: 560, height: 420 }, fixed: FIXED, init: init() });
-      await page.evaluate(() => (document.documentElement.style.background = '#172433'));
-      await page.evaluate((g) => window.__fake.emit(g), geometry(false));
-      await page.evaluate(() => window.__clock.run(500));
-      // Older builds unfold a tab. The foundry shows the waiting count directly.
-      if (await page.locator('#tab').count()) await page.evaluate(() => document.querySelector('#tab').click());
-      else await page.locator('.notch-count').waitFor({ state: 'visible' });
-      await page.evaluate(() => window.__clock.run(1500));
-      await quiet(page);
-      await settle(page);
-      for (const t of times) {
-        await page.evaluate((t) => { for (const a of document.getAnimations()) (a.pause(), (a.currentTime = t)); }, t);
-        await page.waitForTimeout(150);
-        await page.screenshot({ path: path.join(dir, `${level(l)}-${t}.png`), clip: { x: 160, y: 0, width: 240, height: 60 } });
-      }
-      await page.context().close();
-    }
-    await server.close();
-  }
-  fs.mkdirSync(path.join(OUT, 'diff', 'glow'), { recursive: true });
-  for (const l of LEVELS.map(level))
-    out[l] = times.map((t) => ({ t, ...compare(path.join(OUT, 'before', 'glow', `${l}-${t}.png`), path.join(OUT, 'after', 'glow', `${l}-${t}.png`), path.join(OUT, 'diff', 'glow', `${l}-${t}.png`)) }));
-  for (const [l, r] of Object.entries(out)) console.log(`glow ${l}: ${r.filter((x) => x.pixels === 0).length} of ${r.length} moments identical`);
-  report.glow = out;
-}
 
 module.exports = { init, picture, quiet, settle, freeze, compare, scene, prefs, FIXED };
 if (require.main === module) (async () => {
@@ -549,7 +474,6 @@ if (require.main === module) (async () => {
     if (ONLY.includes('stills')) await runStills(report);
     if (ONLY.includes('motion')) await runMotion(browser, report);
     if (ONLY.includes('slide')) await runSlide(browser, report);
-    if (ONLY.includes('glow')) await runGlow(browser, report);
   } finally {
     await browser.close();
   }

@@ -355,7 +355,7 @@ mod tests {
             assert!(!allowed(no), "{no}");
         }
         // A top frame belongs on the app's own pages only: a local address is a frame's.
-        assert!(own("tauri://localhost/workspace.html") && own("http://tauri.localhost/notch.html"));
+        assert!(own("tauri://localhost/workspace.html") && own("http://tauri.localhost/workspace.html"));
         assert!(!own("http://localhost:5173/") && !own("about:blank") && !own("https://example.com/"));
     }
 

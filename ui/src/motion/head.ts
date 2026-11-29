@@ -11,8 +11,7 @@ uniform vec4 u_w;                   // vowel, sibilance, pitch, activity
 uniform float u_p[8], u_st[7];      // concept parameters; state weights
 uniform vec3 u_sig, u_ta, u_tb, u_bg;   // signal light of the state; the palette's two lights; backdrop
 uniform sampler2D u_data;           // row 0: two seconds of (level, bright, onset, vowel); row 1: spectrum
-// The app's own, neither of which changes a lab concept at its defaults (u_lm.x 0, no holes):
-uniform vec4 u_lm;                  // Lumen laid over the form: how much of it, its own phase, the room's level under it
+// The app's own, neither of which changes a lab concept at its defaults (no holes):
 uniform vec4 u_holes[24], u_gone[24];   // text the motion keeps clear, in this view's pixels: centre and half size; and what it kept clear before
 uniform vec4 u_hole;                // how many, and how far the light takes to come back around each; how many before, and how far the change from those to these has come
 uniform vec3 u_pose;                // Home's band alone: how far it stands in the icon's S, its pulse's clock, its pulse's strength
@@ -35,8 +34,6 @@ float beat(){ float t=fract(u_ph.w/2.4); return bump(t-.10,.06)+.7*bump(t-.31,.0
 float sweep(float xn){ return (1.-.88*u_pose.x)*u_st[5]*bump(xn+1.7-3.4*smoothstep(0.,1.3,u_ph.w),.3)*(1.-smoothstep(1.15,1.5,u_ph.w)); }
 
 // ---- the studio: a dark room, a wide key overhead, a tall cool strip left, a warm strip right ----
-vec3 xl=vec3(0,0,1), xlc=vec3(0);   // one more light that a concept may steer: direction and colour
-float amb=1.;                       // and the room's own level
 float fine=0.;                      // 1 where the metal turns further under one pixel than its softest reflection (.45) shows
 float card(vec3 d, vec3 n, vec2 hs, float s){
   float c=dot(d,n); if(c<.05) return 0.;
@@ -63,7 +60,7 @@ vec3 env(vec3 d, float s){
   c+=1.5*card(d,normalize(vec3(-.1,1.,-.5)),vec2(1.3,.34),s)*mix(vec3(1),A,.3);   // a second overhead and a second bounce, behind the metal
   c+=.3*card(d,normalize(vec3(.1,-1.,-.55)),vec2(1.2,.4),s+.2)*B;
   c+=card(d,normalize(vec3(0.,-.8,.6)),vec2(1.5,.32),s+.12)*u_sig;                // the state's signal light, low in front
-  c=c*u_dim*amb+card(d,xl,vec2(.2,1.5),s+.04)*xlc;
+  c*=u_dim;
   // on a light backdrop the room is bright and the lights become dark flags: chrome on white is silver cut by dark reflections
   float L=dot(c,vec3(.3,.5,.2));
   return mix(c,vec3(.8,.82,.85)*(1.-.9*smoothstep(.12,1.5,L))*(.78+.22*d.y)+(c-L)*.25,u_light);
@@ -149,34 +146,4 @@ float slat(vec2 q, float asp, float px, float f, float g, out vec3 n, out vec4 m
 }
 #define VIEW float asp=u_res.x/u_res.y, px=2./u_res.y; vec2 q=(gl_FragCoord.xy-u_org-.5*u_res)*px;
 
-// ---- Lumen, the lab's sixth concept, laid over any form: coloured light in the air behind the metal and a beam across it ----
-// Its code as the lab's Lumen has it. The light is centred on the icon's S at rest, where that concept held its slats.
-vec3 lc=vec3(0); float la=0.;            // the light's colour and level here, for what the metal catches of it
-vec3 lumen(vec2 q, float X){
-  amb=mix(1.,u_lm.z,u_lm.x);
-  if(u_lm.x<=0.) return vec3(0);
-  float xg=q.x/X, ax=abs(xg), f=u_lm.y, g=u_p[0];
-  vec4 H=hist(ax*.42);
-  float amp=g*(H.x*(.7+.3*cos(xg*2.))+.15*spec(.08+ax*.85))+u_st[0]*.07*(1.+.5*sin(f+xg*2.))
-    +u_st[2]*.55*bump(xg-.85*sin(f*1.25),.28)+u_st[3]*.4*bump(xg-(fract(f*.11)*3.2-1.6),.5)
-    +u_st[4]*bump(xg,.45)*(.25+.75*beat())+u_st[5]*.3*(1.+2.*sweep(xg))+u_st[6]*.25*bump(q.y+.8,.3);
-  float sm=max(u_sig.r,max(u_sig.g,u_sig.b));
-  vec3 gc=mix(mix(u_ta,u_tb,.5+.5*sin(xg*2.4+f*.35)),hue(xg*.3+f*.04+.1),u_irid);
-  gc=mix(gc,u_sig/max(sm,1e-3),min(sm,1.));
-  float c0=-.17*sin(PI*xg+.5*sin(1.2))*min(1.,X/1.2)*.95;     // Lumen's wave(xg,.5,0.,0.).x
-  amp*=u_lm.x; lc=gc; la=amp;
-  return gc*amp*1.5*bump(q.y-c0,(.26+.3*amp)*min(1.,X/1.2))*smoothstep(1.3,.75,ax);
-}
-// The beam, aimed at the element at xn: where it stands along the wave, and how hard it shines.
-void beam(float xn){
-  if(u_lm.x<=0.) return;
-  float f=u_lm.y;
-  float pos=u_st[0]*.6*sin(f*.5)+u_st[1]*.9*sin(u_ph.y*3.+u_ph.z*.7)+u_st[2]*.85*sin(f*1.25)+u_st[3]*(fract(f*.11)*3.2-1.6)
-    +u_st[5]*(-1.7+3.4*smoothstep(0.,1.3,u_ph.w));
-  float I=u_st[0]*.5+u_st[1]*(.5+3.*u_v.y)+u_st[2]*2.2+u_st[3]*1.4+u_st[4]*(.5+1.5*beat())+u_st[5]*2.5*(1.-.88*u_pose.x)*(1.-smoothstep(1.1,1.6,u_ph.w));
-  float az=clamp((pos-xn)*1.4,-1.45,1.45);
-  xl=normalize(vec3(sin(az),.12,cos(az))); xlc=u_lm.x*I*mix(vec3(1),lc,.5);
-}
-// What the metal's shoulders catch of the light behind it.
-vec3 sheen(vec3 n, vec3 glow){ float z=min(normalize(n).z,1.); return glow*pow(1.-z,1.5)*3.+lc*la*.5*pow(1.-z,2.); }
 `;

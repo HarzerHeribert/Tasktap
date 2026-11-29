@@ -133,6 +133,11 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
   const send = (line) => child.stdin.write(line + '\n');
   // Read through the driver's connection so assertions do not cancel the page's plan watch.
   // The native driver identifies replies by method. Serialize requests on this connection.
+  const state = async () => {
+    const from = events.length;
+    send('state');
+    return event(e => e.event === 'state' && events.indexOf(e) >= from);
+  };
   let previousCall = Promise.resolve();
   const rpc = (name, args) => {
     const pending = previousCall.then(async () => {
@@ -269,7 +274,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     const shown = await event((x) => x.event === 'window');
     await event((x) => x.event === 'ready');
     if (front) (send('front'), await sleep(300));
-    return { tmp, project, pid: child.pid, window: shown.ms, send, rpc, ask, until, snapshot, closeHost, quit, seen, prepare, rest, cost, memory, events };
+    return { tmp, project, pid: child.pid, window: shown.ms, send, state, rpc, ask, until, snapshot, closeHost, quit, seen, prepare, rest, cost, memory, events };
   } catch (e) {
     await quit();
     throw e;

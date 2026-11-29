@@ -9,9 +9,8 @@
 //   site/assets/       the site's header, at 1x and 2x, the same four; and its favicon
 //   host/icons/tray/   the notification area on Windows (host/src/tray.rs): 16, 20, 24 and 32 pixels, for a dark
 //                      taskbar and a light one
-// Its palette is the app's default (chromatic). Run on a Mac: node scripts/mark-pictures.cjs [--out folder] [--all]
-// (--out writes everything under that folder instead, keeping the paths; --all also draws it in every palette, for
-// looking at, into <out>/palettes).
+// Its palette is the app's default (chromatic). Run on a Mac: node scripts/mark-pictures.cjs [--out folder]
+// --out writes the same files into a fixture folder.
 const { temporaryFolder } = require('./test-folder.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -22,7 +21,6 @@ const root = path.resolve(__dirname, '..');
  *  the face turns (PASS, in four steps) the horizon goes down it. Over a light ground the face stands turned from the
  *  light, so the slab reads by its darker face rather than by its rim. */
 const PASS = [-1.3, -1.03, -0.77, -0.5], REST = PASS[0], PALE = -0.6;
-const LOOK = { style: 'slats', palette: 'chromatic', hue: 265, lumen: false };
 
 function pictures() {
   const out = [];
@@ -50,9 +48,9 @@ async function bundle() {
 }
 
 /** In the page: the mark at `px` pixels, as a PNG's data URL. */
-function draw({ px, phase, light, look }) {
+function draw({ px, phase, light }) {
   const big = px * 16;
-  let cv = window.still('mark', look, 'idle', big, 0, phase, light);
+  let cv = window.still('mark', 'idle', big, 0, phase, light);
   if (!cv) return null;
   for (let n = big; n > px; ) {
     n = Math.max(px, n / 2);
@@ -96,11 +94,8 @@ async function main() {
     await page.setContent('<!doctype html><body style="background:#000">');
     await page.addScriptTag({ content: code });
     const list = pictures();
-    if (args.includes('--all'))
-      for (const [palette, hue] of [['chrome', 265], ['chromatic', 265], ['warm', 265], ['cool', 265], ['custom', 150]])
-        for (const px of [16, 20, 24, 32, 44, 96]) list.push({ file: `palettes/${palette}-${px}.png`, px, phase: REST, look: { ...LOOK, palette, hue } });
     for (const p of list) {
-      const url = await page.evaluate(draw, { px: p.px, phase: p.phase, light: 0, look: p.look ?? LOOK });
+      const url = await page.evaluate(draw, { px: p.px, phase: p.phase, light: 0 });
       if (!url) throw new Error(`no picture of ${p.file}: ${errors.join('; ') || 'the page has no WebGL 2'}`);
       const file = path.join(base, p.file);
       fs.mkdirSync(path.dirname(file), { recursive: true });

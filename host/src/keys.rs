@@ -1,6 +1,6 @@
 //! The keys a person records (design §12). Four are global: the capture key, which opens capture from any app, and
 //! the three keys that answer a waiting question from any app (one goes to the question, one says yes, one says no).
-//! The fifth, the key held to talk, is the page's own and heard only in Tasktap. Each is what its preference says
+//! The talk key reaches the focused field inside Tasktap and starts a spoken task in another app. Each is what its preference says
 //! (`capture_key`, `question_key`, `yes_key`, `no_key`, `talk_key`), or with none this system's own
 //! (`Shortcut::usual`). The host registers the global ones whenever the core's records say they changed: the capture
 //! key always, the answer keys only while a question waits, so that they take no keys from other apps the rest of
@@ -39,7 +39,7 @@ pub static CAPTURE: Mutex<Option<Key>> = Mutex::new(None);
 pub static ANSWERS: Mutex<Answers> =
     Mutex::new(Answers { keys: [None, None, None], held: [None, None, None], asking: false });
 
-/// The key held to talk, as the preference says or the pages' own: never registered, only kept apart from the others.
+/// The person's talk shortcut. While Tasktap is in front its text fields handle it locally.
 pub static TALK: Mutex<Option<Key>> = Mutex::new(None);
 
 /// Whether this copy takes global keys: every copy but a review build.
@@ -220,6 +220,27 @@ fn others(except: PrefKey) -> Vec<(PrefKey, Key)> {
     let talk = TALK.lock().unwrap().clone().map(|k| (PrefKey::TalkKey, k));
     let answers = ANSWERS.lock().unwrap().in_use();
     capture.into_iter().chain(answers).chain(talk).filter(|(id, _)| *id != except).collect()
+}
+
+/// “Terminals first”. Leave the talk key to the focused field when Tasktap is active.
+/// Keep its global registration until a running hold receives its release.
+static GLOBAL_TALK: Mutex<Option<Key>> = Mutex::new(None);
+pub fn sync_talk(app: &AppHandle, front: bool) {
+    if !TAKES || crate::background_held() {
+        return;
+    }
+    let wanted = TALK.lock().unwrap().clone().filter(|_| !front);
+    let mut held = GLOBAL_TALK.lock().unwrap();
+    let mut set = register(app, "talk-key");
+    if let Some(key) = wanted {
+        let _ = follow(&mut held, key, set);
+    } else if let Some(key) = held.take() {
+        let _ = set(&key, false);
+    }
+}
+
+pub fn background_talk(key: &Shortcut) -> bool {
+    GLOBAL_TALK.lock().unwrap().as_ref().and_then(system).as_ref() == Some(key)
 }
 
 /// Stores a key preference through the host's own connection, `id` set to `key` or with none deleted, and waits for

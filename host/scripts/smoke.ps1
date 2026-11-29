@@ -14,14 +14,12 @@
 #     of their own: changes that wait, Keep bringing them in, Discard asked first and taking them away;
 #   - previews beside a terminal: a page of the project and a local web address in a frame, and what a frame is
 #     held to (host\src\frames.rs), tried by the page the Mac's check uses (frame-probe.html);
-#   - the tab at the top edge: its window made with the notch's own page in it, opened and folded as the pointer
-#     and the capture key would, told through the debug channel (a passive run's tab takes neither; what the real
-#     pointer and keys do is the desktop round's, scripts\winvm\desktop.ps1);
+#   - the tray icon and global capture in the workspace.
 #   - the capture key and the keys that answer a question from any app, and the app quitting with nothing left running.
 #   pwsh host\scripts\build.ps1 -Fixtures
 #   pwsh host\scripts\smoke.ps1
 # The runs need git, the previews Node (for the check's own web server); without one, that part is said and not
-# run. What smoke.sh checks beyond this (most of the notch, speech, splits, the sheets, Settings, pictures) is not here yet:
+# run. What smoke.sh checks beyond this (speech, splits, the sheets, Settings, pictures) is not here yet:
 # scripts\winvm\README.md, "The smoke script".
 param(
     [string]$Target = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x86_64' }),
@@ -440,20 +438,14 @@ try {
         $answers = Js "__ws.call('host.answer_key', {}).then(r => ['question', 'yes', 'no'].map(w => (k => k ? [k.control, k.alt, k.shift, k.meta, k.code].join(' ') : 'none')(r[w])).join(' | '), $refused)"
         if ("$answers" -eq 'false true true false KeyJ | false true true false KeyY | false true true false KeyN') { Pass 'the answer keys are Windows'' own: Alt-Shift-J goes to the question, Alt-Shift-Y and Alt-Shift-N answer it' } else { Fail 'the answer keys' "the host said (Control Alt Shift Windows key): $answers" }
     }
-    # The tab at the top edge (host\src\edge.rs): the notch's own page in a window of its own. A passive run's tab
-    # takes neither the pointer nor the keyboard, so what they do is told to it here, as smoke.sh tells the notch.
-    $open = "String(document.body.classList.contains('open'))"
-    if ((Seen '"made":true' 20) -and (Has 'typeof __records' 'object' 20 'notch')) { Pass 'the tab''s window is made once the workspace has drawn, and the notch''s own page runs in it' } else { Fail "the tab's window and its page (the page said: $last)" }
-    Send 'hover in'
-    $opened = Has $open 'true' 6 'notch'
-    Send 'hover out'
-    if ($opened -and (Has $open 'false' 6 'notch')) { Pass 'the pointer on the tab opens its sheet and the pointer away folds it' } else { Fail "the tab opens under the pointer and folds (opened: $opened; open after: $last)" }
+    Send 'state'
+    $status = ConvertFrom-Json (Until '"event":"state"' 5)
+    if ($status.status.description -eq 'Tasktap' -and ($status.windows -join ' ') -eq 'workspace') {
+        Pass 'the workspace and resting tray icon are available'
+    } else { Fail 'the workspace and resting tray icon' }
     Send 'capture'
-    $ready = Has "document.activeElement?.id ?? ''" 'capture-input' 6 'notch'
-    Send 'type notch From the tab'
-    $typed = Has "document.querySelector('#capture-input')?.value ?? ''" 'From the tab' 5 'notch'
-    Send 'key notch Escape'
-    if ($ready -and $typed -and (Has $open 'false' 6 'notch')) { Pass 'the capture key opens the tab with the caret in its field, what is typed is there, and Escape folds it' } else { Fail "capture in the tab (the caret ready: $ready; typed: $typed; open after Escape: $last)" }
+    if (Has "document.activeElement?.id" 'capture-input' 6) { Pass 'the global capture key opens New task' } else { Fail 'global capture' }
+    Send 'key workspace Escape'
     Send 'state'
     if (Until '"event":"state"' 5) { Pass 'the app says its state' } else { Fail 'the app says its state' }
 } finally {

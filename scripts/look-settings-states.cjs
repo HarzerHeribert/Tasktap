@@ -4,7 +4,6 @@ const {fixture} = require('./craft-scenes.cjs');
 const extra = {
   about:['release-notes','licence','checking','downloading','installing','restart-failed'],
   agents:['details','agent-edit','role-menu','loading','command-failure'],
-  appearance:['hue','microphone-refused','microphone-live'],
   behaviour:['editing','adding','loading','thousand'],
   models:['editing','loading','model-menu','sign-in-pending'],
   projects:['menu','editing','thousand'],
@@ -27,7 +26,7 @@ async function special(browser, url, screen, state) {
   if (state==='installing' || section==='about' && state==='downloading')
     records.update={state,version:'2.1.326',percent:42};
   if (state==='login-approval') records.login={state:'approve'};
-  if (state==='windows-failure') records.faults={'host.tab':'Offline'};
+  if (state==='windows-failure') records.faults={'host.login':'Offline'};
   if (state==='sign-in-pending') records.prefs = records.prefs.filter(p=>p.id!=='chatgpt').concat({id:'chatgpt',rev:4,value:{state:'waiting'}});
   if (state==='downloading' && section==='voice') records.speech={supported:true,model:'fetching',have:410000000,of:1000000000,error:null};
   if (state==='service') records.prefs.push({id:'speech_by',rev:3,value:{server:'https://speech.example',model:'Dictation'}});
@@ -41,13 +40,6 @@ async function special(browser, url, screen, state) {
   try {
     page.setDefaultTimeout(45000);
     await page.waitForFunction(()=>window.__ws?.ui.ready);
-    if (state.startsWith('microphone-')) await page.evaluate(refuse=>{
-      navigator.mediaDevices.getUserMedia=async()=>{
-        if(refuse) throw new DOMException('Denied','NotAllowedError');
-        const ctx=new AudioContext(), tone=ctx.createOscillator(), dest=ctx.createMediaStreamDestination();
-        tone.connect(dest);tone.start();return dest.stream;
-      };
-    },state==='microphone-refused');
     await page.evaluate(at=>__ws.open({kind:'settings',at}),section);
     await page.locator('.set-pane').waitFor();
     const pane=page.locator('.set-pane'), button=name=>pane.getByRole('button',{name,exact:true});
@@ -77,8 +69,6 @@ async function special(browser, url, screen, state) {
     if(state==='licence') await button('The licence').first().click();
     if(state==='language-menu') await button('Languages you speak').click();
     if(state==='service-edit') await pane.getByRole('radio',{name:'At a speech service'}).click();
-    if(state==='hue') await pane.getByRole('slider').focus();
-    if(state.startsWith('microphone-')) await button('Try with the microphone').click();
     return page;
   } catch(e) { await page.context().close(); throw e; }
 }

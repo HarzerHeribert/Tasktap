@@ -102,7 +102,7 @@ export function Key({ k, cap = false }: { k: string; cap?: boolean }) {
   return <kbd class={cap ? 'keycap' : undefined}>{at < 0 ? s : <>{s.slice(0, at)}<I n="ret" />{s.slice(at + 1)}</>}</kbd>;
 }
 
-/** An agent's own mark, on a 24 px grid; one the app has no mark for shows two letters (way.ts: `letters`, and
+/** An agent's own mark, on a 24 px grid; older entries without a named product use a neutral dot (way.ts: `letters`, and
  *  `lettersOf`, which keeps them apart where two agents would show the same). */
 export { letters };
 /** What a ring says about its agent: nothing (it can run), it is not signed in, its sessions work, one of them asks. */
@@ -125,9 +125,16 @@ const lit = () => (
  *  box too small for two), in the colour of whatever it stands in. One the person added is lettered by the name they
  *  gave it: its id is Tasktap's and says nothing. */
 function glyph(agent: string, one: boolean) {
+  // Files written by an outside agent can carry the product's display name.
+  const name = agent.trim().toLowerCase();
+  const product = [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
+  if (product === 'crush' || product === 'aider')
+    return <image href={product+'.png'} x="3" y="3" width="18" height="18" />;
+  if (!MARKS[product] && !product.startsWith('fixture') && !ownName(agent))
+    return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
   const word = (id: string) => ownName(id) ?? id;
   const lettered = [...records.agents.keys()].filter((id) => !MARKS[id]).map(word);
-  return MARKS[agent] ? <path d={MARKS[agent]} transform="translate(5.5 5.5) scale(.542)" /> : <text class={one ? 'one' : undefined} x="12" y={one ? 17 : 15.6} text-anchor="middle">{lettersOf(lettered, one).get(word(agent)) ?? letters(word(agent)).slice(0, one ? 1 : 2)}</text>;
+  return MARKS[product] ? <path d={MARKS[product]} transform="translate(5.5 5.5) scale(.542)" /> : <text class={one ? 'one' : undefined} x="12" y={one ? 17 : 15.6} text-anchor="middle">{lettersOf(lettered, one).get(word(agent)) ?? letters(word(agent)).slice(0, one ? 1 : 2)}</text>;
 }
 export function Ring({ agent, s, turns = s === 'working', size, tone, one = (size ?? 22) < 20 }: {
   agent: string; s: RingState; turns?: boolean; size?: number; tone?: RingTone; one?: boolean;

@@ -15,10 +15,10 @@ Tasktap opens on the project you used last, with its board and terminals. For la
 | Folder | Responsibility |
 | --- | --- |
 | [`core/`](core/README.md) | The Rust service `tasktap` manages the project’s plain plan files, device records in SQLite, terminal processes, agent hooks, questions, packages and results. The core serves one data folder on a private local socket (a named pipe on Windows) and keeps running when the windows close. |
-| `ui/` | The workspace window and notch share a Preact client written in TypeScript and built with Vite. The core owns project records. The window remembers local choices and recovers unsaved sketches from browser storage. The protocol types come from `core/proto/protocol.ts`, which the core generates. |
-| [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, activity count, voice capture, menus and global shortcuts on Mac and Windows. The host bundles the core and the built pages, starts the core on demand and connects both pages to the core. |
+| `ui/` | The workspace uses a Preact client written in TypeScript and built with Vite. The core owns project records. The window remembers local choices and recovers unsaved sketches from browser storage. The protocol types come from `core/proto/protocol.ts`, which the core generates. |
+| [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, waiting-terminal menu, voice capture and global shortcuts. The host bundles the core and the built pages, starts the core on demand and connects both pages to the core. |
 
-The core is tested on Linux, macOS and Windows. The host runs on the Mac and on Windows 11, where a tab at the top of the screen and an icon by the clock take the notch's place.
+The core is tested on Linux, macOS and Windows. The packaged host runs on the Mac and Windows 11. Linux source builds use a StatusNotifierItem. All three show waiting terminals in the menu bar or system tray.
 
 ## Build, test and run
 
@@ -34,7 +34,7 @@ The Mac build needs stable Rust, Node 22 and macOS 13 or later. Windows build in
     host/scripts/build.sh
     open "host/target/bundles.noindex/release/bundle/macos/Tasktap.app"      # or: host/scripts/build.sh --open
 
-    # The host: format, lint and the notch geometry tests (after building the embedded pages and core)
+    # The host: format, lint and the status menu tests (after building the embedded pages and core)
     (cd host && cargo fmt --check && cargo clippy -- -D warnings && cargo test)
 
     # The headless browser the page checks use (once)
@@ -48,7 +48,7 @@ The Mac build needs stable Rust, Node 22 and macOS 13 or later. Windows build in
 
 `smoke.sh` runs the app in passive mode during its checks. The smoke suite needs a desktop session and expects zsh. CI runs verification on pull requests, pushes to `main` and `rebuild*` branches, and manual dispatch.
 
-More, each described at the top of its file: `host/scripts/measure.sh` (idle cost, launch, typing delay), `core/scripts/measure.sh`, `core/scripts/live-agents.sh` (the real agents, on your own accounts; never part of CI), and under `scripts/` the page renderers `motion-pages.cjs`, `instrument-shots.cjs`, `light-sheet.cjs` and `motion-fidelity.cjs`.
+More, each described at the top of its file: `host/scripts/measure.sh` (idle cost, launch, typing delay), `core/scripts/measure.sh`, `core/scripts/live-agents.sh` (the real agents, on your own accounts; never part of CI), and under `scripts/` the page renderers `motion-pages.cjs`, `instrument-shots.cjs`, and `motion-fidelity.cjs`.
 
 ## Where things are decided
 
@@ -56,11 +56,10 @@ More, each described at the top of its file: `host/scripts/measure.sh` (idle cos
 - [docs/core-design.md](docs/core-design.md): the specification of the core and its protocol.
 - [docs/rebuild-inventory.md](docs/rebuild-inventory.md): the historical inventory of Tasktap 1.2.
 - [UI rules](docs/ui-rules.md) and the [Prism drawings and motion](docs/design/prism-hand.html) describe the current interface. The [Instrument designs](design/ui-directions/NOTES.md) and [motion lab](design/motion-lab/NOTES.md) document earlier design work.
-- [trials/tauri-notch/RESULT.md](trials/tauri-notch/RESULT.md): the trial that decided on one host.
 
 ## The public site
 
-`site/` is the product page and a short guide at <https://harzerheribert.github.io/Tasktap/>, in the app's own look, published from `main` only. The checked-in assets under `site/app/` include the notch page that plays at its top, the motion engine, the token file and the pictures, all made by `node scripts/render-site.cjs` on a Mac after `(cd ui && npm run build)`. `python3 scripts/build-site.py` assembles the site into `build/pages/` and refuses anything incomplete or private, and `node scripts/verify-pages.cjs` exercises the result. The installed app does not need Python.
+`site/` is the product page and a short guide at <https://harzerheribert.github.io/Tasktap/>, in the app's own look, published from `main` only. The checked-in assets under `site/app/` include the workspace pictures and the token file, all made by `node scripts/render-site.cjs` on a Mac after `(cd ui && npm run build)`. `python3 scripts/build-site.py` assembles the site into `build/pages/` and refuses anything incomplete or private, and `node scripts/verify-pages.cjs` exercises the result. The installed app does not need Python.
 
 ## License
 

@@ -14,10 +14,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="app/tokens.css">
 <link rel="stylesheet" href="site.css">
-<link rel="stylesheet" href="app/mark.css">
-<!-- Before the first paint: scripts are on, the visitor's system, and whether the story holds its stage (a window wide
-     and tall enough for the notch and the chrome beside or under it, and motion not reduced), so the layout is the final one from the start. -->
-<script>(function(d,q){d.classList.add('js');if(/Windows/.test(navigator.userAgent))d.classList.add('win');d.dataset.held=q;if(matchMedia(q).matches)d.classList.add('held','in-story')})(document.documentElement,'(min-width:1000px) and (min-height:700px) and (prefers-reduced-motion:no-preference), (min-width:1280px) and (min-height:600px) and (prefers-reduced-motion:no-preference)')</script>
+<script>document.documentElement.classList.add('js');if(/Windows/.test(navigator.userAgent))document.documentElement.classList.add('win')</script>
 <script src="site.js" defer></script>
 </head>
 <body class="product">
@@ -33,10 +30,6 @@
 </header>
 
 <main id="main">
-<div class="story" id="story">
-<div class="stage" id="stage">
-  <canvas class="chrome" id="chrome" aria-hidden="true"></canvas>
-  <div class="notch" aria-hidden="true"><picture class="notch-still"><source media="(min-width:1000px) and (min-height:600px) and (prefers-reduced-motion:no-preference)" srcset="app/shots/story-open.webp 1x, app/shots/story-open@2x.webp 2x"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" width="480" height="40" alt=""></picture></div>
   <section class="top" id="top" aria-labelledby="top-h">
     <div class="top-text">
       <h1 id="top-h">See what your coding agents plan and&nbsp;build.</h1>
@@ -47,86 +40,35 @@
         <div class="get-row"><button type="button" class="key lg copy" aria-label="Copy the Mac install line" data-win="Copy the Windows install line">Copy</button><p class="fine runs">Tasktap runs on Macs with Apple silicon and macOS 13 or later, and on Windows on x64. <a href="#install">Downloads and other ways to install</a></p></div>
       </div>
     </div>
-    <span class="mark-big"><noscript><img src="app/shots/chrome-mark.webp" srcset="app/shots/chrome-mark.webp 1x, app/shots/chrome-mark@2x.webp 2x" width="320" height="460" loading="lazy" decoding="async" alt="Tasktap’s mark: a slab of polished chrome, leaning like a slash."></noscript></span>
+    <img class="product-mark" src="assets/mark-0@2x.png" width="44" height="44" alt="">
   </section>
-  <div class="seats" aria-hidden="true">
-    <span class="seat" data-seat="0"><svg viewBox="-101 -101 202 202"><circle r="100"/></svg><b>cuegrid</b><em>Claude Code</em><u>3 files <span>+21</span> <span>−6</span></u></span>
-    <span class="seat" data-seat="1"><svg viewBox="-101 -101 202 202"><circle r="100"/></svg><b>fieldnotes</b><em>Codex</em></span>
-    <span class="seat" data-seat="2"><svg viewBox="-101 -101 202 202"><circle r="100"/></svg><b>ledger-api</b><em>OpenCode</em></span>
-  </div>
-  <nav class="chapters-nav" aria-label="The story’s chapters">
-    <a href="#say" data-step="say">Say</a><a href="#place" data-step="place">Start</a><a href="#work" data-step="work">Work</a><a href="#ask" data-step="ask">Ask</a><a href="#result" data-step="result">Result</a><a class="past" href="#facts">Skip to the facts</a>
-  </nav>
+<nav class="story-links wrap" aria-label="A task in Tasktap"><a href="#say">Capture</a><a href="#place">Start</a><a href="#work">Work</a><a href="#ask">Prompt</a><a href="#result">Result</a></nav>
+<div class="chapters wrap">
+  <section class="chapter" id="say">
+    <div><h2>Capture a task.</h2><p>Tap the global shortcut to type. Hold it to speak while another app has the keyboard. The status icon follows your voice.</p><img class="status-mark" src="app/shots/status-recording.png" width="32" height="32" alt="The recording icon shows the input level."></div>
+    <picture><source media="(max-width:520px)" srcset="app/shots/window-say-s.webp 1x, app/shots/window-say-s@2x.webp 2x, app/shots/window-say-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-say.webp" srcset="app/shots/window-say.webp 1x, app/shots/window-say@2x.webp 2x" width="464" height="300" alt="New task open in the workspace."></picture>
+  </section>
+  <section class="chapter" id="place">
+    <div><h2>Start in your project.</h2><p>Claude Code receives the task in Cuegrid’s terminal.</p></div>
+    <picture><source media="(max-width:520px)" srcset="app/shots/window-place-s.webp 1x, app/shots/window-place-s@2x.webp 2x, app/shots/window-place-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-place.webp" srcset="app/shots/window-place.webp 1x, app/shots/window-place@2x.webp 2x" width="464" height="300" alt="Claude Code receives the task to fit the timer digits on phones."></picture>
+  </section>
+  <section class="chapter" id="work">
+    <div><h2>Watch the work.</h2><p>The terminal shows the files the agent reads and the layout it checks.</p></div>
+    <picture><source media="(max-width:520px)" srcset="app/shots/window-work-s.webp 1x, app/shots/window-work-s@2x.webp 2x, app/shots/window-work-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-work.webp" srcset="app/shots/window-work.webp 1x, app/shots/window-work@2x.webp 2x" width="464" height="300" alt="The agent checks the rehearsal timer at 390 pixels."></picture>
+  </section>
+  <section class="chapter" id="ask">
+    <div><h2>Return to a waiting terminal.</h2><p>An amber dot appears on the menu bar or tray icon. Choose the agent and its prompt from the menu to type in that terminal.</p><details class="status-demo"><summary aria-label="Tasktap status menu"><img class="status-mark" src="app/shots/status-waiting.png" width="32" height="32" alt="">Status menu</summary><button class="btn" type="button" id="open-prompt" data-terminal="01a22182-1170-7000-8000-00000000000f">Claude Code — cuegrid — Move the lap list below the timer on phones?</button></details></div>
+    <picture><source media="(max-width:520px)" srcset="app/shots/window-ask-s.webp 1x, app/shots/window-ask-s@2x.webp 2x, app/shots/window-ask-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-ask.webp" srcset="app/shots/window-ask.webp 1x, app/shots/window-ask@2x.webp 2x" width="464" height="300" alt="The terminal asks where the lap list should go."></picture>
+  </section>
+  <section class="chapter" id="result">
+    <div><h2>Read the result.</h2><p>Tasktap keeps the clean changes. The Result tab shows the changed files inside the window.</p><img class="status-mark" src="app/shots/status-rest.png" width="32" height="32" alt="Tasktap’s resting mark."></div>
+    <picture><source media="(max-width:520px)" srcset="app/shots/window-result-s.webp 1x, app/shots/window-result-s@2x.webp 2x, app/shots/window-result-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-result.webp" srcset="app/shots/window-result.webp 1x, app/shots/window-result@2x.webp 2x" width="464" height="300" alt="The timer result and its changes in the workspace."></picture>
+  </section>
 </div>
-
-<h2 class="sr" id="story-h">One task, from your voice to its result</h2>
-<p class="skip-story"><a class="past" href="#facts">Skip the story and go to the facts</a></p>
-<ol class="chapters" aria-labelledby="story-h">
-  <li class="chapter" id="say" data-step="say">
-    <div class="ch-text">
-      <h3>Say the task.</h3>
-      <p class="caps"><span><span data-win="Press">Hold</span> <kbd data-win="Alt+Shift+Space">⌃⌥Space</kbd> <span data-win="for New task">to speak</span></span></p>
-    </div>
-    <figure class="still">
-      <span class="slot form" style="--r:560/380;--rs:328/250"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/chrome-say-s.webp 1x, app/shots/chrome-say-s@2x.webp 2x" width="328" height="250"><img src="app/shots/chrome-say.webp" srcset="app/shots/chrome-say.webp 1x, app/shots/chrome-say@2x.webp 2x" width="560" height="380" decoding="async"
-        alt="The chrome mark parted into twenty-one polished slats, standing as tall as the voice is loud: a wave."></picture></noscript></span>
-      <span class="slot shot" style="--r:480/40;--rs:328/40"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/story-say-s.webp 1x, app/shots/story-say-s@2x.webp 2x, app/shots/story-say-s@3x.webp 3x" width="328" height="40"><img src="app/shots/story-say.webp" srcset="app/shots/story-say.webp 1x, app/shots/story-say@2x.webp 2x" width="480" height="40" decoding="async"
-        alt="The voice indicator shows the level and the destination project, cuegrid."></picture></noscript></span>
-    </figure>
-  </li>
-  <li class="chapter" id="place" data-step="place">
-    <div class="ch-text">
-      <h3>Start in your project.</h3>
-    </div>
-    <figure class="still">
-      <span class="slot form" style="--r:560/380;--rs:328/250"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/chrome-place-s.webp 1x, app/shots/chrome-place-s@2x.webp 2x" width="328" height="250"><img src="app/shots/chrome-place.webp" srcset="app/shots/chrome-place.webp 1x, app/shots/chrome-place@2x.webp 2x" width="560" height="380" decoding="async"
-        alt="Three empty rings named fieldnotes, cuegrid and ledger-api. The slats have fallen to one chrome bead, and the bead rests in the ring of cuegrid."></picture></noscript><span class="labs" data-at="place" aria-hidden="true"><span><b>fieldnotes</b></span><span class="here"><b>cuegrid</b></span><span><b>ledger-api</b></span></span></span>
-      <span class="slot shot" style="--r:480/364;--rs:328/336"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/story-place-s.webp 1x, app/shots/story-place-s@2x.webp 2x, app/shots/story-place-s@3x.webp 3x" width="328" height="336"><img src="app/shots/story-place.webp" srcset="app/shots/story-place.webp 1x, app/shots/story-place@2x.webp 2x" width="480" height="364" decoding="async"
-        alt="Claude Code receives the timer task in the cuegrid terminal."></picture></noscript></span>
-    </figure>
-  </li>
-  <li class="chapter" id="work" data-step="work">
-    <div class="ch-text">
-      <h3>Agents work while you work.</h3>
-    </div>
-    <figure class="still">
-      <span class="slot form" style="--r:560/380;--rs:328/250"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/chrome-work-s.webp 1x, app/shots/chrome-work-s@2x.webp 2x" width="328" height="250"><img src="app/shots/chrome-work.webp" srcset="app/shots/chrome-work.webp 1x, app/shots/chrome-work@2x.webp 2x" width="560" height="380" decoding="async"
-        alt="Three chrome rings, one for each agent at work: Codex in fieldnotes, Claude Code in cuegrid, OpenCode in ledger-api. A light runs round each ring."></picture></noscript><span class="labs" data-at="work" aria-hidden="true"><span><b>fieldnotes</b><em>Codex</em></span><span class="here"><b>cuegrid</b><em>Claude Code</em></span><span><b>ledger-api</b><em>OpenCode</em></span></span></span>
-      <span class="slot shot" style="--r:480/364;--rs:328/336"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/story-work-s.webp 1x, app/shots/story-work-s@2x.webp 2x, app/shots/story-work-s@3x.webp 3x" width="328" height="336"><img src="app/shots/story-work.webp" srcset="app/shots/story-work.webp 1x, app/shots/story-work@2x.webp 2x" width="480" height="364" decoding="async"
-        alt="Claude Code checks the timer layout at 390 px in the project’s terminal."></picture></noscript></span>
-    </figure>
-  </li>
-  <li class="chapter" id="ask" data-step="ask">
-    <div class="ch-text">
-      <h3>An agent asks in its terminal.</h3>
-      <p>The count takes you to the terminal.</p>
-    </div>
-    <figure class="still">
-      <span class="slot form" style="--r:560/380;--rs:328/250"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/chrome-ask-s.webp 1x, app/shots/chrome-ask-s@2x.webp 2x" width="328" height="250"><img src="app/shots/chrome-ask.webp" srcset="app/shots/chrome-ask.webp 1x, app/shots/chrome-ask@2x.webp 2x" width="560" height="380" decoding="async"
-        alt="The ring of Claude Code in cuegrid, grown large and bronze, with a rim of coloured light round it: the agent asks. The two other rings stand back and work on."></picture></noscript><span class="labs" data-at="ask" aria-hidden="true"><span><b>fieldnotes</b><em>Codex</em></span><span class="here"><b>cuegrid</b><em>Claude Code</em></span><span><b>ledger-api</b><em>OpenCode</em></span></span></span>
-      <span class="slot shot" style="--r:480/364;--rs:328/336"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/story-ask-s.webp 1x, app/shots/story-ask-s@2x.webp 2x, app/shots/story-ask-s@3x.webp 3x" width="328" height="336"><img src="app/shots/story-ask.webp" srcset="app/shots/story-ask.webp 1x, app/shots/story-ask@2x.webp 2x" width="480" height="364" decoding="async"
-        alt="The amber count, 1 terminal waits, opens the cuegrid terminal where Claude Code stands at its own prompt: move the lap list below the timer on phones, or keep it beside. The answer is typed in that terminal."></picture></noscript></span>
-    </figure>
-  </li>
-  <li class="chapter" id="result" data-step="result">
-    <div class="ch-text">
-      <h3>Clean changes are kept.</h3>
-      <p>Discard takes the changes back.</p>
-    </div>
-    <figure class="still">
-      <span class="slot form" style="--r:560/380;--rs:328/250"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/chrome-result-s.webp 1x, app/shots/chrome-result-s@2x.webp 2x" width="328" height="250"><img src="app/shots/chrome-result.webp" srcset="app/shots/chrome-result.webp 1x, app/shots/chrome-result@2x.webp 2x" width="560" height="380" decoding="async"
-        alt="The ring of cuegrid whole and bright again, with what changed under it: 3 files, 21 lines added, 6 removed. The ring of fieldnotes rests, done; the ring of ledger-api still turns."></picture></noscript><span class="labs" data-at="result" aria-hidden="true"><span><b>fieldnotes</b><em>Codex</em></span><span class="here"><b>cuegrid</b><em>Claude Code</em><u>3 files <span>+21</span> <span>−6</span></u></span><span><b>ledger-api</b><em>OpenCode</em></span></span></span>
-      <span class="slot shot" style="--r:480/364;--rs:328/336"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/story-result-s.webp 1x, app/shots/story-result-s@2x.webp 2x, app/shots/story-result-s@3x.webp 3x" width="328" height="336"><img src="app/shots/story-result.webp" srcset="app/shots/story-result.webp 1x, app/shots/story-result@2x.webp 2x" width="480" height="364" decoding="async"
-        alt="The Result tab shows the kept timer change in three files, with Discard to take the change back."></picture></noscript></span>
-    </figure>
-  </li>
-</ol>
-</div>
-
 <figure class="terminals wrap" id="terminals">
   <figcaption>The rehearsal timer on Cuegrid’s project board.</figcaption>
-  <span class="slot"><noscript><picture><source media="(max-width:520px)" srcset="app/shots/workspace-390.webp 1x, app/shots/workspace-390@2x.webp 2x" width="390" height="580"><source media="(max-width:760px)" srcset="app/shots/workspace-720.webp 1x, app/shots/workspace-720@2x.webp 2x" width="720" height="540"><img src="app/shots/workspace.webp" srcset="app/shots/workspace.webp 1x, app/shots/workspace@2x.webp 2x" width="1040" height="700" decoding="async"
-    alt="The project board with its vision, the agent’s timer drawing and the tool tray. Vision, Plan and Build share the toolbar with Board, List and Record."></picture></noscript></span>
+  <span class="slot"><picture><source media="(max-width:520px)" srcset="app/shots/workspace-390.webp 1x, app/shots/workspace-390@2x.webp 2x" width="390" height="580"><source media="(max-width:760px)" srcset="app/shots/workspace-720.webp 1x, app/shots/workspace-720@2x.webp 2x" width="720" height="540"><img src="app/shots/workspace.webp" srcset="app/shots/workspace.webp 1x, app/shots/workspace@2x.webp 2x" width="1040" height="700" decoding="async"
+    alt="The project board with its vision, the agent’s timer drawing and the tool tray. Vision, Plan and Build share the toolbar with Board, List and Record."></picture></span>
 </figure>
 
 <section class="facts wrap" id="facts" aria-labelledby="facts-h">
@@ -136,7 +78,7 @@
     <div><dt>Speech</dt><dd>Choose on-device transcription on Mac or a speech service in Settings.</dd></div>
     <div><dt>Privacy</dt><dd>Settings names the data sent to the helper and speech service. Automatic update checks can be turned off in Settings.</dd></div>
     <div><dt>Your code</dt><dd>In a git project where an agent already works, a new task gets its own copy and branch. Tasktap merges clean changes when the task ends, and Discard takes the changes back.</dd></div>
-    <div><dt>Systems</dt><dd>macOS 13 or later on Apple silicon. Windows on x64, where a tab at the screen’s top edge stands in for the notch and Tasktap starts Claude Code, Codex and agents you add.</dd></div>
+    <div><dt>Systems</dt><dd>macOS 13 or later on Apple silicon. Windows on x64, where Tasktap starts Claude Code, Codex and agents you add.</dd></div>
     <div><dt>Cost</dt><dd>Tasktap uses your existing agent subscriptions.</dd></div>
   </dl>
   <p class="guide-row"><a class="btn lg" href="docs/">Read the guide</a></p>
@@ -162,12 +104,6 @@
 </main>
 
 <p class="sr" id="said" role="status" aria-live="polite"></p>
-<script>/* Until site.js has come (a slow connection): where the stage is held, the chapter the page is scrolled to stands with its words and the notch's still of it, as site.js has them after. Looked at when the page scrolls and a few times while it loads; a page opened at a chapter (its address names one) stands in that chapter from the start. */
-(function(d){if(!d.classList.contains('held'))return;var st=document.getElementById('stage'),s=document.getElementById('story'),img=document.querySelector('.notch-still img'),src=document.querySelector('.notch-still source'),ch=document.querySelectorAll('.chapter'),on=0;
-function f(){if(window.__story)return removeEventListener('scroll',f);var b=-s.getBoundingClientRect().top/(ch[0].offsetHeight||1),k=b<.5?0:Math.min(5,Math.floor(b+.5)),i;if(!k&&scrollY<2)for(i=0;i<5;i++)if('#'+ch[i].id===location.hash)k=i+1;if(k===on)return;on=k;
-st.classList.toggle('gone',k>0);for(i=0;i<5;i++)ch[i].classList.toggle('on',i===k-1);
-var n='app/shots/story-'+(k?ch[k-1].id:'open'),p=img.parentElement;p.classList.add('loading');img.onload=img.onerror=function(){if(img.currentSrc.indexOf(n)>=0)p.classList.remove('loading')};src.srcset=n+'.webp 1x, '+n+'@2x.webp 2x'}
-addEventListener('scroll',f,{passive:true});addEventListener('load',f);addEventListener('pageshow',f);document.addEventListener('DOMContentLoaded',f);[60,250,600,1200].forEach(function(t){setTimeout(f,t)});f()})(document.documentElement)</script>
 <footer class="foot wrap">
   <p class="license">Tasktap is source-available under Apache License 2.0 with the Commons Clause. The licence permits use, modification and free redistribution. Selling Tasktap or a service whose value comes substantially from Tasktap requires separate permission. Third-party tools retain their own terms. <a href="https://github.com/HarzerHeribert/Tasktap/blob/main/LICENSE">Full license</a></p>
   <nav aria-label="More"><a href="docs/">Guide</a><a href="https://github.com/HarzerHeribert/Tasktap">Source</a></nav>

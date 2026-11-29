@@ -36,7 +36,7 @@ async function run() {
             document.addEventListener('animationstart', (e) => started.push(e.animationName));
           });
           if (name === 'popup') {
-            await page.evaluate(() => __fake.emit({ do: 'where', front: true, notch: false }));
+            await page.evaluate(() => __fake.emit({ do: 'where', front: true }));
             await page.locator('.bar .newt').click();
             const target = '.sheet';
             await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().length > 0, target, {

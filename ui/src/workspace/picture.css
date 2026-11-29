@@ -132,10 +132,6 @@ figure[data-format="svg"] .picture-image img { width:100%; height:auto; max-heig
   border-radius: var(--r2);
   padding: var(--sp2);
 }
-.picture-grid section[data-frame='notch'] {
-  background: var(--sheet);
-  border-radius: 0 0 var(--r4) var(--r4);
-}
 .picture-grid section[data-frame='banner'] {
   background: var(--raised);
   border-radius: var(--r3);

@@ -39,7 +39,7 @@ function samples(dir, root) {
     ],
     Frames: [
       ['Menu bar', '04:32', 'Timer'],
-      ['Notch', 'Next cue', 'Stand by'],
+      ['Status menu', 'Next cue', 'Stand by'],
       ['Banner', 'Rehearsal', 'Cue reached'],
       ['Window', '04:32', 'Rehearsal running'],
     ],

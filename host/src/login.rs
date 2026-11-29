@@ -10,8 +10,7 @@
 //!   written there, with `--login` after it.
 //!
 //! A review build ("Tasktap Review") and a check's run (`TASKTAP_PASSIVE`) never ask the system for anything here: not
-//! to register, and not even for the state. Started at login the app opens no window: only the notch (on Windows the
-//! tab) and its icon (`started_at_login`).
+//! to register, and not even for the state. At login the status icon appears and the workspace stays hidden (`started_at_login`).
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -28,6 +27,8 @@ pub enum Why {
     Unsigned,
     /// Windows: not the copy the installer put in place.
     Uninstalled,
+    #[cfg(target_os = "linux")]
+    Unsupported,
 }
 
 /// Where things stand, as the system says.
@@ -155,6 +156,7 @@ pub fn at_login(args: &[String], said: bool, enabled: bool, since_login: Option<
 }
 
 /// This copy, as it runs.
+#[cfg(not(target_os = "linux"))]
 fn this_copy() -> Copy {
     let passive = std::env::var_os("TASKTAP_PASSIVE").is_some();
     let exe = std::env::current_exe().unwrap_or_default();
@@ -167,11 +169,13 @@ fn this_copy() -> Copy {
     Copy { review: crate::REVIEW, passive, app, mac: cfg!(target_os = "macos") }
 }
 
+#[cfg(not(target_os = "linux"))]
 fn exe() -> String {
     std::env::current_exe().map(|e| e.display().to_string()).unwrap_or_default()
 }
 
 /// Where things stand, read from the system; for a copy that cannot be opened at login, why, the system not asked.
+#[cfg(not(target_os = "linux"))]
 pub fn state() -> Login {
     let copy = this_copy();
     if let Some(why) = copy.refused() {
@@ -182,6 +186,7 @@ pub fn state() -> Login {
 
 /// Whether this start is the one the system made at login: then the app opens no window. Never in a check's run or a
 /// review build, which the system never starts.
+#[cfg(not(target_os = "linux"))]
 pub fn started_at_login() -> bool {
     let copy = this_copy();
     if copy.refused().is_some() {
@@ -198,6 +203,7 @@ pub fn started_at_login() -> bool {
 /// `host.login {on?, open?}`. With `on`, Tasktap is opened at login or no longer (`decide`, then the system's own
 /// call); with `open` (Mac), System Settings shows Login Items, where macOS asks the person to allow it. The reply is
 /// where things stand now, read back from the system: `{state, why?}`.
+#[cfg(not(target_os = "linux"))]
 pub fn call(args: &Value) -> Result<Value, String> {
     if args["open"].as_bool() == Some(true) {
         system::open_settings();
@@ -215,6 +221,23 @@ pub fn call(args: &Value) -> Result<Value, String> {
     serde_json::to_value(state()).map_err(|e| e.to_string())
 }
 
+// Linux has a tray and global capture. The existing login integration is packaged for macOS and Windows.
+#[cfg(target_os = "linux")]
+pub fn started_at_login() -> bool {
+    false
+}
+#[cfg(target_os = "linux")]
+pub fn state() -> Login {
+    Login::Unavailable { why: Why::Unsupported }
+}
+#[cfg(target_os = "linux")]
+pub fn call(args: &Value) -> Result<Value, String> {
+    if args.get("on").is_some() {
+        return Err(refused(Why::Unsupported).into());
+    }
+    Ok(json!(state()))
+}
+
 /// What the person is told when this copy cannot be opened at login.
 fn refused(why: Why) -> &'static str {
     match why {
@@ -222,6 +245,8 @@ fn refused(why: Why) -> &'static str {
         Why::Check => "A check's run never opens by itself",
         Why::Unsigned => "macOS can open only a signed Tasktap app when you log in",
         Why::Uninstalled => "Windows can open only the Tasktap its installer put in place",
+        #[cfg(target_os = "linux")]
+        Why::Unsupported => "Opening at login is unavailable on Linux",
     }
 }
 

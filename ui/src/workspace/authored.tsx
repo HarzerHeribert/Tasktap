@@ -12,18 +12,17 @@ import { blockSentence } from './written.ts';
 
 /** The writer's name in words, for titles and accessible names. */
 export function authorName(author?: PlanAuthor | null) {
-  if (!author) return '';
-  return author.kind === 'agent' ? agentName(author.agent) : author.kind === 'helper' ? 'Helper' : 'You';
+  if (!author) return 'Unknown agent';
+  return author.kind === 'agent' ? (author.agent?.trim() ? agentName(author.agent) : 'Unknown agent') : author.kind === 'helper' ? 'Helper' : 'You';
 }
 
-/** An agent's product mark beside what it wrote. The person's own entries and older blocks without a By line carry
- *  nothing. The helper is no product and is named by its word. */
+/** An agent's product mark beside what it wrote. The person's entries have no agent mark. Older blocks carry a neutral dot. The helper is no product and is named by its word. */
 export function AuthorMark({ author }: { author?: PlanAuthor | null }) {
-  if (!author || author.kind === 'person') return null;
+  if (author?.kind === 'person') return null;
   const name = authorName(author);
   return (
     <span class="author-mark" title={'Written by ' + name} role="img" aria-label={'Written by ' + name}>
-      {author.kind === 'agent' ? <Glyph agent={author.agent} size={14} /> : <span>{name}</span>}
+      {author?.kind !== 'helper' ? <Glyph agent={author?.agent || 'unknown'} size={14} /> : <span>{name}</span>}
     </span>
   );
 }

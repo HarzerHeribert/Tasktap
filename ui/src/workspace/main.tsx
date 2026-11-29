@@ -501,7 +501,13 @@ function arrive(at: string) {
     show(project);
   }
   else if (at.startsWith('result:') || at.startsWith('report:')) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
-  else if (at.startsWith('terminal:')) { dismiss(); focusSession(at.slice(9),at); }
+  else if (at.startsWith('terminal:')) {
+    // “Terminals first”. The status menu can arrive while the window is covered.
+    // Give an already attached terminal the caret even before its next animation frame.
+    const id = at.slice(9);
+    dismiss();
+    if (focusSession(id,at) && current()?.id === id) focus(engines.get(id)?.term.textarea);
+  }
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
   else if (at.startsWith('capture:')) captureKey();
   else if (at.startsWith('draw:tasktap.draw.')) void takeDrawing(at.slice(5)).then(drawing => openPad(drawing.project, drawing.intent), fail);

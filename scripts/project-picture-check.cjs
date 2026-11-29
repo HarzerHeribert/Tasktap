@@ -176,7 +176,7 @@ async function main() {
   fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(dir, '.tasktap/project'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'ui/src'), { recursive: true });
   fs.copyFileSync(path.join(root, 'ui/src/tokens.css'), path.join(dir, 'ui/src/tokens.css'));
-  for (const file of ['story-place.webp', 'story-result.webp', 'chrome-mark.webp']) {
+  for (const file of ['window-say.webp', 'window-result.webp', 'chrome-mark.webp']) {
     fs.mkdirSync(path.join(dir, 'site/app/shots'), { recursive: true });
     fs.copyFileSync(path.join(root, 'site/app/shots', file), path.join(dir, 'site/app/shots', file));
   }
@@ -306,16 +306,16 @@ async function main() {
     });
     page.setDefaultTimeout(9000);
     await page.locator(`[data-workspace="${id}"] .name`).click();
-    const notch = await open(browser, { label: 'notch', records, url: server.url, inContext: page.context() });
+    const secondWindow = await open(browser, { label: 'workspace', records, url: server.url, inContext: page.context() });
     const key = 'tasktap.draw.delayed';
     await page.evaluate((key) => __fake.emit({ do: 'focus', at: 'draw:' + key }), key);
-    await notch.evaluate(({ key, id }) => {
-      localStorage.setItem(key, JSON.stringify({ project: id, intent: { draft: 'Caption from the notch.', current: null } }));
+    await secondWindow.evaluate(({ key, id }) => {
+      localStorage.setItem(key, JSON.stringify({ project: id, intent: { draft: 'Caption from the other window.', current: null } }));
     }, { key, id });
-    await page.waitForFunction(() => [...document.querySelectorAll('.scratch-pad input')].some(f => f.value === 'Caption from the notch.'));
+    await page.waitForFunction(() => [...document.querySelectorAll('.scratch-pad input')].some(f => f.value === 'Caption from the other window.'));
     assert.equal(await page.getByRole('dialog').count(),0);
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
-    await notch.close();
+    await secondWindow.close();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await page.waitForFunction(() => document.activeElement?.closest('.xterm'));
     let pub = 0;

@@ -164,7 +164,7 @@ async function main() {
     await click('.project-composer .cap-agent');
     await click('.agent-list [data-agent=claude]');
     await sleep(1500);
-    if (!before) { await policy('workspace'); await policy('notch'); }
+    if (!before) { await policy('workspace'); }
     await focusByClick('.project-composer textarea');
     await sample('composer', '.project-composer textarea');
     await sample('composer-empty', '.project-composer textarea', true);

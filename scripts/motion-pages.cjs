@@ -1,4 +1,4 @@
-// Runs the notch and workspace pages from ui/dist in headless Chromium without the Tauri host:
+// Runs the workspace from ui/dist in headless Chromium without the Tauri host:
 // a fake Tauri runtime and a fake core answer the pages, so their real DOM can be screenshotted.
 // Library: serve, open, fixtures. CLI: node scripts/motion-pages.cjs <outdir> (ui/dist must be built).
 // A slow machine, on request: SLOW_CORE=<ms> (the core's every word that much later, or `lateMs` in the records) and
@@ -573,7 +573,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     // The system's folder panel: what was asked, in order, and the folder `pick` names (none: the person cancelled).
     if (name === 'host.pick') return (window.__fake.picked.push(a), records.pick ?? null);
     // Windows' tab and the updater, as a scene says them (none: a host without the call).
-    if (name === 'host.tab') return records.tab ?? null;
+    if (name === 'host.voice_status') { records.voiceError = a.error ?? null; return null; }
     // What the page asked of the updater is kept (`updates`); the person's own check (`now`) finds what `checked` says.
     if (name === 'host.update') {
       window.__fake.updates.push(a);
@@ -585,10 +585,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (real && !a.probe) opened.push({ ...a, real });
     return real;
   };
-  // The host's part of the notch: the geometry it last described, widened by the wings the page asks for.
-  let geo = null, tab = 0, wing = 0;
   const emit = (payload, event = 'ui') => {
-    if (payload.do === 'geometry') (tab = payload.width), (geo = payload = { ...payload, wing, width: tab + 2 * wing });
     for (const l of listeners.get(event) || []) callbacks.get(l.handler)?.({ event, id: l.id, payload });
   };
   // `close`: the core closes the stream of the dictation that records, as it does when another device cancels it.
@@ -623,10 +620,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (cmd === 'bridge_send') { frames(args instanceof Uint8Array ? args : new Uint8Array(args)); return null; }
       if (cmd === 'bridge_host') {
         const { id, name, args: a } = JSON.parse(args.frame);
-        if (name === 'host.notch' && typeof a.wing === 'number' && a.wing !== wing) {
-          wing = a.wing;
-          if (geo) setTimeout(() => emit({ ...geo, width: tab }), 0);
-        }
         try {
           return JSON.stringify({ t: 'reply', id, ok: hostValue(name, a) });
         } catch (message) {
@@ -739,7 +732,7 @@ const scaled = (px) => Math.round(px * SCALE);
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0';
 async function open(browser, { label, records = {}, viewport, dpr = 2, url, video, clock, permissions, system, fixed, init, projectFixture, query = '', earlier = false, inContext }) {
   if (earlier) records = asEarlier(records);
-  const size = viewport || (label === 'notch' ? { width: 560, height: 520 } : { width: Number(process.env.WIDTH) || 1180, height: 760 });
+  const size = viewport || {width: Number(process.env.WIDTH) || 1180, height: 760};
   if (TEXT !== 'default' && !(records.prefs || []).some((p) => p.id === 'text_size')) records = { ...records, prefs: [...(records.prefs || []), { id: 'text_size', value: TEXT, rev: 1 }] };
   const context = inContext || await browser.newContext({ viewport: size, deviceScaleFactor: dpr, ...(video ? { recordVideo: video } : {}), ...(permissions ? { permissions } : {}), ...(system === 'windows' ? { userAgent: WINDOWS } : {}) });
   const page = await context.newPage();
@@ -767,7 +760,6 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   await page.goto(`${url}/${label}.html${query}`, {waitUntil:'commit', timeout:60000});
   // The document can arrive before its module, especially in a WebKit process starting cold.
   await page.waitForFunction(label => label === 'workspace' ? !!window.__ws : !!window.__speech, label, {timeout:60000,polling:50});
-  if (label === 'notch') await page.evaluate(() => { document.documentElement.style.setProperty('background','#3a4048','important'); });
   await page.waitForTimeout(400); // welcome, sub and first paint
   return page;
 }
@@ -837,7 +829,6 @@ async function main(out) {
   const dist = path.join(root, 'ui/dist');
   const server = await serve(dist);
   const browser = await chromium.launch({ headless: true });
-  const geometry = { do: 'geometry', width: 185, height: 32, cutout: true, compact: false, surfaceWidth: 432, surfaceOffset: 0, span: 560, pixel: 2, corner: 10, offset: 0, available: 700, collapsed: false };
   let errors = 0;
   const shot = async (page, name) => {
     await page.waitForTimeout(800);
@@ -848,13 +839,6 @@ async function main(out) {
     console.log(path.join(out, name));
   };
   try {
-    for (const waiting of [false, true]) {
-      const records = fixtures({question:waiting});
-      if (!waiting) {records.questions = []; records.thoughts = [];}
-      const page = await open(browser, {label:'notch',records,url:server.url});
-      await page.evaluate(g => __fake.emit(g), geometry);
-      await shot(page, waiting ? 'notch-count.png' : 'notch-empty.png');
-    }
     const page = await open(browser, { label: 'workspace', records: fixtures(), url: server.url });
     await shot(page, 'workspace-home.png');
   } finally {
@@ -890,7 +874,12 @@ function settingsRowsReady(page, timeout = 15000) {
   }), timeout);
 }
 
-module.exports = { serve, open, workspaceReady, settingsRowsReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
+// The product demonstration loads this same host and core fixture into the built workspace.
+function embeddedWindow(records) {
+  const options = {label:'workspace', records, welcome:{v:VERSION,calls:CALLS},terms:TERMS,keys:OWN_KEYS};
+  return '('+fakeRuntime.toString()+')('+JSON.stringify(options)+');';
+}
+module.exports = { embeddedWindow, serve, open, workspaceReady, settingsRowsReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('usage: node scripts/motion-pages.cjs <outdir>'); process.exit(2); }
   main(path.resolve(process.argv[2])).catch((e) => { console.error(e); process.exit(1); });

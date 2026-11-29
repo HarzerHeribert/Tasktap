@@ -1,6 +1,6 @@
 // One type system: every piece of text in both pages is set in one of the roles of ui/src/tokens.css, at the normal
 // width of its face. This renders the pages from ui/dist on fixture records, in every state the fixtures have (the four
-// project densities, Earlier, a workspace, every sheet, the flows of a thought on its way and of voice, the notch at rest,
+// project densities, Earlier, a workspace, every sheet, the flows of a thought on its way and of voice,
 // waiting and recording), reads the computed family, width, size, weight and letter spacing of every element that shows text of
 // its own, and fails on any that is not a role's, or whose width is not normal. It prints the roles and where each is
 // used. A terminal's own text is left out: its font is the person's. And every key shown, on a cap or as a hint, in
@@ -10,7 +10,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open, TEXT, scaled } = require('./motion-pages.cjs');
-const { notchShots, showNotch } = require('./instrument-shots.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
 
 /** The roles, from the token file: name, face, size, weight and the letter spacing its role has, in pixels, at the
@@ -135,14 +134,6 @@ async function main() {
         measureKeys(await page.evaluate(keys), `${at}, ${width} px`, size);
         await page.context().close();
       }
-    for (const [name, spec] of Object.entries(notchShots())) {
-      const page = await open(await browsers.batch(), { label: 'notch', records: sized(spec.records, size), url: server.url, dpr: 1 });
-      await showNotch(page, spec);
-      const at = name + said;
-      if (all) take(await page.evaluate(fonts), at);
-      measureKeys(await page.evaluate(keys), at, size);
-      await page.context().close();
-    }
   };
   try {
     const own = process.env.TEXT || 'default';

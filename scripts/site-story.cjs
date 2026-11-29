@@ -1,5 +1,4 @@
-// “Frames”, change 15, as realigned by “Terminals first”. The notch counts only a terminal that waits at its agent's
-// own prompt, and a returned result opens separately. Neither asks the person to take, answer or agree.
+// “Terminals first”. The site follows a task from capture through its agent’s prompt to its kept result.
 // Only fixture records reach the public site.
 const { scene } = require('./instrument-fixtures.cjs');
 const E = (codes, text) => `\x1b[${codes}m${text}\x1b[0m`;

@@ -16,8 +16,8 @@ const { chromium } = require('playwright');
 
 const STYLES = ['slats', 'glyphs', 'resonator'];
 const STATES = ['idle', 'listening', 'thinking', 'working', 'needs', 'done', 'failed'];
-/** The app's two sizes, in device pixels as drawn: the notch sheet and Home's header band. */
-const SIZES = [['notch', 432, 300], ['home', 640, 124]];
+/** The app's two sizes, in device pixels as drawn: a capture sheet and a project picture. */
+const SIZES = [['sheet', 432, 300], ['picture', 640, 124]];
 const GPU = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
 
 // A page that loads the app's motion modules and the lab's shaders through Vite, which serves TypeScript as it is.

@@ -126,7 +126,7 @@ test('About names the update key for each platform', () => {
 
 test('the repository overview describes the running interface and the verification workflow', () => {
   for (const name of ['Vision', 'Plan', 'Build', 'Prism', 'terminal', 'Take back', 'Discard']) assert.ok(readme.includes(name), name);
-  assert.doesNotMatch(readme, /notch panel|holds no durable data|every push except|only Python left/);
+  assert.doesNotMatch(readme, /holds no durable data|every push except|only Python left/);
   const workflow = read('.github/workflows/verify-and-publish.yml');
   for (const branch of ['main', 'rebuild*']) {
     assert.ok(workflow.includes(branch) && readme.includes('`' + branch + '`'), branch);
@@ -142,10 +142,10 @@ test('challengers read their frozen part and enabled rules, and the drawing agen
 });
 
 test('the public story and guide open waiting terminals in Tasktap', () => {
-  assert.match(section('questions'), /count to open the first waiting terminal in the Tasktap workspace/);
+  assert.match(section('questions'), /menu|tray/);
   const page = words(product);
-  assert.match(page, /An agent asks in its terminal\. The count takes you to the terminal\./);
-  assert.match(page, /Clean changes are kept\. Discard takes the changes back\./);
+  assert.match(page, /Choose the agent and its prompt from the menu/);
+  assert.match(page, /Tasktap keeps the clean changes/);
   assert.match(page, /See what your coding agents plan and build\./);
   assert.doesNotMatch(page + words(guide), /·/);
 });

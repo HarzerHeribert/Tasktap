@@ -204,27 +204,27 @@ async function withFixture(shots) {
     check(await app.until('workspace', `document.querySelector('.sheet #capture-input').value + ' ' + __ws.records.thoughts.size`, `First this, then the header on one line ${before}`, 10) && (await p.quiet()),
       'spoken into a field that holds text, the words go to its caret and nothing is sent', await p.field());
     await p.type('');
-    // The Mac host sends the two edges to the notch while Tasktap is in the background.
+    // The Mac host sends the two edges to the workspace while Tasktap is in the background.
     // Exercise that native webview and its real core with the generated tone.
     const project = await p.ask("[...__ws.records.projects.values()].find(p => p.kind === 'folder' && p.open).id");
     await p.ask(`(__ws.show(${JSON.stringify(project)}), 1)`);
     await p.later();
-    await app.ask('notch', "(__speech.talk.source = 'tone', true)");
-    const lastProject = await app.until('notch', "localStorage.getItem('tasktap.lastProject')", project, 5);
+    await app.ask('workspace', "(__speech.talk.source = 'tone', true)");
+    const lastProject = await app.until('workspace', "localStorage.getItem('tasktap.lastProject')", project, 5);
     const beforeHold = await p.ask("[...__ws.records.thoughts.keys()]");
-    const edge = (action) => app.ask('notch', `__TAURI_INTERNALS__.invoke('plugin:event|emit_to',{
-      target:{kind:'WebviewWindow',label:'notch'},event:'ui',payload:{do:${JSON.stringify(action)}}})`.replace(/\n/g,' '));
+    const edge = (action) => app.ask('workspace', `__TAURI_INTERNALS__.invoke('plugin:event|emit_to',{
+      target:{kind:'WebviewWindow',label:'workspace'},event:'ui',payload:{do:${JSON.stringify(action)}}})`.replace(/\n/g,' '));
     await edge('capture-down');
-    const live = await app.until('notch', "!!document.querySelector('.notch-voice') && __speech.live()", 'true', 5);
+    const live = await app.until('workspace', "__speech.live()", 'true', 5);
     await sleep(600);
     await edge('capture-up');
     const saved = await app.until('workspace', `String(__ws.records.thoughts.size === ${beforeHold.length + 1} &&
       [...__ws.records.thoughts.values()].some(t=>!${JSON.stringify(beforeHold)}.includes(t.id) &&
       t.source==='voice' && t.project_id===${JSON.stringify(project)}))`.replace(/\n/g,' '), 'true', 10);
-    const stopped = await app.until('notch', "__speech.live()", 'false', 5);
+    const stopped = await app.until('workspace', "__speech.live()", 'false', 5);
     check(lastProject && live && saved && stopped,
-      'holding and releasing at the native notch records once for the last project and stops the microphone',
-      JSON.stringify({lastProject, live, saved, stopped, speech:await app.ask('notch', '__speech.talk.said')}));
+      'holding and releasing from another app records once for the last project and stops the microphone',
+      JSON.stringify({lastProject, live, saved, stopped, speech:await app.ask('workspace', '__speech.talk.said')}));
     // Removed: the file is gone and Settings offers it again.
     await p.settings();
     await p.press('Remove');

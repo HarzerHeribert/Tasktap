@@ -28,7 +28,6 @@ const screens = [
   ...sheets,
   'find',
   ...['projects', 'agents', 'voice'].map((s) => 'welcome-' + s),
-  'notch',
 ];
 const comparison = [
   'startup',
@@ -129,7 +128,7 @@ function fixture(state, screen) {
     if (screen === 'settings-thoughts') {
       records.login = {state:one ? 'on' : 'off'};
       if (longest) set('keep_days', 12345);
-      if (failing) for (const name of ['host.capture_key','host.login','host.answer_key','host.tab']) records.faults[name] = 'Host unavailable';
+      if (failing) for (const name of ['host.capture_key','host.login','host.answer_key']) records.faults[name] = 'Host unavailable';
     }
     if (screen === 'settings-about') {
       records.update = empty ? {state:'off'} : failing ? {state:'failed',version:null,why:'Offline'} :
@@ -151,7 +150,6 @@ function fixture(state, screen) {
       if (longest) records.usage[0].plan = words;
     }
     if (screen === 'settings-terminal' && longest) set('terminal_font', words);
-    if (screen === 'settings-appearance' && (longest || many)) set('motion_palette','custom');
     if (screen === 'settings-models' && (one || many || longest)) {
       set('own_model',{address:'http://127.0.0.1:11434/v1',model:longest ? words : 'qwen3:4b'});
       records.localAgents = one ? ['codex'] : ['claude','codex'];

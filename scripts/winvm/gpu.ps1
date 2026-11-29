@@ -383,11 +383,8 @@ $catalogue = [ordered]@{
     # Tasktap not in front: the round's own Notepad, small in the display's corner beside the app's window, is. Settled
     # as `rest` is: bringing the window in front first sends the pulse of focus, which runs on behind for 7.2 s.
     'rest-behind'  = @{ what = 'at rest on Home, the caret in its field, another program in front beside the window'; window = $true; settle = 10; enter = { Up; Show 'home'; Behind }; leave = { Unbehind } }
-    'tab-rest'     = @{ what = 'the tab at the top edge at rest, the window minimised'; settle = 6; enter = { Down } }
     # Opened as the capture key opens it: told `hover in`, the tab of an app that is not passive folds again at once,
     # since the real pointer is not on it (the tower's round, 2026-11-19).
-    'tab-open'     = @{ what = 'the tab open with the caret in its field, as the capture key opens it, the window minimised'; settle = 3; leave = { Send 'key notch Escape' }
-        enter = { Down; Send 'capture'; Start-Sleep -Seconds 1; if (-not (Tab-Open)) { $script:noted = 'the tab DID NOT OPEN' } } }
     'sidebar'      = @{ what = 'Home, the sidebar opening and closing: one slide a second'; window = $true; lumen = $true; settle = 3
         enter = { Up; Show 'home'; $script:slides = 0 }
         tick = { Send "eval workspace (__ws.command('sidebar'), 1)"; $script:slides++ }
@@ -400,7 +397,6 @@ $catalogue = [ordered]@{
     'thinking'     = @{ what = 'a thought on its way: placed and held before it starts'; window = $true; lumen = $true; settle = 4; enter = { Up; Held; Show 'home' } }
     'working'      = @{ what = 'agents working: the fixture agent in its turn'; window = $true; lumen = $true; settle = 4; enter = { Up; Working; Show 'home' } }
     'question'     = @{ what = 'a question waiting, on Home'; window = $true; lumen = $true; settle = 4; enter = { Up; Asking; Show 'home' } }
-    'tab-question' = @{ what = 'the tab glowing for a question, folded, the window minimised'; lumen = $true; settle = 4; enter = { Asking; Down; Folded } }
 }
 
 # ——— Driving the app through its debug channel (app.ps1), as the smoke script does.
@@ -458,19 +454,6 @@ function Behind {
 function Unbehind {
     if ($notepad -ne [IntPtr]::Zero) { [Tasktap.Meter]::Close($notepad); $script:notepad = [IntPtr]::Zero; Start-Sleep -Milliseconds 500 }
     Remove-Item "$Out\tasktap-gpu-behind-$PID.txt" -ErrorAction SilentlyContinue
-}
-# Whether the tab is open, as the app says; and the tab folded, as Escape folds it: a question may open it by itself.
-function Tab-Open {
-    Send 'state'
-    $state = Until '"event":"state"' 5
-    [bool]($state -and -not (ConvertFrom-Json $state).notch.collapsed)
-}
-function Folded {
-    if (Tab-Open) {
-        Send 'key notch Escape'
-        Start-Sleep -Seconds 1
-        $script:noted = "the tab had opened on the question by itself and was folded$(if (Tab-Open) { ', and it STAYED OPEN' })"
-    }
 }
 # The level the checks' tone gives a recording (a 220 Hz tone swelling three times a second: record.ts), reported ten
 # times a second as the core reports a recording's level. It goes where the core's report goes (the page's records), so
@@ -647,7 +630,7 @@ function Measure-State($state, $effects, $lumen, $settle, $length = $Seconds) {
     }
     $rows.Add($row)
     Say 'ROW' $name "app 3D $(F $row.app3d 3) % (most $(F $row.max3d 3)), other engines $(F $row.other 3) %, $(F $row.mb) MB; compositor $(F $row.comp 3) %; card $(F $util) %, $(F $power) W; page $(F $frames) frames/s; card P$(F $row.pstate 0), memory $(F $row.memclock 0) MHz; processor $(F $row.cpu 2) % of a core$(if ($row.notes) { "; $($row.notes)" })"
-    if ($state -in 'rest', 'rest-unfocused', 'rest-behind', 'tab-rest') {
+    if ($state -in 'rest', 'rest-unfocused', 'rest-behind') {
         Check-Rest $row $state "$($spec.what), effects $effects"
     }
     $row
@@ -701,7 +684,7 @@ foreach ($state in $catalogue.Keys) {
     if ($chosen -and $state -notin $chosen) { continue }
     if ($Size -eq 'full' -and -not $catalogue[$state].window) { $skipped += $state; continue }
     foreach ($level in $levels) {
-        $applies = $catalogue[$state].lumen -and ($level -ne 'off' -or $state -eq 'tab-question')
+        $applies = $catalogue[$state].lumen -and ($level -ne 'off')
         # The focus' pulse is settled once, at the state's first level; a later one needs a moment for the change.
         foreach ($l in $(if ($lumens -and $applies) { $lumens } else { @('') })) { $plan.Add(@{ state = $state; effects = $level; lumen = $l; settle = $(if ($plan.Count -and $plan[$plan.Count - 1].state -eq $state) { [Math]::Min(3, $catalogue[$state].settle) } else { $catalogue[$state].settle }) }) }
     }
@@ -814,8 +797,7 @@ try {
     # No microphone, whatever happens: in both pages asking for one fails before the system is asked, and the recorder's
     # source is the checks' tone. Nothing in the round asks; this makes sure nothing can.
     $deaf = "(Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => Promise.reject(new DOMException('The graphics round never opens the microphone.', 'NotAllowedError')) }), typeof __speech === 'object' && (__speech.talk.source = 'tone'), String(navigator.mediaDevices.getUserMedia).includes('graphics round'))"
-    if (-not (Has 'typeof __records' 'object' 20 'notch')) { throw 'the tab''s page does not run' }
-    if ("$(Js $deaf 3)" -ne 'true' -or "$(Js $deaf 3 'notch')" -ne 'true') { throw 'the microphone could not be taken away from the app''s pages: nothing is measured' }
+    if ("$(Js $deaf 3)" -ne 'true') { throw 'the microphone could not be taken away from the app''s pages: nothing is measured' }
     Send 'state'
     $state = Until '"event":"state"' 5
     $workspace = if ($state) { [IntPtr][long](ConvertFrom-Json $state).workspace } else { [IntPtr]::Zero }
@@ -843,7 +825,6 @@ try {
             $was = $p.state
         }
         Call 'put' "{`"c`":`"prefs`",`"id`":`"motion_ambient`",`"patch`":`"$(@{ full = 'breathing'; still = 'still'; off = 'off' }[$p.effects])`"}"
-        if ($p.lumen) { Call 'put' "{`"c`":`"prefs`",`"id`":`"motion_lumen`",`"patch`":$(if ($p.lumen -eq 'on') { 'true' } else { 'false' })}" }
         $null = Measure-State $p.state $p.effects $p.lumen $p.settle
     }
     if ($was -and $catalogue[$was].leave) { & $catalogue[$was].leave }

@@ -37,14 +37,13 @@ objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-app-kit = "0.3"
 objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebViewConfiguration"] }
-# The mouse-moved monitors take a block; already in the tree through objc2-app-kit.
+# AppKit observation and speech callbacks take blocks.
 block2 = "0.6"
 # The login records, to know a start at login (src/login.rs); in the tree already.
 libc = "0.2"
 # The core's named pipe, read and written from two threads, its name and whose it is; the
 # clipboard and the power state (src/windows.rs); the window's caption buttons, its colours and
-# dark menus (src/chrome.rs); the tab's window and the icon in the notification area (src/edge.rs,
-# src/tray.rs). Both are in the tree already through Tauri.
+# dark menus (src/chrome.rs) and taskbar colours (src/tray.rs).
 [target.'cfg(windows)'.dependencies]
 sha2 = "0.11"
 # The web view's own settings, for the browser's keys it must not act on (src/chrome.rs), and what it is held to

@@ -4,6 +4,7 @@ use serde::Serialize;
 use std::sync::{LazyLock, Mutex};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+#[cfg(not(target_os = "macos"))]
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
 
@@ -30,10 +31,11 @@ impl Prompt {
 struct State {
     status: Status,
     error: Option<String>,
-    shown: Option<(bool, Option<u8>)>,
+    shown: Option<(bool, Option<u8>, bool)>,
     menu: Vec<(String, String)>,
 }
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
+#[cfg(not(target_os = "macos"))]
 const ID: &str = "tasktap-status";
 
 fn description(waits: bool, level: Option<u8>) -> &'static str {
@@ -44,16 +46,18 @@ fn description(waits: bool, level: Option<u8>) -> &'static str {
     }
 }
 
-fn picture(waits: bool, level: Option<u8>) -> Image<'static> {
+fn picture(waits: bool, level: Option<u8>, light: bool) -> Image<'static> {
     const SIDE: usize = 32;
-    static MARK: LazyLock<Vec<u8>> = LazyLock::new(|| {
-        let decoder = png::Decoder::new(std::io::Cursor::new(include_bytes!("../icons/tray/dark-32.png")));
+    fn decode(bytes: &[u8]) -> Vec<u8> {
+        let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
         let mut reader = decoder.read_info().expect("Tasktap mark");
         let mut rgba = vec![0; reader.output_buffer_size().expect("32 px mark")];
         reader.next_frame(&mut rgba).expect("Tasktap mark pixels");
         rgba
-    });
-    let mut rgba = MARK.clone();
+    }
+    static DARK: LazyLock<Vec<u8>> = LazyLock::new(|| decode(include_bytes!("../icons/tray/dark-32.png")));
+    static LIGHT: LazyLock<Vec<u8>> = LazyLock::new(|| decode(include_bytes!("../icons/tray/light-32.png")));
+    let mut rgba = if light { LIGHT.clone() } else { DARK.clone() };
     if let Some(level) = level {
         rgba.fill(0);
         // Four bars leave a visible microphone level even during a quiet breath.
@@ -61,7 +65,11 @@ fn picture(waits: bool, level: Option<u8>) -> Image<'static> {
             let height = 2 + peak * usize::from(level.min(100)) / 100;
             for y in 16 - height..16 + height {
                 for x in 3 + bar * 7..7 + bar * 7 {
-                    rgba[(y * SIDE + x) * 4..][..4].copy_from_slice(&[235, 235, 237, 255]);
+                    rgba[(y * SIDE + x) * 4..][..4].copy_from_slice(if light {
+                        &[32, 32, 36, 255]
+                    } else {
+                        &[235, 235, 237, 255]
+                    });
                 }
             }
         }
@@ -92,12 +100,10 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "tray-quit", "Quit Tasktap", true, None::<&str>)?)?;
-    TrayIconBuilder::with_id(ID)
-        .menu(&menu)
-        .icon(picture(false, None))
-        .icon_as_template(true)
-        .tooltip("Tasktap")
-        .build(app)?;
+    #[cfg(not(target_os = "macos"))]
+    TrayIconBuilder::with_id(ID).menu(&menu).icon(picture(false, None, false)).tooltip("Tasktap").build(app)?;
+    #[cfg(target_os = "macos")]
+    mac::start(&menu);
     app.manage(StatusMenu(menu));
     refresh(app)
 }
@@ -105,7 +111,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
 pub fn state() -> serde_json::Value {
     let st = STATE.lock().unwrap();
     serde_json::json!({"prompts": st.status.prompts, "level": st.status.level, "error": st.error,
-        "description": description(!st.status.prompts.is_empty(),st.shown.and_then(|(_,level)|level))})
+        "description": description(!st.status.prompts.is_empty(),st.shown.and_then(|(_,level,_)|level))})
 }
 
 pub fn menu_event(app: &AppHandle, id: &str) {
@@ -140,29 +146,51 @@ pub fn redraw(app: &AppHandle) {
     });
 }
 
+#[cfg(windows)]
+fn light_surface() -> bool {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let mut light = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    // Windows keeps the taskbar colour separately from the app's colour.
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").as_ptr(),
+            wide("SystemUsesLightTheme").as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut light as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    result == 0 && light != 0
+}
+#[cfg(not(any(windows, target_os = "macos")))]
+fn light_surface() -> bool {
+    false
+}
+
 fn refresh(app: &AppHandle) -> tauri::Result<()> {
-    let Some(tray) = app.tray_by_id(ID) else { return Ok(()) };
     let mut st = STATE.lock().unwrap();
     let waits = !st.status.prompts.is_empty();
     let level = st.status.level.filter(|_| !crate::presence::front());
-    if st.shown != Some((waits, level)) {
+    #[cfg(target_os = "macos")]
+    let light = mac::light();
+    #[cfg(not(target_os = "macos"))]
+    let light = light_surface();
+    if st.shown != Some((waits, level, light)) {
         let text = description(waits, level);
-        tray.set_icon_with_as_template(Some(picture(waits, level)), level.is_some() || !waits)?;
-        tray.set_tooltip(Some(text))?;
+        let image = picture(waits, level, light);
         #[cfg(target_os = "macos")]
-        tray.with_inner_tray_icon(move |icon| {
-            use objc2_foundation::NSString;
-            if let Some(button) = icon.ns_status_item().and_then(|item| item.button(crate::native::mtm())) {
-                let label = NSString::from_str(text);
-                if let Some(image) = button.image() {
-                    image.setAccessibilityDescription(Some(&label));
-                }
-                unsafe {
-                    let _: () = objc2::msg_send![&*button,setAccessibilityLabel:&*label];
-                }
-            }
-        })?;
-        st.shown = Some((waits, level));
+        mac::draw(&image, level.is_some() || !waits, text);
+        #[cfg(not(target_os = "macos"))]
+        if let Some(tray) = app.tray_by_id(ID) {
+            tray.set_icon(Some(image))?;
+            #[cfg(windows)]
+            tray.set_tooltip(Some(text))?;
+        }
+        st.shown = Some((waits, level, light));
     }
     let mut rows = Vec::new();
     if let Some(error) = &st.error {
@@ -185,6 +213,63 @@ fn refresh(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+// A native NSStatusItem owns its NSMenu for its entire life. AppKit can then
+// expose the same menu to pointer users, VoiceOver, and Accessibility clients.
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use objc2::rc::Retained;
+    use objc2_app_kit::{NSImage, NSMenu, NSStatusBar, NSStatusItem, NSVariableStatusItemLength};
+    use objc2_foundation::{NSData, NSSize, NSString};
+    thread_local! {
+        static ITEM: std::cell::OnceCell<Retained<NSStatusItem>> = const { std::cell::OnceCell::new() };
+    }
+    pub fn start(menu: &impl tauri::menu::ContextMenu) {
+        let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
+        // Tauri owns the menu. AppKit retains it when assigned to the status item.
+        let native = unsafe { &*(menu.inner_context().ns_menu() as *const NSMenu) };
+        item.setMenu(Some(native));
+        ITEM.with(|slot| {
+            let _ = slot.set(item);
+        });
+    }
+
+    pub fn light() -> bool {
+        use objc2_app_kit::NSAppearanceCustomization;
+        ITEM.with(|slot| {
+            slot.get()
+                .and_then(|item| item.button(crate::native::mtm()))
+                .is_some_and(|button| !button.effectiveAppearance().name().to_string().contains("Dark"))
+        })
+    }
+
+    pub fn draw(image: &Image<'_>, template: bool, text: &str) {
+        use objc2::AnyThread;
+        let mut bytes = Vec::new();
+        {
+            let mut png = png::Encoder::new(&mut bytes, image.width(), image.height());
+            png.set_color(png::ColorType::Rgba);
+            png.set_depth(png::BitDepth::Eight);
+            png.write_header().expect("status image").write_image_data(image.rgba()).expect("status pixels");
+        }
+        let mtm = crate::native::mtm();
+        let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)).expect("status image");
+        image.setSize(NSSize::new(18.0, 18.0));
+        image.setTemplate(template);
+        let label = NSString::from_str(text);
+        image.setAccessibilityDescription(Some(&label));
+        ITEM.with(|slot| {
+            if let Some(button) = slot.get().and_then(|item| item.button(mtm)) {
+                button.setImage(Some(&image));
+                button.setToolTip(Some(&label));
+                unsafe {
+                    let _: () = objc2::msg_send![&*button, setAccessibilityLabel:&*label];
+                }
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,7 +287,7 @@ mod tests {
     fn render_status_pictures() {
         let Some(dir) = std::env::var_os("TASKTAP_STATUS_PICTURES") else { return };
         for (name, waits, level) in [("rest", false, None), ("waiting", true, None), ("recording", false, Some(76))] {
-            let image = picture(waits, level);
+            let image = picture(waits, level, false);
             let file = std::fs::File::create(std::path::Path::new(&dir).join(format!("status-{name}.png"))).unwrap();
             let mut png = png::Encoder::new(file, image.width(), image.height());
             png.set_color(png::ColorType::Rgba);
@@ -213,11 +298,12 @@ mod tests {
 
     #[test]
     fn waiting_adds_amber_and_recording_draws_the_input_level() {
-        let rest = picture(false, None);
-        let waiting = picture(true, None);
+        let rest = picture(false, None, false);
+        let waiting = picture(true, None, false);
         let at = (25 * 32 + 25) * 4;
         assert_eq!(&waiting.rgba()[at..at + 4], &[0xea, 0xb6, 0x76, 255]);
         assert_ne!(rest.rgba(), waiting.rgba());
-        assert_ne!(picture(true, Some(10)).rgba(), picture(true, Some(80)).rgba());
+        assert_ne!(rest.rgba(), picture(false, None, true).rgba());
+        assert_ne!(picture(true, Some(10), false).rgba(), picture(true, Some(80), false).rgba());
     }
 }

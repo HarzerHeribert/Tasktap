@@ -7,7 +7,7 @@
 //   Claude Code's three aliases offered as suggestions (a datalist), no other agent's any name; the foot says the line's sentence while a field has the keyboard, and
 //   says the person's own start command wins where that names a model; a field typed in and left is `put prefs
 //   agent_weights`, an empty line gone;
-// - the agent menu has a weight only while the chosen agent has a line filled, never in the notch; it leaves the
+// - the agent menu has a weight only while the chosen agent has a line filled; it leaves the
 //   task field at its original width; ⌘L opens its list; a weight chosen goes
 //   with that task alone (`thought.capture {weight}`) and the control says Standard again once it is sent;
 // - the session's sheet has the line "Model" only where a model or an effort was set, and no "·" anywhere in it.
@@ -166,11 +166,6 @@ async function composer(browser, url) {
     await page.context().close();
   }
   expect(Math.abs(widths[0] - widths[1]) < 1, 'configuring a weight takes no width from the handoff');
-  const notch = await open(browser, {label:'notch', records:records([pref('agent_weights', LADDER)]), url, dpr:2});
-  await notch.evaluate(()=>__fake.emit({do:'capture'}));
-  await notch.waitForFunction(() => __fake.shown?.at === 'capture:new-task');
-  expect(await notch.locator('.capture,.cap-weight').count() === 0, 'the notch opens New task in the workspace');
-  await notch.context().close();
 }
 
 async function session(browser, url) {

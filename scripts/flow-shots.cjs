@@ -1,12 +1,11 @@
 // Pictures of the routing and speech flows, from the built pages on fixture records (instrument-fixtures.cjs `flow`):
 // the terms sheets, a thought being placed, held with its brief, asked about and saved for later, a recording, its
-// words being written down, a failure, and the two parts of Settings; in the project, the capture sheet and in the notch,
+// words being written down, a failure, and the two parts of Settings; in the project, the capture sheet,
 // in English and German, with a long thought and brief, at two pixels to a point and at one.
 // usage: node scripts/flow-shots.cjs <outdir> [name-prefix]   (ui/dist must be built)
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
-const { notchShots, showNotch } = require('./instrument-shots.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
 
 // This page's dictation is the fixture's: the row the Composer or a reply shows.
@@ -57,8 +56,6 @@ const SHOTS = [
   ['speech-no-service', 'workspace', 'normal', 'no-service', { voice: false }, sheet({ kind: 'speech' }), '.sheet'],
   ['composer-rings', 'workspace', 'busy', 'plain', {}, '', '.capture'],
   ['sheet-held', 'workspace', 'workspace', 'held', {}, `(__ws.show(Object.values(__fake.records.ids.projects)[0]), ${sheet({ kind: 'capture' })})`, '.sheet'],
-  ['notch-asked', 'notch', 'normal', 'asked', {}, 'count', '.notch-count'],
-  ['notch-recording', 'notch', 'normal', 'recording', {}, 'recording', '.notch-voice'],
 ];
 
 async function main(out, only = '') {
@@ -73,22 +70,19 @@ async function main(out, only = '') {
         const base = scene(sc === 'first-folder' ? 'normal' : sc);
         // A folder is open, an agent signed in, and nothing was ever captured: the moment placing is offered unasked.
         if (sc === 'first-folder') Object.assign(base, { thoughts: [], sessions: [], terminals: [], questions: [], results: [], layouts: [] });
-        const notch = label === 'notch' ? notchShots()['notch-cut-' + act] : null;
-        const records = notch?.records ?? flow(base, kind, opts);
-        const page = await open(browser, { label, records, url: server.url, dpr, viewport: label === 'notch' ? { width: 560, height: 760 } : { width: 1180, height: 820 } });
+        const records = flow(base, kind, opts);
+        const page = await open(browser, { label, records, url: server.url, dpr, viewport: { width: 1180, height: 820 } });
         if (label === 'workspace') await page.waitForFunction(() => window.__ws?.ui.ready);
         if (cut === '.capture') {
           await page.locator('.bar .newt').click();
           await page.getByRole('dialog').locator('.capture').waitFor();
         }
-        if (notch) await showNotch(page, notch);
-        else if (act) {
+        if (act) {
           await page.evaluate(`${act}; window.__motion.redraw()`);
         }
         await page.waitForTimeout(900);
         const box = await page.locator(cut).first().boundingBox();
         const pad = 14, clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + 2 * pad, height: Math.min(box.height + 2 * pad, 820 - Math.max(0, box.y - pad)) };
-        if (label === 'notch') Object.assign(clip, { y: 0, height: box.y + box.height + pad });
         const file = path.join(out, `${name}${dpr === 1 ? '@1x' : ''}.png`);
         await page.screenshot({ path: file, clip });
         for (const e of page.errors) (errors++, console.error(`${name}: ${e}`));

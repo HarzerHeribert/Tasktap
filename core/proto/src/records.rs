@@ -1219,14 +1219,6 @@ words! {
 }
 
 words! {
-    pub enum MotionStyle { Slats, Glyphs, Resonator }
-}
-
-words! {
-    pub enum MotionPalette { Chrome, Chromatic, Warm, Cool, Custom }
-}
-
-words! {
     pub enum MotionAmbient { Off, Still, Breathing }
 }
 

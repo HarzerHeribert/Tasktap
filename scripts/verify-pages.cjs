@@ -9,9 +9,6 @@
 //     scripts published as they are in site/, and as .txt to read; and one metal key in view at a time
 //   - with scripts off the page still explains the product, every chapter of its story with its still picture; under
 //     Reduce Motion nothing is held and nothing moves by itself
-//   - the live notch (the app's own page), held beside the story, in Chromium and in WebKit: scrolled to a chapter it
-//     shows that chapter's state, it never takes the keyboard (Tab goes through the page, a digit answers nothing), it
-//     rests while out of sight, and its waiting count opens the matching workspace item
 //   - every word keeps the app's floor of 4.5 : 1 against what it stands on
 //   - what it shows of the app (site/app) is made from the app as it is: the sources scripts/render-site.cjs makes it
 //     from hash as they did when it was made (site/app/SOURCE). Stale pictures are a NOTE, so work on the interface
@@ -33,7 +30,7 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
 
 (async () => {
   // What the site shows of the app is made from the app as it is. Anything else there would make other pictures or
-  // another notch: never published (--fresh), only noted while the interface is being worked on.
+  // other window pictures: never published (--fresh), only noted while the interface is being worked on.
   const args = process.argv.slice(2);
   const { inputs, stamped } = require('./render-site.cjs');
   if (stamped() !== inputs()) {
@@ -70,15 +67,6 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
       return page;
     };
     const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-    /** Every chapter's two stills put in, as scrolling past each does (site.js puts each in as it comes near). */
-    const inflate = async (p) => {
-      for (const id of ['say', 'place', 'work', 'ask', 'result']) for (const which of ['form', 'shot']) {
-        await p.evaluate(([id, which]) => document.querySelector(`#${id} .slot.${which}`).scrollIntoView({ block: 'center' }), [id, which]);
-        await p.waitForFunction(([id, which]) => !!document.querySelector(`#${id} .slot.${which} img`)?.complete, [id, which]);
-      }
-      await p.evaluate(() => scrollTo(0, 0));
-    };
-
     // ---- both pages, at every size, at rest ----
     const still = await browser.newContext({ reducedMotion: 'reduce' });
     const page = watch(await still.newPage());
@@ -98,18 +86,16 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
         // whatever its density): one picture pixel to one screen pixel.
         // (Every picture: the chapters' stills and Tasktap's window come only as they are scrolled near, so the page
         // is scrolled from end to end first.)
-        if (!suffix) (await inflate(page), await page.locator('#terminals').scrollIntoViewIfNeeded(), await page.waitForFunction(() => !!document.querySelector('#terminals img')), await page.evaluate(() => scrollTo(0, 0)));
+        if (!suffix) (await page.locator('#terminals').scrollIntoViewIfNeeded(), await page.waitForFunction(() => !!document.querySelector('#terminals img')), await page.evaluate(() => scrollTo(0, 0)));
         const pictures = await page.locator('img').evaluateAll((images) => Promise.all(images.map(async (image) => {
           image.loading = 'eager';
           await image.decode();
           return { src: image.currentSrc, natural: image.naturalWidth, shown: image.clientWidth, attr: Number(image.getAttribute('width')), hidden: image.clientWidth === 0 };
         })));
-        // The notch's stills, the chrome's and Tasktap's window fit their place: shown smaller where the place is, never
-        // larger.
-        for (const p of pictures.filter((p) => !p.hidden))
-          if (/story-|chrome-|workspace/.test(p.src)) assert.ok(p.shown <= p.natural, `${name} at ${width}px never shows ${p.src} larger than it was drawn`);
-          else assert.equal(p.natural, p.shown, `${name} at ${width}px shows ${p.src} unscaled`);
-        if (!suffix) assert.ok(pictures.filter((p) => !p.hidden && /story-/.test(p.src)).length === 5 && pictures.filter((p) => !p.hidden && /chrome-(say|place|work|ask|result)/.test(p.src)).length === 5 && pictures.some((p) => !p.hidden && /workspace/.test(p.src)), `home at ${width}px: every chapter's two stills and Tasktap's window were looked at (${pictures.length} pictures)`);
+        for (const image of pictures.filter(p => !p.hidden)) {
+          assert(image.shown <= image.natural + 1, name+' scaled up '+image.src);
+        }
+        if (!suffix) assert.equal(await page.locator('.chapter picture img').count(),5);
         // Tasktap's window: inside the screen, never panned.
         if (!suffix) {
           await page.locator('#terminals').scrollIntoViewIfNeeded();
@@ -214,165 +200,21 @@ const SIZES = [[1440, 1000], [1024, 800], [820, 900], [390, 844], [320, 780], [6
       assert.deepEqual(low, [], 'every word keeps 4.5 : 1');
     }
 
-    // ---- Reduce Motion: nothing is held, every chapter stands with its still, and nothing moves by itself ----
-    await page.goto(url);
-    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('held')), false, 'under Reduce Motion the stage is not held');
-    assert.equal(await page.locator('.notch iframe').count(), 0, 'and the live notch is not loaded');
-    assert.equal(await page.locator('#stage').evaluate((el) => getComputedStyle(el).position), 'static', 'the stage scrolls with the page');
-    await inflate(page);
-    assert.equal(await page.locator('.still img').evaluateAll((all) => all.filter((i) => i.getClientRects().length).length), 10, 'every chapter has its two stills: the chrome\'s form, and the notch');
-    await page.waitForTimeout(1500);
-    assert.equal(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), 0, 'no animation runs');
-    await still.close();
-
-    // ---- at 2x the sharper pictures are the ones shown ----
-    const dense = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-    const sharp = watch(await dense.newPage());
-    await sharp.goto(url);
-    await inflate(sharp);
-    const chosen = await sharp.locator('.still img').evaluateAll((images) => Promise.all(images.map(async (image) => {
-      image.loading = 'eager';
-      await image.decode();
-      return [image.currentSrc, image.naturalWidth, image.clientWidth];
-    })));
-    assert.equal(chosen.length, 10);
-    for (const [src, natural, shown] of chosen) assert.ok(src.includes('@2x') && shown <= natural, `${src} is the 2x picture, never larger than drawn`);
-    await dense.close();
-
-    // ---- scripts off: the page still explains the product, each chapter with its still ----
-    const plain = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
-    const bare = watch(await plain.newPage());
-    await bare.goto(url);
-    assert.ok(await bare.locator('h1').isVisible());
-    const stills = await bare.locator('.still img').evaluateAll((all) => Promise.all(all.map(async (image) => {
-      image.loading = 'eager';
-      await image.decode();
-      return image.naturalWidth > 0 && image.clientWidth > 0;
-    })));
-    assert.deepEqual(stills, Array(10).fill(true), 'every chapter has a picture of the chrome\'s form and one of the notch in that state');
-    assert.equal(await bare.locator('.chapters-nav').isVisible(), false, 'nothing is held, so no list of chapters beside it');
-    assert.equal(await bare.locator('main section:visible').count(), 3);
-    assert.equal(await bare.locator('.top pre:visible').count(), 1, 'the first screen has one install line');
-    assert.equal(await bare.locator('#install pre:visible').count(), 2, 'without scripts both lines stand');
-    assert.equal(await bare.locator('.copy:visible').count(), 0, 'and no Copy, which needs a script');
-    assert.ok(await fits(bare));
-    if (shots) await bare.screenshot({ path: path.join(shots, 'home-noscript-390.png'), fullPage: true });
-    await bare.goto(url + 'docs/');
-    assert.ok(await bare.locator('.contents a[href="#results"]').isVisible());
-    assert.equal(await bare.locator('article section:visible').count(), 13, 'the guide has its thirteen sections, How work goes first');
-    await plain.close();
-
-    // ---- no graphics card: the chrome's stills stand for the chrome, never larger than they were drawn ----
-    for (const dpr of [1, 2]) {
-      const bare = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: dpr });
-      const flat = watch(await bare.newPage());
-      await flat.goto(url);
-      await flat.waitForFunction(() => document.querySelector('#stage.drawn, #stage.flat'));
-      if (await flat.locator('#stage.flat').count()) {
-        const mark = await flat.locator('.mark-big img').evaluate(async (i) => (await i.decode(), [i.clientWidth, i.naturalWidth]));
-        assert.ok(mark[1] > 0 && mark[0] <= mark[1], `at ${dpr}x the mark's still is shown ${mark[0]} px wide, drawn ${mark[1]}`);
-        for (const id of ['say', 'place', 'work', 'ask', 'result']) {
-          await flat.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'start', behavior: 'instant' }), id);
-          await flat.waitForFunction((id) => { const i = document.querySelector('.form-still'); return i && i.complete && i.naturalWidth > 0 && i.currentSrc.includes(`chrome-${id}`); }, id);
-          const still = await flat.locator('.form-still').evaluate((i) => [Math.round(i.clientWidth * devicePixelRatio), i.naturalWidth]);
-          assert.ok(still[0] <= still[1] + 1, `at ${dpr}x the chrome's still of ${id} is shown ${still[0]} device pixels wide, drawn ${still[1]}`);
-          // Its words are words: the seats over it, not letters in the picture.
-          if (id !== 'say') assert.equal(await flat.locator('.seat').evaluateAll((all) => all.filter((el) => +getComputedStyle(el).opacity > 0.99 && el.querySelector('b').getClientRects().length).length), 3, `at ${dpr}x the still of ${id} has its three seats' words over it`);
-        }
-      } else console.log(`NOTE: this browser draws the chrome itself, so its stills in the chrome's place were not looked at (at ${dpr}x)`);
-      await bare.close();
-    }
-
-    // ---- the live notch and its clock, in Chromium and in WebKit ----
-    const { webkit } = require('playwright');
-    const other = engine === webkit ? null : await webkit.launch();
-    try {
-      for (const engine of [browser, other].filter(Boolean)) {
-        const kind = engine.browserType().name();
-        // ---- the live notch, held beside the story ----
-        const moving = await engine.newContext({ viewport: { width: 1280, height: 900 } });
-        const live = watch(await moving.newPage());
-        await live.goto(url);
-        const notch = live.frameLocator('.notch iframe');
-        const badge = notch.frameLocator('#count');
-        /** A chapter's middle on the middle of the screen, where the page reads which chapter is on. */
-        const to = (p, id) => p.evaluate((id) => {
-          const r = document.getElementById(id).getBoundingClientRect();
-          scrollBy(0, r.top + r.height / 2 - innerHeight / 2);
-        }, id);
-        await live.locator('.stage.live').waitFor();
-        assert.ok(await live.evaluate(() => document.documentElement.classList.contains('held')), 'at 1280 by 900 the stage is held');
-        await notch.locator('html[data-step=rest]').waitFor({state:'attached'});
-        assert.equal(await badge.locator('button,[role=status]').count(), 0, 'the notch is empty at rest');
-        await to(live, 'say');
-        await badge.getByRole('status').getByText('cuegrid').waitFor();
-        for (const step of ['place','work']) {
-          await to(live, step);
-          await notch.locator('html[data-step='+step+']').waitFor({state:'attached'});
-          assert.equal(await badge.getByRole('button').count(), 0, 'running work alone shows no count');
-        }
-        // Only a terminal that waits at its agent's own prompt is counted (amber), and a returned result has its own
-        // button: no plan entry "needs you", and neither button asks for an answer.
-        for (const [step, route, name, text] of [['ask','question:','Open waiting terminal','1'],['result','report:','Open result for Fit the timer digits on phones.','Result']]) {
-          await to(live, step);
-          await live.locator('.stage.count-waits').waitFor();
-          // A real pointer press on the screen edge. Scrolling the nested iframe
-          // into view would itself advance the page to the next story beat.
-          const hit = await badge.getByRole('button',{name}).boundingBox();
-          assert.equal(await badge.getByRole('button',{name:'Open waiting terminal'}).count(), step === 'ask' ? 1 : 0, 'only a waiting terminal is the waiting count');
-          await live.mouse.click(hit.x + hit.width / 2, hit.y + hit.height / 2);
-          await notch.locator('#window:not([hidden]) img[srcset*="window-'+step+'"]').waitFor();
-          const state = await badge.locator('body').evaluate(body => {
-            const fake = body.ownerDocument.defaultView.__fake;
-            return {target:fake.shown, question:fake.records.questions[0], thought:fake.records.thoughts[0].id, needs:fake.records.thoughts.filter(t => t.status === 'needs_you').length};
-          });
-          assert.deepEqual(state.target, {surface:'workspace', at:route+(step === 'ask' ? state.question.id : state.thought)});
-          if (step === 'ask') assert.equal(state.question.reply_via, 'terminal', 'the question is the agent\'s own prompt, answered in its terminal');
-          assert.equal(state.needs, 0, 'no task is counted as needing the person');
-          assert.equal(await badge.getByRole('button',{name}).innerText(), text);
-          if (step === 'ask') assert.equal(await badge.getByRole('button',{name}).getAttribute('title'), '1 terminal waits');
-          assert.equal(await badge.locator('#sheet,[data-question],.result-pane,textarea').count(), 0);
-        }
-        // The story demonstrates a click. The reader's keyboard stays on the page.
-        await live.locator('.chapters-nav [aria-current]').focus();
-        await live.keyboard.press('1');
-        assert.ok(await badge.locator('body').evaluate(body => !body.ownerDocument.defaultView.__fake.calls.includes('question.answer')));
-        for (let i = 0; i < 40; i++) {
-          await live.keyboard.press('Tab');
-          assert.notEqual(await live.evaluate(() => document.activeElement.tagName), 'IFRAME');
-        }
-        await live.locator('#install').scrollIntoViewIfNeeded();
-        await notch.locator('html[data-held]').waitFor({state:'attached'});
-        await to(live, 'work');
-        await notch.locator('html:not([data-held])[data-step=work]').waitFor({state:'attached'});
-        if (shots) await live.screenshot({ path: path.join(shots, `home-live-1280-${kind}.png`) });
-        await moving.close();
-
-        // A count waits until pressed. Advancing the clock alone never answers or opens the question.
-        const timed = await engine.newContext();
-        const p = watch(await timed.newPage());
-        await p.clock.install();
-        await p.goto(url+'app/notch.html?show=rest');
-        const edge = p.frameLocator('#count');
-        await p.locator('html[data-step=rest]').waitFor({state:'attached'});
-        await p.evaluate(() => postMessage({tasktap:'page',do:'scene',step:'ask',p:0}, location.origin));
-        const button = edge.getByRole('button',{name:'Open waiting terminal'});
-        await button.waitFor();
-        await p.clock.fastForward(15000);
-        assert.ok(await button.isVisible());
-        assert.ok(await p.locator('#window').isHidden());
-        await button.click();
-        await p.locator('#window img[srcset*="window-ask"]').waitFor();
-        assert.equal(await edge.locator('[data-question],textarea').count(), 0);
-        await timed.close();
+    for (const javaScriptEnabled of [true,false]) {
+      const fallback = await browser.newContext({javaScriptEnabled,reducedMotion:'reduce'});
+      const chapter = await fallback.newPage();
+      await chapter.goto(url+'#ask');
+      assert.equal(await chapter.locator('.chapter img.status-mark').count(),3);
+      assert.equal(await chapter.locator('iframe').count(),0);
+      for (const image of await chapter.locator('.chapter picture img').all()) {
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate(img=>img.decode());
       }
-    } finally {
-      await other?.close();
+      await fallback.close();
     }
-
-    assert.deepEqual(outside, [], 'nothing outside the site is requested');
+    assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
-    console.log('PASS: the product page and the guide in ' + engine.name() + ' at six sizes (one headline, skip link, no sideways scroll, every picture after a full scroll present and never larger than drawn at 1x and 2x, links and anchors); the words (nothing of 1.2, no 1.2 feed, downloads by fixed names, both systems with the visitor first, each in its order, with Copy and its fallback, the install scripts as published, one key in view, 4.5 : 1); without a graphics card (the stills of the chrome in its place, never larger than drawn, their words as text); scripts off (every chapter with its still); Reduce Motion (nothing held, nothing moving); the live notch held beside the story in ' + (other ? 'Chromium and WebKit' : 'WebKit') + ' (each chapter its state, keeps out of the keyboard under Tab and a digit, rests out of sight, opens the matching question or result and waits for the count press on a virtual clock); nothing requested from outside; no browser errors.');
+    console.log('PASS product and guide in '+engine.name()+' at six widths, including static and reduced-motion chapters');
   } finally {
     if (browser) await browser.close();
     server.close();

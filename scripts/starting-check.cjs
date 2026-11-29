@@ -4,7 +4,6 @@ const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { projects } = require('./projects-fixtures.cjs');
 
-const GEO = { do: 'geometry', width: 104, height: 16, cutout: false, surfaceWidth: 420, surfaceOffset: 0, span: 560, pixel: 1, corner: 10, offset: 0, available: 700, collapsed: false };
 const CLAIMS = /No project yet|saved for later|Save for later|\d of \d done|Nothing running/i;
 const failures = [];
 let ENGINE = 'chromium';
@@ -54,13 +53,11 @@ async function emptyWindow(browser, url) {
   expect(await until(()=>captures(page),n=>n>0)===1,'The first connected task was not sent once');
   await page.context().close();
 
-  // “Frames”. Capture opens the workspace even while the notch is waiting for its first records.
-  page = await open(browser, {label:'notch',records:{...scene('normal'),holdWelcome:true},url,dpr:1});
-  await page.evaluate((g) => __fake.emit(g), GEO);
-  await page.evaluate(() => __fake.emit({do:'capture'}));
+  // The global shortcut works while the core supplies its first records.
+  page = await open(browser, {label:'workspace',records:{...scene('normal'),holdWelcome:true},url,dpr:1});
+  await page.evaluate(() => { __fake.emit({do:'capture-down'}); __fake.emit({do:'capture-up'}); });
   await welcome(page);
   await page.waitForFunction(() => __fake.shown?.at === 'capture:new-task');
-  expect(await page.locator('textarea').count() === 0, 'The notch opened a Composer.');
   await page.context().close();
 
   // A refused snapshot keeps the actual failure and its retry in the window.

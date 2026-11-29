@@ -80,7 +80,7 @@ function inspect() {
 }
 
 async function checkpoint(page, name) {
-  if (!process.env.TASKTAP_FLAT_LOG || name.startsWith('notch')) return;
+  if (!process.env.TASKTAP_FLAT_LOG) return;
   const engine = page.context().browser().browserType().name();
   const width = page.viewportSize().width;
   const write = async (size) => {

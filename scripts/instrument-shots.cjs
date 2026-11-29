@@ -1,5 +1,5 @@
 // Renders the Instrument pages from ui/dist in headless Chromium on fixture records (instrument-fixtures.cjs), no host:
-// the empty window and Settings, the workspace with splits, its sheets, the narrow window, and the notch. usage: node scripts/instrument-shots.cjs <outdir> [dpr...] [--only name,name]
+// the empty window and Settings, the workspace with splits, its sheets, the narrow window. usage: node scripts/instrument-shots.cjs <outdir> [dpr...] [--only name,name]
 const fs = require('node:fs');
 const path = require('node:path');
 const { serve, open } = require('./motion-pages.cjs');
@@ -30,33 +30,6 @@ function shots() {
   };
 }
 
-const geometry = (cutout) => ({ do: 'geometry', width: cutout ? 185 : 120, height: cutout ? 32 : 20, cutout, compact: false, surfaceWidth: 420, surfaceOffset: 0, span: 560,
-  pixel: 2, corner: 10, offset: 0, available: 700, collapsed: false });
-function notchShots() {
-  const out = {};
-  for (const cut of [true, false]) {
-    const k = cut ? 'cut' : 'plain';
-    for (const [name, state] of [['idle','empty'], ['count','many'], ['recording','longest']]) {
-      const { records, id } = fixture(state, 'notch');
-      const recording = name === 'recording';
-      if (recording) records.prefs.push({id:'speech_by',value:{server:'https://service.test',model:'fixture'},rev:2});
-      out[`notch-${k}-${name}`] = {records, id, cut, recording};
-    }
-  }
-  return out;
-}
-
-async function showNotch(page, s) {
-  await page.evaluate((g) => window.__fake.emit(g), geometry(s.cut));
-  if (s.recording) {
-    await page.evaluate(project => {
-      localStorage.setItem('tasktap.lastProject', project);
-      __speech.talk.source = 'tone';
-      __fake.emit({do:'capture-down'});
-    }, s.id);
-    await page.locator('.notch-voice').waitFor();
-  }
-}
 
 async function main(out, dprs, only) {
   const { chromium } = require('playwright');
@@ -79,17 +52,6 @@ async function main(out, dprs, only) {
         await page.context().close();
         console.log(name, dpr);
       }
-      for (const [name, s] of Object.entries(notchShots())) {
-        if (only && !only.includes(name)) continue;
-        const page = await open(browser, { label: 'notch', records: s.records, url: server.url, dpr, viewport: { width: 560, height: 420 } });
-        await page.evaluate(() => (document.documentElement.style.background = 'radial-gradient(110% 85% at 12% 0%,#41607c 0%,transparent 58%),radial-gradient(80% 80% at 92% 12%,#7b5c72 0%,transparent 52%),#172433'));
-        await showNotch(page, s);
-        await page.waitForTimeout(900);
-        await page.screenshot({ path: path.join(out, `app-${name}@${dpr}x.png`) });
-        for (const e of page.errors) (errors++, console.error(`${name}: ${e}`));
-        await page.context().close();
-        console.log(name, dpr);
-      }
     }
   } finally {
     await browser.close();
@@ -106,4 +68,4 @@ if (require.main === module) {
   if (!out) (console.error('usage: node scripts/instrument-shots.cjs <outdir> [dpr...] [--only a,b]'), process.exit(2));
   main(path.resolve(out), d.length ? d.map(Number) : [1, 2], only).catch((e) => (console.error(e), process.exit(1)));
 }
-module.exports = { shots, notchShots, showNotch };
+module.exports = { shots };

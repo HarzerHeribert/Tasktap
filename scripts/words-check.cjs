@@ -5,7 +5,7 @@
 // No label is one of the fragments the rows had before; no "·" is rendered anywhere in Settings or on the two sheets it
 // opens; no agent has a ring in a row (the ring is for an agent's remaining usage, and no row has one); and none of the
 // words a person does not use is anywhere in Settings or on the two sheets it opens, but in the core's own list of what
-// is sent. On a Mac and on Windows, where nothing names a Mac's keys or its notch. This renders the workspace from
+// is sent. On a Mac and on Windows, where nothing names a Mac's keys. This renders the workspace from
 // ui/dist on fixture records, in the states that change a row's words: placing off, agreed, agreed again; speech on this
 // machine in each of its states, and at a service; the update row in each of its states; an agent of the person's own,
 // one removed, one signed out, the switches of Pi and Droid, every agent's row opened, and Appearance's controls. A row that only reports (no control) needs no hint.
@@ -265,7 +265,7 @@ async function main() {
         if (await page.evaluate(() => document.querySelectorAll('.set-pane .ring-o').length)) failures.add(`${where_}: a ring in a row of Settings`);
         if (bad) failures.add(`${where_}: "${bad[0]}" in Settings (…${wording.slice(Math.max(0, bad.index - 60), bad.index + 40)}…)`);
         if (system === 'windows') {
-          const mac = /[⌘⌥⌃]|\bnotch\b|\bthis Mac\b|\bmacOS\b|\bReturn\b/.exec(text);
+          const mac = /[⌘⌥⌃]|\bthis Mac\b|\bmacOS\b|\bReturn\b/.exec(text);
           if (mac) failures.add(`${where_}: Windows is told "${mac[0]}" (…${text.slice(Math.max(0, mac.index - 60), mac.index + 40)}…)`);
         } else {
           const win = /\bCtrl\+|\bthis PC\b|\bEnter key\b/.exec(text);

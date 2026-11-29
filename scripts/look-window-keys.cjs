@@ -11,7 +11,7 @@ const save = row => fs.appendFileSync(out,JSON.stringify(row)+'\n');
 
 function focus() {
   const el=document.activeElement;
-  const zone=el.closest('.set-nav,.set-pane,.sh-h,.sh-f,.sheet,.side,.pane,.rail,.project-toolbar,.main,.notch,.dashboard');
+  const zone=el.closest('.set-nav,.set-pane,.sh-h,.sh-f,.sheet,.side,.pane,.rail,.project-toolbar,.main,.dashboard');
   const css=getComputedStyle(el);
   return {zone:zone?.classList[0]??el.tagName,name:(el.getAttribute('aria-label')||el.getAttribute('title')||
     el.getAttribute('placeholder')||el.innerText||el.tagName).trim().slice(0,65),visible:el.matches(':focus-visible'),

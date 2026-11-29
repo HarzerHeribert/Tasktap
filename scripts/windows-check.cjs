@@ -121,10 +121,10 @@ async function main() {
   check(await page.evaluate((p) => window.__ws.ui.sheet?.kind === 'capture' && window.__speech.cap.usual === p, cuegrid), 'a task begun in it is placed in its workspace');
   await page.evaluate(() => window.__ws.dismiss());
   if (pictures) await page.screenshot({ path: path.join(pictures, 'workspace-window.png') });
-  await page.evaluate((p) => window.__fake.emit({ do: 'where', front: true, window: `ws-${p}`, full: false, notch: false, place: null, question: null }), cuegrid);
+  await page.evaluate((p) => window.__fake.emit({ do: 'where', front: true, window: `ws-${p}` }), cuegrid);
   await page.waitForTimeout(100);
   check(await page.evaluate(() => window.__ws.ui.active), 'it is in use while it has the keyboard');
-  await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, window: 'workspace', full: false, notch: false, place: null, question: null }));
+  await page.evaluate(() => window.__fake.emit({ do: 'where', front: true, window: 'workspace' }));
   await page.waitForTimeout(100);
   check(await page.evaluate(() => !window.__ws.ui.active), 'it is not in use while the main window has the keyboard');
   await page.evaluate((p) => window.__fake.push({ t: 'change', rev: 900, sets: [{ c: 'projects', put: [{ ...window.__fake.records.projects.find((x) => x.id === p), open: false, rev: 900 }] }] }), cuegrid);

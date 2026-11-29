@@ -102,7 +102,7 @@ export function Key({ k, cap = false }: { k: string; cap?: boolean }) {
   return <kbd class={cap ? 'keycap' : undefined}>{at < 0 ? s : <>{s.slice(0, at)}<I n="ret" />{s.slice(at + 1)}</>}</kbd>;
 }
 
-/** An agent's own mark, on a 24 px grid; one the app has no mark for shows two letters (way.ts: `letters`, and
+/** An agent's own mark, on a 24 px grid; older entries without a named product use a neutral dot (way.ts: `letters`, and
  *  `lettersOf`, which keeps them apart where two agents would show the same). */
 export { letters };
 /** What a ring says about its agent: nothing (it can run), it is not signed in, its sessions work, one of them asks. */

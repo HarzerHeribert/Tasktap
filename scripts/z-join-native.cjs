@@ -21,13 +21,7 @@ async function filmed(app, name, number, action, prefix = 'zJ') {
     while (!stop) {
       const file = String(frames.length).padStart(5,'0')+'.png';
       const time = Date.now();
-      if (name === 'waiting-terminal') {
-        // Both native views are needed to see a terminal prompt reach the notch.
-        const workspace = path.join(dir,'workspace.png'), notch = path.join(dir,'notch.png');
-        await app.snapshot('workspace',workspace);
-        await app.snapshot('notch',notch);
-        execFileSync('magick',[notch,workspace,'-gravity','center','-background','#101014','-append',path.join(dir,file)]);
-      } else await app.snapshot('workspace',path.join(dir,file));
+      await app.snapshot('workspace',path.join(dir,file));
       frames.push({file,time});
       await sleep(90);
     }
@@ -136,7 +130,7 @@ async function run() {
     });
     await filmed(reopened,'waiting-terminal',5,async()=>{
       await check(reopened,'!!document.querySelector(\'.side [aria-label="A terminal waits"]\')');
-      assert.ok(await reopened.until('notch','!!document.querySelector("[data-sign=needs-you], .prompt-count, .needs-you")','true',12));
+      assert.equal((await reopened.state()).status.prompts[0].terminal,terminal);
     });
     console.log('PASS — project writes, live worker reattachment and terminal prompt');
   } finally { if(reopened) await reopened.quit(); await app.quit(); }

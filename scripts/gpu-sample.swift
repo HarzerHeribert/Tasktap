@@ -10,8 +10,7 @@
 //           whatever runs from its data folder (its core) and everything these started
 //   display the display the app's window is on (else the built-in one): its mode's refresh rate and the most frames a
 //           second it can show, asleep or not; whether the screen is locked
-//   win, notch   the app's window on screen (its frame, the share of it under other apps' windows, whether another
-//           app's window lies over it at all) and its notch panel
+//   win   the app's window on screen (its frame, the share of it under other apps' windows, whether another
 //   ac, lowPower, thermal, load, idle, pointer   the Mac on its charger or not, Low Power Mode, the thermal state
 //           (0 nominal to 3 critical), the 1-minute load average, seconds since the person last used a key, the
 //           pointer or the trackpad (the HID system's own count), and where the pointer is
@@ -154,11 +153,11 @@ func displays() -> [CGDirectDisplayID] {
   return Array(ids.prefix(Int(count)))
 }
 
-/// The app's window and its notch panel as they are on screen; windows come front to back, so what is listed before
+/// The app's window as they are on screen; windows come front to back, so what is listed before
 /// a window lies over it. Ordinary windows of other apps over the window are what can cover it (the system's layers
 /// over the whole desktop are see-through).
-func windows(_ root: pid_t) -> (win: [String: Any]?, notch: [String: Any]?) {
-  guard root > 0 else { return (nil, nil) }
+func windows(_ root: pid_t) -> [String: Any]? {
+  guard root > 0 else { return nil }
   let all = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
   let frame = { (w: [String: Any]) -> CGRect in CGRect(dictionaryRepresentation: w[kCGWindowBounds as String] as! CFDictionary) ?? .zero }
   let owner = { (w: [String: Any]) -> pid_t in pid_t((w[kCGWindowOwnerPID as String] as? Int) ?? 0) }
@@ -175,8 +174,7 @@ func windows(_ root: pid_t) -> (win: [String: Any]?, notch: [String: Any]?) {
     return ["x": r.minX, "y": r.minY, "width": r.width, "height": r.height, "covered": Double(under) / 256, "over": above.count, "layer": layer(all[i])]
   }
   let win = mine.filter { layer($0.element) == 0 }.max { frame($0.element).width * frame($0.element).height < frame($1.element).width * frame($1.element).height }
-  let notch = mine.filter { layer($0.element) > 0 }.max { frame($0.element).width * frame($0.element).height < frame($1.element).width * frame($1.element).height }
-  return (win.map { describe($0.offset, frame($0.element), ordinary: true) }, notch.map { describe($0.offset, frame($0.element), ordinary: false) })
+  return win.map { describe($0.offset, frame($0.element), ordinary: true) }
 }
 
 var gpuWas = graphicsTimes()
@@ -220,7 +218,7 @@ while true {
     procs.append(["pid": pid, "name": all[pid]?.name ?? "", "path": path(pid), "gpu": g, "cpu": c])
   }
   gpuWas = gpu; cpuWas = cpuNow; at = t
-  let (win, notch) = windows(root)
+  let win = windows(root)
   let ids = displays()
   let on = ids.first { id in win.map { CGDisplayBounds(id).contains(CGPoint(x: ($0["x"] as! CGFloat) + ($0["width"] as! CGFloat) / 2, y: ($0["y"] as! CGFloat) + ($0["height"] as! CGFloat) / 2)) } ?? false }
     ?? ids.first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
@@ -242,6 +240,5 @@ while true {
     "idle": (idle * 10).rounded() / 10, "pointer": [pointer.x, pointer.y],
   ]
   if let win { line["win"] = win }
-  if let notch { line["notch"] = notch }
   print(String(data: try! JSONSerialization.data(withJSONObject: line), encoding: .utf8)!)
 }

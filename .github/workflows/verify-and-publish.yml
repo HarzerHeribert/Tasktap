@@ -289,7 +289,7 @@ jobs:
           node-version: '22'
           cache: npm
       - name: The site's scripts parse
-        run: for file in site/*.js site/src/*.js site/app/stage.js; do node --check "$file"; done
+        run: for file in site/*.js; do node --check "$file"; done
       - name: Build the site
         run: python3 scripts/build-site.py
       - run: npm ci --ignore-scripts --no-audit --no-fund

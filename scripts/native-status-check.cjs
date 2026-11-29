@@ -1,0 +1,114 @@
+// “Terminals first”. One disposable host, a fixture agent, and a synthetic audio stream.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync,spawnSync} = require('node:child_process');
+const {launch, DEBUG, sleep, root} = require('./app-driver.cjs');
+const {temporaryFolder} = require('./test-folder.cjs');
+async function check() {
+  const tmp = temporaryFolder();
+  const ax = path.join(tmp,'status-item');
+  execFileSync('swiftc',[path.join(__dirname,'fixtures/status-item.swift'),'-o',ax]);
+  const transcript = path.join(tmp,'says');
+  fs.writeFileSync(transcript,'Record a cue');
+  const app = await launch({exe:DEBUG,fixture:true,active:true,fixtureWindowOnly:true,prefs:{setup_hidden:true},
+    env:{TASKTAP_SPEECH_MODEL:transcript,TASKTAP_SPEECH_EXE:path.join(root,'host/scripts/speech-engine-fixture.py'),SPEECH_FIXTURE_SAYS:transcript,SPEECH_FIXTURE_LOG:path.join(tmp,'tone.log')}});
+  const read = (...args) => spawnSync(ax,[String(app.pid),DEBUG,...args],{encoding:'utf8',timeout:8000});
+  const status = async (matches) => {
+    let state;
+    for(let i=0;i<90;i++) {
+      state = await app.state();
+      assert.deepEqual(state.windows,['workspace']);
+      if(matches(state.status)) return state.status;
+      await sleep(100);
+    }
+    throw Error('Status did not arrive: '+JSON.stringify(state));
+  };
+  const out = process.env.TASKTAP_STATUS_EVIDENCE;
+  const frames=[];
+  let rolling=false,film;
+  async function captureFrames() {
+    while(rolling) {
+      const file=path.join(tmp,String(frames.length).padStart(5,'0')+'.png');
+      const time=Date.now();
+      await app.snapshot('workspace',file);
+      frames.push({file,time});
+      await sleep(200);
+    }
+  }
+  async function record(name) {
+    const state = await app.state();
+    const axRead = read('read');
+    console.log(name,JSON.stringify({windows:state.windows,status:state.status,ax:axRead.stdout.trim(),axExit:axRead.status}));
+    if(out) await app.snapshot('workspace',path.join(out,name+'.png'));
+    return axRead;
+  }
+  try {
+    if(out) { fs.mkdirSync(out,{recursive:true}); rolling=true; film=captureFrames(); film.catch(()=>{}); }
+    const display=read('display').stdout.trim();
+    console.log('Display',display);
+    await app.prepare();
+    await status(s=>s.description==='Tasktap');
+    await record('rest');
+    const project=await app.ask('workspace','__ws.ui.view');
+    fs.writeFileSync(path.join(app.project,'waiting.steps'),'event:ready\nevent:turn_started\nask:Which cue starts the timer?\nevent:turn_finished:Cue checked\n');
+    const task=await app.ask('workspace','__ws.uuid7()');
+    app.send('where behind');
+    await app.rpc('thought.capture',{id:task,project_id:project,agent:'fixture',source:'typed',text:'script:waiting.steps',strokes:[]});
+    const waiting=await status(s=>s.prompts.length===1);
+    const prompt=waiting.prompts[0];
+    assert.match(prompt.label,/fixture.*Tea card.*Which cue starts the timer/i);
+    const access=await record('waiting');
+    await app.ask('workspace',"(__ws.command('new-terminal'),1)");
+    assert(await app.until('workspace',"__ws.current()?.id !== '"+prompt.terminal+"'",'true'));
+    const selected=read('choose','Which cue starts the timer?');
+    console.log('AX selection',selected.status,selected.stdout.trim(),selected.stderr.trim());
+    if(selected.status!==0) app.send('menu tray-terminal-'+prompt.terminal);
+    app.send('where system');
+    assert(await app.until('workspace',"__ws.current()?.id",prompt.terminal));
+    const caret=await app.until('workspace',"document.activeElement === __ws.engines.get(__ws.current()?.id)?.term.textarea",'true');
+    console.log('caret',await app.ask('workspace',"({tag:document.activeElement?.outerHTML.slice(0,180),sheet:__ws.ui.sheet,active:__ws.ui.active})"));
+    if(display==='awake') assert(caret);
+    await record('terminal');
+    app.send('affirm');
+    await status(s=>!s.prompts.length);
+    // Keep the real capture path, replacing only the microphone, model and transcription process.
+    await app.ask('workspace',"(__speech.talk.source='tone',__ws.open({kind:'settings',at:'voice'}),true)");
+    await app.until('workspace',"document.querySelector('.set-pane')?.innerText",'Ready',5);
+    app.send('where behind');
+    app.send('capture-down');
+    await status(s=>s.description==='Tasktap recording' && s.level>0);
+    const recording=await record('recording');
+    app.send('capture-up');
+    await status(s=>s.description==='Tasktap');
+    assert(await app.until('workspace',"[...__ws.records.thoughts.values()].some(t=>t.source==='voice')",'true'));
+    await record('sent');
+    // A failed capture persists in the menu and clears at the beginning of the next request.
+    await app.rpc('put',{c:'prefs',id:'speech_by',patch:{server:'http://127.0.0.1:1',model:'fixture'}});
+    await app.ask('workspace',"(__speech.talk.source='tone',true)");
+    app.send('capture-down');
+    await sleep(900);
+    app.send('capture-up');
+    await status(s=>!!s.error);
+    await record('error');
+    app.send('capture-down');
+    await status(s=>!s.error);
+    app.send('capture-up');
+    assert.equal(access.status,0,'Accessibility must expose the waiting status item');
+    assert.match(access.stdout,/terminal waits/);
+    if(display==='awake') assert.equal(selected.status,0,'Accessibility must choose the waiting terminal');
+    else console.log('Native menu activation and system keyboard focus require an awake, unlocked display.');
+    assert.match(recording.stdout,/recording/);
+  } finally {
+    rolling=false;
+    try {
+      if(film) {
+        await film;
+        const list=path.join(tmp,'frames.txt');
+        fs.writeFileSync(list,frames.map(({file,time},i)=>"file '"+file+"'\nduration "+((frames[i+1]?.time??Date.now())-time)/1000+"\n").join(''));
+        execFileSync('ffmpeg',['-loglevel','error','-y','-f','concat','-safe','0','-i',list,'-vf','scale=960:-2,fps=8','-pix_fmt','yuv420p','-crf','24','-movflags','+faststart',path.join(out,'zN-native.mp4')]);
+      }
+    } finally {await app.quit();}
+  }
+}
+check().catch(e=>{console.error(e);process.exitCode=1;});

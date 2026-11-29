@@ -1,6 +1,5 @@
 // Exercise keyboard and row alignment on Home, Settings, the project window and terminal.
-// “Frames” centres popups in the window while the sidebar moves. The notch count
-// clears the camera on a display with a cutout and sits at centre on a plain display.
+// “Frames” centres popups in the window while the sidebar moves.
 const path = require('node:path');
 const { serve, open, scaled } = require('./motion-pages.cjs');
 const { scene, flow } = require('./instrument-fixtures.cjs');
@@ -24,7 +23,7 @@ const LISTS = [
   { list: '.files', row: ':scope > .file', parts: { mark: '.ch', label: '.path' } },
   { list: '.cap-list', row: ':scope > button', parts: { mark: '.i, .st, .ring-o', label: 'span' } },
   { list: '.rows', row: ':scope > .row', parts: { mark: '.st', label: '.t', fact: '.x', time: 'time' } },
-  { list: '.ask-notch .qa', row: ':scope > .ans', parts: { key: 'kbd', label: 'span' } },
+  { list: '.ask-sheet .qa', row: ':scope > .ans', parts: { key: 'kbd', label: 'span' } },
   { list: '.ask-pane .qa', row: ':scope > .ans', parts: { key: 'kbd' } },
   { list: '.ways', row: ':scope > .way', parts: { mark: '.way-h > .i, .way-h > .st', label: '.way-h > b' } },
 ];
@@ -480,28 +479,13 @@ async function main() {
         }
         await page.context().close();
       }
-    // A count belongs beside the camera, or at the centre of a plain display.
-    for (const cutout of [true, false]) {
-      const page = await open(await browsers.batch(), {label:'notch',records:scene('busy'),url:server.url,dpr:1,viewport:{width:700,height:120}});
-      await page.evaluate(cutout => __fake.emit({do:'geometry',cutout,width:180,height:32,wing:0,offset:0}), cutout);
-      const count = page.locator('.notch-count');
-      await count.waitFor();
-      const aligned = await count.evaluate((el, cutout) => {
-        const box = el.getBoundingClientRect();
-        return Math.abs((cutout ? box.left : box.x + box.width/2) - (innerWidth/2 + (cutout ? 90 : 0))) <= 1;
-      }, cutout);
-      if (!aligned) failures.push('The notch count missed the display centre or the camera edge.');
-      if (await page.locator('[role=dialog],#sheet').count()) failures.push('The notch opened a panel.');
-      measured.add('notch count on both kinds of display');
-      await page.context().close();
-    }
   } finally {
     await browsers.close();
     await server.close();
   }
   console.log(`measured: ${[...measured].join('; ')}`);
   for (const f of [...new Set(failures)]) console.log('FAIL  ' + f);
-  console.log(failures.length ? `FAIL  alignment: ${new Set(failures).size} things out of line` : 'PASS  alignment, key contrast, popup placement, sidebar and notch count');
+  console.log(failures.length ? `FAIL  alignment: ${new Set(failures).size} things out of line` : 'PASS  alignment, key contrast, popup placement, sidebar');
   process.exitCode = failures.length ? 1 : 0;
 }
 main().catch((e) => (console.error(e), process.exit(1)));

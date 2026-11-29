@@ -21,7 +21,6 @@ async function capture(browser, url, screen, state) {
       await page.evaluate(size => __fake.push({t:'change',rev:800,sets:[{c:'prefs',put:[{id:'text_size',value:size,rev:800}]}]}),size);
       for (const width of widths) {
         await page.setViewportSize({width,height:760});
-        if(screen==='notch') await page.evaluate(w=>__fake.emit({do:'geometry',width:185,height:32,cutout:true,compact:false,surfaceWidth:Math.min(w-16,432),surfaceOffset:0,span:Math.min(w,560),pixel:2,corner:10,available:700,collapsed:false}),width);
         await page.evaluate(() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
         if(process.env.LOOK_MEASURES && state==='many') {
           const fonts=await page.evaluate(()=>{

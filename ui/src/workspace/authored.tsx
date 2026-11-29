@@ -16,8 +16,7 @@ export function authorName(author?: PlanAuthor | null) {
   return author.kind === 'agent' ? agentName(author.agent) : author.kind === 'helper' ? 'Helper' : 'You';
 }
 
-/** An agent's product mark beside what it wrote. The person's own entries and older blocks without a By line carry
- *  nothing. The helper is no product and is named by its word. */
+/** An agent's product mark beside what it wrote. The person's entries have no agent mark. Older blocks carry a neutral dot. The helper is no product and is named by its word. */
 export function AuthorMark({ author }: { author?: PlanAuthor | null }) {
   if (author?.kind === 'person') return null;
   const name = authorName(author);

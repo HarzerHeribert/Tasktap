@@ -16,7 +16,7 @@ Tasktap opens on the project you used last, with its board and terminals. For la
 | --- | --- |
 | [`core/`](core/README.md) | The Rust service `tasktap` manages the project’s plain plan files, device records in SQLite, terminal processes, agent hooks, questions, packages and results. The core serves one data folder on a private local socket (a named pipe on Windows) and keeps running when the windows close. |
 | `ui/` | The workspace uses a Preact client written in TypeScript and built with Vite. The core owns project records. The window remembers local choices and recovers unsaved sketches from browser storage. The protocol types come from `core/proto/protocol.ts`, which the core generates. |
-| [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, activity count, voice capture, menus and global shortcuts on Mac and Windows. The host bundles the core and the built pages, starts the core on demand and connects both pages to the core. |
+| [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, waiting-terminal menu, voice capture and global shortcuts. The host bundles the core and the built pages, starts the core on demand and connects both pages to the core. |
 
 The core is tested on Linux, macOS and Windows. The packaged host runs on the Mac and Windows 11. Linux source builds use a StatusNotifierItem. All three show waiting terminals in the menu bar or system tray.
 

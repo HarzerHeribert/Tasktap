@@ -200,7 +200,7 @@ pub use front as status_front;
 
 /// What the workspace is told: where Tasktap is, the window it is in (`window`), and where the waiting question is.
 fn verdict(s: &Situation) -> Value {
-    json!({"do": "where", "front": s.front, "window": last(), 
+    json!({"do": "where", "front": s.front, "window": last(),
         "place": s.question().map(Place::word), "question": s.question.as_ref().map(|q| q.id.clone())})
 }
 
@@ -212,7 +212,7 @@ fn changed(app: &AppHandle) {
     if before == now {
         return;
     }
-    crate::log(json!({"event": "where", "front": s.front, 
+    crate::log(json!({"event": "where", "front": s.front,
         "place": now["place"], "shows": format!("{:?}", s.shows)}));
     let _ = app.emit("ui", now);
     crate::keys::sync_talk(app, s.front);
@@ -343,7 +343,7 @@ pub fn call(app: &AppHandle, label: &str, args: &Value) -> Value {
 pub fn state() -> Value {
     let s = situation();
     let (active, key, seen, told) = with(|st| (st.active, st.key, seen_now(st), st.told));
-    json!({"front": s.front, "window": last(), "active": active, "key": key, "seen": seen, "told": told, 
+    json!({"front": s.front, "window": last(), "active": active, "key": key, "seen": seen, "told": told,
         "shows": format!("{:?}", s.shows), "place": s.question().map(Place::word),
         "question": s.question.as_ref().map(|q| q.id.clone())})
 }

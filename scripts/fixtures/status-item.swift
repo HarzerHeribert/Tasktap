@@ -12,6 +12,32 @@ if args[3] == "display" {
     print(locked ? "locked" : CGDisplayIsAsleep(CGMainDisplayID()) != 0 ? "asleep" : "awake")
     exit(0)
 }
+if args[3] == "peer" {
+    let peer = NSApplication.shared
+    peer.setActivationPolicy(.regular)
+    let window = NSWindow(contentRect: NSRect(x: 80, y: 100, width: 320, height: 120),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    window.title = "Tasktap foreground fixture"
+    window.makeKeyAndOrderFront(nil)
+    peer.activate(ignoringOtherApps: true)
+    withExtendedLifetime(window) { peer.run() }
+    exit(0)
+}
+if args[3] == "host-front" {
+    exit(NSRunningApplication(processIdentifier: pid)?.isActive == true ? 0 : 9)
+}
+if ["peer-front", "talk-down", "talk-up"].contains(args[3]) {
+    // Send keys only while our own disposable peer has the keyboard.
+    guard args.count == 5, let otherPID = Int32(args[4]),
+          let other = NSRunningApplication(processIdentifier: otherPID), other.isActive,
+          other.executableURL?.standardizedFileURL == URL(fileURLWithPath: args[0]).standardizedFileURL else { exit(9) }
+    if args[3] != "peer-front" {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: args[3] == "talk-down") else { exit(10) }
+        event.flags = [.maskAlternate, .maskControl, .maskShift]
+        event.post(tap: .cghidEventTap)
+    }
+    exit(0)
+}
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }

@@ -166,7 +166,7 @@ function ThoughtsPane() {
 }
 
 /** How voice becomes text (consent.tsx), and the key held to talk: stored as the preference it is, which the core
- *  holds to the rule of a shortcut. It is the page's own key, heard only while Tasktap has the keyboard. */
+ *  holds to the rule of a shortcut. The focused field hears the key locally, and the host hears it while another app has the keyboard. */
 function VoicePane() {
   // Through the host, as every key a person records: one another app holds would never reach Tasktap (keys.rs).
   const setTalk = (key: Shortcut | null) => call('host.talk_key', { key });
@@ -174,7 +174,7 @@ function VoicePane() {
   return (
     <>
       <Speech />
-      <Row name={TALKS} hint={set ? 'In Tasktap only: in an empty field, letting go sends your words as a task (E first keeps them to edit); elsewhere they are typed.'
+      <Row name={TALKS} hint={set ? 'The talk key starts a spoken task from another app and dictates into the focused field in Tasktap.'
         : 'Voice is not set up yet: choose above where your speech becomes text.'}>
         <Recorder name={TALKS} value={talkKey()} own={!!pref('talk_key')} usual={TALK} set={setTalk} />
       </Row>

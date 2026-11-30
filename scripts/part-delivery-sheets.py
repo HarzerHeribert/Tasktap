@@ -39,7 +39,7 @@ def sheet(engine, width, index, folder):
         return stack(where, *rows)
 
     left = [
-        ("Flow", photo("flow")),
+        ("Flow continues on the next row" if width == 720 else "Flow", photo("flow")),
         ("Selected step", photo("selected")),
         ("Same step after hand-over", photo("received")),
         ("Add between steps", photo("arrow-section")),

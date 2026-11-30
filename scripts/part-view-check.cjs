@@ -94,6 +94,18 @@ async function canvasFields(browser,url,engine,width,out) {
   }
 }
 
+async function checkSelectedFocus(row) {
+  const line=row.locator('.plan-line');
+  await line.press('Tab');
+  await row.page().keyboard.press('Shift+Tab');
+  const style=await line.evaluate(el=>({
+    focus:el.matches(':focus-visible'),
+    inner:getComputedStyle(el).outlineStyle,
+    edge:getComputedStyle(el.parentElement).outlineStyle,
+  }));
+  assert.deepEqual(style,{focus:true,inner:'none',edge:'solid'},'Keyboard focus surrounds the sentence and its keys');
+}
+
 async function check(core, temp, browser, engine, width, url, out) {
   const records = scene('busy');
   const id = records.ids.projects.cuegrid;
@@ -201,6 +213,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal(await detail.count(),0);
     await nodes.nth(1).click();await button('Change').click();await shot('change-step');
     await page.keyboard.press('Escape');
+    await checkSelectedFocus(detail);
     const join=button('Add a step between Start timer and Pour water');
     await join.hover(); await shot('arrow'); await join.click(); await shot('insert-step');
     await keepStep('Warm cup','Warm the cup with a little water.');
@@ -227,6 +240,10 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.ok(Math.abs((await words.boundingBox()).x+8-starts[0])<1);
     await words.press('Escape');
     await button('Add a decision after '+decisions[0]).hover();
+    await checkSelectedFocus(section.locator('.plan-row.selected'));
+    const boundary = await button('Add a decision after '+decisions[0]).locator('.insert-line').boundingBox();
+    const previous = await rows.first().locator('..').boundingBox(), selected = await rows.nth(1).boundingBox();
+    assert.ok(Math.abs(boundary.y-previous.y-previous.height)<=1 && Math.abs(boundary.y-selected.y)<=1);
     await shot('divider');await button('Add a decision after '+decisions[0]).click();
     await words.fill('Rinse the pot.');await shot('insert-row');await words.press('Enter');await draft.waitFor({state:'detached'});
     await button('Add a decision after '+decisions[0]).focus();await page.keyboard.press('Enter');await words.press('Escape');

@@ -22,7 +22,7 @@
 .plan-look>.i:last-child{margin-left:auto}
 .plan-row{padding:var(--sp1) 0;border-bottom:1px solid var(--line)}
 .plan-line{display:flex;align-items:baseline;justify-content:space-between;text-align:left;gap:var(--sp2);width:100%;min-height:var(--row-h);padding:var(--sp1);color:var(--fg)}
-.plan-line .purpose{font:var(--f-thought);letter-spacing:var(--ls-thought)}
+.plan-line .purpose,.plan-line .purpose+.row-trailing{font:var(--f-thought);letter-spacing:var(--ls-thought)}
 .plan-row p{margin:var(--sp1) 0 var(--sp2);white-space:pre-wrap}
 .project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}
 .plan-actions{flex-wrap:wrap;margin:var(--sp2) 0}
@@ -63,6 +63,7 @@
 .package-browser nav [aria-pressed=true]{background:var(--sel);box-shadow:inset 1px 0 var(--accent)}
 .package-detail{min-width:0}
 .package-detail .package-result-title{display:flex;align-items:baseline;gap:var(--sp2);justify-content:space-between}
+.package-detail .package-result-title:has(.delivery-ring){align-items:center}
 .package-result-title strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-page button.btn:disabled:has(.loading-spinner){opacity:1;color:var(--fg3)}
 .package-detail .package-agree{min-width:0;max-width:100%}
@@ -404,7 +405,7 @@
   width:100%;box-sizing:border-box;text-align:left;padding:var(--entry-row-pad) var(--sp2) var(--entry-row-pad) var(--entry-key-gap);
 }
 .plan-line .sentence,.pin-line{font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
-.project-page .part-purpose .sentence{font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
+.project-page .part-purpose :is(.sentence,.row-trailing){font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
 .part-purpose>.plan-row{border:0}
 .mark-column{display:grid;place-items:center;width:16px;height:1lh;min-width:0}
 .author-mark{color:var(--writer-seen);line-height:1}
@@ -440,8 +441,10 @@
 .flow-arrow .insert-plus,.flow-arrow[data-end]>*{opacity:0}
 .flow-cell:last-child:is(:hover,:focus-within) button.flow-arrow[data-end] .insert-plus{opacity:1}
 .flow-arrow:is(:hover,:focus-visible) .insert-plus{opacity:1}
-/* At a wrap the insertion target stays reachable, but a line must lead to a box. */
-.flow-cell[data-wrap] .flow-arrow :is(.insert-line,.arrow-head){visibility:hidden}
+/* Turn the outgoing line toward the next row, using the same shaft and head as the straight arrows. */
+.flow-cell[data-wrap] .insert-line{position:absolute;left:var(--entry-editor-pad);right:50%;top:50%;height:var(--sp4);box-sizing:border-box;border-top:1px solid;border-right:1px solid;background:transparent}
+.flow-cell[data-wrap] .arrow-head{position:absolute;left:50%;top:calc(50% + var(--sp4));margin:0;transform:translate(-50%,-50%) rotate(90deg)}
+.flow-cell[data-wrap] button.flow-arrow:is(:hover,:focus-visible) :is(.insert-line,.arrow-head){opacity:0}
 .flow-picture[data-single]{row-gap:0}
 .flow-picture[data-single] .flow-cell{flex-direction:column}
 .flow-picture[data-single] :is(.flow-node,.flow-name){width:100%;flex:none}
@@ -454,8 +457,8 @@
 .part-flow>.plan-row,.part-flow>.entry-editor{margin-top:var(--flow-detail-space);border-block:1px solid var(--line)}
 .project-page .row-keys,.entry-editor .plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--entry-key-gap)}
 .project-page .row-keys{margin:0;padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-key-gap) var(--entry-text-inset)}
-.project-page :is(.row-keys,.entry-editor,.package-editor) .btn{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
-.project-page :is(.row-keys,.entry-editor,.package-editor) .btn:hover{background:var(--flow-edge)}
+.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
+.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn:hover{background:var(--flow-edge)}
 .entry-editor{display:flex;flex-wrap:wrap;align-items:start;gap:var(--entry-key-gap);padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-editor-pad) var(--entry-editor-inset)}
 .entry-editor :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;padding:var(--entry-key-gap) var(--sp2);font:inherit}
 .entry-editor textarea{flex:1 1 320px;min-height:30px;field-sizing:content;resize:none}
@@ -465,8 +468,22 @@
 .entry-editor input.entry-name{font:var(--f-label)}
 .part-pin:has(.pin-line){display:block;padding:0}
 .vision-line .vision-value:has(.mark-column),.brief-lines .brief-name:has(.mark-column){display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:var(--sp2);align-items:baseline}
+.vision-line .vision-value:has(.delivery-ring),.brief-lines .brief-name:has(.delivery-ring){align-items:start;align-content:center}
+:is(.vision-value,.brief-name,.pin-line,.challenge-says)>.entry-end:has(.delivery-ring),.plan-line>.row-trailing:has(.delivery-ring){height:1lh}
+.plan-line:has(.entry-title)>.row-trailing{font:var(--f-small)}
+.section-toggle:has(.delivery-ring){align-content:center;align-items:start}
+.section-toggle>.section-end:has(.delivery-ring){height:1lh}
+.pin-line:has(.board-note-words>a)>.entry-end{height:var(--ctl-h)}
+/* A picture or sketch with words puts its ring beside the caption under the image. */
+.pin-line:has(.delivery-ring)>div:has(:is(.face-art,.board-sketch)+.board-caption){display:contents}
+.pin-line:has(.delivery-ring)>div>:is(.face-art,.board-sketch):has(+.board-caption){grid-area:1/2}
+.pin-line:has(.delivery-ring)>div>:is(.face-art,.board-sketch)+.board-caption{grid-area:2/2}
+.pin-line:has(:is(.face-art,.board-sketch)+.board-caption)>.entry-end:not(:empty){grid-area:2/3}
 .record-who .mark-column{overflow:visible}
 .entry-title{display:block;color:var(--fg2);font:var(--f-small)}
+/* Returning from the editor puts keyboard focus on the whole selected entry. */
+.plan-row.selected:has(>.plan-line:focus-visible){outline:1.5px solid var(--accent);outline-offset:-1px;border-radius:var(--r1)}
+.plan-row.selected>.plan-line:focus-visible{outline:0}
 .summary-row.selected{display:flex;align-items:start;flex-wrap:wrap;background:var(--field-fill)}
 .summary-row.selected>.plan-line{flex:1 1 320px;background:transparent}
 .summary-row.selected>.row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}

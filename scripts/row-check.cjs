@@ -9,7 +9,7 @@ const known = require('./ui-check-known.json');
 function measure() {
   const selectors = [
     '.row',
-    '.record-row',
+    '.record-who',
     '.hr:not(.card)',
     '.saved-row',
     '.agent-usage',
@@ -62,6 +62,14 @@ function measure() {
         el.matches('.side .row') && Math.abs(height - parseFloat(getComputedStyle(el).getPropertyValue('--row-h'))) > 1;
       if (wrapped || height - short > 1 || wrongSidebarHeight) problems.add(selector);
     }
+  // Record prose can wrap. Every fragment still fits in the action column.
+  for (const action of document.querySelectorAll('.record-action')) {
+    const range = document.createRange();
+    range.selectNodeContents(action);
+    const bounds = action.getBoundingClientRect();
+    if ([...range.getClientRects()].some(r => r.left < bounds.left-1 || r.right > bounds.right+1 ||
+        r.top < bounds.top-1 || r.bottom > bounds.bottom+1)) problems.add('.record-action');
+  }
   const sheet = document.querySelector('.sheet');
   if (sheet) {
     const bounds = sheet.getBoundingClientRect();

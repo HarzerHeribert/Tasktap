@@ -46,3 +46,6 @@
 .challenge-says .thread-who,.challenge-reply .thread-who{grid-column:1;grid-row:1/3;justify-self:center}
 .challenge-kind,.challenge-says .challenge-words,.challenge-reply .challenge-result{grid-column:2}
 .challenge-says .challenge-words,.challenge-reply .challenge-result{white-space:pre-wrap;overflow-wrap:anywhere;max-width:none;font:var(--f-text)}
+/* The first line is the kind when it fits and the point's words in a narrow pane. */
+.challenge-says:has(.delivery-ring) :is(.challenge-kind,.challenge-words){align-self:start;align-content:start}
+.challenge-says>.entry-end{grid-column:3;grid-row:1;align-self:start}

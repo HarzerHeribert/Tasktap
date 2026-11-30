@@ -25,6 +25,19 @@ function example(key, name, text, body, writer) {
     author:writer ? {kind:'agent',agent:writer} : {kind:'person'}}};
 }
 
+// Measure the first rendered text fragment so wrapping cannot move the ring down the paragraph.
+async function aligned(row, words) {
+  const offset = await row.evaluate((el, selector) => {
+    const range = document.createRange();
+    const text = el.querySelector(selector);
+    range.selectNodeContents(document.createTreeWalker(text, NodeFilter.SHOW_TEXT).nextNode());
+    const first = range.getClientRects()[0];
+    const circle = el.querySelector('.delivery-ring').getBoundingClientRect();
+    return circle.top + circle.height / 2 - first.top - first.height / 2;
+  }, words);
+  assert.ok(Math.abs(offset) <= 1.5, words+' first line and ring differ by '+offset+' px');
+}
+
 async function photograph(browser, server, width, screen, out) {
   let publish, snapshot;
   const page = await visit(browser, server.url, screen === 'package-list' ? 'package' : screen, 'normal', scene => {
@@ -45,11 +58,13 @@ async function photograph(browser, server, width, screen, out) {
     activity.unread['look/stand'] = [claude];
     if (scene.plan.challenges?.length) activity.unread['challenge/'+scene.plan.challenges[0].id] = [codex];
     activity.unread['pin/bell'] = [claude];
+    activity.unread['pin/clock'] = [codex];
     activity.unread['vision/done-when'] = [codex];
     activity.unread['package/timer'] = [claude];
     activity.unread[part] = [codex];
     const board = [...scene.plan.board, {key:'pin/bell',part,x:0,y:420,
-      pin:{agent:null, says:'Use the stage bell.',body:{kind:'note',words:'Use the stage bell.'}}}];
+      pin:{agent:null, says:'Use the stage bell.',body:{kind:'note',words:'Use the stage bell.'}}},
+      {key:'pin/clock',part,x:0,y:600,pin:{agent:null,says:'Show the rehearsal clock on stage.',body:{kind:'picture',file:'timer.svg'}}}];
     snapshot = {...scene.plan, items, board, activity, record_version:'1'};
     const base = scene.fixtureCall;
     scene.fixtureCall = (name, args) => {
@@ -84,6 +99,7 @@ async function photograph(browser, server, width, screen, out) {
       const face = page.locator('.part-face').first();
       await face.locator('.picture-difference').waitFor();
       await capture('different',face);
+      await aligned(page.locator('.part-purpose .plan-line'),'.sentence');
       await nodes.last().waitFor();
       const offsets = await nodes.evaluateAll(es=>es.map(e=>e.querySelector('strong').getBoundingClientRect().left-e.getBoundingClientRect().left));
       assert.ok(Math.max(...offsets)-Math.min(...offsets)<1,'Every step reserves the same mark column');
@@ -94,16 +110,32 @@ async function photograph(browser, server, width, screen, out) {
         const box=node.getBoundingClientRect(), next=es[i+1]?.getBoundingClientRect();
         const head=node.nextElementSibling.querySelector('.arrow-head');
         const arrow=head.getBoundingClientRect(), style=getComputedStyle(head);
+        const shaft=node.nextElementSibling.querySelector('.insert-line');
+        const line=shaft.getBoundingClientRect();
+        const point=head.querySelector('path').getPointAtLength(head.querySelector('path').getTotalLength()/2);
+        const tip=new DOMPoint(point.x,point.y).matrixTransform(head.getScreenCTM());
         return {single:node.closest('.flow-picture').hasAttribute('data-single'),wrap:next && next.top>box.top+1,
+          turns:line.left>=box.right && Math.abs(line.top-box.top-box.height/2)<1 &&
+            line.height>1 && getComputedStyle(shaft).borderRightWidth==='1px' &&
+            Math.abs(tip.x-line.right)<2 && Math.abs(tip.y-line.bottom)<3 && tip.y>arrow.top+arrow.height/2,
           below:next && arrow.top>=box.bottom && arrow.bottom<=next.top+1,
           centered:Math.abs((arrow.left+arrow.width/2)-(box.left+box.width/2))<2,
           hidden:style.visibility==='hidden' || Number(style.opacity)===0};
       }));
       if(width===360) assert.ok(geometry[0].single);
+      if(width===720) assert.ok(geometry.some(g=>g.wrap && !g.single),'The 720 px fixture includes a row turn');
       for(const [i,g] of geometry.entries()) {
         if (i===steps.length-1) assert.ok(g.hidden,'The last arrow is quiet at rest');
         else if (g.single) assert.ok(g.below && g.centered && !g.hidden,'One column points down between steps');
-        else assert.equal(g.hidden,!!g.wrap,'Only arrows leading to the next box are drawn');
+        else if (g.wrap) {
+          assert.ok(!g.hidden && g.turns,'The row ends with a hairline turning down');
+          const join = flow.locator('button.flow-arrow').nth(i);
+          await join.hover();
+          for (const [part,opacity] of [['.insert-plus','1'],['.arrow-head','0'],['.insert-line','0']]) {
+            assert.equal(await join.locator(part).evaluate(el=>getComputedStyle(el).opacity),opacity);
+          }
+          await page.mouse.move(0,0);
+        } else assert.ok(!g.hidden,'Steps on the same row have a connector');
       }
       const lastJoin = flow.locator('button.flow-arrow').last();
       await lastJoin.focus();
@@ -122,28 +154,39 @@ async function photograph(browser, server, width, screen, out) {
       const outline = await ring.locator('circle').evaluate(el=>getComputedStyle(el).strokeDasharray);
       assert.notEqual(outline,'none','The queued agent has a dashed outline');
       assert.ok(mark.x >= nameBox.x+nameBox.width-1);
+      await aligned(nodes.nth(1),'strong');
       await capture('selected',flow);
       const look = section('Screen drawings');
       // Claude has two queued changes here and appears once while the section is closed.
       await count(look.locator('.section-end'),2);
+      await aligned(look,'.section-toggle > span');
       await capture('closed-section',look);
       await look.locator('.section-toggle').click();
       const row = look.locator('[data-element="look/timer"]');
       await row.locator('.plan-line').click();
       await count(row.locator('.row-trailing > .entry-end'),2);
+      await aligned(row,'.sentence');
       assert.doesNotMatch(await row.innerText(),/has not read/);
       const decisions = page.locator('.part-section[data-tool=decision]');
       await decisions.locator('.section-toggle').click();
       assert.deepEqual(await decisions.locator('.sentence').allTextContents(),sentences);
       assert.equal(await decisions.locator('.plan-line .author-mark').count(),2);
       await count(decisions.locator('.plan-line .row-trailing > .entry-end'),1);
+      await aligned(decisions.locator('.plan-line:has(.delivery-ring)'),'.sentence');
       await capture('decisions',decisions);
       for (const [label,target] of [['Notes','.pin-line'],['Challenges','.challenge-says']]) {
         const group=section(label);
         await count(group.locator('.section-end'),1);
         await group.locator('.section-toggle').click();
         await count(group.locator(target+' > .entry-end'),1);
+        const marked = group.locator(target+':has(.delivery-ring)');
+        const words = label==='Notes' ? '.board-note-words' :
+          await marked.locator('.challenge-kind').isVisible() ? '.challenge-kind' : '.challenge-words';
+        await aligned(marked,words);
       }
+      const picturePin = page.locator('[data-board-key="pin/clock"] .pin-line');
+      await picturePin.waitFor();
+      await aligned(picturePin,'.board-caption');
       await section('Questions').locator('.section-toggle').click();
       const question = page.locator('[data-element="open/cue"]');
       assert.equal(await question.locator('input,textarea,kbd,.row-keys').count(),0);
@@ -182,14 +225,36 @@ async function photograph(browser, server, width, screen, out) {
       if (screen.startsWith('package')) await count(page.locator('.package-browser'),1);
       const marked = slots.filter({has:page.locator('.delivery-ring')});
       const targetRow = screen === 'record' ? marked.last().locator('..') : marked.first().locator('..');
+      const line = screen === 'package-list' ? targetRow.locator('..') : targetRow;
+      const words = {record:'.record-action',vision:':scope > span:nth-child(2)',package:':scope > span:nth-child(2)',
+        'package-list':'strong','package-return':'strong'}[screen];
+      await aligned(line,words);
       if (screen === 'record') {
         const mark = targetRow.locator('.delivery-ring');
         await mark.hover();
         const undo = targetRow.locator('..').getByRole('button',{name:/Take back/});
         const key = await undo.boundingBox(), ring = await mark.boundingBox();
-        assert.ok(key && key.x+key.width<=ring.x,'Take back leaves the delivery hint reachable');
+        assert.ok(key && (key.y>=ring.y+ring.height || key.x+key.width<=ring.x),'Take back leaves the delivery hint reachable');
+        const style = await undo.evaluate(el => {
+          const css=getComputedStyle(el);
+          return [css.borderTopWidth,css.boxShadow,css.backgroundColor];
+        });
+        assert.deepEqual(style.slice(0,2),['0px','none']);
+        assert.notEqual(style[2],'rgba(0, 0, 0, 0)');
+        assert.equal(await line.locator(words).innerText(),'drew the rehearsal sequence');
+        const visible = await line.locator(words).evaluate(el => {
+          const range=document.createRange();
+          range.selectNodeContents(el);
+          const bounds=el.getBoundingClientRect();
+          const key=el.closest('.record-line').querySelector('.take-back').getBoundingClientRect();
+          return [...range.getClientRects()].every(r=>r.left>=bounds.left-1 && r.right<=bounds.right+1 &&
+            r.top>=bounds.top-1 && r.bottom<=bounds.bottom+1 &&
+            (r.right<=key.left || r.bottom<=key.top || r.top>=key.bottom));
+        });
+        assert.ok(visible,'The whole Record sentence is visible beside Take back');
+        await aligned(line,words);
       }
-      await capture(screen+'-ring',screen==='record' ? targetRow.locator('..') : targetRow);
+      await capture(screen+'-ring',screen==='record' ? targetRow.locator('..') : line);
     }
     assert.deepEqual(page.errors,[]);
   } finally {await page.context().close();}

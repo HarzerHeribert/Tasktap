@@ -135,7 +135,7 @@ pub fn deliver(core: &mut Core, d: Deliver) -> Option<Deliver> {
 }
 
 /// Only a foreground agent receives plan text. The shell stays held until the write finishes.
-pub fn plan_line(core: &mut Core, id: SessionId) {
+pub fn plan_line(core: &mut Core, id: SessionId, prompt: bool) {
     let Some((_, link)) = core
         .shims
         .adopted
@@ -164,9 +164,11 @@ pub fn plan_line(core: &mut Core, id: SessionId) {
                     })
                     .and_then(|s| s.terminal_id)
                     .filter(|t| crate::terminal::foreground_is(&core, *t, link.pid.get()))
-                    .and_then(|t| crate::plan_runs::line_for(&core, id).map(|line| (t, line)))
+                    .and_then(|t| {
+                        crate::plan_runs::line_for(&core, id, prompt).map(|line| (t, line))
+                    })
                     .and_then(|(t, line)| crate::terminal::paste(&mut core, t, &line)?.ok())
-                    .map(|typing| crate::plan_runs::track_line(&mut core, id, typing))
+                    .map(|typing| crate::plan_runs::track_line(&mut core, id, typing, prompt))
             };
             if let Some(typing) = typing {
                 let _ = effects::written(typing, true).await;

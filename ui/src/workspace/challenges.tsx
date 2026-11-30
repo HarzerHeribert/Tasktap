@@ -3,6 +3,7 @@
 // it, with that writer's mark. Open points belong to the agent that drew the part; nothing is owed by the person and
 // nothing is amber. The person may start a challenge with the tool, step in on any point, or add a point of their own.
 // The watched plan carries points back to the open part even when another window or an agent started the run.
+import { DeliveryRings } from './delivery.tsx';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, SeenWrite, PointAction } from '../../../core/proto/protocol.ts';
@@ -100,6 +101,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
   const drawer: PlanAuthor | undefined = part.author ?? undefined;
   return <Section tool="challenge" name="Challenges" count={points.length} open={requested || expandedSection}
     toggle={requested ? undefined : () => expandSection(!expandedSection)}
+    delivery={<DeliveryRings page={page} at={points.map(p => 'challenge/' + p.id)}/>}
     writers={points.flatMap(p => newWrite?.('challenge/' + p.id) ? [{kind:'agent',agent:p.agent}] : [])}>
     <div class="challenge-section"><LiveMarks at={place}/>
     {challenger && <span class="challenge-who" title={agentName(challenger)}>
@@ -125,7 +127,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
         <div class="challenge-says" data-challenge-at={point.at}>
           <Who author={{kind:'agent',agent:point.agent}} fresh={!!newWrite?.('challenge/' + point.id)}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>
-          <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button><span class="entry-end"/>
+          <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button><span class="entry-end"><DeliveryRings page={page} at={'challenge/' + point.id}/></span>
         </div>
         <div class="challenge-reply" data-open={!settled || undefined}>
           {answerer && <Who author={answerer}/>}

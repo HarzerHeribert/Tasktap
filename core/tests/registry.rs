@@ -127,7 +127,7 @@ fn a_single_tool_across_three_parts_inherits_without_naming_and_outside_edits_re
 }
 
 #[test]
-fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
+fn a_stop_finishes_and_files_leave_when_placed_or_restored() {
     let mut s = Scene::new("tt-registry-stop");
     let root = s.data.0.join("app");
     plan(&root);
@@ -135,14 +135,27 @@ fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
     let (_, _, mut agent) = s.launch("Add loose code");
     pre(&mut agent, &["new file.rs", "existing.rs"]);
     put(&root, "new file.rs", "fn new() {}");
-    for _ in 0..2 {
-        let reason = hook(&mut agent, PlanHook::Stop).refuse.unwrap();
+    let stop = hook(&mut agent, PlanHook::Stop);
+    assert_eq!(stop, PlanHookAnswer::default());
+    let page = ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    };
+    assert_eq!(
+        s.w.ok::<call::PlanRead>(&page).activity.unwrap().unplaced["new file.rs"].len(),
+        1
+    );
+    {
+        let reason = hook(&mut agent, PlanHook::Prompt).context.unwrap();
         assert!(
             reason.contains("new file.rs")
                 && reason.contains("tasktap project map")
                 && !reason.contains("existing.rs")
         );
     }
+    assert!(hook(&mut agent, PlanHook::Prompt).context.is_none());
     let output = Command::new(EXE)
         .current_dir(&root)
         .args([
@@ -158,12 +171,18 @@ fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
+    assert!(
+        s.w.ok::<call::PlanRead>(&page)
+            .activity
+            .is_none_or(|a| a.unplaced.is_empty())
+    );
     assert_eq!(read(&mut s).no_part_yet, 1);
     pre(&mut agent, &["named.rs"]);
     put(&root, "named.rs", "fn sample() {}\n");
+    assert_eq!(hook(&mut agent, PlanHook::Stop), PlanHookAnswer::default());
     assert!(
-        hook(&mut agent, PlanHook::Stop)
-            .refuse
+        hook(&mut agent, PlanHook::Prompt)
+            .context
             .unwrap()
             .contains("named.rs")
     );
@@ -177,6 +196,45 @@ fn a_stop_lists_only_changed_loose_code_and_releases_after_the_cli_places_it() {
     );
     assert_eq!(hook(&mut agent, PlanHook::Stop).refuse, None);
     assert_eq!(read(&mut s).no_part_yet, 1);
+    pre(&mut agent, &["existing.rs"]);
+    put(&root, "existing.rs", "fn changed() {}");
+    assert_eq!(hook(&mut agent, PlanHook::Stop), PlanHookAnswer::default());
+    assert!(
+        s.w.ok::<call::PlanRead>(&page)
+            .activity
+            .unwrap()
+            .unplaced
+            .contains_key("existing.rs")
+    );
+    put(&root, "existing.rs", "fn old() {}");
+    assert!(
+        s.w.ok::<call::PlanRead>(&page)
+            .activity
+            .is_none_or(|a| a.unplaced.is_empty())
+    );
+    put(&root, "existing.rs", "fn someone_else() {}");
+    assert!(
+        s.w.ok::<call::PlanRead>(&page)
+            .activity
+            .is_none_or(|a| a.unplaced.is_empty())
+    );
+    pre(&mut agent, &["restart.rs"]);
+    put(&root, "restart.rs", "fn saved() {}");
+    assert_eq!(hook(&mut agent, PlanHook::Stop), PlanHookAnswer::default());
+    drop(agent);
+    drop(s.w);
+    s.core.stop();
+    let restarted = common::Core::start(&s.data.0);
+    let files = restarted
+        .watch()
+        .ok::<call::PlanRead>(&page)
+        .activity
+        .unwrap()
+        .unplaced;
+    assert_eq!(
+        files.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["restart.rs"]
+    );
 }
 
 #[test]
@@ -325,8 +383,9 @@ fn interleaved_tools_keep_both_files_and_a_failed_write_does_not_claim_an_extern
         },
     );
     put(&root, "same.rs", "// saved by editor");
-    let held = hook(&mut agent, PlanHook::Stop).refuse.unwrap();
-    assert!(held.contains("one.rs") && held.contains("two.rs"));
+    assert_eq!(hook(&mut agent, PlanHook::Stop), PlanHookAnswer::default());
+    let note = hook(&mut agent, PlanHook::Prompt).context.unwrap();
+    assert!(note.contains("one.rs") && note.contains("two.rs"));
     assert!(
         read(&mut s)
             .entries

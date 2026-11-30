@@ -18,7 +18,7 @@ tasktap project state <name> --at <part> --says <sentence>
 tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
 tasktap project change <element> --says <sentence>
 tasktap project decide --at <element> <sentence>
-tasktap project question --at <element> <question> [--answer <choice>]...
+tasktap project question --at <element> <question>
 tasktap project remove <element>
 tasktap project agree <element> [--clear]
 tasktap project take-back <record-id>
@@ -68,7 +68,7 @@ Each success prints one line on stdout and ends with a newline. Quote a name, qu
 | `look NAME --at PART --says S [--tokens PATH]` | `Wrote <name> (<key>).` `--tokens` names the project-relative CSS file the look reads its theme from. |
 | `change KEY --says S` | `Wrote <name> (<key>).` The element keeps its name, key, links and place. |
 | `decide --at KEY S` | `Wrote <name> (<key>).` The decision stands at the element and in Record's Decisions. `note --at KEY S` is the same verb. |
-| `question --at KEY QUESTION [--answer CHOICE]...` | `Wrote <name> (<key>).` The command returns at once. Choices keep their order. |
+| `question --at KEY QUESTION` | `Wrote <name> (<key>).` The command returns at once. |
 | `package NAME --at PART --says OUTCOME [--left-out ITEM]... [--settled ITEM]... [--reuse ITEM]... [--depends PACKAGE]...` | `Wrote <name> (<key>).` The lists keep their argument order. |
 | `ready PACKAGE` | `Wrote <name> (<key>).` Only the package's state changes. |
 | `remove KEY` | `Removed <key>.` |
@@ -101,7 +101,7 @@ The plan keeps a mark for "agreed" on each element. Set the mark with `tasktap p
 
 ## Questions
 
-`tasktap project question --at <element> <question>` writes an open question at its element and returns at once. Each `--answer` gives a choice; the board shows the choices as decision shortcuts at the element. A question is plan content: it stands quietly at its element, counts as nothing the person owes and is never amber. A decision written with `decide`, or by the person with the Decision tool, settles the question.
+`tasktap project question --at <element> <question>` writes an open question at its element and returns at once. The row shows the question and its asker. A question is plan content: it stands quietly at its element, counts as nothing the person owes and is never amber. A decision written with `decide`, or by the person with the Decision tool, settles the question.
 
 When an agent needs the person's answer before it can go on, it asks in its own terminal, the way its tool asks. The status icon and the sidebar show that a terminal waits.
 
@@ -233,6 +233,10 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 78 | Outside a project, including Scratch | `This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.` |
 | 78 | Incomplete session environment | `<variable> is missing. Run the command in the Tasktap terminal for this task.` The variable is `TASKTAP_SOCKET` or `TASKTAP_TOKEN`. |
 
+A changed entry reaches its writer and the sessions working in its part. Each dashed agent mark stays beside the entry until delivery. The writer of the change receives no echo. Other sessions get the changed part names at their next prompt. A challenge reader keeps its snapshot. A full `tasktap project read` from an agent session also collects its queued entries. Goose uses this command during its one-task run because its observer hooks cannot supply context.
+
+A turn can finish with unplaced files or a result that differs from a shown picture. The project page lists the files under **No part yet**. The picture carries **The result differs** until replaced or matching again. The agent receives the details at its next prompt.
+
 The direct-write hook gives an agent that writes into `.tasktap/project/` around the command this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. A write the hook did not catch, such as the person's own editor, shows on the board as a change like any other.
 
 ## The plan on disk
@@ -254,7 +258,7 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 | `board/files/` | Content-addressed media shared by pins. Undo reuses the original file. |
 | `code.json` | Portable code-to-element mappings and their digests. Session provenance stays in the local store. |
 
-An `At: <key>` pins a question or decision to an element. Each `Answer: <choice>` gives a choice. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/arrive` and `open/usage`. A new key is lowercase and dash-separated and is kept when the heading is renamed; a collision gets a numeric suffix. Metadata ends at the blank line. Missing optional folders and files represent empty lists.
+An `At: <key>` pins a question or decision to an element. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/arrive` and `open/usage`. A new key is lowercase and dash-separated and is kept when the heading is renamed; a collision gets a numeric suffix. Metadata ends at the blank line. Missing optional folders and files represent empty lists.
 
 A plan written by an older Tasktap may still hold a `proposals/` folder. When the project opens, the core turns each proposal into plan content in id order, credits it to its recorded author, marks it new and writes a record line for it, then removes the folder in the same transaction. An older empty-body `open/<uuid>` question becomes an ordinary open question at its element.
 

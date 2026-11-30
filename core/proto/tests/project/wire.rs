@@ -202,7 +202,6 @@ pub fn calls(seen: &mut Vec<Name>) {
             "Package 8 checks the reported figures.",
             ElementBody::Question {
                 at: "part/home".into(),
-                answers: vec![],
             },
         ),
         item(
@@ -237,6 +236,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         })
         .collect();
     let page = PlanPage {
+        activity: None,
         unseen: None,
         record_version: None,
         project_id: project,

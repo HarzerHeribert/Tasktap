@@ -9,7 +9,7 @@ use crate::{
     effects, plan,
     serve::Core,
 };
-pub(crate) use runs::{observe, suggest};
+pub(crate) use runs::{Loose, observe, resolved_files, suggest, unplaced};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -105,7 +105,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 fn safe_file(root: &Path, path: &str) -> bool {
     plan::files::path(root, path).is_ok_and(|p| p.is_file())
 }
-fn path_of(code: &CodePiece) -> &str {
+pub(crate) fn path_of(code: &CodePiece) -> &str {
     match code {
         CodePiece::Folder { path } | CodePiece::File { path } | CodePiece::Symbol { path, .. } => {
             path
@@ -639,6 +639,7 @@ pub(crate) struct Registry {
     pub(crate) hints: HashMap<ProjectId, HintCache>,
     pages: HashMap<ProjectId, (String, Vec<RegistryEntry>)>,
     runs: HashMap<SessionId, runs::Writes>,
+    pub(crate) loose: HashMap<SessionId, Vec<Loose>>,
     watches: HashMap<ProjectId, watch::Changes>,
 }
 
@@ -711,7 +712,7 @@ pub(crate) fn assign(
     mut code: CodePiece,
     at: &str,
     who: &str,
-) -> Result<(), Error> {
+) -> Result<String, Error> {
     if let CodePiece::Folder { path } = &mut code {
         *path = format!("{}/", path.trim_end_matches('/'));
     }
@@ -722,7 +723,8 @@ pub(crate) fn assign(
         let mut book = Book::parse(before.as_deref())?;
         let row = plan::record::line(who, "Registry", "mapped", path_of(&code), &e.key);
         book.assign(root, source, code, e.key.clone())?;
-        book.write(before, root, &p, row)
+        book.write(before, root, &p, row)?;
+        Ok(e.key.clone())
     })
 }
 pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
@@ -732,6 +734,7 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
     };
     let source = runs::source_for(cx, &p);
     let who = plan::author(cx);
+    let session = crate::plan_runs::session(cx).ok().map(|s| s.id);
     calls::off_thread::<call::RegistryMap, _>(
         cx,
         move || {
@@ -748,7 +751,11 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
             assign(root, source, a.code, &a.at, plan::record::actor(&who?))
         },
         move |core, r| {
-            r?;
+            let at = r?;
+            if let Some(id) = session {
+                core.plan_runs.work_at(id, at);
+            }
+            core.plans.signal(p.id);
             core.registry.signal(p.id);
             Ok(())
         },

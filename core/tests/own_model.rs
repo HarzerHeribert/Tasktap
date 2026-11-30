@@ -562,7 +562,7 @@ fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
 }
 
 #[test]
-fn a_held_stop_prints_the_helpers_likely_part_beside_its_file() {
+fn the_next_prompt_prints_the_helpers_likely_part_beside_its_file() {
     use std::io::Write;
     use std::process::{Command, Stdio};
     use tasktap_proto::{FixtureScript, Route};
@@ -623,10 +623,14 @@ fn a_held_stop_prints_the_helpers_likely_part_beside_its_file() {
     let suggestion =
         json!({"answer":[{"code":{"kind":"file","path":"clock.rs"},"part":"part/core"}]});
     p.server.says(Reply::Says(suggestion.to_string()));
-    let out: Value = serde_json::from_str(&hook(json!({"hook_event_name":"Stop"}))).unwrap();
-    assert_eq!(out["decision"], "block");
+    assert!(hook(json!({"hook_event_name":"Stop"})).is_empty());
+    assert!(p.server.asked().is_empty());
+    let out: Value = serde_json::from_str(&hook(
+        json!({"hook_event_name":"UserPromptSubmit","prompt":"Continue"}),
+    ))
+    .unwrap();
     assert!(
-        out["reason"]
+        out["hookSpecificOutput"]["additionalContext"]
             .as_str()
             .unwrap()
             .contains("clock.rs (likely part/core)")

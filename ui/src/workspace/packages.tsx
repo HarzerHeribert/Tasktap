@@ -2,6 +2,7 @@ import { Failed, Loading, Working } from '../signs/index.tsx';
 // “Packages, send-off and results”, boards 11 and 12. The selected package remains on its part while the worker and
 // its result come and go. “Realignment”, decision 7: Build is a tool anyone may use; the worker runs in a terminal
 // pane the person sees from its first second; a clean result is kept by itself and Discard takes it back.
+import { DeliveryRings } from './delivery.tsx';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PackageCheck, PackageFields, PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
@@ -52,8 +53,8 @@ const fields = [
 
 // "The 23 changes", 11. The reading and writing lines share their label
 // column. Pressing prose puts the caret in that line, including multiline lists.
-export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false, author, fresh}: {
-  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean; fresh?: boolean; author?: PlanAuthor | null;
+export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false, author, fresh, delivery}: {
+  delivery?: ComponentChildren; name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean; fresh?: boolean; author?: PlanAuthor | null;
   start?: (label: string) => void;
   change?: (name: string, outcome: string, fields: PackageFields) => void;
 }) {
@@ -69,7 +70,7 @@ export function PackageLines({name, outcome, value, start, change, focus = 'Name
   return <div class="brief-lines">
     {change ? <input class="brief-name" aria-label="Name" data-first={focus === 'Name' || undefined}
       value={name} placeholder="Package name" onInput={e => change(e.currentTarget.value, outcome, value)}/>
-      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}><span class="mark-column"><AuthorMark author={author} fresh={fresh}/></span><span>{name}</span><span class="entry-end"/></button>}
+      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}><span class="mark-column"><AuthorMark author={author} fresh={fresh}/></span><span>{name}</span><span class="entry-end">{delivery}</span></button>}
     {line('Outcome', outcome, text => change?.(name, text, value))}
     {!short && fields.map(([key,label]) => line(label, value[key].join('\n'),
       text => change?.(name, outcome, {...value, [key]:text.split('\n')})))}
@@ -261,7 +262,7 @@ export function Packages({
                       : 'draft')
                 ]
               }
-            </span><span class="entry-end"/></span>
+            </span><span class="entry-end"><DeliveryRings page={page} at={e.key}/></span></span>
           </button>
         ))}
       </nav>}
@@ -269,6 +270,7 @@ export function Packages({
         <div class={'package-detail' + (busy ? ' changing' : '')}>
           {elements.length === 1 && run?.result && <div class="package-result-title">
             <strong title={current.name}>{current.name}</strong><span class="plan-status">{packageLabels[run.state]}</span>
+            <span class="entry-end"><DeliveryRings page={page} at={current.key}/></span>
           </div>}
           {run?.result ? (
             <ResultDetail project={page.project_id} run={run} line={check?.line} />

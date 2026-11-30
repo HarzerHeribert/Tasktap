@@ -41,6 +41,11 @@ function embed() {
   for (const name of files) fs.copyFileSync(path.join(dist,'assets',name),path.join(assets,name));
   for (const name of ['aider.png','crush.png','pcm-worklet.js']) fs.copyFileSync(path.join(dist,name),path.join(windowDir,name));
   const waiting = story('ask');
+  const rehearsal = require('./craft-scenes.cjs').fixture('normal','board');
+  const project = waiting.ids.projects.cuegrid;
+  waiting.projectPlan = {...rehearsal.plan,project_id:project};
+  waiting.stages = {[project]:rehearsal.fixtureCall('plan.facts',{})};
+  waiting.reads = rehearsal.records.reads;
   const setup = require('./motion-pages.cjs').embeddedWindow(waiting);
   fs.writeFileSync(path.join(windowDir,'fixture.js'), setup);
   const html = read('ui/dist/workspace.html').replace('<head>', '<head><meta name="robots" content="noindex"><script src="fixture.js"></script>');

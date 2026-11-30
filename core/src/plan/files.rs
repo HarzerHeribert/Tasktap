@@ -686,10 +686,14 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
         "purpose.md" => ElementBody::Purpose,
         "vision.md" => ElementBody::Vision,
         "parts.md" => ElementBody::Part,
-        "open.md" => ElementBody::Question {
-            at: at.unwrap_or_else(|| "purpose".into()),
-            answers: many("Answer"),
-        },
+        "open.md" => {
+            if text.is_empty() {
+                text = name.to_owned();
+            }
+            ElementBody::Question {
+                at: at.unwrap_or_else(|| "purpose".into()),
+            }
+        }
         "decided.md" => ElementBody::Decision { at },
         _ if file.starts_with("flow/") => ElementBody::Step { part: scoped() },
         _ if file.starts_with("states/") => ElementBody::State { part: scoped() },
@@ -841,12 +845,7 @@ pub(super) fn render(e: &PlanElement) -> String {
             }
         }
         Decision { at: Some(at) } => meta("At", at),
-        Question { at, answers } => {
-            meta("At", at);
-            for a in answers {
-                meta("Answer", a);
-            }
-        }
+        Question { at } => meta("At", at),
         Package { part, package } => {
             meta("At", part);
             meta(

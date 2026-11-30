@@ -251,7 +251,7 @@ function fixture(state, screen) {
     items.push(element('part/list', 'Cue sheet', 'Keep the cues in performance order.', { kind: 'part' }));
   }
   if (screen === 'list' && !empty && !one) {
-    items.push(element('open/stop','Stopped early','How does a stopped cue appear?',{kind:'question',at:part.element.key,answers:[]}));
+    items.push(element('open/stop','Stopped early','How does a stopped cue appear?',{kind:'question',at:part.element.key}));
     for (let i = 2; i < (many ? 200 : 5); i++)
       items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
   }
@@ -341,6 +341,13 @@ function fixture(state, screen) {
       // The drawing agent answered the settled points (lead's decision 5).
       resolved_by:i>1?{kind:'agent',agent:'claude'}:null,
     }));
+  }
+  // The board and its part display the same session’s queued edit.
+  if (['many','normal'].includes(state) && ['board','part'].includes(screen)) {
+    const recipient = {session:ids.session,agent:'claude'};
+    plan.activity = {unread:{'flow/timer/1':[recipient],'vision/done-when':[recipient]},
+      unplaced:{'src/rehearsal/clock.ts':[recipient]}, different:[]};
+    plan.items.find(i=>i.element.key==='flow/timer/0').element.author = {kind:'person'};
   }
   let savedPad;
   const fixtureCall = (name, args = {}) => {

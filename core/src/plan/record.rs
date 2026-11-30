@@ -117,7 +117,6 @@ impl Plan {
                     match &element.body {
                         ElementBody::Decision { .. } => "decided",
                         ElementBody::Question { .. } if !exists => "asked",
-                        ElementBody::Question { .. } if !element.text.is_empty() => "answered",
                         _ if exists => "changed",
                         _ => "added",
                     },

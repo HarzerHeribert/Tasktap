@@ -1,3 +1,4 @@
+import { Difference } from './delivery.tsx';
 import { LiveMarks } from './live-work.tsx';
 import type { DrawingView, PlanElement, PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
@@ -59,7 +60,7 @@ export function PartFace({ part, page, card = false, index = 0 }: { part: PlanEl
     <div key={picture.file} class="part-face" data-view={view}>
       {!card && <LiveMarks at={picture.file}/>}
       <FacePicture project={page.project_id} picture={picture} rev={page.rev}/>
-      {!card && <div class="face-caption"><span>{picture.sentence}</span></div>}
+      {!card && <div class="face-caption"><span>{picture.sentence}</span><Difference page={page} file={picture.file}/></div>}
     </div>
   )}</div>;
 }

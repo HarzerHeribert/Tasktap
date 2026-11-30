@@ -105,7 +105,25 @@ pub struct ReadPlan {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DeliveryAgent {
+    pub session: SessionId,
+    pub agent: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlanActivity {
+    pub unread: std::collections::BTreeMap<String, Vec<DeliveryAgent>>,
+    pub unplaced: std::collections::BTreeMap<String, Vec<DeliveryAgent>>,
+    pub different: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PlanPage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub activity: Option<PlanActivity>,
     /// Device-local marks for items on this page. Selecting a card acknowledges its displayed writes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -368,7 +386,6 @@ pub enum ElementBody {
     },
     Question {
         at: String,
-        answers: Vec<String>,
     },
     Package {
         part: String,
@@ -594,6 +611,8 @@ pub struct PlanChanges {
 pub enum PlanHook {
     Start,
     Prompt,
+    /// OpenCode builds model context several times within a single person's prompt.
+    Context,
     CheckWrite {
         cwd: Option<String>,
         writes: Vec<String>,
@@ -626,7 +645,7 @@ pub struct ChangedElement {
     pub at: String,
     pub name: String,
     pub change: String,
-    /// Empty when the element was removed.
+    /// The last visible sentence when the element was removed.
     pub sentence: String,
 }
 

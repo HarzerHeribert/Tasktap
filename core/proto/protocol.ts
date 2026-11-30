@@ -596,7 +596,7 @@ export type ChangeChallenge = { project_id?: ProjectId | null, action: PointActi
 
 export type ChangedElement = { at: string, name: string, change: string,
 /**
- * Empty when the element was removed.
+ * The last visible sentence when the element was removed.
  */
 sentence: string, };
 
@@ -694,6 +694,8 @@ export type Decided = { to: Place, brief: string | null, agent: string | null, }
  * preference restores its default.
  */
 export type Delete = { "c": "prefs", id: PrefKey, } | { "c": "layouts", id: ProjectId, } | { "c": "thoughts", id: ThoughtId, } | { "c": "terminals", id: TerminalId, } | { "c": "previews", id: PreviewId, } | { "c": "cards", id: CardId, } | { "c": "looks", id: LookId, };
+
+export type DeliveryAgent = { session: SessionId, agent: string, };
 
 /**
  * `agents.detect`: whether each agent this core can run is installed on the
@@ -808,7 +810,7 @@ export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
  */
 if_rev?: Rev | null, };
 
-export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
+export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
 
 /**
  * Arguments of a call that takes none: `{}`.
@@ -1645,6 +1647,8 @@ export type Placed = "picked" | "name" | "model" | "follow_up" | "answer" | "kep
 
 export type PlacedPicture = { at: string, picture: PlanPicture, terminal: TerminalId | null, };
 
+export type PlanActivity = { unread: { [key in string]?: Array<DeliveryAgent> }, unplaced: { [key in string]?: Array<DeliveryAgent> }, different: Array<string>, };
+
 export type PlanAuthor = { "kind": "person" } | { "kind": "agent", agent: string, } | { "kind": "helper" };
 
 /**
@@ -1673,7 +1677,7 @@ text: string, body: ElementBody, pictures: Array<PlanPicture>, };
 /**
  * What an answering hook observed. The caller's token identifies the run and project.
  */
-export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "wrote", cwd: string | null, writes: Array<string>, failed: boolean, } | { "kind": "stop" };
+export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "context" } | { "kind": "check_write", cwd: string | null, writes: Array<string>, } | { "kind": "tool", cwd: string | null, writes: Array<string>, } | { "kind": "wrote", cwd: string | null, writes: Array<string>, failed: boolean, } | { "kind": "stop" };
 
 export type PlanHookAnswer = { context: string | null, refuse: string | null, };
 
@@ -1685,7 +1689,7 @@ export type PlanItem = { element: PlanElement, agreement: Agreement, };
  */
 export type PlanMark = { at: string, text: string, };
 
-export type PlanPage = {
+export type PlanPage = { activity?: PlanActivity,
 /**
  * Device-local marks for items on this page. Selecting a card acknowledges its displayed writes.
  */

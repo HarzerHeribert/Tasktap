@@ -344,6 +344,7 @@ fn start_assigned(core: &mut Core, session: &Session, task: ThoughtId, terminal:
         Some((place.at.clone(), place.word))
     });
     if let Some((at, word)) = place {
+        core.plan_runs.work_at(session.id, at.clone());
         worker(
             core,
             session.project_id,

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
 import { agentName, call } from '../page.ts';
+import { DeliveryRings } from './delivery.tsx';
 import { spell } from '../keys.ts';
 import { planFor, takeBack } from './plan-reader.ts';
 import { AuthorMark, TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
@@ -63,10 +64,12 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     void read();
     return () => { generation.current++; };
   }, [project, version, decisions, attempt]);
+  const latest = new Map<string, string>();
   const days = new Map<string, ProjectRecord[]>();
   const today = date.format(Date.now());
   for (const line of page?.lines ?? []) {
     if (decisions && !line.decision) continue;
+    if (!latest.has(line.place)) latest.set(line.place, line.id);
     const stamp = date.format(line.when);
     const key = stamp === today ? 'Today' : stamp;
     const group = days.get(key) ?? [];
@@ -107,7 +110,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
               <span class="record-action">{actionText(line)}</span>
               <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
               {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
-              <span class="entry-end"/>
+              <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
             </button>
             {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
               onClick={() => void takeLineBack(line)}>

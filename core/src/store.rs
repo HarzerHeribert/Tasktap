@@ -87,6 +87,8 @@ pub const MIGRATIONS: &[&str] = &[
      DELETE FROM prefs WHERE id='before_ending';",
     // “Terminals first”. These choices only styled the retired background surface.
     "DELETE FROM prefs WHERE id IN ('motion_style','motion_palette','motion_hue','motion_lumen');",
+    "CREATE TABLE plan_sources (project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     session TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(session,kind)) STRICT;",
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -932,6 +934,52 @@ impl<'s> Tx<'s> {
         })
         .collect()
     }
+    pub(crate) fn plan_sources<T: DeserializeOwned>(
+        &self,
+        kind: &str,
+    ) -> Result<Vec<(SessionId, Vec<T>)>> {
+        let mut q = self
+            .db
+            .prepare("SELECT session, data FROM plan_sources WHERE kind=?1")?;
+        let rows = q.query_map([kind], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        rows.map(|row| {
+            let (session, data) = row?;
+            Ok((
+                serde_json::from_value(Value::String(session))?,
+                serde_json::from_str(&data)?,
+            ))
+        })
+        .collect()
+    }
+
+    pub(crate) fn save_plan_sources<T: Serialize>(
+        &self,
+        project: ProjectId,
+        session: SessionId,
+        kind: &str,
+        files: &[T],
+    ) -> Result<()> {
+        if files.is_empty() {
+            self.db.execute(
+                "DELETE FROM plan_sources WHERE session=?1 AND kind=?2",
+                params![key(&session)?, kind],
+            )?;
+        } else {
+            self.db.execute(
+                "INSERT OR REPLACE INTO plan_sources VALUES (?1,?2,?3,?4)",
+                params![
+                    key(&project)?,
+                    key(&session)?,
+                    kind,
+                    serde_json::to_string(files)?
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn record_code(
         &self,
         project: ProjectId,

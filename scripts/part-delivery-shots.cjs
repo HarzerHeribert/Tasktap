@@ -1,0 +1,186 @@
+// Exercise delivery through the same revision-only updates that a running window receives.
+const { chromium, webkit } = require('playwright');
+const { visit } = require('./state-pictures.cjs');
+const { serve } = require('./motion-pages.cjs');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const codex = {session:'first', agent:'codex'}, claude = {session:'second', agent:'claude'};
+const part = 'part/timer', step = 'flow/timer/1';
+const sentences = [
+  'Keep the tempo when the conductor pauses.',
+  'Sound the bell once after the last cue.',
+  'Show the remaining time on every stand.',
+];
+const steps = ['Choose a cue', 'Start the clock', 'Call the next cue', 'Ring the bell'];
+const changed = {
+  unread:{[step]:[claude], 'decision/1':[codex], 'look/timer':[claude,codex]},
+  different:['timer.svg'],
+  unplaced:{'ui/src/workspace/flow.css':[claude], 'ui/src/workspace/flow.tsx':[codex]},
+};
+
+function example(key, name, text, body, writer) {
+  return {agreement:'unagreed', element:{key,name,text,body,pictures:[],
+    author:writer ? {kind:'agent',agent:writer} : {kind:'person'}}};
+}
+
+async function photograph(browser, server, width, screen, out) {
+  let publish, snapshot;
+  const page = await visit(browser, server.url, screen, 'normal', scene => {
+    const writers = [null,'codex','claude',null];
+    const items = scene.plan.items.filter(i => i.element.body.kind !== 'step');
+    steps.forEach((name, i) => items.push(example('flow/timer/'+i, name,
+      ['Choose the first cue on the rehearsal sheet.', 'Count down from the time on the cue.',
+        'Read the following cue aloud.', 'Ring once when the rehearsal ends.'][i], {kind:'step',part}, writers[i])));
+    sentences.forEach((text,i) => items.push(example('decision/'+i,text,text,{kind:'decision',at:part},writers[i])));
+    items.push(example('open/cue','Who starts the next cue?','Who starts the next cue?',{kind:'question',at:part},'claude'));
+    // Keep each recipient attached to its entry across all of the window’s views.
+    items.push(example('look/stand','Stage clock','Keep the clock visible from the stands.',{kind:'look',at:part,tokens:null},'codex'));
+    const activity = structuredClone(changed);
+    activity.unread['look/stand'] = [claude];
+    if (scene.plan.challenges?.length) activity.unread['challenge/'+scene.plan.challenges[0].id] = [codex];
+    activity.unread['pin/bell'] = [claude];
+    activity.unread['vision/done-when'] = [codex];
+    activity.unread['package/timer'] = [claude];
+    activity.unread[part] = [codex];
+    const board = [...scene.plan.board, {key:'pin/bell',part,x:0,y:420,
+      pin:{agent:null, says:'Use the stage bell.',body:{kind:'note',words:'Use the stage bell.'}}}];
+    snapshot = {...scene.plan, items, board, activity, record_version:'1'};
+    const base = scene.fixtureCall;
+    scene.fixtureCall = (name, args) => {
+      if (name !== 'plan.read') return base(name, args);
+      if (args.since_record !== snapshot.record_version) return snapshot;
+      return new Promise(resolve => { publish = resolve; });
+    };
+  });
+  const update = fields => {
+    snapshot = {...snapshot, activity:{...snapshot.activity,...fields}, record_version:String(Number(snapshot.record_version)+1)};
+    publish?.(snapshot);
+  };
+  const capture = async (name, node) => {
+    await node.scrollIntoViewIfNeeded();
+    await node.screenshot({path:path.join(out,browser.browserType().name()+'-'+width+'-'+name+'.png'),animations:'disabled'});
+  };
+  const section = name => page.getByRole('region',{name,exact:true});
+  const count = async (node,n) => assert.equal(await node.locator('.delivery-ring').count(), n);
+  try {
+    await page.setViewportSize({width,height:820});
+    if (screen === 'board') {
+      const files = section('No part yet');
+      await capture('closed-files',files);
+      await files.getByRole('button').click();
+      assert.equal(await files.locator('.unplaced-file').count(),2);
+      await capture('open-files',files);
+      update({unplaced:{}});
+      await files.waitFor({state:'detached'});
+      await capture('placed',page.locator('.stage-head'));
+    } else if (screen === 'part') {
+      const flow = section('Flow'), nodes = flow.locator('.flow-node');
+      const face = page.locator('.part-face').first();
+      await face.locator('.picture-difference').waitFor();
+      await capture('different',face);
+      await nodes.last().waitFor();
+      const offsets = await nodes.evaluateAll(es=>es.map(e=>e.querySelector('strong').getBoundingClientRect().left-e.getBoundingClientRect().left));
+      assert.ok(Math.max(...offsets)-Math.min(...offsets)<1,'Every step reserves the same mark column');
+      assert.equal(await nodes.locator('.author-mark').count(),2);
+      await page.mouse.move(0,0);
+      // Inspect the actual drawn connectors, including the join across a wrapped row.
+      const geometry = await nodes.evaluateAll(es => es.map((node,i) => {
+        const box=node.getBoundingClientRect(), next=es[i+1]?.getBoundingClientRect();
+        const head=node.nextElementSibling.querySelector('.arrow-head');
+        const arrow=head.getBoundingClientRect(), style=getComputedStyle(head);
+        return {single:node.closest('.flow-picture').hasAttribute('data-single'),wrap:next && next.top>box.top+1,
+          below:next && arrow.top>=box.bottom && arrow.bottom<=next.top+1,
+          centered:Math.abs((arrow.left+arrow.width/2)-(box.left+box.width/2))<2,
+          hidden:style.visibility==='hidden' || Number(style.opacity)===0};
+      }));
+      if(width===360) assert.ok(geometry[0].single);
+      for(const [i,g] of geometry.entries()) {
+        if (i===steps.length-1) assert.ok(g.hidden,'The last arrow is quiet at rest');
+        else if (g.single) assert.ok(g.below && g.centered && !g.hidden,'One column points down between steps');
+        else assert.equal(g.hidden,!!g.wrap,'Only arrows leading to the next box are drawn');
+      }
+      const lastJoin = flow.locator('button.flow-arrow').last();
+      await lastJoin.focus();
+      assert.equal(await lastJoin.locator('.insert-plus').evaluate(e => getComputedStyle(e).opacity),'1');
+      assert.equal(await lastJoin.locator('.arrow-head').evaluate(e => getComputedStyle(e).opacity),'0');
+      await lastJoin.evaluate(e=>e.blur());
+      await capture('flow',flow);
+      await nodes.nth(1).click();
+      const ring = nodes.nth(1).locator(':scope > .entry-end .delivery-ring');
+      assert.equal(await ring.getAttribute('aria-label'),'Claude Code has not read this change yet');
+      assert.equal(await ring.getAttribute('title'),await ring.getAttribute('aria-label'));
+      await count(flow,1);
+      assert.doesNotMatch(await flow.innerText(),/has not read/);
+      const nameBox = await nodes.nth(1).locator('strong').boundingBox(), mark = await ring.boundingBox();
+      assert.equal(mark.width,20);
+      assert.ok(mark.x >= nameBox.x+nameBox.width-1);
+      await capture('selected',flow);
+      const look = section('Screen drawings');
+      // Claude has two queued changes here and appears once while the section is closed.
+      await count(look.locator('.section-end'),2);
+      await capture('closed-section',look);
+      await look.locator('.section-toggle').click();
+      const row = look.locator('[data-element="look/timer"]');
+      await row.locator('.plan-line').click();
+      await count(row.locator('.row-trailing > .entry-end'),2);
+      assert.doesNotMatch(await row.innerText(),/has not read/);
+      const decisions = page.locator('.part-section[data-tool=decision]');
+      await decisions.locator('.section-toggle').click();
+      assert.deepEqual(await decisions.locator('.sentence').allTextContents(),sentences);
+      assert.equal(await decisions.locator('.plan-line .author-mark').count(),2);
+      await count(decisions.locator('.plan-line .row-trailing > .entry-end'),1);
+      await capture('decisions',decisions);
+      for (const [label,target] of [['Notes','.pin-line'],['Challenges','.challenge-says']]) {
+        const group=section(label);
+        await count(group.locator('.section-end'),1);
+        await group.locator('.section-toggle').click();
+        await count(group.locator(target+' > .entry-end'),1);
+      }
+      await section('Questions').locator('.section-toggle').click();
+      const question = page.locator('[data-element="open/cue"]');
+      assert.equal(await question.locator('input,textarea,kbd,.row-keys').count(),0);
+      assert.deepEqual(await question.locator('.sentence').allTextContents(),['Who starts the next cue?']);
+      assert.equal(await question.locator('.mark-column .author-mark').count(),1);
+      await capture('question',question);
+      await nodes.nth(1).click();
+      update({unread:{}});
+      await ring.waitFor({state:'detached'});
+      assert.equal(await nodes.nth(1).getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('.delivery-ring').count(),0);
+      await capture('received',flow);
+      // A restored picture and a delivered entry are separate observations.
+      await face.locator('.picture-difference').waitFor();
+      update({different:[]});
+      await face.locator('.picture-difference').waitFor({state:'detached'});
+      await capture('matches',face);
+    } else {
+      const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name',record:'.record-row'}[screen];
+      await page.locator(target).first().waitFor();
+      const slots = page.locator(target+' > .entry-end');
+      await count(slots, screen === 'record' ? 2 : 1);
+      await capture(screen+'-ring',slots.filter({has:page.locator('.delivery-ring')}).first().locator('..'));
+    }
+    assert.deepEqual(page.errors,[]);
+  } finally {await page.context().close();}
+}
+
+async function main() {
+  const out = process.argv[2];
+  assert.ok(out,'Supply a temporary output directory');
+  fs.mkdirSync(out,{recursive:true});
+  const server = await serve(path.resolve(__dirname,'../ui/dist'));
+  try {
+    for(const engine of [chromium,webkit]) {
+      const browser = await engine.launch();
+      try {
+        for (const width of [360,720,1180]) {
+          for(const screen of ['part','board','vision','package','record']) await photograph(browser,server,width,screen,out);
+          console.log(engine.name(),width,'delivery, hand-over, stop outcomes and question passed');
+        }
+      } finally {await browser.close();}
+    }
+  } finally {await server.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

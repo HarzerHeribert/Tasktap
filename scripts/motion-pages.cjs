@@ -162,6 +162,9 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
       if (name === 'plan.start') return reply(id, {readme:null,sources:0,folders:[]});
       if (name === 'plan.read' && args.since != null) return;
+      if (name === 'plan.read' && records.projectPlan?.project_id === args.project_id) return reply(id,records.projectPlan);
+      if (name === 'challenge.read') return reply(id,{running:null,trial:null,reviewer:null,reviewed:null,changed:false});
+      if (name === 'plan.record') return reply(id,{lines:[],next:null});
       if (name === 'plan.read') return reply(id, { project_id: args.project_id, rev: 1, items: [], next: null, unseen: [] });
       if (name === 'plan.seen' || name === 'challenge.change') return reply(id, {});
       if (name === 'settings.project') return reply(id, args.set || { plan_in_git: true, agents_md: true });

@@ -272,13 +272,13 @@ pub fn deliver(
         }
         _ => {
             let mut text = told(&s.agent, d);
-            if let Some(line) = crate::plan_runs::line_for(core, s.id) {
+            if let Some(line) = crate::plan_runs::line_for(core, s.id, true) {
                 text = format!("{line}\n\n{text}");
             }
             match terminal::paste(core, t.id, &text) {
                 None => Err(EXITED.into()),
                 Some(Err(why)) => Err(unwritten(why)),
-                Some(Ok(typing)) => Ok(crate::plan_runs::track_line(core, s.id, typing)),
+                Some(Ok(typing)) => Ok(crate::plan_runs::track_line(core, s.id, typing, true)),
             }
         }
     }

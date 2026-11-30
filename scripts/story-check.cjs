@@ -27,6 +27,12 @@ async function check() {
           const frame=page.frameLocator('iframe[title="Cuegrid waiting terminal"]');
           await frame.locator('.xterm:visible').first().waitFor();
           assert.equal(await frame.locator('.tab[aria-selected=true]').getAttribute('data-id'),story('ask').ids.timer.terminal);
+          await frame.locator('.xterm:visible').first().evaluate(()=>window.__ws.command('project-tab'));
+          await frame.locator('[data-part="part/timer"]').dblclick();
+          const step = frame.locator('.flow-node[data-step="flow/timer/1"]');
+          await step.click();
+          assert.equal(await step.locator('.entry-end .delivery-ring').getAttribute('title'),'Claude Code has not read this change yet');
+          assert.match(await frame.locator('.part-flow .sentence').innerText(),/Advance to the next cue/);
           await page.close();
         }
       } finally { await browser.close(); }

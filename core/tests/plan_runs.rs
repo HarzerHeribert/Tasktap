@@ -70,7 +70,7 @@ fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
 }
 
 #[test]
-fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() {
+fn three_sessions_receive_only_their_part_and_never_their_own_change() {
     let mut s = Scene::new("tt-p3-hooks");
     let plan = s.data.0.join("app/.tasktap/project");
     fs::create_dir_all(&plan).unwrap();
@@ -135,8 +135,65 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
         let read = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":".tasktap/project/purpose.md"}});
         assert_eq!(hook(&s.data.0, token(id), agent, read), Value::Null);
     }
+    a.c.call::<call::PlanWrite>(&edit(s.project, "Original workspace."))
+        .unwrap()
+        .unwrap();
+    assert!(
+        a.c.call::<call::SessionPlanHook>(&tasktap_proto::PlanHook::Prompt)
+            .unwrap()
+            .unwrap()
+            .context
+            .is_none()
+    );
+    fs::write(root.join("keys.rs"), "fn keys() {}").unwrap();
+    b.c.call::<call::RegistryMap>(&tasktap_proto::MapCode {
+        project_id: None,
+        at: "Workspace".into(),
+        code: tasktap_proto::CodePiece::File {
+            path: "keys.rs".into(),
+        },
+    })
+    .unwrap()
+    .unwrap();
+    b.c.call::<call::SessionPlanChanges>(&tasktap_proto::Empty {})
+        .unwrap()
+        .unwrap();
+    let (_, _, mut other) = s.launch("Handle audio");
     s.w.ok::<call::PlanWrite>(&edit(s.project, "The key switches tabs."));
     s.w.ok::<call::PlanWrite>(&edit(s.project, "The key opens the picture."));
+    let read = tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    };
+    let received = s.w.ok::<call::PlanRead>(&read);
+    let ids: std::collections::BTreeSet<_> = received.activity.unwrap().unread["part/workspace"]
+        .iter()
+        .map(|a| a.session)
+        .collect();
+    assert_eq!(ids, [first, second].into_iter().collect());
+    let context = |a: &mut common::Agent, hook| {
+        a.c.call::<call::SessionPlanHook>(&hook)
+            .unwrap()
+            .unwrap()
+            .context
+    };
+    assert_eq!(
+        context(
+            &mut other,
+            tasktap_proto::PlanHook::Tool {
+                cwd: None,
+                writes: vec![]
+            }
+        ),
+        None
+    );
+    assert_eq!(
+        context(&mut other, tasktap_proto::PlanHook::Prompt).as_deref(),
+        Some("Changed: Workspace. `tasktap project read` shows the plan.")
+    );
+    assert_eq!(context(&mut other, tasktap_proto::PlanHook::Prompt), None);
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let event = json!({"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"readme"}});
         let told = hook(&s.data.0, token(id), agent, event.clone());
@@ -146,6 +203,11 @@ fn two_agents_hear_each_edit_once_and_a_waiting_agent_only_on_its_next_prompt() 
         );
         assert_eq!(hook(&s.data.0, token(id), agent, event), Value::Null);
     }
+    assert!(
+        s.w.ok::<call::PlanRead>(&read)
+            .activity
+            .is_none_or(|a| a.unread.is_empty())
+    );
     a.finish("Done");
     b.finish("Done");
     s.w.sync();
@@ -192,7 +254,55 @@ fn a_changed_picture_is_reported_without_blocking_the_result() {
     let _ = hook(&s.data.0, &token, "codex", stop);
     s.w.sync();
     assert_eq!(s.w.model.session(session).state, SessionState::Idle);
+    let plan = tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    };
+    let different = s.w.ok::<call::PlanRead>(&plan).activity.unwrap().different;
+    assert_eq!(different.len(), 1);
+    assert!(different[0].ends_with("/placed.svg"));
+    let prompt = tasktap_proto::PlanHook::Prompt;
+    let note = agent
+        .c
+        .call::<call::SessionPlanHook>(&prompt)
+        .unwrap()
+        .unwrap();
+    assert!(note.refuse.is_none());
+    assert!(
+        note.context
+            .unwrap()
+            .contains("The result differs from what you showed:")
+    );
+    assert!(
+        agent
+            .c
+            .call::<call::SessionPlanHook>(&prompt)
+            .unwrap()
+            .unwrap()
+            .context
+            .is_none()
+    );
+    fs::write(&placed, "<svg/>").unwrap();
+    assert!(
+        s.w.ok::<call::PlanRead>(&plan)
+            .activity
+            .is_none_or(|a| a.different.is_empty())
+    );
     assert!(!s.w.model.results_of(thought).is_empty());
+    drop(agent);
+    drop(s.w);
+    s.core.stop();
+    let restarted = Core::start(&s.data.0);
+    fs::write(&placed, "<svg><circle/></svg>").unwrap();
+    let difference = restarted
+        .watch()
+        .ok::<call::PlanRead>(&plan)
+        .activity
+        .unwrap()
+        .different;
+    assert_eq!(difference, different);
 }
 
 #[test]
@@ -266,6 +376,13 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
             "{expected} missing from {prompt}"
         );
     }
+    assert_eq!(
+        prompt
+            .matches("Explain with a picture where a picture says it faster")
+            .count(),
+        1
+    );
+    assert!(!prompt.contains("then mark agreement"));
     assert_eq!(prompt.matches("Keep the tide.").count(), 1);
     assert!(!prompt.contains(&off));
     assert!(!prompt.contains("Speech turns the words"));
@@ -633,7 +750,14 @@ done
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
     let mut s = Scene::on(core, data).running("agy");
-    let thought = s.capture("Build the workspace");
+    let thought = tasktap_proto::ThoughtId::mint();
+    let mut capture = common::typed(thought, "Build the workspace");
+    capture.project_id = Some(s.project);
+    capture.work_at = Some(tasktap_proto::WorkAt {
+        at: "part/workspace".into(),
+        word: tasktap_proto::LiveWord::Building,
+    });
+    s.w.ok::<call::ThoughtCapture>(&capture);
     s.tick(HOLD_MS);
     s.w.until("the reporting agent starts", |m| {
         m.thought(thought)
@@ -700,7 +824,12 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             if_rev: None,
         });
         s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the original key."));
-        let (_, session, _agent) = s.launch("Change the plan");
+        let (_, session, mut agent_session) = s.launch("Change the plan");
+        agent_session
+            .c
+            .call::<call::PlanWrite>(&edit(s.project, "My workspace."))
+            .unwrap()
+            .unwrap();
         let token = s
             .log()
             .launched
@@ -1081,6 +1210,13 @@ fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
         1
     );
     assert_eq!(fs::read_dir(plan.join("record")).unwrap().count(), 2);
+    let instructions = fs::read_to_string(scene.data.0.join("app/AGENTS.md")).unwrap();
+    assert_eq!(
+        instructions
+            .matches("Explain with a picture where a picture says it faster")
+            .count(),
+        1
+    );
 }
 
 #[test]

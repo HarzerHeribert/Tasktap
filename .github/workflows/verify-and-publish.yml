@@ -154,6 +154,8 @@ jobs:
           node scripts/tools-check.cjs
           node scripts/tools-check.cjs --webkit
           node scripts/part-view-check.cjs
+      - name: Plan changes reach their agents and stops leave a visible result
+        run: node scripts/part-delivery-shots.cjs "$RUNNER_TEMP/pages/part-delivery"
       - name: A second agent challenges a part and tries an assumption
         run: |
           node scripts/challenge-check.cjs

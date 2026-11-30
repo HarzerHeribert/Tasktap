@@ -3,6 +3,7 @@
 // line back, or goes back on a line of their own. Nothing here is taken or agreed.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
+import { DeliveryRings } from './delivery.tsx';
 import { serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
 import { Refused } from '../signs/index.tsx';
@@ -122,8 +123,8 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
           onClick={e => { e.stopPropagation(); say(''); setEdit({
             element: element ?? { key, name: label, text: '', body: { kind: key === 'purpose' ? 'purpose' : 'vision' }, pictures: [] },
             text, rev: page.rev,
-          }); }}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"/></button>
-          : <span class="vision-value" title={text || label}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"/></span>}
+          }); }}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"><DeliveryRings page={page} at={key}/></span></button>
+          : <span class="vision-value" title={text || label}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"><DeliveryRings page={page} at={key}/></span></span>}
         {interactive && !editing && !card && newWrite && <span class="vision-keys">
           <TakeBackKey project={page.project_id} write={newWrite} name={label}/>
           <WhatChanged project={page.project_id} write={newWrite} now={text}/>

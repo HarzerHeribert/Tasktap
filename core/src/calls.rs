@@ -954,7 +954,7 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
     };
     let shown_by = if by == PreviewBy::Agent {
         match effects::read(cx.core, |tx| tx.terminal_session(terminal)) {
-            Ok(session) => session.map(|s| (s.id, s.turn)),
+            Ok(session) => session.map(|s| (s.project_id, s.id, s.turn)),
             Err(error) => return Some(call::PreviewOpen::reply(cx.id, Err(error))),
         }
     } else {
@@ -972,11 +972,11 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
         let (target, title) =
             named.ok_or_else(|| Error::new(Code::Invalid, "the file's path is not text"))?;
         let result = opened(core, terminal, (PreviewKind::File, target, title), by)?;
-        if let (Some((id, turn)), Some(hash)) = (shown_by, fingerprint)
+        if let (Some((project, id, turn)), Some(hash)) = (shown_by, fingerprint)
             && effects::read(core, |tx| tx.terminal_session(terminal))?
                 .is_some_and(|s| s.id == id && s.turn == turn)
         {
-            crate::plan_runs::shown(core, id, &path, hash);
+            crate::plan_runs::shown(core, project, id, None, &path, hash)?;
         }
         Ok(result)
     })

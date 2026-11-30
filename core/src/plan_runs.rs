@@ -1,6 +1,6 @@
 //! “How agents use the surface”. A live run belongs to its main project even when its
 //! terminal works in a copy. Pending changes belong to the run, never to the plan files.
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
@@ -14,26 +14,99 @@ use tasktap_proto::{
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-const LEVELS: &str = "Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>. For a visible change, show a picture with tasktap project show and go on without waiting.";
-const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Ask in your terminal when you want the person’s word, then mark agreement with tasktap project agree <element>. Write a missing purpose or part. Show a picture with tasktap project show <file> --at <element> --says <sentence>. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
+pub(crate) const PICTURE_INSTRUCTION: &str = "Explain with a picture where a picture says it faster: draw the plan, the flow or the look as a file and put the picture on the board with `tasktap project show <file> --at <element> --says <sentence>`.";
+const LEVELS: &str = "Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>.";
+const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Ask in your terminal when you want the person’s word. Write a missing purpose or part. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
 
 #[derive(Default)]
 pub struct Runs {
     pending: HashMap<SessionId, PlanChanges>,
+    in_flight: HashMap<SessionId, BTreeMap<u64, PlanChanges>>,
+    next_delivery: u64,
+    pub(crate) prompted: HashSet<SessionId>,
+    places: HashMap<SessionId, HashSet<String>>,
+    summaries: HashMap<SessionId, BTreeSet<String>>,
+    agents: HashMap<SessionId, String>,
+    stop_notes: HashMap<SessionId, String>,
+    last_stop: HashMap<SessionId, [Option<String>; 2]>,
     shown: HashMap<SessionId, Vec<Shown>>,
     adopted_briefs: HashMap<SessionId, String>,
 }
-struct Shown {
-    source: PathBuf,
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Shown {
+    project: ProjectId,
+    at: String,
+    pub file: String,
+    pub source: PathBuf,
     fingerprint: String,
-    reported: bool,
+}
+
+/// Source comparisons survive terminal and core restarts. Delivery belongs to the live run.
+pub(crate) fn restore_sources(core: &mut Core) -> Result<(), Error> {
+    let (pictures, loose) = effects::read(core, |tx| {
+        Ok((tx.plan_sources("picture")?, tx.plan_sources("unplaced")?))
+    })?;
+    core.plan_runs.shown.extend(pictures);
+    core.registry.loose.extend(loose);
+    Ok(())
 }
 
 impl Runs {
     pub fn forget(&mut self, id: SessionId) {
+        self.in_flight.remove(&id);
+        self.prompted.remove(&id);
+        self.places.remove(&id);
+        self.summaries.remove(&id);
+        self.agents.remove(&id);
         self.pending.remove(&id);
-        self.shown.remove(&id);
+        self.stop_notes.remove(&id);
+        self.last_stop.remove(&id);
         self.adopted_briefs.remove(&id);
+    }
+
+    pub fn work_at(&mut self, id: SessionId, at: String) {
+        self.places.entry(id).or_default().insert(at);
+    }
+
+    pub(crate) fn pictures(&self, project: ProjectId) -> Vec<Shown> {
+        self.shown
+            .values()
+            .flatten()
+            .filter(|p| p.project == project)
+            .cloned()
+            .collect()
+    }
+
+    pub fn unread(
+        &self,
+        project: ProjectId,
+    ) -> BTreeMap<String, Vec<tasktap_proto::DeliveryAgent>> {
+        let mut result = BTreeMap::<_, Vec<_>>::new();
+        for (id, batch) in self.pending.iter().chain(
+            self.in_flight
+                .iter()
+                .flat_map(|(id, batches)| batches.values().map(move |batch| (id, batch))),
+        ) {
+            if batch.project_id != project {
+                continue;
+            }
+            if let Some(agent) = self.agents.get(id) {
+                for c in &batch.changes {
+                    result
+                        .entry(c.at.clone())
+                        .or_default()
+                        .push(tasktap_proto::DeliveryAgent {
+                            session: *id,
+                            agent: agent.clone(),
+                        });
+                }
+            }
+        }
+        for agents in result.values_mut() {
+            agents.sort_by_key(|a| a.session);
+            agents.dedup_by_key(|a| a.session);
+        }
+        result
     }
 
     pub fn adopt(&mut self, id: SessionId, brief: String) {
@@ -144,7 +217,7 @@ pub fn brief(
         if project.kind != ProjectKind::Scratch {
             sections.push(project_text(Path::new(&project.folder), task)?);
         }
-        sections.extend([LEVELS.into(), COMMAND.into()]);
+        sections.extend([LEVELS.into(), PICTURE_INSTRUCTION.into(), COMMAND.into()]);
     }
     if let Ok(exe) = std::env::current_exe() {
         sections.push(format!("If tasktap is missing from your shell path, use this executable for the same commands: {}", crate::agents::quoted(&exe)));
@@ -166,7 +239,13 @@ pub(crate) fn session(cx: &mut Cx) -> Result<Session, Error> {
 
 /// The plan writer and watcher put accepted edits in each inbox
 /// immediately so even a tool call inside the terminal batching window sees the new plan.
-pub fn publish(core: &mut Core, batch: PlanChanges) -> Result<(), Error> {
+pub fn publish(
+    core: &mut Core,
+    batch: PlanChanges,
+    writer: Option<SessionId>,
+    owners: &HashMap<String, String>,
+    names: &HashMap<String, String>,
+) -> Result<(), Error> {
     if batch.changes.is_empty() {
         return Ok(());
     }
@@ -181,7 +260,52 @@ pub fn publish(core: &mut Core, batch: PlanChanges) -> Result<(), Error> {
         }
 
         let waiting = core.plan_runs.pending.contains_key(&s.id);
-        core.plan_runs.enqueue(s.id, &batch);
+        let mut direct = PlanChanges {
+            project_id: batch.project_id,
+            rev: batch.rev,
+            changes: vec![],
+        };
+        for c in &batch.changes {
+            let part = owners.get(&c.at);
+            if writer == Some(s.id) {
+                if let Some(queue) = core.plan_runs.pending.get_mut(&s.id) {
+                    queue.changes.retain(|old| old.at != c.at);
+                    if queue.changes.is_empty() {
+                        core.plan_runs.pending.remove(&s.id);
+                    }
+                }
+                core.plan_runs.work_at(s.id, c.at.clone());
+                if let Some(part) = part {
+                    core.plan_runs.work_at(s.id, part.clone());
+                }
+                continue;
+            }
+            let concerned = core.plan_runs.places.get(&s.id).is_some_and(|places| {
+                places.contains(&c.at)
+                    || part.is_some_and(|part| {
+                        places.contains(part)
+                            || places.iter().any(|key| owners.get(key) == Some(part))
+                    })
+            });
+            if concerned {
+                direct.changes.push(c.clone());
+            } else {
+                let name = part
+                    .and_then(|key| names.get(key))
+                    .map(String::as_str)
+                    .unwrap_or("Project");
+                core.plan_runs
+                    .summaries
+                    .entry(s.id)
+                    .or_default()
+                    .insert(name.to_owned());
+            }
+        }
+        if direct.changes.is_empty() {
+            continue;
+        }
+        core.plan_runs.agents.insert(s.id, s.agent.clone());
+        core.plan_runs.enqueue(s.id, &direct);
         if !waiting && terminal_line(&s.agent) {
             schedule_line(core, s.id);
         }
@@ -198,11 +322,11 @@ fn schedule_line(core: &Core, id: SessionId) {
     tokio::task::spawn_local(async move {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         let Some(core) = me.upgrade() else { return };
-        deliver_line(&mut core.borrow_mut(), id);
+        deliver_line(&mut core.borrow_mut(), id, false);
     });
 }
 
-pub(crate) fn deliver_line(core: &mut Core, id: SessionId) {
+pub(crate) fn deliver_line(core: &mut Core, id: SessionId, prompt: bool) {
     let Ok(Some(s)) = effects::read(core, |tx| tx.session(id)) else {
         return;
     };
@@ -214,19 +338,19 @@ pub(crate) fn deliver_line(core: &mut Core, id: SessionId) {
     if !terminal_line(&s.agent) {
         return;
     }
-    let Some(line) = line_for(core, id) else {
+    let Some(line) = line_for(core, id, prompt) else {
         return;
     };
     if s.adopted {
-        crate::shim::plan_line(core, id);
+        crate::shim::plan_line(core, id, prompt);
     } else if let Some(terminal) = s.terminal_id
         && let Some(Ok(typing)) = crate::terminal::paste(core, terminal, &line)
     {
-        drop(track_line(core, id, typing));
+        drop(track_line(core, id, typing, prompt));
     }
 }
 
-pub(crate) fn line_for(core: &Core, id: SessionId) -> Option<String> {
+pub(crate) fn line_for(core: &Core, id: SessionId, prompt: bool) -> Option<String> {
     let mut lines = Vec::new();
     if let Some(brief) = core.plan_runs.adopted_briefs.get(&id) {
         lines.push(brief.clone());
@@ -234,20 +358,45 @@ pub(crate) fn line_for(core: &Core, id: SessionId) -> Option<String> {
     if let Some(batch) = core.plan_runs.pending.get(&id) {
         lines.push(message(batch));
     }
+    if prompt {
+        if let Some(parts) = core.plan_runs.summaries.get(&id) {
+            lines.push(summary(parts));
+        }
+        lines.extend(core.plan_runs.stop_notes.get(&id).cloned());
+    }
     (!lines.is_empty()).then(|| lines.join("\n\n"))
 }
 pub(crate) fn take_line(core: &mut Core, id: SessionId) -> Option<String> {
-    core.plan_runs.pending.remove(&id).map(|b| message(&b))
+    core.plan_runs.pending.remove(&id).map(|b| {
+        core.plans.signal(b.project_id);
+        message(&b)
+    })
 }
 pub(crate) fn track_line(
     core: &mut Core,
     id: SessionId,
     typing: crate::terminal::Typing,
+    prompt: bool,
 ) -> crate::terminal::Typing {
     let batch = core.plan_runs.pending.remove(&id);
     let brief = core.plan_runs.adopted_briefs.remove(&id);
-    if batch.is_none() && brief.is_none() {
+    let parts = prompt
+        .then(|| core.plan_runs.summaries.remove(&id))
+        .flatten();
+    let note = prompt
+        .then(|| core.plan_runs.stop_notes.remove(&id))
+        .flatten();
+    if batch.is_none() && brief.is_none() && parts.is_none() && note.is_none() {
         return typing;
+    }
+    core.plan_runs.next_delivery += 1;
+    let delivery = core.plan_runs.next_delivery;
+    if let Some(batch) = &batch {
+        core.plan_runs
+            .in_flight
+            .entry(id)
+            .or_default()
+            .insert(delivery, batch.clone());
     }
     let cancel = typing.cancel.clone();
     let (sent, done) = tokio::sync::oneshot::channel();
@@ -257,15 +406,29 @@ pub(crate) fn track_line(
             .done
             .await
             .unwrap_or_else(|_| Err("the terminal has ended".into()));
-        if result.is_err()
-            && let Some(core) = me.upgrade()
-        {
+        if let Some(core) = me.upgrade() {
             let mut core = core.borrow_mut();
-            if effects::read(&mut core, |tx| tx.session(id))
-                .ok()
-                .flatten()
-                .is_some_and(|s| s.state != SessionState::Ended)
+            if let Some(flights) = core.plan_runs.in_flight.get_mut(&id)
+                && let Some(b) = flights.remove(&delivery)
             {
+                core.plans.signal(b.project_id);
+            }
+            if result.is_err()
+                && effects::read(&mut core, |tx| tx.session(id))
+                    .ok()
+                    .flatten()
+                    .is_some_and(|s| s.state != SessionState::Ended)
+            {
+                if let Some(parts) = parts {
+                    core.plan_runs
+                        .summaries
+                        .entry(id)
+                        .or_default()
+                        .extend(parts);
+                }
+                if let Some(note) = note {
+                    core.plan_runs.stop_notes.entry(id).or_insert(note);
+                }
                 let newer = core.plan_runs.pending.remove(&id);
                 if let Some(brief) = brief {
                     core.plan_runs.adopt(id, brief);
@@ -281,6 +444,17 @@ pub(crate) fn track_line(
         let _ = sent.send(result);
     });
     crate::terminal::Typing { done, cancel }
+}
+
+fn summary(parts: &BTreeSet<String>) -> String {
+    format!(
+        "Changed: {}. `tasktap project read` shows the plan.",
+        parts
+            .iter()
+            .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 pub fn message(batch: &PlanChanges) -> String {
@@ -307,7 +481,23 @@ pub fn message(batch: &PlanChanges) -> String {
 }
 
 pub fn changes(cx: &mut Cx, _: Empty) -> Result<PlanChanges, Error> {
-    let s = session(cx)?;
+    // An ordinary project terminal can read the plan without an agent inbox.
+    let Caller::Session(terminal) = cx.who else {
+        return Err(Error::new(
+            Code::Denied,
+            "Reading an inbox needs a session token.",
+        ));
+    };
+    let session = effects::read(cx.core, |tx| tx.terminal_session(terminal))?;
+    let Some(s) = session else {
+        return Ok(PlanChanges {
+            project_id: crate::plan::project(cx, None)?.id,
+            rev: Rev::ZERO,
+            changes: vec![],
+        });
+    };
+    cx.core.plan_runs.summaries.remove(&s.id);
+    cx.core.plans.signal(s.project_id);
     Ok(cx
         .core
         .plan_runs
@@ -374,25 +564,31 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
             }
         }
     }
-    if reply.refuse.is_none() {
-        reply.refuse = crate::registry::observe(core, &s, &hook)?;
-    }
-    if reply.refuse.is_some() || matches!(hook, PlanHook::CheckWrite { .. }) {
+    if hook == PlanHook::Stop {
+        remember_stop(core, &s)?;
         return Ok(reply);
     }
-    if hook == PlanHook::Stop {
-        reply.context = core
-            .plan_runs
-            .shown
-            .get_mut(&s.id)
-            .and_then(|shown| different(shown, true));
+    if reply.refuse.is_none() {
+        crate::registry::observe(core, &s, &hook)?;
+    }
+    if s.agent == "goose" || reply.refuse.is_some() || matches!(hook, PlanHook::CheckWrite { .. }) {
         return Ok(reply);
     }
     let mut context = Vec::new();
     if let Some(brief) = core.plan_runs.adopted_briefs.remove(&s.id) {
         context.push(brief);
     }
-    if let Some(changes) = take_line(core, s.id) {
+    let prompt = hook == PlanHook::Prompt
+        || (hook == PlanHook::Context && core.plan_runs.prompted.remove(&s.id));
+    if prompt && let Some(note) = core.plan_runs.stop_notes.remove(&s.id) {
+        context.push(note);
+    }
+    if prompt && let Some(parts) = core.plan_runs.summaries.remove(&s.id) {
+        context.push(summary(&parts));
+    }
+    if (prompt || s.state != SessionState::Idle)
+        && let Some(changes) = take_line(core, s.id)
+    {
         context.push(changes);
     }
     if !context.is_empty() {
@@ -403,59 +599,104 @@ pub fn answer(cx: &mut Cx, hook: PlanHook) -> Result<PlanHookAnswer, Error> {
 
 /// Remember the actual file the agent showed (a worker can show a file from its copy).
 /// A different final file is demonstrable locally. Visual judgments belong to fresh eyes.
-pub fn shown(core: &mut Core, id: SessionId, source: &Path, fingerprint: String) {
-    let files = core.plan_runs.shown.entry(id).or_default();
-    files.retain(|old| old.source != source);
-    files.push(Shown {
-        source: source.into(),
-        fingerprint,
-        reported: false,
-    });
-}
-
-/// A requested correction holds the first stop. If the agent ends anyway, the result
-/// still names the outstanding difference. Showing the file again replaces its baseline.
-fn different(shown: &mut [Shown], hold: bool) -> Option<String> {
-    let mut different = Vec::new();
-    for artifact in shown {
-        if (!hold || !artifact.reported)
-            && file_digest(&artifact.source).ok().as_ref() != Some(&artifact.fingerprint)
-        {
-            artifact.reported |= hold;
-            different.push(artifact.source.display().to_string());
+pub fn shown(
+    core: &mut Core,
+    project: ProjectId,
+    id: SessionId,
+    placed: Option<&tasktap_proto::PlacedPicture>,
+    source: &Path,
+    fingerprint: String,
+) -> Result<(), Error> {
+    let file = placed.map_or_else(
+        || source.to_string_lossy().into_owned(),
+        |p| p.picture.file.clone(),
+    );
+    let at = placed.map_or_else(|| file.clone(), |p| p.at.clone());
+    let mut changed = vec![id];
+    for (who, files) in &mut core.plan_runs.shown {
+        let count = files.len();
+        files.retain(|p| p.project != project || p.file != file);
+        if *who != id && files.len() != count {
+            changed.push(*who);
         }
     }
-    if different.is_empty() {
-        return None;
+    let files = core.plan_runs.shown.entry(id).or_default();
+    files.retain(|p| p.at != at);
+    files.push(Shown {
+        project,
+        at,
+        file,
+        source: source.into(),
+        fingerprint,
+    });
+    let tx = core.store.begin().map_err(effects::stored)?;
+    for session in changed {
+        // A terminal preview has no place on the board after the session closes.
+        let pictures: Vec<_> = core.plan_runs.shown[&session]
+            .iter()
+            .filter(|p| p.file != p.at)
+            .collect();
+        tx.save_plan_sources(project, session, "picture", &pictures)
+            .map_err(effects::stored)?;
     }
-    Some(format!(
-        "{} {}.",
-        crate::packages::PICTURE_DIFFERENCE,
-        different.join(", ")
-    ))
+    tx.commit().map_err(effects::stored)?;
+    core.plans.signal(project);
+    Ok(())
+}
+
+impl Shown {
+    pub fn differs(&self) -> bool {
+        file_digest(&self.source).ok().as_ref() != Some(&self.fingerprint)
+    }
+}
+
+fn remember_stop(core: &mut Core, s: &Session) -> Result<Option<String>, Error> {
+    let code = crate::registry::observe(core, s, &PlanHook::Stop)?;
+    let files = core
+        .plan_runs
+        .shown
+        .get(&s.id)
+        .into_iter()
+        .flatten()
+        .filter(|p| p.differs())
+        .map(|p| p.source.display().to_string())
+        .collect::<Vec<_>>();
+    let picture = (!files.is_empty()).then(|| {
+        format!(
+            "{} {}.",
+            crate::packages::PICTURE_DIFFERENCE,
+            files.join(", ")
+        )
+    });
+    let result = picture.clone();
+    let facts = [code, picture];
+    let previous = core.plan_runs.last_stop.remove(&s.id).unwrap_or_default();
+    let waiting = core.plan_runs.stop_notes.remove(&s.id).unwrap_or_default();
+    let mut pending = Vec::new();
+    for (fact, old) in facts.iter().zip(&previous) {
+        if let Some(text) = fact
+            && (fact != old || waiting.split("\n\n").any(|line| line == text))
+        {
+            pending.push(text.as_str());
+        }
+    }
+    if !pending.is_empty() {
+        core.plan_runs.stop_notes.insert(s.id, pending.join("\n\n"));
+    }
+    if facts.iter().any(Option::is_some) {
+        core.plan_runs.last_stop.insert(s.id, facts);
+    }
+    Ok(result)
 }
 
 pub fn result_note(core: &mut Core, id: SessionId) -> Option<String> {
-    let picture = core
-        .plan_runs
-        .shown
-        .get_mut(&id)
-        .and_then(|shown| different(shown, false));
-    let code = effects::read(core, |tx| tx.session(id))
+    let session = effects::read(core, |tx| tx.session(id)).ok().flatten()?;
+    let note = remember_stop(core, &session).ok().flatten()?;
+    // Package comparison consumes the difference from the saved result.
+    // Ordinary terminal results keep the agent's own last words.
+    let job = session.thought_id?;
+    effects::read(core, |tx| tx.package_job(job))
         .ok()
-        .flatten()
-        .and_then(|s| {
-            crate::registry::observe(core, &s, &PlanHook::Stop)
-                .ok()
-                .flatten()
-        });
-    match (picture, code) {
-        (Some(a), Some(b)) => Some(format!("{a}\n\n{b}")),
-        (a, b) => a.or(b),
-    }
-}
-
-pub fn finished(core: &mut Core, id: SessionId) {
-    core.registry.end_turn(id);
-    core.plan_runs.shown.remove(&id);
+        .flatten()?;
+    Some(note)
 }

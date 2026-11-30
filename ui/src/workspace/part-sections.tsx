@@ -1,18 +1,21 @@
+import { DeliveryRings } from './delivery.tsx';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { PlanAuthor, PlanElement } from '../../../core/proto/protocol.ts';
+import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
 import { toolName } from './plan-tools.ts';
 
-export function Section({ tool, name = toolName(tool), count, open = true, toggle, writers = [], children }: {
+export function Section({ tool, name = toolName(tool), count, open = true, toggle, writers = [], delivery, children }: {
   tool: ToolName; name?: string; count?: number; open?: boolean; toggle?: () => void;
-  writers?: PlanAuthor[]; children?: ComponentChildren;
+  delivery?: ComponentChildren; writers?: PlanAuthor[]; children?: ComponentChildren;
 }) {
   const heading = <>
     <Drawing name={tool}/>
     <span>{name} {!!count && <span class="section-count">{count}</span>}</span>
     <span class="section-end">
       {!open && [...new Map(writers.map(a => [authorName(a), a])).values()].map(a => <AuthorMark key={authorName(a)} author={a} fresh/>)}
+      {!open && delivery}
       {toggle && <svg viewBox="0 0 16 16" class="section-chevron" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>}
     </span>
   </>;
@@ -31,18 +34,29 @@ export function InsertPlace({ label, add, arrow, end }: { label: string; add: ()
   </button>;
 }
 
-export function FlowPicture({ steps, selected, select, edit, fresh, after, nameField, editingKey, insert }: {
-  steps: PlanElement[]; selected: string; select: (key: string) => void; edit: (e: PlanElement) => void;
+export function FlowPicture({ page, steps, selected, select, edit, fresh, after, nameField, editingKey, insert }: {
+  page: PlanPage; steps: PlanElement[]; selected: string; select: (key: string) => void; edit: (e: PlanElement) => void;
   fresh: (key: string) => boolean; after?: string | null; nameField?: ComponentChildren; editingKey?: string;
   insert: (after: string) => void;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    const el = grid.current!;
+    // Read the grid the pane actually laid out, including when a split is resized.
+    const measure = () => setColumns(getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const cells: (PlanElement | null)[] = [...steps];
   if (nameField && !editingKey) cells.splice(after ? steps.findIndex(e => e.key === after) + 1 : 0, 0, null);
-  return <div class="flow-picture" role="group" aria-label="Flow steps">
+  return <div ref={grid} class="flow-picture" data-single={columns === 1 || undefined} role="group" aria-label="Flow steps">
     {cells.map((step, i) => {
       const next = cells[i + 1];
       const field = !step || step.key === editingKey;
-      return <div class="flow-cell" key={step?.key ?? 'new'}>
+      return <div class="flow-cell" data-wrap={columns > 1 && (i + 1) % columns === 0 && i + 1 < cells.length || undefined} key={step?.key ?? 'new'}>
         {field ? nameField : <button type="button" tabIndex={0} class="flow-node" data-step={step.key} title={step.name}
           aria-pressed={selected === step.key} onClick={() => select(selected === step.key ? '' : step.key)}
           onDblClick={() => edit(step)} onKeyDown={event => {
@@ -54,10 +68,11 @@ export function FlowPicture({ steps, selected, select, edit, fresh, after, nameF
               select(target.dataset.step!); target.focus();
             }
           }}>
-          <AuthorMark author={step.author} fresh={fresh(step.key)}/><strong>{step.name}</strong><span class="entry-end"/>
+          <span class="mark-column"><AuthorMark author={step.author} fresh={fresh(step.key)}/></span>
+          <strong>{step.name}</strong><span class="entry-end"><DeliveryRings page={page} at={step.key}/></span>
         </button>}
         {!field && <InsertPlace arrow end={i === cells.length - 1} label={next ? 'Add a step between ' + step.name + ' and ' + next.name : 'Add a step after ' + step.name} add={() => insert(step.key)}/>}
-        {field && <span class="flow-arrow" data-end={i === cells.length - 1 || undefined} aria-hidden="true"><span class="insert-line"/>{next && <span>›</span>}</span>}
+        {field && <span class="flow-arrow" data-end={i === cells.length - 1 || undefined} aria-hidden="true"><span class="insert-line"/>{next && <svg class="arrow-head" viewBox="0 0 6 8"><path d="m1 1 4 3-4 3"/></svg>}</span>}
       </div>;
     })}
   </div>;

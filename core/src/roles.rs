@@ -169,7 +169,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             }
             Ok(_) => {}
         }
-        // A refusal and a held stop never become activity or a finished result.
+        // A refused direct write never becomes activity.
         // The core being unavailable cannot veto a tool ("How agents use the surface").
         if agent.id() == "codex" {
             returns::hook(&payload)?;
@@ -184,9 +184,11 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                 .ok()
                 .and_then(Result::ok);
             let mut answer = answer;
-            if boundary.hook == tasktap_proto::PlanHook::Stop
-                && let Some(reason) = answer.as_mut().and_then(|a| a.refuse.as_mut())
-                && reason.starts_with("Changed code has no part yet:")
+            if matches!(
+                boundary.hook,
+                tasktap_proto::PlanHook::Prompt | tasktap_proto::PlanHook::Context
+            ) && let Some(reason) = answer.as_mut().and_then(|a| a.context.as_mut())
+                && reason.lines().any(|l| l == "Changed code has no part yet:")
             {
                 // A model may take longer than the core connection deadline.
                 drop(bound.take());

@@ -366,7 +366,6 @@
 .change-words del{color:var(--fg3)}
 .change-words ins{text-decoration:none;color:var(--fg)}
 .question-words{color:var(--fg2)}
-.question-answers{display:flex;flex-wrap:wrap;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
 .plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
 .part-marks{display:flex;align-items:center;gap:var(--sp3);flex:none}
 .agreed-mark{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg3);white-space:nowrap}
@@ -429,6 +428,7 @@
 .flow-cell{display:flex;align-items:center;min-width:0}
 .flow-node,.flow-name{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 var(--flow-name-pad);border-radius:var(--r2);font:var(--f-label)}
 .flow-node{display:flex;align-items:center;gap:var(--sp2);text-align:left;background:var(--flow-fill);box-shadow:inset 0 0 0 1px var(--flow-edge)}
+.flow-node .mark-column{width:14px;flex:none}
 .flow-node strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .flow-node:hover{background:var(--entry-key)}
 .flow-node[aria-pressed=true]{background:var(--sel);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-flow) 75%,transparent)}
@@ -438,8 +438,15 @@
 .insert-plus{position:absolute;display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;border-radius:var(--r-round);box-shadow:inset 0 0 0 1px currentColor;background:var(--bg);font:var(--f-small)}
 .flow-arrow .insert-plus{left:50%;top:50%;transform:translate(-50%,-50%)}
 .flow-arrow .insert-plus,.flow-arrow[data-end]>*{opacity:0}
-.flow-picture:is(:hover,:focus-within) .flow-arrow[data-end] :is(.arrow-head,.insert-line){opacity:.55}
+.flow-cell:last-child:is(:hover,:focus-within) button.flow-arrow[data-end] .insert-plus{opacity:1}
 .flow-arrow:is(:hover,:focus-visible) .insert-plus{opacity:1}
+/* At a wrap the insertion target stays reachable, but a line must lead to a box. */
+.flow-cell[data-wrap] .flow-arrow :is(.insert-line,.arrow-head){visibility:hidden}
+.flow-picture[data-single]{row-gap:0}
+.flow-picture[data-single] .flow-cell{flex-direction:column}
+.flow-picture[data-single] :is(.flow-node,.flow-name){width:100%;flex:none}
+.flow-picture[data-single] .flow-arrow{width:28px;height:28px;flex:none;padding:0 var(--sp1);transform:rotate(90deg)}
+.flow-picture[data-single] .insert-plus{transform:translate(-50%,-50%) rotate(-90deg)}
 .row-insert{position:absolute;z-index:var(--layer-bar);left:0;right:0;bottom:-6px;height:13px;width:100%;display:flex;align-items:center;padding-left:var(--entry-text-inset);color:var(--join-color)}
 .row-insert .insert-plus{left:6px}
 .row-insert>*{opacity:0}

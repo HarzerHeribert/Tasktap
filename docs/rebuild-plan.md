@@ -206,7 +206,7 @@ The rules are the owner's (decisions 17 and 18). What follows is how Tasktap enf
 
 - **What the registry holds.** For each piece of code: the element of the plan the code serves, the code's fingerprint when the element was last agreed, and whether the last change came from a run inside Tasktap.
 - **Code is named, not numbered.** A piece of code is a folder, a file, or a named thing in a file (a function, a component, a type). Tasktap finds the lines of a named thing when the code is shown. Line numbers are not stored, because every edit above a piece moves its lines and a stored number would be stale after the first change.
-- **Tasktap keeps the registry, not the agent.** The run's hooks already tell Tasktap every tool call of a session, so Tasktap knows which session changed which file as the change happens. When a turn ends with changed code that has no part, the hook holds the end of the turn and lists that code, so the agent places it at once.
+- **Tasktap keeps the registry, not the agent.** The run's hooks already tell Tasktap every tool call of a session, so Tasktap knows which session changed which file as the change happens. When a turn ends with changed code that has no part, the turn ends and the project page lists the files under **No part yet**. The next prompt names the files to the agent.
 - **A big sitting stays cheap.** A package or a session may reach across several parts. Changed code in a file that has a part keeps that part. A new file in a folder that has a part takes that part. A worker's new code in a place no part owns takes the part of its package when the package names one part. Only what is left has to be named by the agent, so the list at the end of a turn stays short however much was changed. Where a helper is set up, the list names a likely part beside each piece.
 - **One owner.** A piece of code serves one element. Code that several parts use belongs to a part of its own.
 - **Changed outside Tasktap.** When a piece's fingerprint differs and no run inside Tasktap accounts for the change, the part shows "changed outside Tasktap" with a Reconcile key. Reconcile starts an agent that reads what changed and proposes the change to the plan. The reconciling agent does not spend the working agent's Claude tokens (decision 6). *Superseded on 2026-11-28 by [Terminals first](#terminals-first-the-surface-shows-it-never-asks-2026-11-28): the reviewing agent writes the change, and the change holds at once.*
@@ -299,7 +299,7 @@ For an agent whose tool cannot refuse, the command's own refusal and the seal re
 
 - **What is told:** one line for each changed element: the element's name, what changed, and the element's new sentence. The lines end with "Follow the plan as changed. Give an opinion only when asked." Changes made within a few seconds go together.
 - **When:** between two tool calls, through the run's hook, for an agent whose tool lets a hook answer. Any other agent in the middle of a turn gets the lines on its terminal line (to check for each such agent while building). An agent that waits for the person gets the lines with the next thing the person sends, so a change alone never starts a turn.
-- **Who:** every session of the project, workers sent off from packages included. Tasktap does not work out which part a session is on (decision 20). An agent whose work the change does not touch reads one line and carries on.
+- **Who (revised 2026-11-30):** the session that wrote the entry and sessions working in its part receive the sentence. The changing session gets no echo. Other sessions receive one line naming changed parts at their next prompt. Challenge readers keep their snapshot.
 - **What the agent does:** the agent follows the plan as changed. The agent does not comment on the change, object to it or revert it.
 - **What a change touches is shown by the app, not said by an agent.** The changed element's agreement ends, and a ready package on that element shows as changed. *Superseded on 2026-11-28 by [Terminals first](#terminals-first-the-surface-shows-it-never-asks-2026-11-28): nothing waits for agreement after the change.*
 
@@ -570,7 +570,7 @@ Done when four workers can start from `main` without asking each other anything.
 
 - **Outcome:** every piece of code has its part, and code changed outside Tasktap shows on its part.
   - The registry as "The code registry" above says: code named by folder, file or named thing, kept by Tasktap from the hooks' tool calls.
-  - The rules that keep a big sitting cheap, and the hold at the end of a turn that lists code without a part.
+  - The rules that keep a big sitting cheap, and the list of changed files that still need a part after a turn ends.
   - The mark for code changed outside Tasktap, with Reconcile.
   - Existing code as "no part yet", counted, with the offer to map it.
   - The helper's likely part beside each loose piece.

@@ -1,3 +1,4 @@
+import { DeliveryRings, UnplacedFiles } from './delivery.tsx';
 import { ChallengeCount, Failed, Loading, Refused } from '../signs/index.tsx';
 // “Realignment” (2026-11-28): the project surface shows what agents and the person wrote; it never asks. Every write
 // holds at once and carries its writer's mark. The person changes anything in place: Return or a double-click edits
@@ -294,7 +295,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   /** Note in a part's rail: a question or mark at the selected entry, or a note pinned to the part. */
   const useNote = (at: string, entry?: string, after?: string | null) => entry
-    ? startEditing({ key: '', body: { kind: 'question', at: entry, answers: [] }, name: '', text: '', rev: page.rev, after })
+    ? startEditing({ key: '', body: { kind: 'question', at: entry }, name: '', text: '', rev: page.rev, after })
     : startEditing({ key: '', body: { kind: 'decision', at }, name: '', text: '', rev: page.rev, field: 'note', after });
   const save = (form: Entry) => run(form.key || 'new', async () => {
     if (form.field === 'note' || form.pin) return saveNote(form);
@@ -443,7 +444,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     };
     if (e.body.kind === 'package' && !summary) return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
       <LiveMarks at={e.key}/>
-      <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} fresh={!!fresh} start={field => editExisting(e, field)}/>
+      <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} fresh={!!fresh}
+        delivery={section !== 'package-in-list' && <DeliveryRings page={page} at={e.key}/>} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
     return <div key={e.key} data-element={e.key} class={'plan-row' + (summary ? ' summary-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
@@ -453,19 +455,13 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         onKeyDown={keys}>
         <span class="mark-column"><AuthorMark author={e.author} fresh={!!fresh}/></span>
         <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && ['state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : e.text) : e.name}</span>
-        <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end"/></span>
+        <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end">
+          {!(summary && e.body.kind === 'step') && <DeliveryRings page={page} at={e.key}/>}</span></span>
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>
         {!readsAsSentence && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
         {!showLook && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {pictures.length > 0 && !(showLook && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
-        {/* Decision 4: an agent's choices on a question are plain Decision shortcuts. Nothing waits for them. */}
-        {e.body.kind === 'question' && e.body.answers.length > 0 && <div class="question-answers">{e.body.answers.map((answer) =>
-          <button type="button" class="btn" key={answer} title={'Decide ' + answer} onClick={() => run(e.key, async () => {
-            const at = e.body.kind === 'question' ? e.body.at : e.key;
-            const element = { key: keyFor(page!, { kind: 'decision', at }, e.text), name: e.text, text: answer, body: { kind: 'decision' as const, at }, pictures: [] };
-            remember(element.key, await writePlan(project, write(element), page!.rev), element);
-          })}>{answer}</button>)}</div>}
       </>}
       {current && <div class="row-keys">
         <button type="button" class="btn" onClick={() => editExisting(e, partHeading ? 'text' : undefined)}>Change</button>
@@ -524,7 +520,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
-  }}>{stageHead}<article>
+  }}>{stageHead}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
     {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}

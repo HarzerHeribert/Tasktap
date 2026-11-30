@@ -7,6 +7,7 @@ import { projectName, openPad } from './model.ts';
 import type { BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
 import { type ToolName } from '../drawings/index.tsx';
 import { Failed } from '../signs/index.tsx';
+import { DeliveryRings } from './delivery.tsx';
 import { Pictures } from './picture.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
@@ -188,7 +189,7 @@ export function Part({
                 elements={packages} fresh={key => !!newWrite(key)}
                 row={(e) => (
                   <>
-                    {row(e)}
+                    {row(e, e.pictures, packages.length > 1 ? 'package-in-list' : undefined)}
                     {questions(e.key).map((q) => row(q))}
                   </>
                 )}
@@ -225,7 +226,7 @@ export function Part({
                   const changing = editing?.body.kind === 'step' ? entries.find(e => e.key === editing.key) : undefined;
                   const detail = changing || selectedEntry;
                   return <section key={t} class="part-flow part-section" data-tool="flow" aria-label="Flow">
-                    <FlowPicture steps={entries} selected={selected} select={select} edit={change}
+                    <FlowPicture page={page} steps={entries} selected={selected} select={select} edit={change}
                       fresh={key => !!newWrite(key)} nameField={stepName} editingKey={changing?.key} after={editing?.after}
                       insert={after => insert('flow', after)}/>
                     {writing || (detail && row(detail, [], 'part-entry'))}
@@ -238,7 +239,7 @@ export function Part({
                 const between = (after: string | null, label: string) => <InsertPlace label={label} add={() => insert(t,after)}/>;
                 return <div key={t}>
                   <Section tool={t} name={t === 'look' ? 'Screen drawings' : toolName(t)} count={entries.length} open={open}
-                    writers={writers} toggle={!entries.length ? undefined : () => {
+                    delivery={<DeliveryRings page={page} at={entries.map(e => e.key)}/>} writers={writers} toggle={!entries.length ? undefined : () => {
                       setOpened(was => ({...was, [t]: !open})); if (open && selectedEntry) select('');
                     }}>
                     {gallery(part,pictures)}
@@ -261,6 +262,7 @@ export function Part({
                 const writing = at ? adding('question',at) : null;
                 if (!entries.length && !writing) return null;
                 return <Section tool="note" name="Questions" count={entries.length} open={!!opened.questions || !!writing}
+                  delivery={<DeliveryRings page={page} at={entries.map(e => e.key)}/>}
                   writers={entries.flatMap(e => newWrite(e.key) && e.author ? [e.author] : [])}
                   toggle={() => setOpened(was => ({...was,questions:!was.questions}))}>
                   <div class="insert-at-top"><InsertPlace label="Add a question at the top" add={() => {
@@ -288,6 +290,7 @@ export function Part({
                 const fold = kind === 'note' || kind === 'other';
                 return (
                   <Section key={kind} tool={tool} count={kept.length} open={!fold || !!opened[kind] || !!writing} name={name}
+                    delivery={<DeliveryRings page={page} at={kept.map(i => i.key)}/>}
                     writers={kept.flatMap(i => newWrite(i.key) && i.pin?.author ? [i.pin.author] : [])}
                     toggle={fold ? () => setOpened(was => ({...was,[kind]:!was[kind]})) : undefined}>
                     {kind === 'note' && <div class="insert-at-top"><InsertPlace label="Add a note at the top" add={() => useNote(part.key,undefined,null)}/></div>}
@@ -301,7 +304,7 @@ export function Part({
                           onClick={() => select(selected === i.key ? '' : i.key)}
                           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(selected === i.key ? '' : i.key); } }}>
                           <span class="mark-column"><AuthorMark fresh={!!write} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
-                          <div><BoardPinView item={i} page={page} showAuthor={false}/></div><span class="entry-end"/>
+                          <div><BoardPinView item={i} page={page} showAuthor={false}/></div><span class="entry-end"><DeliveryRings page={page} at={i.key}/></span>
                         </div>}
                         {selected === i.key && editing?.key !== i.key && <div class="row-keys">
                           {i.pin?.body.kind !== 'other' && <button class="btn" onClick={() => changePin(i)}>Change</button>}

@@ -238,6 +238,12 @@ pub fn session_event(cx: &mut Cx, mut args: SessionEvent) -> Result<(), Error> {
         crate::terminal::unwatch(cx.core, terminal);
     }
     let starts = matches!(args.event, tasktap_proto::Event::TurnStarted { .. }) && !args.subagent;
+    let opencode_prompt = starts
+        && session.agent == "opencode"
+        && matches!(
+            args.event,
+            tasktap_proto::Event::TurnStarted { prompt: Some(_) }
+        );
     let finishes =
         !args.subagent && matches!(args.event, tasktap_proto::Event::TurnFinished { .. });
     if finishes
@@ -261,11 +267,11 @@ pub fn session_event(cx: &mut Cx, mut args: SessionEvent) -> Result<(), Error> {
     match run(cx.core, Event::Report(report)) {
         // What the guards drop is dropped; the agent can do nothing about it.
         Ok(_) => {
-            if finishes {
-                crate::plan_runs::finished(cx.core, session.id);
+            if opencode_prompt {
+                cx.core.plan_runs.prompted.insert(session.id);
             }
             if starts {
-                crate::plan_runs::deliver_line(cx.core, session.id);
+                crate::plan_runs::deliver_line(cx.core, session.id, true);
             }
             Ok(())
         }

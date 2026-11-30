@@ -10,6 +10,73 @@ pub(super) struct Writes {
     changed: BTreeMap<String, (CodePiece, String)>,
     loose: Vec<CodePiece>,
 }
+/// A stop records only files changed by this run. The watcher checks those same
+/// baselines in the worker's checkout, including after its terminal closes.
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Loose {
+    pub project: ProjectId,
+    pub author: DeliveryAgent,
+    #[serde(skip, default = "std::time::Instant::now")]
+    observed: std::time::Instant,
+    pub source: PathBuf,
+    pub code: CodePiece,
+    before: String,
+}
+
+pub(crate) fn unplaced(
+    root: &Path,
+    files: &[Loose],
+    parts: &[PlanElement],
+) -> Result<(Vec<Loose>, Vec<Loose>), Error> {
+    let book = Book::load(root)?;
+    Ok(files.iter().cloned().partition(|f| {
+        !book
+            .owner(&f.code)
+            .is_some_and(|b| parts.iter().any(|e| e.key == b.at))
+            && f.source.join(path_of(&f.code)).is_file()
+            && book
+                .stamp(&f.source, &f.code)
+                .is_ok_and(|after| after != f.before && !book.fully_named(&f.code, &after))
+    }))
+}
+
+/// Retire the original write once its file is placed or its bytes return to the baseline.
+pub(crate) fn resolved_files(core: &mut Core, resolved: Vec<Loose>) -> Result<(), Error> {
+    let mut updated = BTreeSet::new();
+    for file in resolved {
+        let id = file.author.session;
+        let Some(rows) = core.registry.loose.get_mut(&id) else {
+            continue;
+        };
+        if !rows.contains(&file) {
+            continue;
+        }
+        updated.insert((file.project, id));
+        rows.retain(|row| row != &file);
+        if rows.is_empty() {
+            core.registry.loose.remove(&id);
+        }
+        if let Some(run) = core.registry.runs.get_mut(&id) {
+            let key = piece_key(&file.code);
+            if run
+                .changed
+                .get(&key)
+                .is_some_and(|(_, before)| before == &file.before)
+            {
+                run.changed.remove(&key);
+            }
+        }
+    }
+    for (project, id) in updated {
+        let remaining = core.registry.loose.get(&id).cloned().unwrap_or_default();
+        effects::write(core, |tx| {
+            tx.save_plan_sources(project, id, "unplaced", &remaining)
+                .map_err(effects::stored)
+        })?;
+    }
+    Ok(())
+}
+
 fn source(core: &mut Core, s: &Session, p: &Project) -> Result<PathBuf, Error> {
     if let Some(id) = s.thought_id
         && let Some(w) = effects::read(core, |tx| tx.thought(id))?.and_then(|t| t.workdir)
@@ -201,6 +268,33 @@ pub(crate) fn observe(
             })
             .map(|(c, _)| c.clone())
             .collect();
+        let files: Vec<_> = state
+            .loose
+            .iter()
+            .map(|code| Loose {
+                project: p.id,
+                observed: std::time::Instant::now(),
+                author: DeliveryAgent {
+                    session: s.id,
+                    agent: s.agent.clone(),
+                },
+                source: src.clone(),
+                before: state.changed[&piece_key(code)].1.clone(),
+                code: code.clone(),
+            })
+            .collect();
+        if !files.is_empty() || core.registry.loose.contains_key(&s.id) {
+            effects::write(core, |tx| {
+                tx.save_plan_sources(p.id, s.id, "unplaced", &files)
+                    .map_err(effects::stored)
+            })?;
+            if files.is_empty() {
+                core.registry.loose.remove(&s.id);
+            } else {
+                core.registry.loose.insert(s.id, files);
+            }
+        }
+        core.plans.signal(p.id);
         if state.loose.is_empty() {
             state.changed.clear();
             return Ok(None);
@@ -229,9 +323,9 @@ pub(crate) fn suggest(cx: &mut Cx, _: Empty) -> Option<Control> {
     let pieces = cx
         .core
         .registry
-        .runs
+        .loose
         .get(&s.id)
-        .map(|r| r.loose.clone())
+        .map(|files| files.iter().map(|f| f.code.clone()).collect::<Vec<_>>())
         .unwrap_or_default();
     if pieces.is_empty() {
         return Some(call::RegistrySuggest::reply(cx.id, Ok(None)));

@@ -137,6 +137,8 @@ where
     if let Err(e) = watch::open(cx.core, p.id, &root) {
         return Some(C::reply(cx.id, Err(e)));
     }
+    let writer = crate::plan_runs::session(cx).ok().map(|s| s.id);
+    let writes = cx.core.plans.writes(p.id);
     let options = cx.core.plans.options(p.id);
     let data = cx.core.terminals.data().to_owned();
     calls::off_thread::<C, _>(
@@ -147,17 +149,19 @@ where
                 let result = op(&before)?;
                 let after = Plan::load_under_lock(&before.root, Some(&data))?;
                 let settings = after.sync_settings(&options.borrow());
-                Ok((result, before, after, settings))
+                let rev = after.rev;
+                writes.record(before, after, writer);
+                Ok((result, rev, settings))
             })
         },
         move |core, result| {
-            let (value, before, after, settings) = result?;
-            watch::written(core, p.id, &before, &after);
+            let (value, rev, settings) = result?;
+            watch::written(core, p.id);
             settings.map_err(|mut e| {
                 e.message = format!("The plan was saved. {} Reapply Project settings after correcting the project file.", e.message);
                 e
             })?;
-            Ok(reply(value, after.rev))
+            Ok(reply(value, rev))
         },
     )
 }
@@ -455,6 +459,7 @@ where
         Ok(p) => p,
         Err(e) => return Some(C::reply(cx.id, Err(e))),
     };
+    let writes = cx.core.plans.writes(id);
     let dest = root.clone();
     calls::off_thread::<C, _>(
         cx,
@@ -478,28 +483,30 @@ where
                         "The picture is outside this project and its worker's copy.",
                     ));
                 }
-                let written =
+                let mut written =
                     write_picture(&p, &source, &args, &who.unwrap_or(PlanAuthor::Person))?;
                 let after = Plan::load_under_lock(&root, None)?;
-                Ok((written, p, after, source))
+                written.write.rev = after.rev;
+                let hash = after.assets.get(&written.picture.file).cloned().flatten();
+                writes.record(p, after, session.map(|(id, _)| id));
+                Ok((written, hash, source))
             })
         },
         move |core, result| {
-            let (mut written, before, after, source) = result?;
-            written.write.rev = after.rev;
+            let (written, hash, source) = result?;
             let placed = PlacedPicture {
                 at: written.write.at.clone(),
                 picture: written.picture.clone(),
                 terminal: written.terminal,
             };
-            watch::written(core, id, &before, &after);
+            watch::written(core, id);
             if let Some(t) = placed.terminal {
-                if let Some((id, turn)) = session
+                if let Some((sid, turn)) = session
                     && effects::read(core, |tx| tx.terminal_session(t))?
-                        .is_some_and(|s| s.id == id && s.turn == turn)
-                    && let Some(Some(hash)) = after.assets.get(&placed.picture.file)
+                        .is_some_and(|s| s.id == sid && s.turn == turn)
+                    && let Some(hash) = hash
                 {
-                    crate::plan_runs::shown(core, id, &source, hash.clone());
+                    crate::plan_runs::shown(core, id, sid, Some(&placed), &source, hash)?;
                 }
                 show_panel(core, &dest, t, by, &placed)?;
             }

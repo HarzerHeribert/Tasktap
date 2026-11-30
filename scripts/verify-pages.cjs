@@ -152,13 +152,25 @@ async function pages(browser, url, save) {
   for (const primary of [mac, win]) {
     const copy = await browser.newContext({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce',
       userAgent: primary === win ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' : 'Mozilla/5.0 (Macintosh)' });
-    await copy.grantPermissions(browser.browserType().name() === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
+    const systemClipboard = browser.browserType().name() === 'chromium';
+    if (systemClipboard) {
+      await copy.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
+    } else {
+      // Linux WebKit cannot read the system clipboard. Capture what the click handler writes.
+      await copy.addInitScript(() => {
+        window.copyWrites = [];
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async text => { window.copyWrites.push(text); },
+        } });
+      });
+    }
     const p = await copy.newPage();
     await p.goto(url);
     await controls(p, primary, primary === win ? mac : win);
     await p.locator('#copy').click();
-    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), primary[2]);
-    assert.equal(await p.locator('#copy').textContent(), 'Copied');
+    await p.waitForFunction(() => document.querySelector('#copy').textContent === 'Copied');
+    if (systemClipboard) assert.equal(await p.evaluate(() => navigator.clipboard.readText()), primary[2]);
+    else assert.deepEqual(await p.evaluate(() => window.copyWrites), [primary[2]]);
     await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
     await p.locator('#copy').click();
     assert.equal(await p.evaluate(() => getSelection().toString()), primary[2]);

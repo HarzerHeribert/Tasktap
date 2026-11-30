@@ -17,6 +17,15 @@
   --fg3:#7c7d84;       /*  4.8 : 1; times, hints, disabled */
   --fg-field:#c4c5cb;  /* secondary words on the Composer's surface: 10 : 1 on it with the keyboard */
   --ink:#0d0d0e;       /* text on metal */
+  --writer-new:#b9c3f6;
+  --writer-seen:#8b8c93;
+  --writer-glow:rgb(174 185 242/.65);
+  --field-fill:rgb(255 255 255/.045);
+  --field-edge:rgb(255 255 255/.06);
+  --field-focus:rgb(223 228 236/.3);
+  --entry-key:rgb(255 255 255/.05);
+  --flow-fill:rgb(255 255 255/.03);
+  --flow-edge:rgb(255 255 255/.09);
   /* lines */
   --line:#1f2024; --line2:#33343a;
   /* meaning */
@@ -94,6 +103,9 @@
   --r2:6px;   /* host-drawn panels */
   --r3:10px;  /* bottom corners of sheets */
   --r4:20px;  /* the Composer's surface */
+  --entry-key-gap:6px; --entry-text-inset:30px; --entry-editor-inset:22px;
+  --entry-row-pad:9px; --entry-editor-pad:3px; --flow-name-pad:10px; --flow-head-overlap:-5px;
+  --part-section-space:28px; --flow-detail-space:14px;
   --hairline:1px; --optical-inset:2px;
   --r-tick:1px; --r-small:2px; --r-round:50%;
   --r-in:calc(var(--r4) - var(--sp3)); /* a control standing 12 px inside that surface */

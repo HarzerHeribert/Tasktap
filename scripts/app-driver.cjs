@@ -260,11 +260,20 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
   /** Open the disposable project and put its fixture agent in charge of the scripted task. */
   const prepare = async () => {
     fs.writeFileSync(path.join(project, 'flow.steps'), STEPS.join('\n') + '\n');
-    send('call put {"c":"prefs","id":"agent","patch":"fixture"}'), send('call agents.detect {}');
-    await sleep(1200);
+    // The host can show the window before the page loads. The page can in turn
+    // show “Starting…” before it accepts commands. Neither is part of typing a task.
+    await event(e => e.event === 'page-ready');
+    if (!(await until('workspace', 'window.__ws?.ui.ready', 'true'))) throw new Error('The workspace did not finish startup');
+    await rpc('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
+    await rpc('agents.detect', {});
+    if (!(await until('workspace', "__ws.records.prefs.get('agent')?.value === 'fixture' && __ws.records.agents.get('fixture')?.installed", 'true')))
+      throw new Error('The fixture agent did not become available in the workspace');
     await ask('workspace', `(__ws.command('open-workspace'), 1)`);
-    if (!(await until('workspace', `String([...__ws.records.projects.values()].some(p => p.kind === 'folder') && __ws.records.agents.has('fixture'))`, 'true', 10))) throw new Error('the folder did not open');
-    if (!(await until('workspace', "!!document.querySelector('.deck') && !!__ws.records.projects.get(__ws.ui.view)?.open", 'true', 8))) throw new Error('The open folder did not show its workspace');
+    const folder = JSON.stringify(fs.realpathSync(project));
+    if (!(await until('workspace', `[...__ws.records.projects.values()].some(p => p.open && p.folder === ${folder})`, 'true')))
+      throw new Error('The fixture folder did not open');
+    if (!(await until('workspace', `!!document.querySelector('.deck') && __ws.records.projects.get(__ws.ui.view)?.folder === ${folder}`, 'true', 8)))
+      throw new Error('The open fixture folder did not show its workspace');
   };
   /** Home at rest again: the Composer empty and every result read (a result is a thought that finished; one still going has none to read). */
   const rest = async () => {

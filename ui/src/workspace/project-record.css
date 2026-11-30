@@ -9,6 +9,7 @@
 .record-line:last-child>.record-row{border-bottom:1px solid var(--line)}
 .record-row:hover,.record-row:focus-visible{background:var(--hover)}
 .record-row span,.record-row time{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.record-row>.entry-end{grid-row:1;grid-column:-1}
 .record-row>.entry-end:empty{display:none}
 .record-who{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:var(--sp2);font:var(--f-label)}
 .record-who svg{flex:none}

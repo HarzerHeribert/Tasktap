@@ -91,13 +91,9 @@ The release workflow reads the message of an annotated tag for the updater feed 
 - actions/upload-artifact@v4 — Skipped. The site checks passed.
 - actions/upload-pages-artifact@v4 — Skipped. Uploading the local build/pages directory requires a main-branch GitHub Pages run.
 
-### UI, behavior and documentation
+### Required check results at the time of this run
 
-- Interface, Public site and Core passed — Passed
-
-### macOS build and notch geometry
-
-- Host and Smoke passed — Passed with the final host and smoke results. It also correctly rejected the earlier failed smoke run.
+Interface, Public site, Core, Host and Smoke all passed on the final run. The earlier failed Smoke run correctly blocked publication.
 
 ### Publish GitHub Pages
 

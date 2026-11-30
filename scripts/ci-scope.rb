@@ -1,4 +1,4 @@
-# The plan is also the manifest against which both required checks verify their direct needs.
+# Tasktap checks compares each worker's result with this plan.
 require 'json'
 require 'open3'
 
@@ -51,12 +51,12 @@ module Scope
     ALL.map { |job| [job, (wanted || ALL).include?(job)] }.to_h
   end
 
-  def self.verify(needs, jobs)
+  def self.verify(needs)
     planner = needs.fetch('changes')
     raise 'Path planning did not succeed' unless planner.fetch('result') == 'success'
     plan = JSON.parse(planner.fetch('outputs').fetch('plan'))
-    raise 'Unexpected dependencies' unless needs.keys.sort == (jobs + ['changes']).sort
-    jobs.each do |job|
+    raise 'Unexpected dependencies' unless needs.keys.sort == (ALL + ['changes']).sort
+    ALL.each do |job|
       expected = { true => 'success', false => 'skipped' }.fetch(plan.fetch(job))
       actual = needs.fetch(job).fetch('result')
       raise "#{job} was #{actual}, expected #{expected}" unless actual == expected
@@ -66,7 +66,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   if ARGV.first == 'verify'
-    Scope.verify(JSON.parse(ENV.fetch('NEEDS')), ARGV.drop(1))
+    Scope.verify(JSON.parse(ENV.fetch('NEEDS')))
   else
     base = Scope.base(ENV.fetch('GITHUB_EVENT_NAME'), ENV.fetch('GITHUB_REF'), ENV['BEFORE'], ENV['PR_BASE'])
     main = base == 'refs/remotes/origin/main'

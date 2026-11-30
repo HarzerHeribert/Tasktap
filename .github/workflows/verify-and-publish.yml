@@ -325,9 +325,9 @@ jobs:
           persist-credentials: false
       - run: ./scripts/install-check.ps1
 
-  rule-interface:
-    name: "UI, behavior and documentation"
-    needs: [changes, interface, workspace_pages, board, behavior, site, core, win_core, mac_core, mac_install, win_install]
+  checks:
+    name: Tasktap checks
+    needs: [changes, interface, workspace_pages, board, behavior, site, core, win_core, mac_core, mac_install, win_install, host, smoke]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -339,29 +339,13 @@ jobs:
       - name: Compare every result with the path plan
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: ruby scripts/ci-scope.rb verify interface workspace_pages board behavior site core win_core mac_core mac_install win_install
+        run: ruby scripts/ci-scope.rb verify
 
-  rule-host:
-    name: "macOS build and notch geometry"
-    needs: [changes, host, smoke, interface, workspace_pages]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: scripts/ci-scope.rb
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Compare every result with the path plan
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: ruby scripts/ci-scope.rb verify host smoke interface workspace_pages
-
-  # Only when every check passed, the install lines' included (interface, core); from main, on a push to it or by hand
-  # (Run workflow on main). The order at a release: publish the release, then merge into main.
+  # Publish from main after Tasktap checks passes and Public site produces the Pages artifact.
+  # At release time, publish the release before merging into main.
   deploy:
     name: Publish GitHub Pages
-    needs: [rule-interface, rule-host, site]
+    needs: [checks, site]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     outputs:
       published: ${{ steps.ready.outputs.publish }}

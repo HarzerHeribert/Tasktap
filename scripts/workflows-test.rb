@@ -63,7 +63,7 @@ class WorkflowTest < Minitest::Test
         if [ "$2" = list ]; then
           printf '{"databaseId":1,"headSha":"%s","status":"completed","conclusion":"success"}\n' "$RUN_SHA"
         else
-          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks and craft pictures","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]}]}'
+          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks and craft pictures","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]},{"name":"Tasktap checks","status":"completed","conclusion":"success","steps":[]}]}'
         fi
       SH
       %w[gh git].each { |file| File.chmod(0755, File.join(dir, file)) }
@@ -74,6 +74,7 @@ class WorkflowTest < Minitest::Test
         assert_includes output, 'PASS  Mac pages (layout)'
         assert_includes output, 'Browser checks and craft pictures (67 s)'
         assert_includes output, 'SKIP  Host on macOS'
+        assert_includes output, 'PASS  Tasktap checks'
       end
     end
   end
@@ -87,18 +88,6 @@ class WorkflowTest < Minitest::Test
     assert ignored.success?
   end
 
-  def test_a_failed_host_or_smoke_check_blocks_the_site
-    pipeline = jobs('verify-and-publish')
-    pending = ['deploy']
-    needed = []
-    until pending.empty?
-      job = pending.pop
-      next if needed.include?(job)
-      needed << job
-      pending.concat(Array(pipeline.fetch(job)['needs']))
-    end
-    %w[interface site core host smoke].each { |job| assert_includes needed, job }
-  end
   def test_changed_paths_select_consumers
     ui = %w[behavior board interface workspace_pages host smoke]
     core = %w[core win_core mac_core]
@@ -175,43 +164,51 @@ class WorkflowTest < Minitest::Test
     end
   end
 
-  def test_rules_reject_accidental_skips_failures_cancellations_and_missing_plans
+  def test_one_required_check_covers_the_plan_before_publication
     pipeline = jobs('verify-and-publish')
-    gates = {
-      'rule-interface' => ['UI, behavior and documentation', %w[behavior board interface workspace_pages core win_core mac_core win_install mac_install site]],
-      'rule-host' => ['macOS build and notch geometry', %w[host smoke interface workspace_pages]]
-    }
-    gates.each do |id, (title, workers)|
-      rule = pipeline.fetch(id)
-      assert_equal title, rule['name']
-      assert_includes rule.fetch('if'), 'always()'
-      assert_equal (workers + ['changes']).sort, rule.fetch('needs').sort
-      step = rule.fetch('steps').last
-      assert_equal '${{ toJSON(needs) }}', step.fetch('env')['NEEDS']
-      assert_equal ['ruby', 'scripts/ci-scope.rb', 'verify'] + workers.sort,
-        step.fetch('run').split.take(3) + step.fetch('run').split.drop(3).sort
-      workers.each do |worker|
-        assert_includes pipeline.fetch(worker).fetch('if'), "fromJSON(needs.changes.outputs.plan).#{worker}"
-      end
-      [[], workers, workers & %w[site]].each do |selected|
-        plan = Scope::ALL.to_h { |job| [job, selected.include?(job)] }
-        needs = workers.to_h { |job| [job, { 'result' => plan[job] ? 'success' : 'skipped' }] }
-        needs['changes'] = { 'result' => 'success', 'outputs' => { 'plan' => JSON.generate(plan) } }
-        Scope.verify(needs, workers)
-        assert_raises(RuntimeError) { Scope.verify(needs.reject { |job, _| job == workers.first }, workers) }
-        workers.each do |job|
-          (%w[success skipped failure cancelled] - [needs[job]['result']]).each do |wrong|
-            assert_raises(RuntimeError, "#{job} #{wrong}") { Scope.verify(needs.merge(job => { 'result' => wrong }), workers) }
-          end
-        end
-        %w[failure cancelled skipped].each do |result|
-          assert_raises(RuntimeError) { Scope.verify(needs.merge('changes' => { 'result' => result }), workers) }
-        end
-        assert_raises(KeyError) { Scope.verify(needs.merge('changes' => { 'result' => 'success' }), workers) }
-      end
+    workers = Scope::ALL
+    assert_equal ['checks'], pipeline.keys - workers - %w[changes deploy mac-line]
+    pipeline.each_value do |job|
+      refute_match(/, behavior and documentation$| build and notch geometry$/, job.fetch('name'))
     end
-    assert_equal Scope::ALL.sort, gates.values.flat_map(&:last).uniq.sort
-    assert_equal %w[rule-interface rule-host site].sort, pipeline.fetch('deploy').fetch('needs').sort
+    rule = pipeline.fetch('checks')
+    assert_equal ['checks'], pipeline.select { |_, job| job.fetch('name') == 'Tasktap checks' }.keys
+    assert_equal 'ubuntu-latest', rule.fetch('runs-on')
+    assert_equal '${{ always() }}', rule.fetch('if')
+    assert_equal (workers + ['changes']).sort, rule.fetch('needs').sort
+    step = rule.fetch('steps').last
+    assert_equal '${{ toJSON(needs) }}', step.fetch('env').fetch('NEEDS')
+    assert_equal 'ruby scripts/ci-scope.rb verify', step.fetch('run')
+    workers.each do |worker|
+      assert_includes pipeline.fetch(worker).fetch('if'), "fromJSON(needs.changes.outputs.plan).#{worker}"
+    end
+    assert_equal %w[checks site], pipeline.fetch('deploy').fetch('needs').sort
+    assert_equal ['deploy'], pipeline.fetch('mac-line').fetch('needs')
+  end
+
+  def test_check_rejects_missing_results_and_disagreements_with_the_plan
+    [[], Scope::ALL, %w[site]].each do |selected|
+      plan = Scope::ALL.to_h { |job| [job, selected.include?(job)] }
+      needs = plan.to_h { |job, run| [job, { 'result' => run ? 'success' : 'skipped' }] }
+      needs['changes'] = { 'result' => 'success', 'outputs' => { 'plan' => JSON.generate(plan) } }
+      Scope.verify(needs)
+      Scope::ALL.each do |job|
+        assert_raises(RuntimeError, job) { Scope.verify(needs.reject { |id, _| id == job }) }
+        assert_raises(KeyError, job) { Scope.verify(needs.merge(job => {})) }
+        (%w[success skipped failure cancelled] - [needs[job]['result']]).each do |wrong|
+          assert_raises(RuntimeError, "#{job} #{wrong}") { Scope.verify(needs.merge(job => { 'result' => wrong })) }
+        end
+      end
+      %w[failure cancelled skipped].each do |result|
+        assert_raises(RuntimeError) { Scope.verify(needs.merge('changes' => { 'result' => result })) }
+      end
+      assert_raises(KeyError) { Scope.verify(needs.reject { |job, _| job == 'changes' }) }
+      assert_raises(KeyError) { Scope.verify(needs.merge('changes' => { 'result' => 'success' })) }
+    end
+  end
+
+  def test_core_platforms_and_mac_worker_dependencies
+    pipeline = jobs('verify-and-publish')
     assert_equal %w[ubuntu-latest windows-latest macos-26],
       %w[core win_core mac_core].map { |job| pipeline.fetch(job)['runs-on'] }
     %w[win_core mac_core].each { |job| assert_equal pipeline.fetch('core')['steps'], pipeline.fetch(job)['steps'] }

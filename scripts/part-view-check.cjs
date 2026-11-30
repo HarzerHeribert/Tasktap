@@ -5,6 +5,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium, webkit } = require('playwright');
 const { temporaryFolder } = require('./test-folder.cjs');
+const { checkRecordHover } = require('./row-check.cjs');
 const { planService } = require('./project-surface-check.cjs');
 const { scene, open, serve } = require('./motion-pages.cjs');
 
@@ -291,8 +292,25 @@ async function main() {
           try {await check(core,temp,browser,engine,width,server.url,out);}
           finally {await core.close();}
           await canvasFields(browser,server.url,engine,width,out);
+          // A row with no delivery mark gives the floating key the very end of the row.
+          const record = await require('./state-pictures.cjs').visit(browser,server.url,'record','normal');
+          try {
+            await record.setViewportSize({width,height:820});
+            const row = record.locator('.record-row').filter({hasText:'drew the rehearsal sequence'});
+            await row.waitFor();
+            assert.equal(await row.locator('.delivery-ring').count(),0);
+            if (out) await record.screenshot({path:path.join(out,engine+'-'+width+'-record.png'),scale:'css'});
+            await checkRecordHover(row);
+            const key = row.locator('..').locator('.take-back');
+            const box = await key.boundingBox(), line = await row.boundingBox();
+            assert.ok(Math.abs(box.x + box.width - line.x - line.width) <= 1, 'Take back aligns with the row end');
+            await record.mouse.move(0,0);
+            await row.focus();
+            await record.keyboard.press('Tab');
+            assert.ok(await key.evaluate(el => el === document.activeElement));
+          } finally {await record.context().close();}
           if (out) {
-            for (const screen of ['record','package','challenge','vision','part']) {
+            for (const screen of ['package','challenge','vision','part']) {
               const page=await require('./state-pictures.cjs').visit(browser,server.url,screen,'one');
               try {
                 await page.setViewportSize({width,height:820});

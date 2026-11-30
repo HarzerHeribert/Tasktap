@@ -1,6 +1,7 @@
 // Exercise delivery through the same revision-only updates that a running window receives.
 const { chromium, webkit } = require('playwright');
 const { visit } = require('./state-pictures.cjs');
+const { checkRecordHover } = require('./row-check.cjs');
 const { serve } = require('./motion-pages.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -231,27 +232,35 @@ async function photograph(browser, server, width, screen, out) {
       await aligned(line,words);
       if (screen === 'record') {
         const mark = targetRow.locator('.delivery-ring');
-        await mark.hover();
-        const undo = targetRow.locator('..').getByRole('button',{name:/Take back/});
-        const key = await undo.boundingBox(), ring = await mark.boundingBox();
-        assert.ok(key && (key.y>=ring.y+ring.height || key.x+key.width<=ring.x),'Take back leaves the delivery hint reachable');
-        const style = await undo.evaluate(el => {
-          const css=getComputedStyle(el);
+        const record = targetRow.locator('..');
+        const action = targetRow.locator(words);
+        assert.equal(await action.innerText(),'drew the rehearsal sequence');
+        const fragments = await action.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()].map(rect => rect.toJSON());
+        });
+        if (width >= 720) assert.equal(fragments.length,1,'The rehearsal sentence fits on one line');
+        else assert.ok(fragments.length > 1,'The narrow sentence wraps');
+        await page.mouse.move(0,0);
+        await capture('record-rest',record);
+        await checkRecordHover(targetRow);
+        const key = record.locator('.take-back');
+        const box = await key.boundingBox(), ring = await mark.boundingBox();
+        assert.ok(Math.abs(box.y+box.height/2-fragments[0].y-fragments[0].height/2) <= 1.5,
+          'Take back floats on the first text line');
+        const gap = await record.evaluate(el => parseFloat(getComputedStyle(el).columnGap));
+        assert.ok(Math.abs(ring.x - box.x - box.width - gap) <= 1, 'Take back ends one column gap before the ring');
+        const style = await key.evaluate(el => {
+          const css = getComputedStyle(el);
           return [css.borderTopWidth,css.boxShadow,css.backgroundColor];
         });
-        assert.deepEqual(style.slice(0,2),['0px','none']);
+        assert.equal(style[0],'0px');
+        assert.notEqual(style[1],'none','The floating key has an edge and shadow');
         assert.notEqual(style[2],'rgba(0, 0, 0, 0)');
-        assert.equal(await line.locator(words).innerText(),'drew the rehearsal sequence');
-        const visible = await line.locator(words).evaluate(el => {
-          const range=document.createRange();
-          range.selectNodeContents(el);
-          const bounds=el.getBoundingClientRect();
-          const key=el.closest('.record-line').querySelector('.take-back').getBoundingClientRect();
-          return [...range.getClientRects()].every(r=>r.left>=bounds.left-1 && r.right<=bounds.right+1 &&
-            r.top>=bounds.top-1 && r.bottom<=bounds.bottom+1 &&
-            (r.right<=key.left || r.bottom<=key.top || r.top>=key.bottom));
-        });
-        assert.ok(visible,'The whole Record sentence is visible beside Take back');
+        await mark.hover();
+        assert.equal(await mark.getAttribute('title'),'Codex has not read this change yet');
+        assert.ok(await mark.evaluate(el => el.matches(':hover')));
         await aligned(line,words);
       }
       await capture(screen+'-ring',screen==='record' ? targetRow.locator('..') : line);

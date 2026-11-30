@@ -1,11 +1,26 @@
 // Rule 1. The same row, measured with its real long name and with "A", must
 // keep its height. Inspect text fragments too: a fixed-height row can hide a
 // second line. Detail prose, which can wrap, is separate from its row header.
-const fs = require('node:fs'),
-  path = require('node:path');
+const assert = require('node:assert/strict');
+const path = require('node:path');
 const { matrix } = require('./state-pictures.cjs');
 const { screens, widths } = require('./craft-scenes.cjs');
 const known = require('./ui-check-known.json');
+// Keep the row and every column in exactly the same place when its key appears.
+function recordBounds(row) {
+  return [row.parentElement, row, ...row.children].map(el => el.getBoundingClientRect().toJSON());
+}
+async function checkRecordHover(row) {
+  const page = row.page();
+  await row.scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  const key = row.locator('..').locator('.take-back');
+  assert.equal(await key.isVisible(), false);
+  const rest = await row.evaluate(recordBounds);
+  await row.hover({position:{x:8,y:8}});
+  assert.ok(await key.isVisible());
+  assert.deepEqual(await row.evaluate(recordBounds), rest, 'Showing Take back moved the Record row or its columns');
+}
 function measure() {
   const selectors = [
     '.row',
@@ -67,7 +82,7 @@ function measure() {
     const range = document.createRange();
     range.selectNodeContents(action);
     const bounds = action.getBoundingClientRect();
-    if ([...range.getClientRects()].some(r => r.left < bounds.left-1 || r.right > bounds.right+1 ||
+    if (getComputedStyle(action).textOverflow === 'ellipsis' || [...range.getClientRects()].some(r => r.left < bounds.left-1 || r.right > bounds.right+1 ||
         r.top < bounds.top-1 || r.bottom > bounds.bottom+1)) problems.add('.record-action');
   }
   const sheet = document.querySelector('.sheet');
@@ -104,6 +119,7 @@ async function main() {
     sizes: widths,
     inspect: async (page, { screen, width }) => {
       const result = await page.evaluate(measure);
+      if (screen === 'record') await checkRecordHover(page.locator('.record-line:has(>.take-back) .record-row').first());
       // A clipped version in the agent row must have a keyboard-operated
       // detail that actually displays the full value (“Twelve rules of craft”).
       for (const row of await page.locator('.line.ag').all()) {
@@ -142,4 +158,4 @@ if (require.main === module)
     console.error(e);
     process.exitCode = 1;
   });
-module.exports = { measure };
+module.exports = { measure, checkRecordHover };

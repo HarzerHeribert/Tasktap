@@ -3,10 +3,10 @@
 # feed served on this machine. Needs the app built as the release workflow builds it, with the throwaway key's public
 # half in place of tauri.conf.json's:
 #   ui/node_modules/.bin/tauri signer generate --ci -w <scratch>/throwaway.key
-#   TASKTAP_UPDATES=1 TASKTAP_UPDATE_KEY="$(cat <scratch>/throwaway.key.pub)" host/scripts/build.sh
+#   TASKTAP_VERSION=2.1.0 TASKTAP_UPDATES=1 TASKTAP_UPDATE_KEY="$(cat <scratch>/throwaway.key.pub)" host/scripts/build.sh
 #   host/scripts/sign-mac.sh host/target/bundles.noindex/release/bundle/macos/Tasktap.app
-# A copy of that app runs passive on a temporary data folder; a second copy, called 2.0.1 and signed with the key, is
-# what the feed offers. Then: a look finds 2.0.1 and the rail says so; nothing is installed until install is asked;
+# A copy of that app runs passive on a temporary data folder; a second copy, called 2.2.0 and signed with the key, is
+# what the feed offers. Then: a look finds 2.2.0 and the rail says so; nothing is installed until install is asked;
 # asked, the download is checked and the copy is replaced in place, and the new version starts. PASS or FAIL lines.
 set -u
 host="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,9 +40,9 @@ fixture_stop() {
 mkdir -p "$tmp/apps" "$tmp/new" "$tmp/feed"
 ditto "$built" "$tmp/apps/Tasktap.app"
 ditto "$built" "$tmp/new/Tasktap.app"
-/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 2.0.1' -c 'Set :CFBundleVersion 2.0.1' "$tmp/new/Tasktap.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 2.2.0' -c 'Set :CFBundleVersion 2.2.0' "$tmp/new/Tasktap.app/Contents/Info.plist"
 "$host/scripts/sign-mac.sh" "$tmp/new/Tasktap.app" > /dev/null
-pack="$tmp/feed/Tasktap_2.0.1_aarch64.app.tar.gz"
+pack="$tmp/feed/Tasktap_2.2.0_aarch64.app.tar.gz"
 COPYFILE_DISABLE=1 tar -czf "$pack" -C "$tmp/new" Tasktap.app
 TAURI_SIGNING_PRIVATE_KEY="$(tr -d '[:space:]' < "$key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
   "$root/ui/node_modules/.bin/tauri" signer sign "$pack" > /dev/null 2>&1 || { echo "FAIL the pack could not be signed"; exit 1; }
@@ -50,8 +50,8 @@ port=$((20000 + RANDOM % 20000))
 python3 - "$pack.sig" "$port" > "$tmp/feed/latest.json" <<'PY'
 import json, sys, datetime
 sig = open(sys.argv[1]).read().strip()
-url = f"http://127.0.0.1:{sys.argv[2]}/Tasktap_2.0.1_aarch64.app.tar.gz"
-print(json.dumps({"version": "2.0.1", "notes": "A version made by the check.", "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+url = f"http://127.0.0.1:{sys.argv[2]}/Tasktap_2.2.0_aarch64.app.tar.gz"
+print(json.dumps({"version": "2.2.0", "notes": "A version made by the check.", "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "platforms": {"darwin-aarch64": {"signature": sig, "url": url}}}))
 PY
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$tmp/feed" > "$tmp/server.log" 2>&1 &
@@ -84,17 +84,17 @@ said="$(host_update '{}')"
 case "$said" in *'"state":"unknown"'*) pass "before a look it knows nothing ($said)" ;; *) fail "before a look: $said" ;; esac
 host_update '{"look":true}' > /dev/null
 for _ in $(seq 1 50); do said="$(host_update '{}')"; case "$said" in *available*|*failed*|*current*) break ;; esac; sleep 0.2; done
-case "$said" in *'"state":"available"'*'"version":"2.0.1"'*) pass "a look finds 2.0.1" ;; *) fail "after a look: $said" ;; esac
+case "$said" in *'"state":"available"'*'"version":"2.2.0"'*) pass "a look finds 2.2.0" ;; *) fail "after a look: $said" ;; esac
 line="$(ask "document.querySelector('.rail .newer')?.textContent ?? null")"
-[ "$line" = "Version 2.0.1 is ready" ] && pass "the rail says so in one line: $line" || fail "the rail says: $line"
+[ "$line" = "Version 2.2.0 is ready" ] && pass "the rail says so in one line: $line" || fail "the rail says: $line"
 sleep 3
-grep -q 'GET /Tasktap_2.0.1' "$tmp/server.log" && fail "it downloaded before it was asked" || pass "nothing is downloaded until install is asked"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Tasktap.app/Contents/Info.plist")" = 2.0.0 ] && pass "the app is still 2.0.0" || fail "the app changed before it was asked"
+grep -q 'GET /Tasktap_2.2.0' "$tmp/server.log" && fail "it downloaded before it was asked" || pass "nothing is downloaded until install is asked"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Tasktap.app/Contents/Info.plist")" = 2.1.0 ] && pass "the app is still 2.1.0" || fail "the app changed before it was asked"
 host_update '{"install":true}' > /dev/null
 # The new version starts in the old one's place and says it is ready a second time.
 for _ in $(seq 1 150); do [ "$(grep -c '"event":"ready"' "$log")" -ge 2 ] && break; sleep 0.2; done
-grep -q 'GET /Tasktap_2.0.1_aarch64.app.tar.gz' "$tmp/server.log" && pass "asked, it downloaded the pack" || fail "nothing was downloaded"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Tasktap.app/Contents/Info.plist")" = 2.0.1 ] && pass "the app in its place is now 2.0.1" || fail "the app was not replaced"
+grep -q 'GET /Tasktap_2.2.0_aarch64.app.tar.gz' "$tmp/server.log" && pass "asked, it downloaded the pack" || fail "nothing was downloaded"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Tasktap.app/Contents/Info.plist")" = 2.2.0 ] && pass "the app in its place is now 2.2.0" || fail "the app was not replaced"
 [ "$(grep -c '"event":"ready"' "$log")" -ge 2 ] && pass "the new version started by itself" || fail "the new version did not start: $(tail -3 "$log")"
 codesign --verify --deep --strict "$tmp/apps/Tasktap.app" 2>/dev/null && pass "the app in its place verifies" || fail "the app in its place does not verify"
 send quit

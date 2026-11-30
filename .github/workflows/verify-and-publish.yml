@@ -76,7 +76,9 @@ jobs:
     # pixel of its ascent to its descent at 2x (subpixel positioning), so each label stood 1.5 to 2 px off the
     # mark that leads it: 37 things out of line on the Linux runner that are in line in the app.
     runs-on: macos-26
-    timeout-minutes: 30
+    # This job also photographs 43 screens in five states, at three widths and three text sizes, in both engines.
+    # The alignment step alone took seven minutes on a hosted Mac (see the smoke job).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:

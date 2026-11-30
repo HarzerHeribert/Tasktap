@@ -786,7 +786,7 @@ export function textSizeBy(id: string, change: 1 | -1 | 0) {
   let next = at + change;
   while (change && snap(family, next) === snap(family, at) && next > 6 && next < 40) next += change;
   setLayout(project, L.textSize(l, id, change === 0 ? null : next));
-  engines.get(id)?.setLook(currentLook(), textSize(id));
+  engines.get(id)?.setSize(textSize(id));
 }
 
 export async function copy(id: string) {

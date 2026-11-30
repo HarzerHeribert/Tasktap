@@ -9,7 +9,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { type ILink, Terminal } from '@xterm/xterm';
 import type { Stream } from '../client.ts';
 import { call, client, fail, records, redraw } from '../page.ts';
-import { type Look, look as ownLook, terminalOptions } from './appearance.ts';
+import { type Look, look as ownLook, snap, terminalOptions } from './appearance.ts';
 import { type Found, find, lineAt, pointsAt, range } from './links.ts';
 import { LINK, links, ours, spell } from '../keys.ts';
 import { FILES, shownPath } from '../system.ts';
@@ -85,20 +85,21 @@ export class Engine {
   private cwd = '';
   /** What the link under the pointer opens, where that is not what its text says: shown at the terminal's foot. */
   private readonly tip = document.createElement('div');
-  size: number | null = null;
+  size: number;
   /** Times the core restarted this stream because it fell behind (measured, never expected). */
   gaps = 0;
   /** The terminal offset the last stream continued from; null when it replayed the ring. */
   resumed: number | null = null;
 
-  constructor(id: string) {
+  constructor(id: string, size: number) {
     this.id = id;
+    this.size = size;
     this.element.className = 'term';
     // FitAddon measures its parent: give it the content box inside the padding.
     const viewport = document.createElement('div');
     viewport.className = 'term-view';
     this.element.append(viewport);
-    this.term = new Terminal({ ...terminalOptions(look, look.fontSize), scrollback: 10000, allowTransparency: true, allowProposedApi: true });
+    this.term = new Terminal({ ...terminalOptions(look, size), scrollback: 10000, allowTransparency: true, allowProposedApi: true });
     this.term.loadAddon(this.fit);
     this.term.loadAddon(this.search);
     this.term.open(viewport);
@@ -354,7 +355,9 @@ export class Engine {
   }
 
   setSize(size: number) {
-    this.setLook(look, size);
+    this.term.options.fontSize = snap(look.fontFamily, size);
+    this.size = size;
+    queueFit(this);
   }
 
   /** Gives the pointer and the keyboard modes back after a program that left them captured
@@ -387,9 +390,9 @@ export function flushFits() {
 }
 
 export const engines = new Map<string, Engine>();
-export function engine(id: string): Engine {
+export function engine(id: string, size = look.fontSize): Engine {
   let e = engines.get(id);
-  if (!e) engines.set(id, (e = new Engine(id)));
+  if (!e) engines.set(id, (e = new Engine(id, size)));
   return e;
 }
 

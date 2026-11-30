@@ -152,10 +152,11 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
     }
     for (const tab of pane.tabs) {
       if (tab === L.PROJECT || tab === L.DRAW || tab.startsWith('result:') || records.previews.has(tab)) continue;
-      const e = engine(tab);
+      const size = textSize(tab);
+      const e = engine(tab, size);
       if (e.element.parentElement !== surface.current) surface.current!.append(e.element);
       e.element.hidden = tab !== pane.active;
-      if (e.size !== textSize(tab)) e.setSize(textSize(tab));
+      if (e.size !== size) e.setSize(size);
       if (!e.attached) void attach(tab);
       if (tab === pane.active) queueFit(e);
     }

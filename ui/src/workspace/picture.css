@@ -327,7 +327,7 @@ figure[data-format="thumbnail"] .picture-image{background:var(--fg);border-radiu
 
 .scratch-ink text{font:20px system-ui,sans-serif;cursor:move;user-select:none}
 .scratch-ink text.selected{text-decoration:underline}
-.label-editor{font:20px/26px var(--ui);width:auto;field-sizing:content;max-width:100%;min-width:2ch;padding:2px 8px;box-sizing:border-box}
+.label-editor{font:20px/26px var(--ui);width:auto;field-sizing:content;max-width:100%;min-width:2ch;padding:var(--optical-inset) var(--sp2);box-sizing:border-box}
 .picture-caption {font:inherit;color:var(--fg);text-align:left;background:transparent;border:0;border-radius:var(--r2);padding:var(--sp1) var(--sp1);cursor:pointer}
 .picture-caption:hover,.picture-caption:focus-visible {background:var(--hover)}
 /* “The drawing bar”: the Draw pane's bar stands at its paper's top left, as the Pen's stands at the board's. The paper

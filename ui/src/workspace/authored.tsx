@@ -1,6 +1,4 @@
-// “Realignment”, decisions 1 and 2 (docs/build/z0.md). What an agent writes holds at once, carries the agent's own
-// mark, and shows a quiet new sign until the person opens the part or selects its card. While the sign stands, one
-// situational control takes that write back; the Record line offers the same. Nothing here asks the person anything.
+// An agent’s mark stays lit for a new write. The selected entry and its record can take that write back.
 import { useEffect, useState } from 'preact/hooks';
 import type { PlanAuthor, ProjectRecord, SeenWrite } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail, redraw } from '../page.ts';

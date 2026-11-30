@@ -34,7 +34,12 @@ function inspect() {
       if (key && hasEdge(getComputedStyle(key)) && (edged || ink(s.backgroundColor) || s.backgroundImage !== 'none'))
         nested.push([name(key), name(el)]);
     }
-    if (el.closest(keys) || el.closest(pictures) || el.matches(frame)) continue;
+    // An editable field is a control. Only accept the approved tint, corner and one inset edge.
+    const alpha = /^rgba\(255, 255, 255, ([\d.]+)\)$/.exec(s.backgroundColor);
+    const writing = el.matches('textarea,input,.cap,.cap-find,.find,.reply') && parseFloat(s.borderTopLeftRadius) === 6 &&
+      alpha && [0.045,0.06].some(value => Math.abs(Number(alpha[1])-value)<0.004) &&
+      s.boxShadow.split('inset').length === 2 && s.boxShadow.includes('0px 0px 0px 1px') && s.outlineStyle === 'none';
+    if (writing || el.closest(keys) || el.closest(pictures) || el.matches(frame)) continue;
     const fill = ink(s.backgroundColor) || s.backgroundImage !== 'none';
     const rounded = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].some(
       (k) => parseFloat(s['border' + k + 'Radius']) > 0,

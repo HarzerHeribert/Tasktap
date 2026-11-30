@@ -3,7 +3,7 @@
 export function readingOrder<T extends {key:string}>(project: string, part: string, kind: string, entries: T[]) {
   let saved: unknown;
   try { saved = JSON.parse(localStorage.getItem(orderKey(project,part,kind)) ?? '[]'); } catch { /* Storage may be unavailable. */ }
-  const order = Array.isArray(saved) ? saved : [];
+  const order: string[] = Array.isArray(saved) ? saved.filter((key): key is string => typeof key === 'string') : [];
   const rank = new Map(order.map((key,index) => [key,index]));
   return [...entries].sort((a,b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
 }

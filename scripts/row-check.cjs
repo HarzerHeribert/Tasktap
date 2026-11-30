@@ -19,7 +19,7 @@ function measure() {
     '.stage-packages tr',
     '.brief-line>span',
     '.fold-h',
-    '.plan-line',
+    '.section-toggle',
     '.registry-columns',
     '.set>.t',
     '.set-nav button',
@@ -31,7 +31,7 @@ function measure() {
     '[role=row]',
     '.unmapped-head',
     '.line.ag',
-    '.plan-row>.step-copy>strong',
+    '.flow-node',
   ];
   const problems = new Set();
   let count = 0;

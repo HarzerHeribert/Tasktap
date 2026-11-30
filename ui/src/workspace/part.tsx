@@ -86,6 +86,7 @@ export function Part({
     if (!editing) return;
     const tool = Object.entries(sections).find(([,kind]) => kind === editing.body.kind)?.[0];
     if (tool) reveal(tool);
+    if (editing.body.kind === 'question') reveal('questions');
   }, [editing?.body.kind]);
   const entriesFor = (tool: keyof typeof sections) => tool === 'package' ? packages : scoped.filter(e => e.body.kind === sections[tool]);
   const insert = (kind: PlanTool, after?: string | null) => {
@@ -98,6 +99,9 @@ export function Part({
     if (next === 'select' || next === 'connection') return setTool(next);
     setTool('select');
     if (next === 'note') {
+      const point = scoped.find(e => e.key === selected && e.body.kind === 'question');
+      if (point?.body.kind === 'question') return useNote(part.key,point.body.at ?? part.key,point.key);
+      if (entry) return useNote(part.key,entry);
       reveal('note');
       const notes = readingOrder(page.project_id,part.key,'note',pins.filter(i => i.pin?.body.kind === 'note'));
       return useNote(part.key, entry, notes.find(i => i.key === selected)?.key ?? notes.at(-1)?.key ?? null);
@@ -197,7 +201,7 @@ export function Part({
             // The Challenge tool opens the part's challenge on its own; Escape goes back to the whole part.
             <>
               <LiveMarks at={part.key}/>
-              <Challenges page={page} part={part} select={select} requested addPoint={() => useNote(part.key, part.key)}/>
+              <Challenges page={page} part={part} select={select} requested newWrite={newWrite} addPoint={() => useNote(part.key, part.key)}/>
               {/* The person's own points at the part stand under the agents' conversation, written in place. */}
               {questions(part.key).map((q) => row(q))}
               {adding('question', part.key)}
@@ -228,13 +232,13 @@ export function Part({
                     {gallery(part,pictures)}{entries.map(e => gallery(e))}
                   </section>;
                 }
-                const open = t === 'look' || !!opened[t] || !!writing;
+                const open = !entries.length || !!opened[t] || !!writing;
                 const noun = sections[t];
                 const writers = entries.flatMap(e => newWrite(e.key) && e.author ? [e.author] : []);
                 const between = (after: string | null, label: string) => <InsertPlace label={label} add={() => insert(t,after)}/>;
                 return <div key={t}>
                   <Section tool={t} name={t === 'look' ? 'Screen drawings' : toolName(t)} count={entries.length} open={open}
-                    writers={writers} toggle={t === 'look' ? undefined : () => {
+                    writers={writers} toggle={!entries.length ? undefined : () => {
                       setOpened(was => ({...was, [t]: !open})); if (open && selectedEntry) select('');
                     }}>
                     {gallery(part,pictures)}
@@ -251,6 +255,29 @@ export function Part({
                   {!open && <>{gallery(part,pictures)}{entries.map(e => gallery(e))}</>}
                 </div>;
               })}
+              {(() => {
+                const entries = scoped.filter(e => e.body.kind === 'question');
+                const at = editing?.body.kind === 'question' ? editing.body.at : null;
+                const writing = at ? adding('question',at) : null;
+                if (!entries.length && !writing) return null;
+                return <Section tool="note" name="Questions" count={entries.length} open={!!opened.questions || !!writing}
+                  writers={entries.flatMap(e => newWrite(e.key) && e.author ? [e.author] : [])}
+                  toggle={() => setOpened(was => ({...was,questions:!was.questions}))}>
+                  <div class="insert-at-top"><InsertPlace label="Add a question at the top" add={() => {
+                    const first = entries[0]?.body;
+                    useNote(part.key, first?.kind === 'question' && first.at || part.key,null);
+                  }}/></div>
+                  {writing && editing?.after === null && writing}
+                  {entries.map(e => <div key={e.key}>
+                    <div class="entry-with-join">{row(e,e.pictures,'part-entry')}
+                      <InsertPlace label={'Add a question after ' + e.name} add={() => useNote(part.key,
+                        e.body.kind === 'question' && e.body.at || part.key,e.key)}/>
+                    </div>
+                    {writing && editing?.after === e.key && writing}
+                  </div>)}
+                  {writing && editing?.after === undefined && writing}
+                </Section>;
+              })()}
               {(['note', 'picture', 'drawing', 'other'] as const).map((kind) => {
                 // “Inside a part”. Pen shapes belong beside freehand drawings. A newer pin keeps its words here too.
                 const kept = readingOrder(page.project_id,part.key,kind,pins.filter(i => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape')));

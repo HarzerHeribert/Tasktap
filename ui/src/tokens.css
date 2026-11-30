@@ -103,6 +103,9 @@
   --r2:6px;   /* host-drawn panels */
   --r3:10px;  /* bottom corners of sheets */
   --r4:20px;  /* the Composer's surface */
+  --entry-key-gap:6px; --entry-text-inset:30px; --entry-editor-inset:22px;
+  --entry-row-pad:9px; --entry-editor-pad:3px; --flow-name-pad:10px; --flow-head-overlap:-5px;
+  --part-section-space:28px; --flow-detail-space:14px;
   --hairline:1px; --optical-inset:2px;
   --r-tick:1px; --r-small:2px; --r-round:50%;
   --r-in:calc(var(--r4) - var(--sp3)); /* a control standing 12 px inside that surface */

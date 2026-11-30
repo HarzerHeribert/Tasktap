@@ -12,7 +12,7 @@ async function main() {
   fs.mkdirSync(out, { recursive: true });
   const app = await launch({
     exe: DEBUG,
-    fixture: true,
+    fixture: true, fixtureWindowOnly: true,
     width: 1200,
     height: 760,
     prefs: { setup_hidden: true, agent: 'fixture', agent_roles: {draw:'fixture',build:'fixture',challenge:'codex',check:'codex'} },

@@ -8,6 +8,61 @@ const { temporaryFolder } = require('./test-folder.cjs');
 const { planService } = require('./project-surface-check.cjs');
 const { scene, open, serve } = require('./motion-pages.cjs');
 
+// Compare actual rendered pixels. Invisible ground gives the same unmoving board without the pointer ink.
+async function checkDotPixels(page, ground, x, y) {
+  const clip = {x:Math.floor(x-86), y:Math.floor(y-86), width:172,height:172};
+  const sample = async () => (await page.screenshot({clip,scale:'css'})).toString('base64');
+  const lit = await sample();
+  await ground.evaluate(el => el.style.visibility='hidden');
+  const base = await sample();
+  await ground.evaluate(el => el.style.removeProperty('visibility'));
+  const result = await page.evaluate(async ({lit,base,cx,cy}) => {
+    async function pixels(encoded) {
+      const img=new Image();img.src='data:image/png;base64,'+encoded; await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);return ctx.getImageData(0,0,img.width,img.height).data;
+    }
+    const [on,off]=await Promise.all([pixels(lit),pixels(base)]);
+    let count=0,far=0,longest=0,run=0;
+    for(let y=0;y<172;y++) for(let x=0;x<172;x++) {
+      if(!x) run=0;
+      const at=(y*172+x)*4;
+      if(Math.abs(on[at]-off[at]) + Math.abs(on[at+1]-off[at+1]) + Math.abs(on[at+2]-off[at+2]) < 6) {run=0;continue;}
+      count++;
+      if(Math.hypot(x+.5-cx,y+.5-cy)>85) far++;
+      // A bloom would fill the spaces between dots.
+      longest=Math.max(longest,++run);
+    }
+    return {count,far,longest};
+  },{lit,base,cx:x-clip.x,cy:y-clip.y});
+  assert.ok(result.count>1 && result.count<1200 && !result.far && result.longest<=4,JSON.stringify(result));
+}
+
+async function canvasFields(browser,url,engine,width,out) {
+  const page=await require('./state-pictures.cjs').visit(browser,url,'pad','empty');
+  try {
+    await page.setViewportSize({width,height:820});
+    const canvas=page.getByLabel('Drawing canvas');
+    for (const [index,pen] of ['diamond','box','ellipse','text'].entries()) {
+      await page.locator('[data-pen="'+pen+'"]').click();
+      const point=await canvas.evaluate((el,index)=>{
+        const pos=new DOMPoint(160+index%2*265,120+Math.floor(index/2)*155).matrixTransform(el.getScreenCTM());
+        return {x:pos.x,y:pos.y};
+      },index);
+      await page.mouse.click(point.x,point.y);
+      const field=page.getByRole('textbox',{name:pen==='text'?'Drawing label':'Words in the shape'});
+      await field.fill(['Ready','Brew','Done','Tea timer'][index]);
+      if(pen!=='text') {
+        assert.equal(await field.getAttribute('placeholder'),null);
+        const tint=await field.evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).boxShadow]);
+        assert.deepEqual(tint,['rgba(0, 0, 0, 0)','none']);
+      }
+      if(out) await page.screenshot({path:path.join(out,engine+'-'+width+'-'+pen+'.png'),scale:'css'});
+      await field.press('Enter');
+    }
+  } finally {await page.context().close();}
+}
+
 async function check(core, temp, browser, engine, width, url, out) {
   const records = scene('busy');
   const id = records.ids.projects.cuegrid;
@@ -42,7 +97,14 @@ async function check(core, temp, browser, engine, width, url, out) {
     query:'?project='+id+'&tab=project',projectFixture:await core.connect()});
   page.setDefaultTimeout(5000);
   const shot = async name => {
-    if (out) await page.screenshot({path:path.join(out,engine+'-'+width+'-'+name+'.png'),scale:'css'});
+    if (!out) return;
+    const base=path.join(out,engine+'-'+width+'-'+name);
+    await page.screenshot({path:base+'.png',scale:'css'});
+    if (['selected-row','guide','change-row','divider','insert-row'].includes(name)) {
+      const section=await page.locator('section[data-tool=decision]').boundingBox();
+      const y=Math.max(39,Math.floor(section.y)-8), bottom=Math.min(710,Math.ceil(section.y+section.height)+8);
+      fs.writeFileSync(base+'.crop',width+'x'+Math.max(1,bottom-y)+'+0+'+y);
+    }
   };
   const button = name => page.getByRole('button',{name,exact:true});
   const nodes = page.locator('.flow-node');
@@ -63,7 +125,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     await board.waitFor();
     const ground = board.locator('.board-lit-dots');
     const rect = await board.boundingBox();
-    const x = rect.x + rect.width * .8, y = rect.y + rect.height * .75;
+    const x = Math.min(rect.x + rect.width * .8, width-87), y = rect.y + rect.height * .68;
     await page.mouse.move(x,y);
     await ground.waitFor();
     for (let i=0;i<3;i++) {
@@ -73,7 +135,10 @@ async function check(core, temp, browser, engine, width, url, out) {
         return [g.maskSize.split(',')[0],b.backgroundSize,g.maskPosition.split(',')[0],b.backgroundPosition,g.maskComposite];
       });
       assert.equal(grid[0],grid[1]);assert.equal(grid[2],grid[3]);assert.match(grid[4],/intersect/);
+      await checkDotPixels(page,ground,x,y);
       await shot('ground-'+i);
+      if (out) await page.screenshot({path:path.join(out,engine+'-'+width+'-ink-'+i+'.png'),
+        clip:{x:Math.floor(x-86),y:Math.floor(y-86),width:172,height:172},scale:'css'});
     }
     await page.emulateMedia({reducedMotion:'reduce'});await ground.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -100,6 +165,9 @@ async function check(core, temp, browser, engine, width, url, out) {
     await join.hover(); await shot('arrow'); await join.click(); await shot('insert-step');
     await keepStep('Warm cup','Warm the cup with a little water.');
     assert.deepEqual(await readOrder('step'),['Choose tea','Start timer','Warm cup','Pour water','Ring once']);
+      await nodes.nth(1).focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+      await page.getByRole('textbox',{name:'Step name'}).press('Escape');
+      await button('Add a step after Ring once').click();await page.getByRole('textbox',{name:'Step name'}).press('Escape');
     await nodes.last().focus();await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.className),'flow-arrow');
     await page.keyboard.press('Enter');
@@ -121,6 +189,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     await button('Add a decision after '+decisions[0]).hover();
     await shot('divider');await button('Add a decision after '+decisions[0]).click();
     await words.fill('Rinse the pot.');await words.press('Enter');await draft.waitFor({state:'detached'});
+    await button('Add a decision after '+decisions[0]).focus();await page.keyboard.press('Enter');await words.press('Escape');
+    await button('Add a decision at the top').click();await words.press('Escape');
     await section.locator('.section-toggle').focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
     await words.fill('Use filtered water.');await shot('insert-row');await words.press('Enter');await draft.waitFor({state:'detached'});
     assert.deepEqual(await readOrder('decision'),['Use filtered water.',decisions[0],'Rinse the pot.',...decisions.slice(1)]);
@@ -143,6 +213,16 @@ async function main() {
           const temp=temporaryFolder();const core=await planService(temp);
           try {await check(core,temp,browser,engine,width,server.url,out);}
           finally {await core.close();}
+          await canvasFields(browser,server.url,engine,width,out);
+          if (out) {
+            for (const screen of ['record','package','challenge','vision','part']) {
+              const page=await require('./state-pictures.cjs').visit(browser,server.url,screen,'one');
+              try {
+                await page.setViewportSize({width,height:820});
+                await page.screenshot({path:path.join(out,engine+'-'+width+'-'+screen+'.png'),scale:'css'});
+              } finally {await page.context().close();}
+            }
+          }
         }
       } finally {await browser.close();}
     }

@@ -304,7 +304,7 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
       })()}
       {labels.map((l, i) => <text key={i} data-label={i} x={l.x} y={l.y} fill={palette[l.color]}
         class={selected?.kind === 'label' && selected.index === i && !locked ? 'selected' : ''}>{l.text}</text>)}
-      {editing && !locked && <foreignObject x={Math.min(editing.x, 435)} y={Math.max(0, editing.y - 26)} width="200" height="40">
+      {editing && !locked && <foreignObject x={Math.min(editing.x, 576)} y={Math.max(0, editing.y - 26)} width={640 - Math.min(editing.x, 576)} height="40">
         <input ref={input} class="label-editor" aria-label="Drawing label" placeholder="Label" style={{color: palette[editing.color]}}
           value={editing.text} onInput={e => edit({ ...editing, text: e.currentTarget.value })}
           onBlur={save} onKeyDown={e => {

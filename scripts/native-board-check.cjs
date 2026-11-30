@@ -14,6 +14,7 @@ async function main() {
   const app = await launch({
     exe,
     isolated: true,
+    fixtureWindowOnly: contentOnly,
     fixture: process.argv.includes('--debug'),
     width: 1280,
     height: 800,

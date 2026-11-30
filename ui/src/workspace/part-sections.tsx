@@ -52,8 +52,6 @@ export function FlowPicture({ steps, selected, select, edit, fresh, after, nameF
               const nodes = [...event.currentTarget.closest('.flow-picture')!.querySelectorAll<HTMLButtonElement>('.flow-node')];
               const target = nodes[Math.max(0, Math.min(nodes.length - 1, nodes.indexOf(event.currentTarget) + direction))]!;
               select(target.dataset.step!); target.focus();
-            } else if (event.key === 'Enter' && selected === step.key) {
-              event.preventDefault(); edit(step);
             }
           }}>
           <AuthorMark author={step.author} fresh={fresh(step.key)}/><strong>{step.name}</strong><span class="entry-end"/>

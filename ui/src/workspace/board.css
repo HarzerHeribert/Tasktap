@@ -431,9 +431,7 @@
   box-sizing: border-box;
   padding: var(--sp1);
   border: 0;
-  border-bottom: 1px solid var(--line2);
-  border-radius: 0;
-  background: var(--bg);
+  background: transparent;
   color: var(--fg);
   font: var(--f-label);
   text-align: center;

@@ -3,8 +3,8 @@
 // it, with that writer's mark. Open points belong to the agent that drew the part; nothing is owed by the person and
 // nothing is amber. The person may start a challenge with the tool, step in on any point, or add a point of their own.
 // The watched plan carries points back to the open part even when another window or an agent started the run.
-import {LiveMarks, LivePlaces} from './live-work.tsx';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import {LiveMarks} from './live-work.tsx';
+import { useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, SeenWrite, PointAction } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
@@ -87,8 +87,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
     if (observed) void act({do:'revise',point:point.id,expected:observed,resolution:next});
   };
   const place='challenge:'+part.key;
-  const working=useContext(LivePlaces).has(place);
-  if (!requested && !points.length && !view?.reviewed && !run && !working) return null;
+  if (!requested && !points.length) return null;
   const challenger = run?.agent ?? points.at(-1)?.agent ?? view?.reviewer;
   const latest = [points.at(-1)?.id,view?.reviewed].filter((id):id is string=>!!id).sort().at(-1);
   const date = latest && new Date(parseInt(latest.replaceAll('-','').slice(0,12),16));
@@ -131,7 +130,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
         <div class="challenge-reply" data-open={!settled || undefined}>
           {answerer && <Who author={answerer}/>}
           {settled ? <button type="button" class="challenge-result" aria-expanded={expanded} disabled={busy} title={settled} onClick={toggle}>{settled}</button>
-            : <span class="challenge-result">Open</span>}
+            : <span class="challenge-result">Open</span>}<span class="entry-end"/>
         </div>
         {expanded && <div class="challenge-detail">
           {compared && !stale && <section class="edit-comparison" aria-label="Current wording">

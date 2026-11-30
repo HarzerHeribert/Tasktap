@@ -153,6 +153,7 @@ jobs:
         run: |
           node scripts/tools-check.cjs
           node scripts/tools-check.cjs --webkit
+          node scripts/part-view-check.cjs
       - name: A second agent challenges a part and tries an assumption
         run: |
           node scripts/challenge-check.cjs

@@ -111,7 +111,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         root?.querySelector<HTMLElement>('.path-up,.stage-line button'))?.focus({preventScroll:true});
     }
   }, [editing?.key, editing?.body.kind, editing?.field, !!editing]);
-  const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); edit(entry); };
+  const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); if (!entry.key) choose(''); edit(entry); };
   const stopEditing = () => { if (editing) opener.current = { key: editing.key || selected, field: editing.field }; say(''); edit(null); };
   useEffect(() => reader.listen(), [reader]);
   // Section 4 of the owner's first try: one key puts the caret into the Composer from anywhere in the project pane
@@ -141,7 +141,14 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     catch (e) { say(e instanceof Error ? e.message : String(e)); }
     finally { locked.current = false; setBusy(''); }
   };
+  const focusPath = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusPath.current) return;
+    focusPath.current = false;
+    scroller.current?.querySelector<HTMLElement>('.path-up,.project-board')?.focus({preventScroll:true});
+  },[reader.review, challenge]);
   const to = (place?: string) => {
+    focusPath.current = true;
     setChallenge('');
     setHistorical(undefined);
     reader.review = place;
@@ -205,6 +212,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     if (!page) return;
     const keys = !visitPlace ? [] : visitPlace === 'vision' ? ['purpose', 'vision/for-whom', 'vision/done-when', 'vision/left-out'] : [
       part!.key, ...elements.filter((e) => onPart(e, part!.key, page.items)).map((e) => e.key),
+      ...(page.challenges ?? []).filter(p => p.part === part!.key).map(p => 'challenge/' + p.id),
       ...(page.board ?? []).filter((i) => i.part === part!.key).map((i) => i.key),
     ];
     const writes = reader.acknowledge(keys);
@@ -215,8 +223,12 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     });
   }, [visitPlace, page?.rev, page?.unseen?.length]);
   /** The newest write still shown as new at this entry: the core's unseen one, or one this visit acknowledged. */
-  const newWrite = (key: string) => reader.newWrites(key).at(-1) ?? visit.writes.get(key);
+  const newWrite = (key: string) => {
+    if ((get(key)?.author ?? page?.board?.find(i => i.key === key)?.pin?.author)?.kind === 'person') return undefined;
+    return reader.newWrites(key).at(-1) ?? visit.writes.get(key);
+  };
   const select = (key: string) => {
+    if (editing) edit(null);
     choose(key);
     const writes = key ? reader.acknowledge([key]) : [];
     if (writes.length) {
@@ -236,11 +248,12 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       if (at !== document.body && (!scroller.current?.contains(at) || at.closest('input,textarea,[contenteditable=true],.xterm,[role=menu],.project-board,.tool-tray'))) return;
       const entry = page?.items.find((i) => i.element.key === selected)?.element;
       if (event.key === 'Enter' && at.closest('button')) return;
-      if (!entry || !scroller.current?.getClientRects().length) return;
-      const fresh = newWrite(entry.key);
+      if (!scroller.current?.getClientRects().length) return;
+      const fresh = newWrite(selected);
+      if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); return; }
+      if (!entry) return;
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(entry, entry.key === part?.key ? 'text' : undefined); }
       else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && entry.body.kind !== 'purpose') { event.preventDefault(); void remove(entry); }
-      else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
@@ -278,7 +291,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   /** Note in a part's rail: a question or mark at the selected entry, or a note pinned to the part. */
   const useNote = (at: string, entry?: string, after?: string | null) => entry
-    ? startEditing({ key: '', body: { kind: 'question', at: entry, answers: [] }, name: '', text: '', rev: page.rev })
+    ? startEditing({ key: '', body: { kind: 'question', at: entry, answers: [] }, name: '', text: '', rev: page.rev, after })
     : startEditing({ key: '', body: { kind: 'decision', at }, name: '', text: '', rev: page.rev, field: 'note', after });
   const save = (form: Entry) => run(form.key || 'new', async () => {
     if (form.field === 'note' || form.pin) return saveNote(form);
@@ -430,7 +443,6 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} fresh={!!fresh} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
-    const questions = part ? elements.filter((q) => q.body.kind === 'question' && q.body.at === e.key) : [];
     return <div key={e.key} data-element={e.key} class={'plan-row' + (summary ? ' summary-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
       <LiveMarks at={e.key}/>
       <button type="button" class="plan-line" tabIndex={0} title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
@@ -438,7 +450,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         onKeyDown={keys}>
         <span class="mark-column"><AuthorMark author={e.author} fresh={!!fresh}/></span>
         <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && ['state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : e.text) : e.name}</span>
-        <span class="entry-end">{!partHeading && <ChallengeCount count={pointCount}/>}</span>
+        <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end"/></span>
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>
         {!readsAsSentence && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
@@ -459,8 +471,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         <TakeBackKey project={project} write={fresh} name={e.name}/>
         <WhatChanged project={project} write={fresh} now={e.text}/></>}
       </div>}
-      {questions.map((q) => row(q))}
-      {adding('question', e.key)}
+
     </div>;
   }
   const of = (kind: ElementBody['kind']) => elements.filter((e) => e.body.kind === kind);

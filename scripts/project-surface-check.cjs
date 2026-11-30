@@ -222,7 +222,7 @@ async function main() {
     await page.locator('section[data-tool=package] .section-toggle').click();
     await page.locator('section[data-tool=package] .plan-line').first().click();
     await page.getByRole('button',{name:'Open package',exact:true}).click();
-    await page.getByText(/Four workers can start the first wave/).first().waitFor();
+    await page.locator('.package-browser').getByText(/Four workers can start the first wave/).first().waitFor();
     await page.keyboard.press('Escape');
     await page.locator('.part-worktable .part-purpose').waitFor();
     await page.keyboard.press('Escape');
@@ -239,8 +239,9 @@ async function main() {
     await picture('flow');
     await require('./surface-inventory.cjs')(page, 'full-written');
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).unseen.some((u) => u.at === legacy.edit.element.key), 'the opened part to be seen');
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await page.locator('.flow-node[aria-pressed=true]').press('Escape');
+    await written.waitFor({state:'detached'});
+    await page.locator('.path-up').click();
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Edit Purpose').click();
     await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('A plan edited in the Project tab.');
@@ -266,7 +267,7 @@ async function main() {
     // Package 28 and lead's decisions 2 and 11. An agent outside a Tasktap terminal writes a decision: the decision
     // holds at once, is credited to the named agent, stands under Record's Decisions, and its line takes it back.
     const { execFileSync } = require('node:child_process');
-    const outside = { ...process.env };
+    const outside = { HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home'), PATH: process.env.PATH };
     for (const name of ['TASKTAP_SOCKET', 'TASKTAP_TOKEN', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE']) delete outside[name];
     const said = execFileSync(core.exe, ['project', '--as', 'codex', 'decide', '--at', 'Purpose', 'Decide from an agent.'], { cwd: projectRoot, env: outside, encoding: 'utf8' });
     assert.match(said, /^Wrote .+ \(decided\/[^)]+\)\.\n$/);

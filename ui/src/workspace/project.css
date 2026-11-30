@@ -12,7 +12,7 @@
 .plan-parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp2)}
 @container(max-width:600px){.plan-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:340px){.plan-parts{grid-template-columns:1fr}.project-page article{padding:var(--sp3)}}
-.part-card,.plan-look,.plan-picture,.plan-editor{background:var(--fill);border-radius:var(--r2);border:1px solid var(--line);padding:var(--sp2) var(--sp3);text-align:left;min-width:0}
+.part-card,.plan-look,.plan-picture{background:var(--fill);border-radius:var(--r2);border:1px solid var(--line);padding:var(--sp2) var(--sp3);text-align:left;min-width:0}
 .part-card,.plan-look{box-shadow:inset 0 1px 0 var(--line2)}
 .part-card{min-height:56px}
 .part-card:hover,.plan-line:hover,.plan-look:hover{background:var(--hover)}
@@ -33,7 +33,6 @@
 .plan-picture figcaption{grid-column:1/-1}
 .plan-fields dt{font:var(--f-section);color:var(--fg2);margin:var(--sp2) 0}
 .plan-fields dd{margin:0}
-.plan-editor{margin:var(--sp4) 0}
 .plan-back{margin-top:var(--sp3)}
 /* “The workspace”: on a second screen only the plan's changing rows move. */
 :root.inactive .win:has(.project-page) :not(.project-page,.project-page *),
@@ -106,10 +105,6 @@
 .part-back{border-radius:var(--r1);padding:var(--sp1)}
 .part-purpose .plan-line{padding:0;font:var(--f-small);color:var(--fg2)}
 .part-purpose{margin-bottom:var(--sp4)}
-.part-heading~section[aria-label="States"]>div,.part-heading~section[aria-label="Screen drawings"]>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--sp3)}
-.part-heading~section>div>.plan-add{justify-self:start;grid-column:1/-1}
-.part-heading~section[aria-label="Decisions"] .plan-line{padding-left:0}
-.part-heading~section:not(.registry) .plan-row p{color:var(--fg2)}
 .package-browser{margin-top:var(--sp4);grid-template-columns:minmax(138px,23%) minmax(0,1fr);gap:var(--sp5)}
 .package-browser nav{padding-right:var(--sp3)}
 .package-browser nav .plan-line strong{font:var(--f-label)}
@@ -124,8 +119,6 @@
 .package-picture img{border:0}
 .package-compare:has(.package-picture){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .package-result-title{margin:0 0 var(--sp3)}
-.project-page article:has(.plan-editor){max-width:760px}
-.project-page .plan-editor{background:none;border:0;padding:0;margin:0}
 .editor-field{margin:var(--sp3) 0}
 .editor-field h3{margin:0 0 var(--sp1)}
 .registry{margin-top:var(--sp5);border-top:1px solid var(--line);padding-top:var(--sp2)}
@@ -358,8 +351,7 @@
 
 .part-face .face-art:has([data-sign=failed]) { height:auto; min-height:0; }
 
-/* “Realignment” (2026-11-28). A writer's mark stands before what it wrote; the new sign after it. Rows are selected
-   in place, and their situational keys (Take back, What changed) stand on the selected row only. */
+/* A writer’s mark lights up on a new entry. Its change controls belong to the selected row. */
 .author-mark{display:inline-flex;align-items:center;flex:none;color:var(--fg2);font:var(--f-small)}
 .author-mark .amark{width:14px;height:14px}
 .board-card strong .author-mark{margin-inline-end:var(--sp1);vertical-align:-2px}
@@ -404,14 +396,14 @@
 
 /* Each sentence has the same gutter, including sentences written by the person. */
 .project-page article:has(.part-worktable){max-width:1040px}
-.project-page .part-body{--text-inset:30px}
+.project-page .part-body{--text-inset:var(--entry-text-inset)}
 .part-worktable.fresh{grid-template-columns:minmax(0,1fr)}
-.part-worktable .part-section{margin-top:28px}
+.part-worktable .part-section{margin-top:var(--part-section-space)}
 .project-page .plan-row{padding:0}
 .project-page .plan-row .plan-row{margin-inline-start:0}
 .project-page .plan-row>.plan-line,.pin-line,.section-toggle,.part-tool-heading:not(:has(.section-toggle)){
-  display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;align-items:start;
-  width:100%;box-sizing:border-box;text-align:left;padding:9px 8px 9px 6px;
+  display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:var(--sp2);align-items:start;
+  width:100%;box-sizing:border-box;text-align:left;padding:var(--entry-row-pad) var(--sp2) var(--entry-row-pad) var(--entry-key-gap);
 }
 .plan-line .sentence,.pin-line{font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
 .project-page .part-purpose .sentence{font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
@@ -419,13 +411,13 @@
 .mark-column{display:grid;place-items:center;width:16px;height:1lh;min-width:0}
 .author-mark{color:var(--writer-seen);line-height:1}
 .author-mark[data-new]{color:var(--writer-new);filter:drop-shadow(0 0 4px var(--writer-glow))}
-.entry-end,.section-end{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
+.row-trailing,.entry-end,.section-end{display:inline-flex;align-items:center;justify-content:flex-end;gap:var(--sp2)}
 .entry-end:empty{width:0}
 .part-body .part-tool-heading{margin:0;min-height:34px}
-.section-toggle,.part-tool-heading:not(:has(.section-toggle)){align-items:center;min-height:34px;padding-block:6px;font:var(--f-section);color:var(--fg2)}
+.section-toggle,.part-tool-heading:not(:has(.section-toggle)){align-items:center;min-height:34px;padding-block:var(--entry-key-gap);font:var(--f-section);color:var(--fg2)}
 .section-toggle:hover{background:var(--flow-fill)}
 .section-toggle .tool-drawing,.part-tool-heading>.tool-drawing{width:16px;height:16px}
-.section-count{margin-left:6px}
+.section-count{margin-left:var(--entry-key-gap)}
 .section-chevron{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4}
 .section-toggle[aria-expanded=true] .section-chevron{transform:rotate(90deg)}
 .part-section[data-tool]{--join-color:var(--fg2)}
@@ -434,44 +426,44 @@
 .part-section[data-tool=package]{--join-color:var(--tool-package)}
 .part-section[data-tool=look]{--join-color:var(--tool-look)}
 .entry-with-join,.insert-at-top{position:relative}
-.flow-picture{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));row-gap:16px}
+.flow-picture{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));row-gap:var(--sp4)}
 .flow-cell{display:flex;align-items:center;min-width:0}
-.flow-node,.flow-name{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 10px;border-radius:var(--r2);font:var(--f-label)}
-.flow-node{display:flex;align-items:center;gap:8px;text-align:left;background:var(--flow-fill);box-shadow:inset 0 0 0 1px var(--flow-edge)}
+.flow-node,.flow-name{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 var(--flow-name-pad);border-radius:var(--r2);font:var(--f-label)}
+.flow-node{display:flex;align-items:center;gap:var(--sp2);text-align:left;background:var(--flow-fill);box-shadow:inset 0 0 0 1px var(--flow-edge)}
 .flow-node strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .flow-node:hover{background:var(--entry-key)}
 .flow-node[aria-pressed=true]{background:var(--sel);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-flow) 75%,transparent)}
-.flow-arrow{position:relative;display:flex;align-items:center;flex:0 0 40px;box-sizing:border-box;height:44px;padding:0 3px;color:var(--tool-flow)}
+.flow-arrow{position:relative;display:flex;align-items:center;flex:0 0 40px;box-sizing:border-box;height:44px;padding:0 var(--entry-editor-pad);color:var(--tool-flow)}
 .insert-line{height:1px;flex:1;background:currentColor;opacity:.5}
-.arrow-head{width:6px;height:8px;margin-left:-5px;fill:none;stroke:currentColor;stroke-width:1.2}
-.insert-plus{position:absolute;display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;border-radius:50%;box-shadow:inset 0 0 0 1px currentColor;background:var(--bg);font:var(--f-small)}
+.arrow-head{width:6px;height:8px;margin-left:var(--flow-head-overlap);fill:none;stroke:currentColor;stroke-width:1.2}
+.insert-plus{position:absolute;display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;border-radius:var(--r-round);box-shadow:inset 0 0 0 1px currentColor;background:var(--bg);font:var(--f-small)}
 .flow-arrow .insert-plus{left:50%;top:50%;transform:translate(-50%,-50%)}
 .flow-arrow .insert-plus,.flow-arrow[data-end]>*{opacity:0}
 .flow-picture:is(:hover,:focus-within) .flow-arrow[data-end] :is(.arrow-head,.insert-line){opacity:.55}
 .flow-arrow:is(:hover,:focus-visible) .insert-plus{opacity:1}
-.row-insert{position:absolute;z-index:2;left:0;right:0;bottom:-6px;height:13px;width:100%;display:flex;align-items:center;padding-left:30px;color:var(--join-color)}
+.row-insert{position:absolute;z-index:var(--layer-bar);left:0;right:0;bottom:-6px;height:13px;width:100%;display:flex;align-items:center;padding-left:var(--entry-text-inset);color:var(--join-color)}
 .row-insert .insert-plus{left:6px}
 .row-insert>*{opacity:0}
 .row-insert:is(:hover,:focus-visible)>*{opacity:1}
-.part-flow>.plan-row,.part-flow>.entry-editor{margin-top:14px;border-block:1px solid var(--line)}
-.project-page .row-keys,.entry-editor .plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.project-page .row-keys{margin:0;padding:3px 6px 6px 30px}
-.project-page :is(.row-keys,.entry-editor,.package-editor) .btn{display:inline-flex;align-items:center;gap:8px;min-height:24px;padding:0 8px;border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
+.part-flow>.plan-row,.part-flow>.entry-editor{margin-top:var(--flow-detail-space);border-block:1px solid var(--line)}
+.project-page .row-keys,.entry-editor .plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--entry-key-gap)}
+.project-page .row-keys{margin:0;padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-key-gap) var(--entry-text-inset)}
+.project-page :is(.row-keys,.entry-editor,.package-editor) .btn{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
 .project-page :is(.row-keys,.entry-editor,.package-editor) .btn:hover{background:var(--flow-edge)}
-.entry-editor{display:flex;flex-wrap:wrap;align-items:start;gap:6px;padding:3px 6px 3px 22px}
-.entry-editor :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;font:inherit}
+.entry-editor{display:flex;flex-wrap:wrap;align-items:start;gap:var(--entry-key-gap);padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-editor-pad) var(--entry-editor-inset)}
+.entry-editor :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;padding:var(--entry-key-gap) var(--sp2);font:inherit}
 .entry-editor textarea{flex:1 1 320px;min-height:30px;field-sizing:content;resize:none}
 .entry-editor .plan-actions{margin:0}
 .entry-editor .plan-actions .btn{min-height:30px}
 .entry-editor .edit-comparison,.entry-editor [role=alert]{width:100%}
 .entry-editor input.entry-name{font:var(--f-label)}
 .part-pin:has(.pin-line){display:block;padding:0}
-.vision-line .vision-value:has(.mark-column),.brief-lines .brief-name:has(.mark-column){display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:baseline}
-.record-who{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px}
+.vision-line .vision-value:has(.mark-column),.brief-lines .brief-name:has(.mark-column){display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:var(--sp2);align-items:baseline}
+.record-who{display:grid;grid-template-columns:16px minmax(0,1fr);gap:var(--sp2)}
 .record-who .mark-column{overflow:visible}
 .entry-title{display:block;color:var(--fg2);font:var(--f-small)}
 .summary-row.selected{display:flex;align-items:start;flex-wrap:wrap;background:var(--field-fill)}
 .summary-row.selected>.plan-line{flex:1 1 320px;background:transparent}
-.summary-row.selected>.row-keys{padding-block:6px;padding-inline-end:6px}
+.summary-row.selected>.row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
 .summary-row.selected>:not(.plan-line,.row-keys){flex-basis:100%}
-.flow-picture input.flow-name:focus{outline:none}
+.part-worktable .part-flow{margin-top:var(--sp6)}

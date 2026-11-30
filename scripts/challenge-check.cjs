@@ -210,7 +210,8 @@ async function check() {
           Math.ceil((r.width + 16)*scale), Math.ceil((r.height + 20)*scale));
         return region.data.some((value,index) => index % 4 === 3 && value > 0);
       }, null, {polling:'raf', timeout:30000}),
-      key('Challenge changes').click(),
+      // The reading ends in the stage mark above the conversation. Bring the mark into view to observe its burst.
+      key('Challenge changes').click().then(() => page.locator('.part-stage').scrollIntoViewIfNeeded()),
     ]);
     await until('Tested after just the changed entry',async()=>(await stage()).tested);
     const second=(await view()).reviewed;

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { launch, DEBUG, root } = require('./app-driver.cjs');
 
 async function check() {
-  const app = await launch({ exe: DEBUG, fixture: true, prefs:{motion_ambient:"still"} });
+  const app = await launch({ exe: DEBUG, fixture: true, fixtureWindowOnly: true, prefs:{motion_ambient:"still"} });
   const ask = (expr) => app.ask('workspace', expr);
   const wait = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
   const press = (name) =>

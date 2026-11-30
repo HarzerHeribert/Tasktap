@@ -219,23 +219,27 @@ async function main() {
     await picture('project', resting);
     await resting.context().close();
     await page.locator('[data-part="part/core"]').dblclick();
-    await page.locator('.part-package').first().click();
+    await page.locator('section[data-tool=package] .section-toggle').click();
+    await page.locator('section[data-tool=package] .plan-line').first().click();
+    await page.getByRole('button',{name:'Open package',exact:true}).click();
     await page.getByText(/Four workers can start the first wave/).first().waitFor();
     await page.keyboard.press('Escape');
-    await page.getByRole('heading',{name:'Project path'}).getByRole('button',{name:'Core'}).waitFor();
+    await page.locator('.part-worktable .part-purpose').waitFor();
     await page.keyboard.press('Escape');
     // The converted entry stands in the part's flow as an ordinary row with Codex's mark. Opening the part tells the
     // core that this device has seen the entry (lead's decision 1).
     await page.locator('[data-part="part/project-surface"]').dblclick();
+    await page.locator('[data-step="' + legacy.edit.element.key + '"]').click();
     const written = page.locator('[data-element="' + legacy.edit.element.key + '"]');
     await written.getByText(legacy.edit.element.text).waitFor();
     assert.ok(await written.evaluate((el) => /Codex/.test(el.innerText + ' ' + [...el.querySelectorAll('[aria-label],[title]')].map((n) => n.getAttribute('aria-label') ?? n.title).join(' '))), 'the entry names its agent');
     assert.equal(await page.locator('.plan-proposal, [data-proposal]').count(), 0, 'nothing on the page is a proposal');
-    for (const word of ['Take', 'Leave', 'Change proposal', 'Agree', 'Point', 'Decide', 'Try']) assert.equal(await button(word).count(), 0, word + ' stands on the part');
+    for (const word of ['Take', 'Leave', 'Change proposal', 'Agree', 'Point', 'Decide', 'Try']) assert.equal(await page.locator('.row-keys,.part-heading').getByRole('button',{name:word,exact:true}).count(), 0, word + ' stands on the part');
     await page.getByRole('region', {name:'Flow', exact:true}).waitFor();
     await picture('flow');
     await require('./surface-inventory.cjs')(page, 'full-written');
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).unseen.some((u) => u.at === legacy.edit.element.key), 'the opened part to be seen');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Edit Purpose').click();
@@ -293,9 +297,9 @@ async function main() {
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
     execFileSync(core.exe,['project','--as','codex','part','Delivery','--says','Delivery publishes the result.'],{cwd:projectRoot,env:outside});
     await page.locator('[data-part="part/delivery"]').waitFor();
-    const arrived = page.locator('[data-part="part/delivery"] [data-sign="arrived"]');
+    const arrived = page.locator('[data-part="part/delivery"] .author-mark[data-new]');
     await arrived.waitFor();
-    assert.equal(await arrived.evaluate(el => getComputedStyle(el,'::after').animationName),'arrived');
+    assert.match(await arrived.getAttribute('aria-label'),/Codex.*new/);
     assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.ok(await focused(), 'file change kept the terminal keyboard');
     await projectTab.hover();

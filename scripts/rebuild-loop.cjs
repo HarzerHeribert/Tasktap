@@ -327,7 +327,12 @@ async function record() {
     await page.getByLabel('Already settled').fill('The green box shows the parts.');
     await page.getByLabel('Reuse').fill('The agreed Project surface drawing.');
     await button('Save').click();
-    await page.locator('.part-package').filter({hasText:'Project key'}).click();
+    {
+      const packages = page.locator('section[data-tool=package]');
+      await packages.locator('.section-toggle').click();
+      await packages.locator('.plan-line').filter({hasText:'Project key'}).click();
+      await packages.locator('.open-package').click();
+    }
     await button('Mark ready').click();
     await shot('package');
     await button('Build').click();
@@ -386,7 +391,12 @@ async function record() {
     await page.locator('[role=tab][data-id=project]').click();
     if (await page.locator('[data-part="part/project-surface"]').isVisible())
       await page.locator('[data-part="part/project-surface"]').dblclick();
-    if (await page.locator('.part-package').count()) await page.locator('.part-package').filter({hasText:'Project key'}).click();
+    if (await page.locator('section[data-tool=package] .section-toggle').count()) {
+      const packages = page.locator('section[data-tool=package]');
+      await packages.locator('.section-toggle').click();
+      await packages.locator('.plan-line').filter({hasText:'Project key'}).click();
+      await packages.locator('.open-package').click();
+    }
     await report.waitFor();
     await report.locator('.package-picture img').waitFor();
     const returnedDrawing = fs.readFileSync(path.join(folder, 'project-key.svg'), 'utf8');

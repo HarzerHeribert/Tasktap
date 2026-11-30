@@ -190,7 +190,7 @@ cases.pad = async (browser,url) => {
     await page.getByRole('button',{name:'Add colour',exact:true}).first().click();
     const field = page.getByRole('textbox',{name:'Colour as hex'});
     assert.equal(await first(), before, 'Opening Add colour leaves the colours where they were at '+width);
-    assert.notEqual(await field.evaluate(el => getComputedStyle(el).borderBottomStyle),'none','The colour field is a row with a hairline');
+    assert.match(await field.evaluate(el => getComputedStyle(el).boxShadow),/inset/,'The colour field has a soft inset edge');
     assert(await page.getByRole('slider',{name:'Hue'}).isVisible(), 'Add colour opens the app\'s own hue bar, no system dialog');
     // “The drawing bar”: one flat ground, the shape keys drawn, three weights.
     const bar = await page.locator('.scratch-bar .drawing-bar').evaluate(el => ({
@@ -360,7 +360,7 @@ cases.conflicts = async (browser,url) => {
       return (name,args) => name==='plan.read' && args.since!=null ? new Promise(resolve => revision = resolve) : undefined;
     });
     const button = name => page.getByRole('button',{name,exact:true});
-    const fieldName = screen === 'vision' ? 'Done when' : screen === 'editor' ? 'Sentence' : 'Outcome';
+    const fieldName = screen === 'vision' ? 'Done when' : screen === 'editor' ? 'Description' : 'Outcome';
     const key = screen === 'vision' ? 'vision/done-when' : screen === 'editor' ? 'part/timer' : 'package/timer';
     // “Realignment”, decision 9: the sentence is edited in place by a double-click; the Change key is gone.
     if (screen === 'editor') await page.locator('[data-element="part/timer"] .plan-line').dblclick();
@@ -472,9 +472,9 @@ cases.project = async (browser,url) => {
   await blank.context().close();
   const part = await visit(browser,url,'part','many');
   if (!before) {
-    // “Realignment”, rule 6: the open challenge count is a fact in the Challenge tool's colour, not amber.
-    const sign=part.locator('.part-tool-heading [data-sign=challenge-point]').first();
-    assert((await sign.boundingBox()).width <= 8);
+    const heading=part.locator('section[data-tool=challenge] .section-toggle');
+    assert.equal(await heading.getAttribute('aria-expanded'),'false');
+    assert(Number(await heading.locator('.section-count').innerText()) > 0);
   }
   await part.context().close();
   const look = await visit(browser,url,'look','many');

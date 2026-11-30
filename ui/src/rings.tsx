@@ -115,7 +115,7 @@ export function AgentList({ signIn, weights }: { signIn?: (row:HTMLButtonElement
       {all.length > FIND_FROM && (
         <label class="cap-find">
           <I n="search" />
-          <input id="agent-find" autocomplete="off" spellcheck={false} aria-label="Find an agent" placeholder="Find an agent" value={cap.findAgent}
+          <input id="agent-find" autocomplete="off" spellcheck={false} aria-label="Find an agent" placeholder="Agent" value={cap.findAgent}
             onInput={(e) => ((cap.findAgent = e.currentTarget.value), redraw())} />
         </label>
       )}

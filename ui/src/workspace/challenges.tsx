@@ -5,15 +5,16 @@
 // The watched plan carries points back to the open part even when another window or an agent started the run.
 import {LiveMarks, LivePlaces} from './live-work.tsx';
 import { useContext, useEffect, useState } from 'preact/hooks';
-import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, PointAction } from '../../../core/proto/protocol.ts';
+import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, SeenWrite, PointAction } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
-import { ChallengeCount, Failed, Working, Loading } from '../signs/index.tsx';
+import { Failed, Working, Loading } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { cap } from '../capture.tsx';
 import { focusSession, openPad } from './model.ts';
 import { changeChallenge } from './plan-reader.ts';
-import { authorName } from './authored.tsx';
+import { Section } from './part-sections.tsx';
+import { AuthorMark, authorName } from './authored.tsx';
 import './challenges.css';
 
 // The agent cannot predict how many points it will find. Show its actual elapsed time when the wait becomes long,
@@ -46,13 +47,14 @@ function resolutionWords(value?: ChallengePoint['resolution']) {
   return value?.state === 'answered' ? value.words : value?.state === 'aside' ? value.reason : '';
 }
 /** A writer in the conversation: the agent's product mark and name, the helper by its word, the person as You. */
-function Who({ author }: { author?: PlanAuthor | null }) {
+function Who({ author, fresh }: { author?: PlanAuthor | null; fresh?: boolean }) {
   if (!author) return null;
   return <span class="thread-who" title={authorName(author)}>
-    {author.kind === 'agent' && <Glyph agent={author.agent} size={14}/>}<span>{authorName(author)}</span>
+    <AuthorMark author={author} fresh={fresh}/>
   </span>;
 }
-export function Challenges({page,part,requested,hinted,addPoint,select}: {page:PlanPage;part:PlanElement;requested:boolean;hinted?:boolean;addPoint?:()=>void;select?:(key:string)=>void}) {
+export function Challenges({page,part,requested,addPoint,select,newWrite}: {page:PlanPage;part:PlanElement;requested:boolean;newWrite?:(key:string)=>SeenWrite|undefined;addPoint?:()=>void;select?:(key:string)=>void}) {
+  const [expandedSection, expandSection] = useState(false);
   const [view, show] = useState<ChallengeView>();
   const [error, say] = useState('');
   const [busy, wait] = useState(false);
@@ -63,7 +65,6 @@ export function Challenges({page,part,requested,hinted,addPoint,select}: {page:P
   const [compared, compare] = useState(false);
   const [observed, observe] = useState<ChallengePoint['resolution']>();
   const points = (page.challenges ?? []).filter(p => p.part === part.key);
-  const open = points.filter(p => p.resolution.state === 'open').length;
   const run = view?.running ? records.thoughts.get(view.running) : undefined;
   useEffect(() => {
     if (!serves('challenge.read') || !part.key) return;
@@ -98,14 +99,13 @@ export function Challenges({page,part,requested,hinted,addPoint,select}: {page:P
     ? points.some(p=>p.id===view.trial && p.resolution.state==='tried') : view?.reviewed===run.id)));
   // The drawer answers open points: the agent credited on the part.
   const drawer: PlanAuthor | undefined = part.author ?? undefined;
-  return <section class="part-section challenge-section" aria-label="Challenges" data-tool="challenge" data-hinted={hinted || undefined}>
-    <LiveMarks at={place}/>
-    <h2 class="part-tool-heading"><Drawing name="challenge"/>Challenges
-      <ChallengeCount count={open} open/>
-      {challenger && <span class="challenge-who" title={agentName(challenger)}>
-        <Working active={!!active}><span><Glyph agent={challenger} size={14}/></span></Working>
-        {agentName(challenger)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>}
-    </h2>
+  return <Section tool="challenge" name="Challenges" count={points.length} open={requested || expandedSection}
+    toggle={requested ? undefined : () => expandSection(!expandedSection)}
+    writers={points.flatMap(p => newWrite?.('challenge/' + p.id) ? [{kind:'agent',agent:p.agent}] : [])}>
+    <div class="challenge-section"><LiveMarks at={place}/>
+    {challenger && <span class="challenge-who" title={agentName(challenger)}>
+      <Working active={!!active}><span><Glyph agent={challenger} size={14}/></span></Working>
+      {agentName(challenger)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>}
     {points.length > 0 && <ol class="challenge-thread" aria-label={'Challenge points on ' + part.name}>{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
       const stale = expanded && !!observed && JSON.stringify(observed)!==JSON.stringify(point.resolution);
@@ -124,9 +124,9 @@ export function Challenges({page,part,requested,hinted,addPoint,select}: {page:P
       const answerer = point.resolved_by ?? (settled ? undefined : drawer);
       return <li class="challenge-point" key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
-          <Who author={{kind:'agent',agent:point.agent}}/>
+          <Who author={{kind:'agent',agent:point.agent}} fresh={!!newWrite?.('challenge/' + point.id)}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>
-          <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button>
+          <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button><span class="entry-end"/>
         </div>
         <div class="challenge-reply" data-open={!settled || undefined}>
           {answerer && <Who author={answerer}/>}
@@ -164,6 +164,6 @@ export function Challenges({page,part,requested,hinted,addPoint,select}: {page:P
       {(view?.changed !== false || failed) && <button class="btn" disabled={busy} onClick={()=>void act({do:'start',part:part.key})}>{view?.reviewed?'Challenge changes':'Challenge part'}</button>}
       {addPoint && <button class="btn" disabled={busy} onClick={addPoint}>Add a point</button>}
     </div>}
-    {requested && !open && view?.reviewed && !view.changed && !active && <p role="status">{part.name} has no open challenges.</p>}
-  </section>;
+    {requested && !points.some(p => p.resolution.state === 'open') && view?.reviewed && !view.changed && !active && <p role="status">{part.name} has no open challenges.</p>}
+  </div></Section>;
 }

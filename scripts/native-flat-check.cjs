@@ -102,7 +102,9 @@ async function main() {
       await ask('document.querySelector(\'.part-section[aria-label="' + view + '"]\').scrollIntoView()');
       await shot('part-' + view.toLowerCase());
     }
-    await click('.part-package');
+    await click('section[data-tool=package] .section-toggle');
+    await click('section[data-tool=package] .plan-line');
+    await click('section[data-tool=package] .open-package');
     await shot('package-expanded');
     await click('[aria-label="Edit Outcome"]');
     await until('!!document.querySelector(".package-editor textarea")');

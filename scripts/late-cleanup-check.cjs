@@ -77,7 +77,7 @@ async function stablePrompt(browser, url, system) {
   const field = page.locator('#capture-input');
   await field.focus();
   await page.waitForTimeout(5100);
-  expect(await field.getAttribute('placeholder') === 'Describe a task', 'The empty task field keeps its prompt.');
+  expect(await field.getAttribute('placeholder') === 'Task', 'The empty task field keeps its prompt.');
   await field.press('a');
   expect(await field.inputValue() === 'a', 'The first key reaches the task field.');
   await done(page, system + ' stable task field');

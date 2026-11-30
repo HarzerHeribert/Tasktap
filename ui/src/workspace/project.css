@@ -29,17 +29,11 @@
 .plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--fg2);transform:rotate(18deg)}
 .tabw .plan-unread{width:6px;height:6px;border-radius:var(--r-round);background:var(--arrived)}
 .plan-by{display:flex;gap:var(--sp2);margin:0 0 var(--sp1)}
-.plan-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));align-items:start;gap:var(--sp3);margin-top:var(--sp4)}
-.plan-flow .plan-row{padding:var(--sp2);background:var(--raised);border-radius:var(--r2)}
-.plan-flow>.plan-add{justify-self:start}
 .plan-picture{display:grid;grid-template-columns:auto 1fr;gap:var(--sp1) var(--sp2);margin:var(--sp2) 0}
 .plan-picture figcaption{grid-column:1/-1}
 .plan-fields dt{font:var(--f-section);color:var(--fg2);margin:var(--sp2) 0}
 .plan-fields dd{margin:0}
 .plan-editor{margin:var(--sp4) 0}
-.plan-editor label{display:grid;gap:var(--sp1);margin-top:var(--sp2)}
-.plan-editor input,.plan-editor textarea{color:var(--fg);font:var(--f-text);background:var(--bg);border:1px solid var(--line2);padding:var(--sp2);width:100%;box-sizing:border-box}
-.plan-editor textarea{min-height:68px;resize:vertical}
 .plan-back{margin-top:var(--sp3)}
 /* “The workspace”: on a second screen only the plan's changing rows move. */
 :root.inactive .win:has(.project-page) :not(.project-page,.project-page *),
@@ -112,16 +106,6 @@
 .part-back{border-radius:var(--r1);padding:var(--sp1)}
 .part-purpose .plan-line{padding:0;font:var(--f-small);color:var(--fg2)}
 .part-purpose{margin-bottom:var(--sp4)}
-.plan-flow{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:var(--sp4);align-items:stretch}
-.plan-flow>div{position:relative;min-width:0}
-.plan-flow>div:has(+div):after{content:'→';font:var(--f-small);color:var(--fg3);position:absolute;left:100%;width:var(--sp4);text-align:center;top:var(--sp4)}
-.plan-flow .plan-row{height:auto;background:transparent;border-bottom:none;padding:0}
-.plan-flow .step-card{background:var(--raised);border-radius:var(--r2);overflow:hidden}
-.plan-flow .step-card>.plan-line{align-items:flex-start;min-height:42px;padding:var(--sp3)}
-.step-copy{display:grid;gap:var(--sp1)}
-.step-copy>span{font:var(--f-small);color:var(--fg2)}
-.plan-flow .plan-row p{font:var(--f-small);color:var(--fg2);padding:var(--sp1)}
-.plan-flow>.plan-add{grid-column:1/-1}
 .part-heading~section[aria-label="States"]>div,.part-heading~section[aria-label="Screen drawings"]>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--sp3)}
 .part-heading~section>div>.plan-add{justify-self:start;grid-column:1/-1}
 .part-heading~section[aria-label="Decisions"] .plan-line{padding-left:0}
@@ -142,12 +126,8 @@
 .package-result-title{margin:0 0 var(--sp3)}
 .project-page article:has(.plan-editor){max-width:760px}
 .project-page .plan-editor{background:none;border:0;padding:0;margin:0}
-.plan-editor h2{font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg);margin-bottom:var(--sp4)}
 .editor-field{margin:var(--sp3) 0}
 .editor-field h3{margin:0 0 var(--sp1)}
-.plan-editor :is(input,textarea){background:transparent;border:0;border-block:1px solid var(--line2);border-radius:0;padding:var(--sp2);font:var(--f-text);color:var(--fg)}
-.plan-editor textarea{display:block;min-height:var(--ctl-l);field-sizing:content;resize:vertical}
-.plan-editor input.edit-name{font:var(--f-question);letter-spacing:var(--ls-question)}
 .registry{margin-top:var(--sp5);border-top:1px solid var(--line);padding-top:var(--sp2)}
 .registry .registry-path{box-shadow:none;padding:0;color:var(--fg)}
 .registry .registry-source pre{border-radius:var(--r1);padding:var(--sp3)}
@@ -269,7 +249,7 @@
 .pad-question {display:flex;align-items:center;gap:var(--sp2);font:var(--f-title);margin:var(--sp3)}
 
 /* Craft rule 1. A file path, part or package name can be arbitrarily long. */
-.plan-line>strong,.plan-line>.step-copy,.plan-line>.step-copy>strong,.registry-columns>:is(span,button){min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.registry-columns>:is(span,button){min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plan-line>.plan-status{flex:none;white-space:nowrap}
 
 /* “Frames”. The head stays with its pane when a project shares the window. */
@@ -279,10 +259,10 @@
 .stage-head .stage-line button[aria-current=step]::after{inset-inline:var(--sp1)}
 /* Foundry rules 1 and 10. Controls against a pane or clipping cell carry
    their focus line inside the hit area. Each path button clips its own text. */
-.project-page :is(.stage-line button,.step-card>.plan-line,.part-list th button,.part-list td button,.stage-packages td button):focus-visible{outline-offset:-2px}
+.project-page :is(.stage-line button,.part-list th button,.part-list td button,.stage-packages td button):focus-visible{outline-offset:-2px}
 /* Flat plan keys use the same immediate feedback as the window’s quiet keys. */
 .project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path):enabled:hover{background:var(--hover);color:var(--fg)}
-.project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.part-package):enabled:active,
+.project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.flow-node):enabled:active,
 .project-page :is(.part-list,.stage-packages) tbody tr:active{background:var(--sel)}
 .project-page .plan-view-switch button[aria-pressed=true]:active{background:var(--fill-hover)}
 .stage-head .stage-line span{overflow:hidden;text-overflow:ellipsis}
@@ -385,7 +365,6 @@
 .board-card strong .author-mark{margin-inline-end:var(--sp1);vertical-align:-2px}
 .plan-line{justify-content:flex-start}
 .plan-line>.challenge-count{margin-left:auto}
-.plan-line>[data-sign=arrived]{align-self:center}
 .plan-row.selected>.plan-line{background:var(--sel)}
 .plan-row .row-keys{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
 .take-back{display:inline-flex;align-items:center;gap:var(--sp2)}
@@ -397,20 +376,8 @@
 .question-words{color:var(--fg2)}
 .question-answers{display:flex;flex-wrap:wrap;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
 .plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
-/* The in-place entry: flat rows between hairlines at the place the entry stands, never a box. */
-.entry-editor{display:grid;gap:0;margin:var(--sp2) 0}
-.entry-editor :is(input,textarea){width:100%;box-sizing:border-box;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line2);border-radius:0;padding:var(--sp2) var(--sp1);font:var(--f-text)}
-.entry-editor input.entry-name{font:var(--f-title)}
-.entry-editor textarea{display:block;min-height:var(--ctl-l);field-sizing:content;resize:none}
-.entry-editor :is(input,textarea):focus-visible{outline:none;border-bottom-color:var(--accent)}
-.entry-editor .plan-actions{margin:var(--sp2) 0 0}
-.part-purpose .entry-editor input.entry-name{font:var(--f-question);letter-spacing:var(--ls-question)}
-.part-purpose .plan-line .sentence{font:var(--f-text);color:var(--fg)}
-/* The part's marks: its five facts and the free Agreed mark beside them. */
 .part-marks{display:flex;align-items:center;gap:var(--sp3);flex:none}
 .agreed-mark{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg3);white-space:nowrap}
-button.agreed-mark{min-height:var(--ctl-h);padding:0 var(--sp2);border-radius:var(--r1)}
-button.agreed-mark:hover{background:var(--hover);color:var(--fg)}
 .agreed-mark[data-on]{color:var(--fg2)}
 .agreed-check{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.45}
 .agreed-mark[data-on] .agreed-check{opacity:1;stroke:var(--tool-decision)}
@@ -424,24 +391,87 @@ button.agreed-mark:hover{background:var(--hover);color:var(--fg)}
 .part-targets{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin-bottom:var(--sp3)}
 .part-targets>strong{font:var(--f-label);margin-inline-end:var(--sp2)}
 .part-targets .btn{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.part-package{display:flex!important;align-items:center;gap:var(--sp2)}
-.part-package>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .part-pin{position:relative}
-.pin-by{display:flex;align-items:center;gap:var(--sp2);min-height:0}
-.pin-by:empty{display:none}
 .part-foot{grid-column:1/-1;position:sticky;bottom:var(--sp3);display:flex;pointer-events:none;height:0;overflow:visible}
 .part-foot>.board-offer{position:relative;bottom:calc(var(--ctl-h) + var(--sp2));pointer-events:auto}
 .fresh-mark{padding:var(--sp2) 0;border-bottom:1px solid var(--line)}
 .fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
 .package-working{gap:var(--sp2)}
-.part-card strong .author-mark,.part-card strong [data-sign=arrived]{display:inline-flex}
-.part-card strong [data-sign=arrived]{margin-inline-start:var(--sp2);vertical-align:2px}
+.part-card strong .author-mark{display:inline-flex}
 .vision-value .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
-.vision-label [data-sign=arrived]{margin-inline-start:var(--sp1)}
-.plan-line>.author-mark+[data-sign=arrived]{margin-inline-start:calc(-1 * var(--sp1))}
-.part-section.ghost{opacity:.5}
-.part-section.ghost>.part-tool-heading{border-bottom-style:dashed}
 .part-card .agreed-mark{display:inline-flex}
 .brief-name .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
-/* A narrow part page keeps the part's name: the Agreed toggle keeps its check, its word stays in its name and title. */
-@container(max-width:480px){.part-heading .agreed-word{display:none}.part-marks{gap:var(--sp2)}}
+
+/* Each sentence has the same gutter, including sentences written by the person. */
+.project-page article:has(.part-worktable){max-width:1040px}
+.project-page .part-body{--text-inset:30px}
+.part-worktable.fresh{grid-template-columns:minmax(0,1fr)}
+.part-worktable .part-section{margin-top:28px}
+.project-page .plan-row{padding:0}
+.project-page .plan-row .plan-row{margin-inline-start:0}
+.project-page .plan-row>.plan-line,.pin-line,.section-toggle,.part-tool-heading:not(:has(.section-toggle)){
+  display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;align-items:start;
+  width:100%;box-sizing:border-box;text-align:left;padding:9px 8px 9px 6px;
+}
+.plan-line .sentence,.pin-line{font:var(--f-text);white-space:pre-wrap;overflow-wrap:anywhere}
+.project-page .part-purpose .sentence{font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
+.part-purpose>.plan-row{border:0}
+.mark-column{display:grid;place-items:center;width:16px;height:1lh;min-width:0}
+.author-mark{color:var(--writer-seen);line-height:1}
+.author-mark[data-new]{color:var(--writer-new);filter:drop-shadow(0 0 4px var(--writer-glow))}
+.entry-end,.section-end{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
+.entry-end:empty{width:0}
+.part-body .part-tool-heading{margin:0;min-height:34px}
+.section-toggle,.part-tool-heading:not(:has(.section-toggle)){align-items:center;min-height:34px;padding-block:6px;font:var(--f-section);color:var(--fg2)}
+.section-toggle:hover{background:var(--flow-fill)}
+.section-toggle .tool-drawing,.part-tool-heading>.tool-drawing{width:16px;height:16px}
+.section-count{margin-left:6px}
+.section-chevron{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4}
+.section-toggle[aria-expanded=true] .section-chevron{transform:rotate(90deg)}
+.part-section[data-tool]{--join-color:var(--fg2)}
+.part-section[data-tool=states]{--join-color:var(--tool-states)}
+.part-section[data-tool=decision]{--join-color:var(--tool-decision)}
+.part-section[data-tool=package]{--join-color:var(--tool-package)}
+.part-section[data-tool=look]{--join-color:var(--tool-look)}
+.entry-with-join,.insert-at-top{position:relative}
+.flow-picture{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));row-gap:16px}
+.flow-cell{display:flex;align-items:center;min-width:0}
+.flow-node,.flow-name{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 10px;border-radius:var(--r2);font:var(--f-label)}
+.flow-node{display:flex;align-items:center;gap:8px;text-align:left;background:var(--flow-fill);box-shadow:inset 0 0 0 1px var(--flow-edge)}
+.flow-node strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flow-node:hover{background:var(--entry-key)}
+.flow-node[aria-pressed=true]{background:var(--sel);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-flow) 75%,transparent)}
+.flow-arrow{position:relative;display:flex;align-items:center;flex:0 0 40px;box-sizing:border-box;height:44px;padding:0 3px;color:var(--tool-flow)}
+.insert-line{height:1px;flex:1;background:currentColor;opacity:.5}
+.arrow-head{width:6px;height:8px;margin-left:-5px;fill:none;stroke:currentColor;stroke-width:1.2}
+.insert-plus{position:absolute;display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;border-radius:50%;box-shadow:inset 0 0 0 1px currentColor;background:var(--bg);font:var(--f-small)}
+.flow-arrow .insert-plus{left:50%;top:50%;transform:translate(-50%,-50%)}
+.flow-arrow .insert-plus,.flow-arrow[data-end]>*{opacity:0}
+.flow-picture:is(:hover,:focus-within) .flow-arrow[data-end] :is(.arrow-head,.insert-line){opacity:.55}
+.flow-arrow:is(:hover,:focus-visible) .insert-plus{opacity:1}
+.row-insert{position:absolute;z-index:2;left:0;right:0;bottom:-6px;height:13px;width:100%;display:flex;align-items:center;padding-left:30px;color:var(--join-color)}
+.row-insert .insert-plus{left:6px}
+.row-insert>*{opacity:0}
+.row-insert:is(:hover,:focus-visible)>*{opacity:1}
+.part-flow>.plan-row,.part-flow>.entry-editor{margin-top:14px;border-block:1px solid var(--line)}
+.project-page .row-keys,.entry-editor .plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.project-page .row-keys{margin:0;padding:3px 6px 6px 30px}
+.project-page :is(.row-keys,.entry-editor,.package-editor) .btn{display:inline-flex;align-items:center;gap:8px;min-height:24px;padding:0 8px;border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
+.project-page :is(.row-keys,.entry-editor,.package-editor) .btn:hover{background:var(--flow-edge)}
+.entry-editor{display:flex;flex-wrap:wrap;align-items:start;gap:6px;padding:3px 6px 3px 22px}
+.entry-editor :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;font:inherit}
+.entry-editor textarea{flex:1 1 320px;min-height:30px;field-sizing:content;resize:none}
+.entry-editor .plan-actions{margin:0}
+.entry-editor .plan-actions .btn{min-height:30px}
+.entry-editor .edit-comparison,.entry-editor [role=alert]{width:100%}
+.entry-editor input.entry-name{font:var(--f-label)}
+.part-pin:has(.pin-line){display:block;padding:0}
+.vision-line .vision-value:has(.mark-column),.brief-lines .brief-name:has(.mark-column){display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:baseline}
+.record-who{display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px}
+.record-who .mark-column{overflow:visible}
+.entry-title{display:block;color:var(--fg2);font:var(--f-small)}
+.summary-row.selected{display:flex;align-items:start;flex-wrap:wrap;background:var(--field-fill)}
+.summary-row.selected>.plan-line{flex:1 1 320px;background:transparent}
+.summary-row.selected>.row-keys{padding-block:6px;padding-inline-end:6px}
+.summary-row.selected>:not(.plan-line,.row-keys){flex-basis:100%}
+.flow-picture input.flow-name:focus{outline:none}

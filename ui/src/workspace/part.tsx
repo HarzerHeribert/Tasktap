@@ -1,16 +1,11 @@
-// “Realignment”, decision 9: one system inside a part. The rail holds every tool that acts on the part (Select, Note,
-// Pen, Picture, Connection, then the six plan tools), each with the board's hint, and each section of the page is
-// headed by the drawing of the tool that adds to it, so the rail and the page read as one. A tool that needs words
-// opens its entry where the entry will stand. The part's sentence is edited in place; Delete removes the selected
-// entry. Resolve questions by element key so renaming a step keeps its discussion.
 import type { ComponentChildren } from 'preact';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
-import { AgreedMark, PartMark } from './part-list.tsx';
+import { PartMark } from './part-list.tsx';
 import { projectName, openPad } from './model.ts';
-import type { Agreement, BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
-import { Drawing, type ToolName } from '../drawings/index.tsx';
+import type { BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
+import { type ToolName } from '../drawings/index.tsx';
 import { Failed } from '../signs/index.tsx';
 import { Pictures } from './picture.tsx';
 import { BoardPinView } from './board-pin.tsx';
@@ -20,11 +15,13 @@ import { PartFace, onPart, facesFor, pictureView } from './part-face.tsx';
 import { scratchPicture } from './picture-data.ts';
 import { ToolTray } from './tool-tray.tsx';
 import { planTools, shortcut, toolName, type PlanTool } from './plan-tools.ts';
-import type { Adding } from './project.tsx';
-import { markAgreed, planFor } from './plan-reader.ts';
+import type { Adding, Entry } from './project.tsx';
+import { planFor } from './plan-reader.ts';
 import { uploadBoardFile } from './board-file.ts';
 import { OfferKey } from './board-keys.tsx';
-import { AuthorMark, NewSign, TakeBackKey } from './authored.tsx';
+import { readingOrder } from './part-order.ts';
+import { Section, FlowPicture, InsertPlace } from './part-sections.tsx';
+import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
 import { cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
 
@@ -35,28 +32,10 @@ const sections = {
   decision: 'decision',
   package: 'package',
 } as const;
-/** The section a tool fills, headed by that tool's drawing. `hinted` lights while the person rests on the tool. */
-function Section({ tool, name = tool === 'look' ? 'Screen drawings' : toolName(tool), count, hinted, ghost, children }: {
-  tool: ToolName; name?: string; count?: number; hinted?: boolean; ghost?: boolean; children?: ComponentChildren;
-}) {
-  // While the person rests on a tool whose section is still empty, the section's heading stands faintly where the
-  // tool's first entry will go, and leaves with the pointer: the rail shows what it adds and where.
-  if (ghost) return <section class="part-section ghost" aria-hidden="true" data-tool={tool}><h2 class="part-tool-heading"><Drawing name={tool} />{name}</h2></section>;
-  return (
-    <section class="part-section" aria-label={name} data-tool={tool} data-hinted={hinted || undefined}>
-      <h2 class="part-tool-heading">
-        <Drawing name={tool} />
-        {name}
-        {!!count && <span class="section-count">{count}</span>}
-      </h2>
-      {children}
-    </section>
-  );
-}
 export function Part({
   initialPackage,
   stage,
-  agreement,
+  editing, change, stepName,
   part,
   page,
   registry,
@@ -70,20 +49,20 @@ export function Part({
   challenge,
   openPackage,
   newWrite,
-  editingPackage,
+  editingPackage, changePin, pinEditor,
 }: {
-  editingPackage?: string;
+  editingPackage?: string; changePin: (pin: BoardItem) => void; pinEditor?: ComponentChildren;
   initialPackage?: string;
   stage?: PartStage;
-  agreement?: Agreement;
+  editing: Entry | null; change: (e: PlanElement) => void; stepName?: ComponentChildren;
   part: PlanElement;
   page: PlanPage;
   registry: CodeRegistry;
   back: () => void;
-  row: (e: PlanElement, pictures?: PlanElement['pictures']) => ComponentChildren;
+  row: (e: PlanElement, pictures?: PlanElement['pictures'], section?: string) => ComponentChildren;
   adding: (kind: Adding, at: string | null) => ComponentChildren;
-  useTool: (tool: PlanTool, at: string) => void;
-  useNote: (at: string, entry?: string) => void;
+  useTool: (tool: PlanTool, at: string, after?: string | null) => void;
+  useNote: (at: string, entry?: string, after?: string | null) => void;
   selected: string;
   select: (key: string) => void;
   challenge: boolean;
@@ -95,20 +74,40 @@ export function Part({
   const [tool, setTool] = useState<ToolName>('select');
   const [hinted, hint] = useState<ToolName>();
   const [failure, fail] = useState('');
-  const [marking, wait] = useState(false);
+  const [opened, setOpened] = useState<Record<string,boolean>>({});
+  const reveal = (kind: string) => setOpened(was => ({...was, [kind]: true}));
   const reader = planFor(page.project_id);
   const elements = page.items.map((item) => item.element);
   const fresh = !part.key;
   const entry = selected && selected !== part.key && elements.some((e) => e.key === selected) ? selected : undefined;
+  const scoped = elements.filter(e => onPart(e, part.key, page.items));
+  const packages = readingOrder(page.project_id, part.key, 'package', scoped.filter(e => e.body.kind === 'package'));
+  useEffect(() => {
+    if (!editing) return;
+    const tool = Object.entries(sections).find(([,kind]) => kind === editing.body.kind)?.[0];
+    if (tool) reveal(tool);
+  }, [editing?.body.kind]);
+  const entriesFor = (tool: keyof typeof sections) => tool === 'package' ? packages : scoped.filter(e => e.body.kind === sections[tool]);
+  const insert = (kind: PlanTool, after?: string | null) => {
+    reveal(kind);
+    useTool(kind, part.key, after);
+  };
   const pick = (next: ToolName) => {
     fail('');
     if (fresh) return;
     if (next === 'select' || next === 'connection') return setTool(next);
     setTool('select');
-    if (next === 'note') return useNote(part.key, entry);
+    if (next === 'note') {
+      reveal('note');
+      const notes = readingOrder(page.project_id,part.key,'note',pins.filter(i => i.pin?.body.kind === 'note'));
+      return useNote(part.key, entry, notes.find(i => i.key === selected)?.key ?? notes.at(-1)?.key ?? null);
+    }
     if (next === 'pen') return openPad(page.project_id, { ...cap, face: { part: part.key } });
     if (next === 'picture') return file.current?.click();
-    useTool(next as PlanTool, part.key);
+    const kind = next as PlanTool;
+    if (kind === 'challenge') return insert(kind);
+    const rows = entriesFor(kind);
+    insert(kind, rows.find(e => e.key === selected)?.key ?? rows.at(-1)?.key ?? null);
   };
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -145,11 +144,9 @@ export function Part({
         pin: { says: '', agent: null, body: { kind: 'line', from: part.key, to, relation: 'joins' } } }], [], page.rev);
     } catch (e) { fail(e instanceof Error ? e.message : String(e)); }
   };
-  const scoped = elements.filter((e) => onPart(e, part.key, page.items));
   const faces = new Set(facesFor(part, page).map((f) => f.picture.file));
   const pins = page.board?.filter((i) => i.part === part.key && i.pin && i.pin.body.kind !== 'line') ?? [];
   const questions = (at: string) => scoped.filter((e) => e.body.kind === 'question' && e.body.at === at);
-  const packages = scoped.filter((e) => e.body.kind === 'package');
   const packageName = packages.find(e => e.key === initialPackage)?.name;
   const targets = elements.filter((e) => (e.body.kind === 'part' || e.body.kind === 'purpose') && e.key !== part.key && page.board?.some((i) => i.key === e.key));
   return (
@@ -163,10 +160,6 @@ export function Part({
         </h1>
         {!fresh && <span class="part-marks">
           <PartMark facts={stage}/>
-          <AgreedMark state={agreement} busy={marking} set={(agreed) => {
-            wait(true); fail('');
-            markAgreed(page.project_id, part.key, agreed, page.rev).catch((e) => fail(e instanceof Error ? e.message : String(e))).finally(() => wait(false));
-          }}/>
         </span>}
         <button class="path-up" type="button" onClick={initialPackage || challenge ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage || challenge ? 'Part' : 'Board'}</button>
       </header>
@@ -213,49 +206,83 @@ export function Part({
             <>
               <PartFace part={part} page={page} />
               <div class="part-purpose" data-hinted={hinted === 'select' || undefined}>{row(part, [])}</div>
-              <Challenges page={page} part={part} select={select} requested={false} hinted={hinted === 'challenge'} addPoint={() => useNote(part.key, part.key)}/>
-              {hinted === 'challenge' && !(page.challenges ?? []).some((p) => p.part === part.key) && <Section tool="challenge" name="Challenges" ghost />}
-              {planTools.map((t) => {
-                if (t === 'challenge') return null;
-                const entries = scoped.filter((e) => e.body.kind === sections[t]);
-                const pictures = part.pictures.filter(
-                  (p) => !scratchPicture(p) && !faces.has(p.file) && pictureView(p, 'part') === (t === 'look' ? 'looks' : t),
-                );
+              {planTools.map(t => {
+                if (t === 'challenge') return <Challenges key={t} page={page} part={part} select={select} requested={false}
+                  addPoint={() => useNote(part.key, part.key)} newWrite={newWrite}/>;
+                const entries = entriesFor(t);
+                const pictures = part.pictures.filter(p => !scratchPicture(p) && !faces.has(p.file) && pictureView(p,'part') === (t === 'look' ? 'looks' : t));
                 const writing = adding(sections[t], part.key);
-                if (!entries.length && !pictures.length && !writing) return hinted === t ? <Section key={t} tool={t} ghost /> : null;
-                return (
-                  <Section key={t} tool={t} count={entries.length} hinted={hinted === t}>
-                    {!!pictures.length && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={pictures} />}
-                    {entries.map((e) => (
-                      <div key={e.key} class="part-entry">
-                        {t === 'package' && <LiveMarks at={e.key}/>}
-                        {t === 'package' ? <PackageRow e={e} open={() => openPackage(e.key)} fresh={newWrite(e.key)} project={page.project_id}/>
-                          : row(e, e.pictures.filter((p) => !faces.has(p.file)))}
+                if (!entries.length && !pictures.length && !writing) return null;
+                const images = (e: PlanElement) => e.pictures.filter(p => !faces.has(p.file));
+                const gallery = (e: PlanElement, list = images(e)) => list.length > 0 &&
+                  <Pictures key={e.key} project={page.project_id} at={e.key} rev={page.rev} pictures={list}/>;
+                const selectedEntry = entries.find(e => e.key === selected);
+                if (t === 'flow') {
+                  const changing = editing?.body.kind === 'step' ? entries.find(e => e.key === editing.key) : undefined;
+                  const detail = changing || selectedEntry;
+                  return <section key={t} class="part-flow part-section" data-tool="flow" aria-label="Flow">
+                    <FlowPicture steps={entries} selected={selected} select={select} edit={change}
+                      fresh={key => !!newWrite(key)} nameField={stepName} editingKey={changing?.key} after={editing?.after}
+                      insert={after => insert('flow', after)}/>
+                    {writing || (detail && row(detail, [], 'part-entry'))}
+                    {gallery(part,pictures)}{entries.map(e => gallery(e))}
+                  </section>;
+                }
+                const open = t === 'look' || !!opened[t] || !!writing;
+                const noun = sections[t];
+                const writers = entries.flatMap(e => newWrite(e.key) && e.author ? [e.author] : []);
+                const between = (after: string | null, label: string) => <InsertPlace label={label} add={() => insert(t,after)}/>;
+                return <div key={t}>
+                  <Section tool={t} name={t === 'look' ? 'Screen drawings' : toolName(t)} count={entries.length} open={open}
+                    writers={writers} toggle={t === 'look' ? undefined : () => {
+                      setOpened(was => ({...was, [t]: !open})); if (open && selectedEntry) select('');
+                    }}>
+                    {gallery(part,pictures)}
+                    <div class="insert-at-top">{between(null,'Add a ' + noun + ' at the top')}</div>
+                    {writing && !editing?.after && writing}
+                    {entries.map(e => <div class="part-entry" key={e.key}>
+                      <div class="entry-with-join">
+                        {row(e,images(e),'part-entry')}
+                        {between(e.key,'Add a ' + noun + ' after ' + e.name)}
                       </div>
-                    ))}
-                    {writing}
+                      {writing && editing?.after === e.key && writing}
+                    </div>)}
                   </Section>
-                );
+                  {!open && <>{gallery(part,pictures)}{entries.map(e => gallery(e))}</>}
+                </div>;
               })}
               {(['note', 'picture', 'drawing', 'other'] as const).map((kind) => {
                 // “Inside a part”. Pen shapes belong beside freehand drawings. A newer pin keeps its words here too.
-                const kept = pins.filter(i => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape'));
+                const kept = readingOrder(page.project_id,part.key,kind,pins.filter(i => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape')));
                 const writing = kind === 'note' ? adding('note', part.key) : null;
                 const tool = {note:'note', picture:'picture', drawing:'pen', other:'select'}[kind] as ToolName;
                 const name = {note:'Notes', picture:'Pictures', drawing:'Drawings', other:'Pins'}[kind];
-                if (!kept.length && !writing) return kind !== 'other' && hinted === tool ? <Section key={kind} tool={tool} ghost name={name} /> : null;
+                if (!kept.length && !writing) return null;
+                const fold = kind === 'note' || kind === 'other';
                 return (
-                  <Section key={kind} tool={tool} count={kept.length} hinted={hinted === tool} name={name}>
+                  <Section key={kind} tool={tool} count={kept.length} open={!fold || !!opened[kind] || !!writing} name={name}
+                    writers={kept.flatMap(i => newWrite(i.key) && i.pin?.author ? [i.pin.author] : [])}
+                    toggle={fold ? () => setOpened(was => ({...was,[kind]:!was[kind]})) : undefined}>
+                    {kind === 'note' && <div class="insert-at-top"><InsertPlace label="Add a note at the top" add={() => useNote(part.key,undefined,null)}/></div>}
+                    {writing && !editing?.after && writing}
                     {kept.map((i) => {
                       const write = newWrite(i.key);
-                      return <div key={i.key} class="part-pin" data-board-key={i.key}>
+                      return <div key={i.key}><div class="part-pin" data-board-key={i.key}>
                         <LiveMarks at={i.key}/>
-                        <span class="pin-by"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? { kind: 'agent', agent: i.pin!.agent } : undefined)}/>
-                          {write && <><NewSign project={page.project_id} at={i.key}/><TakeBackKey project={page.project_id} write={write}/></>}</span>
-                        <BoardPinView item={i} page={page} showAuthor={false} />
-                      </div>;
+                        {editing?.key === i.key ? pinEditor : <div class="pin-line" tabIndex={0} role="button" aria-pressed={selected === i.key}
+                          onDblClick={() => i.pin?.body.kind !== 'other' && changePin(i)}
+                          onClick={() => select(selected === i.key ? '' : i.key)}
+                          onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(selected === i.key ? '' : i.key); } }}>
+                          <span class="mark-column"><AuthorMark fresh={!!write} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
+                          <div><BoardPinView item={i} page={page} showAuthor={false}/></div><span class="entry-end"/>
+                        </div>}
+                        {selected === i.key && editing?.key !== i.key && <div class="row-keys">
+                          {i.pin?.body.kind !== 'other' && <button class="btn" onClick={() => changePin(i)}>Change</button>}
+                          {write && <><TakeBackKey project={page.project_id} write={write}/>
+                          <WhatChanged project={page.project_id} write={write} now={i.pin!.says}/></>}</div>}
+                        {kind === 'note' && <InsertPlace label={'Add a note after ' + i.pin!.says} add={() => useNote(part.key,undefined,i.key)}/>}
+                      </div>{writing && editing?.after === i.key && writing}</div>;
                     })}
-                    {writing}
                   </Section>
                 );
               })}
@@ -269,13 +296,3 @@ export function Part({
   );
 }
 
-/** A package on its part: its name with its writer's mark; the package opens on its own page. */
-function PackageRow({ e, open, fresh, project }: { e: PlanElement; open: () => void; fresh?: SeenWrite; project: string }) {
-  return (
-    <button class="part-package" title={e.name} onClick={open}>
-      <AuthorMark author={e.author}/>
-      <span>{e.name}</span>
-      {fresh && <NewSign project={project} at={e.key}/>}
-    </button>
-  );
-}

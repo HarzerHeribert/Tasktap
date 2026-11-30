@@ -118,7 +118,9 @@ async function check(browser, url) {
       assert.equal(geometry.end, 'ellipsis');
       assert.ok((await chip.getAttribute('title')).includes(names[0]));
     }
-    await page.locator('.part-package').first().click();
+    await page.locator('section[data-tool=package] .section-toggle').click();
+    await page.locator('section[data-tool=package] .plan-line').first().click();
+    await page.getByRole('button',{name:'Open package',exact:true}).click();
     const outcome = page.getByRole('button', { name: 'Edit Outcome' });
     await outcome.click();
     const draft = page.getByRole('form', { name: 'Edit package' });

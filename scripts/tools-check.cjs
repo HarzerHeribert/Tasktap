@@ -315,16 +315,16 @@ async function main() {
       await board.focus();
       await page.keyboard.press(String(i + 1));
       await card(picker).click();
-      await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Tea ' + tool);
+      if (tool !== 'decision') await page.getByRole('textbox', { name: tool === 'flow' ? 'Step name' : 'Name', exact: true }).fill('Tea ' + tool);
       await page
-        .getByRole('textbox', { name: tool === 'package' ? 'Outcome' : 'Sentence', exact: true })
+        .getByRole('textbox', { name: ({package:'Outcome',decision:'Decision',states:'State'})[tool] ?? 'Description', exact: true })
         .fill('Keep the ' + tool + ' with the picker.');
-      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByRole('button', { name: tool === 'package' ? 'Save' : 'Keep', exact: true }).click();
       // Decision 9: the entry is written where it will stand, so its section stands while the entry is written.
       // Wait for the saved entry itself.
       await page
         .locator('.part-section[aria-label="' + (tool === 'look' ? 'Screen drawings' : tool[0].toUpperCase() + tool.slice(1)) + '"]')
-        .getByText('Tea ' + tool, { exact: true })
+        .getByText(tool === 'decision' ? 'Keep the decision with the picker.' : 'Tea ' + tool, { exact: true })
         .waitFor();
       await back();
     }
@@ -356,7 +356,7 @@ async function main() {
     assert.equal(before.board.find((i) => i.pin?.body.kind === 'note').part, picker);
     assert.equal(before.board.find((i) => i.pin?.body.kind === 'line').pin.body.to, timer);
     for (const tool of tools.slice(5, 10)) {
-      const body = before.items.find((i) => i.element.name === 'Tea ' + tool).element.body;
+      const body = before.items.find((i) => i.element.name === (tool === 'decision' ? 'Keep the decision with the picker.' : 'Tea ' + tool)).element.body;
       assert.equal(body.part ?? body.at, picker);
     }
     assert.deepEqual((await page.evaluate(inspect)).nested, []);
@@ -436,9 +436,9 @@ async function main() {
     await fresh.locator('.project-board').click({ position: empty });
     await fresh.getByRole('button', { name: 'New part', exact: true }).click();
     const saveForm = async (name, sentence) => {
-      await fresh.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
-      await fresh.getByRole('textbox', { name: 'Sentence', exact: true }).fill(sentence);
-      await fresh.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 6000 });
+      await fresh.getByRole('textbox', { name: name === 'Return tin' ? 'Step name' : 'Name', exact: true }).fill(name);
+      await fresh.getByRole('textbox', { name: name === 'Empty shelf' ? 'State' : 'Description', exact: true }).fill(sentence);
+      await fresh.getByRole('button', { name: 'Keep', exact: true }).click({ timeout: 6000 });
     };
     await saveForm('Tea shelf', 'Keep the tea tins in order.');
     // Decision 9: the step opens where it will stand, in the part's Flow section, not in a form elsewhere.

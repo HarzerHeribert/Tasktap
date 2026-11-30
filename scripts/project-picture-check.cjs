@@ -475,7 +475,7 @@ async function main() {
     // Decision 9: Return edits the entry where it stands; no Change key.
     await themeButton.press('Enter');
     await page.getByLabel('Theme file', {exact:true}).fill('ui/src/tokens.css');
-    await page.getByRole('button', {name:'Save',exact:true}).click();
+    await page.getByRole('button', {name:'Keep',exact:true}).click();
     await page.locator('.theme-groups .token-colors i').first().waitFor();
     assert.match(fs.readFileSync(themePath, 'utf8'), /Tokens: ui\/src\/tokens.css/);
     await page.getByRole('region', {name:'Previews'}).getByText('The key uses the project colours.').waitFor();
@@ -731,15 +731,7 @@ async function main() {
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
     assert.match(await page.locator('.part-face[data-view=states] img').getAttribute('alt'), /./);
     assert.equal(await page.getByRole('region',{name:'Flow',exact:true}).locator('[data-picture$="draw-back.svg"]').count(),0);
-    // Decision 3: Agreed is the person's free mark on the stage mark. A later outside edit changes it, and the person
-    // may set it again.
-    const mark = page.locator('.part-heading .agreed-mark');
-    await mark.click();
-    await page.locator('.part-heading .agreed-mark[aria-pressed=true]').waitFor();
-    fs.appendFileSync(path.join(dir, agreed), '\n<!-- revised -->');
-    await mark.getByText('Agreement changed').waitFor();
-    await mark.click();
-    await page.locator('.part-heading .agreed-mark[aria-pressed=true]').waitFor();
+    assert.equal(await page.locator('.part-heading .agreed-mark').count(), 0);
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
     await show('bad-points.svg', 'The drawing has an unreadable question.');

@@ -232,20 +232,27 @@ async function main() {
     for (const name of ['Flow', 'States', 'Screen drawings', 'Decisions', 'Packages']) {
       if (currentBuild) {
         const section = {Flow:'Flow', States:'States', 'Screen drawings':'Screen drawings', Decisions:'Decision', Packages:'Package'}[name];
-        await scroller.getByRole('region', {name:section,exact:true}).scrollIntoViewIfNeeded();
+        const group = scroller.getByRole('region', {name:section,exact:true});
+        await group.scrollIntoViewIfNeeded();
+        if (await group.locator('.section-toggle[aria-expanded=false]').count()) await group.locator('.section-toggle').click();
       } else await btn(name).click();
       if (name === 'Flow') {
         const art = currentBuild ? scroller.locator('.part-face[data-view=flow]') : scroller.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"]');
         await art.locator('img').waitFor();
         assert.equal(await art.count(), 1);
-        const step = scroller.locator('.step-card').first();
-        assert.equal(await step.locator('button .step-copy > span').count(), 1);
+        if (currentBuild) {
+          await scroller.locator('.flow-node').first().click();
+          await scroller.locator('.part-flow .sentence').waitFor();
+        }
       }
       if (name === 'Screen drawings') await scroller.locator('figure img').first().evaluate(image => image.decode());
       await shot('part-' + name.toLowerCase());
       if (name === 'Flow') await captureEnd(page, dest, 'part-flow', scroller.locator('button:visible').last());
     }
-    if (currentBuild) await scroller.locator('.part-package').first().click();
+    if (currentBuild) {
+      await scroller.locator('section[data-tool=package] .plan-line').first().click();
+      await scroller.locator('.open-package').click();
+    }
     await page.getByRole('button', {name:'Build',exact:true}).last().waitFor();
     await shot('package');
     const editOutcome = btn('Edit Outcome');

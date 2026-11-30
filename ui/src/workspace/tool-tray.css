@@ -226,19 +226,6 @@
   height: 18px;
   flex: none;
 }
-.part-worktable .part-package {
-  display: block;
-  width: 100%;
-  text-align: left;
-  min-height: var(--row-h);
-  font: var(--f-label);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.part-worktable .part-package:hover {
-  background: var(--hover);
-}
 @container (max-width:480px) {
   .part-worktable {
     gap: var(--sp3);

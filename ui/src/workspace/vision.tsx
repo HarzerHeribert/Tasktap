@@ -7,7 +7,7 @@ import { serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
 import { Refused } from '../signs/index.tsx';
 import { changePlan, planFor, write, writePlan } from './plan-reader.ts';
-import { AuthorMark, NewSign, TakeBackKey, WhatChanged } from './authored.tsx';
+import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
 
 const fields = [
   ['purpose', 'Purpose'],
@@ -75,13 +75,6 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
     }
   }, [page]);
   const reader = planFor(page.project_id);
-  // “Signs”. A group of lines arriving together shares one flash. Each
-  // changed line keeps its own mark when the person comes back to the card.
-  const firstInRevision = new Map<number, string>();
-  for (const [key] of fields) {
-    const arrival = reader.changing.get(key);
-    if (arrival && !firstInRevision.has(arrival.revision)) firstInRevision.set(arrival.revision, key);
-  }
   return <div ref={lines} class={'vision-lines' + (card ? ' card-lines' : '')} aria-label="Vision lines">
     {fields.map(([key, label]) => {
       const element = page.items.find(i => i.element.key === key)?.element;
@@ -102,11 +95,8 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
       const text = element?.text ?? '';
       const editing = edit?.element.key === key;
       const newWrite = reader.newWrites(key).at(-1) ?? fresh?.get(key);
-      const lit = reader.newWrites(key).length > 0;
       return <div class="vision-line" key={key} data-vision={key}>
-        <span class="vision-label">{card && key === 'purpose' && <Drawing name="board"/>}{label}
-          {/* Lines that arrived in one revision share one light; the others show the still mark. */}
-          {lit && <NewSign project={page.project_id} at={!reader.changing.has(key) || firstInRevision.get(reader.changing.get(key)!.revision) === key ? key : 'still:' + key}/>}</span>
+        <span class="vision-label">{card && key === 'purpose' && <Drawing name="board"/>}{label}</span>
         {editing ? <div class="vision-edit" onPointerDown={e => e.stopPropagation()} onKeyDown={e => {
           e.stopPropagation();
           if (e.isComposing) return;
@@ -132,8 +122,8 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
           onClick={e => { e.stopPropagation(); say(''); setEdit({
             element: element ?? { key, name: label, text: '', body: { kind: key === 'purpose' ? 'purpose' : 'vision' }, pictures: [] },
             text, rev: page.rev,
-          }); }}><AuthorMark author={element?.author}/>{text || '—'}</button>
-          : <span class="vision-value" title={text || label}><AuthorMark author={element?.author}/>{text || '—'}</span>}
+          }); }}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"/></button>
+          : <span class="vision-value" title={text || label}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"/></span>}
         {interactive && !editing && !card && newWrite && <span class="vision-keys">
           <TakeBackKey project={page.project_id} write={newWrite} name={label}/>
           <WhatChanged project={page.project_id} write={newWrite} now={text}/>

@@ -280,10 +280,10 @@ async function main() {
     assert.equal(await page.locator('.part-section').count(),0);
     await shot('part-bare-after');
     await page.getByRole('button',{name:'Flow',exact:true}).press('Enter');
-    await page.getByLabel('Name',{exact:true}).fill('Read the tide');
-    await page.getByLabel('Sentence').fill('Read the next tide from the clock.');
-    await click('Save');
-    await page.locator('.step-card').waitFor();
+    await page.getByLabel('Step name',{exact:true}).fill('Read the tide');
+    await page.getByLabel('Description').fill('Read the next tide from the clock.');
+    await click('Keep');
+    await page.locator('.flow-node').waitFor();
     await shot('part-first-flow-after');
 
     const helper = codeFolder('Tide atlas'),
@@ -349,7 +349,7 @@ async function main() {
     for (const kind of ['Flow','States','Look','Decision','Package']) {
       assert.equal(await page.locator('.part-section').count(),0);
       await click(kind);
-      await page.getByLabel('Name',{exact:true}).waitFor();
+      await page.getByRole('textbox',{name:kind==='Decision'?'Decision':kind==='Flow'?'Step name':'Name',exact:true}).waitFor();
       await click('Cancel');
     }
     assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 6);

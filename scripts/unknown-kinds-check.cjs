@@ -43,6 +43,7 @@ const engine = require('./check-browser.cjs');
     const pin=page.locator('[data-board-key="pin/moon"]');
     await pin.getByText('Moon phase',{exact:true}).first().waitFor();
     await page.locator('[data-part="part/orbit-clock"]').press('Enter');
+    await page.getByRole('region',{name:'Pins',exact:true}).locator('.section-toggle').click();
     const scoped = page.getByRole('region',{name:'Pins',exact:true}).locator('[data-board-key="pin/dial"]');
     await scoped.getByText('Next orbit',{exact:true}).waitFor();
     assert.equal(await scoped.getByRole('img',{name:/Written by nova/i}).count(),1);

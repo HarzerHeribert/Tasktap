@@ -291,3 +291,23 @@ kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inl
 .agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--accent)}
 
 button kbd.keycap{background:transparent;padding-inline:0}
+
+/* A visible writing surface has the same edge in every pane. Terminal input stays with xterm. */
+:root body :is(input:not([type]),input[type=text],input[type=search],input[type=password],input[type=url],textarea):not(.xterm-helper-textarea){
+  appearance:none;color:var(--fg);background:var(--field-fill);border:0;border-radius:var(--r2);
+  box-shadow:inset 0 0 0 1px var(--field-edge);caret-color:var(--accent);
+}
+:root body :is(input:not([type]),input[type=text],input[type=search],input[type=password],input[type=url],textarea):not(.xterm-helper-textarea):focus{
+  outline:none;background:var(--field-edge);box-shadow:inset 0 0 0 1px var(--field-focus);
+}
+:root body .flow-picture input.flow-name{border:1px solid var(--field-focus);box-shadow:none}
+:root body .flow-picture input.flow-name[data-new]{border:1px dashed color-mix(in srgb,var(--tool-flow) 80%,transparent)}
+:root body input.shape-words-editor:not(.xterm-helper-textarea),:root body .board-thing:not(.shape-text) textarea.shape-writing:not(.xterm-helper-textarea){
+  background:transparent;border:0;outline:none;box-shadow:none;
+}
+/* The Composer and search bars provide their own surrounding field surface. */
+:root body :is(.cap,.cap-find,.reply,.find) :is(input,textarea):not(.xterm-helper-textarea),
+:root body :is(.cap,.cap-find,.reply,.find) :is(input,textarea):not(.xterm-helper-textarea):focus{
+  background:transparent;box-shadow:none;
+}
+:root body input.shape-words-editor:not(.xterm-helper-textarea):focus{background:transparent;box-shadow:none}

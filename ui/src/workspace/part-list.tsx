@@ -29,21 +29,12 @@ export function PartMark({ facts, agreement, compact = false }: { facts?: PartSt
   );
 }
 
-/** Decision 3: "Agreed" is a mark the person may set or clear by choice, and an agent sets with
- *  `tasktap project agree` when the person agreed in its terminal. Nothing waits for it. With `set` it is the
- *  toggle on a part's stage mark; without, the quiet fact on a card or a row. */
-export function AgreedMark({ state, set, busy = false, compact = false }: { state?: Agreement; set?: (agreed: boolean) => void; busy?: boolean; compact?: boolean }) {
-  const on = state === 'agreed';
-  const check = <svg class="agreed-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6" /></svg>;
-  // In a column the mark is its check alone; its name stays for the pointer and for assistive technology.
-  if (!set) return on ? <span class="agreed-mark" data-on role={compact ? 'img' : undefined} aria-label={compact ? 'Agreed' : undefined} title="Agreed">{check}{!compact && 'Agreed'}</span> : null;
-  const title = on ? 'Clear the agreed mark' : state === 'changed' ? 'Agreed before the last change. Mark agreed again' : 'Mark agreed';
-  return (
-    <button type="button" class="agreed-mark" aria-pressed={on} data-on={on || undefined} disabled={busy} title={title}
-      aria-label={state === 'changed' ? 'Agreement changed' : 'Agreed'} onClick={() => set(!on)}>
-      {check}<span class="agreed-word">{state === 'changed' ? 'Agreement changed' : 'Agreed'}</span>
-    </button>
-  );
+/** A saved agreement shows on the board card and in the stage column of the list. */
+function AgreedMark({ state, compact }: { state: Agreement; compact: boolean }) {
+  if (state !== 'agreed') return null;
+  return <span class="agreed-mark" data-on role={compact ? 'img' : undefined} aria-label={compact ? 'Agreed' : undefined} title="Agreed">
+    <svg class="agreed-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6"/></svg>{!compact && 'Agreed'}
+  </span>;
 }
 
 export function PartList({

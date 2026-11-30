@@ -71,6 +71,7 @@ async function challenge(browser,url) {
     }
   });
   try {
+    await page.locator('section[data-tool=challenge] .section-toggle').click();
     const row=page.locator('[data-challenge-at="pin/tide"]');
     await row.locator('.challenge-words').click();
     await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
@@ -122,7 +123,7 @@ async function joined(browser,url) {
   const point={id:uuid(2),run:uuid(3),part,at:part,kind:'gap',words:'Which scale?',agent:'fixture',resolution:aside('Original scale')};
   let core, context;
   try {
-    fs.cpSync(path.resolve('.tasktap/project'),plan,{recursive:true});
+    fs.cpSync(path.resolve('core/tests/fixtures/project-plan'),plan,{recursive:true});
     fs.writeFileSync(path.join(plan,'challenges.json'),JSON.stringify({parts:{[part]:{snapshot:{},points:[point]}}}));
     core=await planService(tmp);
     await core.rpc('project.add',{id,folder});
@@ -154,6 +155,7 @@ async function joined(browser,url) {
     assert.deepEqual((await read()).items.find(i=>i.element.key==='purpose'),before);
     await p.close();
     const c=await openView(part);
+    await c.locator('section[data-tool=challenge] .section-toggle').click();
     await c.getByRole('button',{name:/Set aside.*Original scale/}).click();
     const reason=c.getByLabel('Reason',{exact:true});
     await reason.fill('Use metres.');

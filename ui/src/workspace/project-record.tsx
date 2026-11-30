@@ -6,10 +6,9 @@ import type { ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts'
 import { agentName, call } from '../page.ts';
 import { spell } from '../keys.ts';
 import { planFor, takeBack } from './plan-reader.ts';
-import { TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
+import { AuthorMark, TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
-import { Glyph } from '../ui.tsx';
 import './project-record.css';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -102,7 +101,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
             <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
               aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
               onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
-              <span class="record-who">{!actors[line.who] && <Glyph agent={line.who} size={14}/>}<span>{who}</span></span>
+              <span class="record-who"><span class="mark-column">{!actors[line.who] && <AuthorMark author={{kind:'agent',agent:line.who}} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/>}</span><span>{who}</span></span>
               <span class="record-action">{actionText(line)}</span>
               <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
               {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}

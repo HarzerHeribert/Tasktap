@@ -21,7 +21,7 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 **Visible workers.** Every run the core starts with an agent (a package, a challenge, a trial, a draft, a read-back, a reviewer) opens as a terminal pane beside the pane the person is in, from its first second, and as the selected tab in a narrow window. No agent works behind the board. A helper-model call without an agent shows only its mark.
 
-**Marked until seen.** An agent’s write stands in its place at once with the agent’s own product mark and the Arrived mark. The Arrived mark stays until the person opens the part or selects its card. While the mark stands, Take back stands at the changed place with its shortcut, and the Record line offers the same.
+**Marked until seen.** An agent’s write stands in its place at once with its writer’s mark lit. The light stays until the person opens the part or selects its card. Selecting a new entry shows Take back with its shortcut, and the Record line offers the same.
 
 **Passing signals.** Place the agent’s own working mark and activity word at the entry and its board card. Three agents fit side by side. A number gives access to further agents. A refusal carries its reason. Keep the card’s position and words clear. Reduced motion leaves the mark still. The running core owns these signals until three seconds after work ends.
 

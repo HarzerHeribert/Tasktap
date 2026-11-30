@@ -130,8 +130,6 @@ function glyph(agent: string, one: boolean) {
   const product = [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
   if (product === 'crush' || product === 'aider')
     return <image href={product+'.png'} x="3" y="3" width="18" height="18" />;
-  if (!MARKS[product] && !product.startsWith('fixture') && !ownName(agent))
-    return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
   const word = (id: string) => ownName(id) ?? id;
   const lettered = [...records.agents.keys()].filter((id) => !MARKS[id]).map(word);
   return MARKS[product] ? <path d={MARKS[product]} transform="translate(5.5 5.5) scale(.542)" /> : <text class={one ? 'one' : undefined} x="12" y={one ? 17 : 15.6} text-anchor="middle">{lettersOf(lettered, one).get(word(agent)) ?? letters(word(agent)).slice(0, one ? 1 : 2)}</text>;

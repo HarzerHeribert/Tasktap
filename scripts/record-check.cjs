@@ -35,7 +35,7 @@ async function check(browser, url) {
     assert.equal(await row.getAttribute('aria-label'),await row.getAttribute('title'));
     assert.equal((await row.innerText()).replace(/\s+/g,' ').trim(),await row.getAttribute('aria-label'));
     await page.setViewportSize({width:360,height:760});
-    assert.ok(await lines.first().locator('.record-who span').evaluate(el => el.scrollWidth <= el.clientWidth),
+    assert.ok(await lines.first().locator('.record-who > span:last-child').evaluate(el => el.scrollWidth <= el.clientWidth),
       'The actor name fits at 360 pixels');
     await page.setViewportSize({width:1280,height:760});
     await page.getByRole('button',{name:'Earlier entries'}).click();

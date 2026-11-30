@@ -52,8 +52,8 @@ const fields = [
 
 // "The 23 changes", 11. The reading and writing lines share their label
 // column. Pressing prose puts the caret in that line, including multiline lists.
-export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false, author}: {
-  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean; author?: PlanAuthor | null;
+export function PackageLines({name, outcome, value, start, change, focus = 'Name', short = false, author, fresh}: {
+  name: string; outcome: string; value: PackageFields; focus?: string; short?: boolean; fresh?: boolean; author?: PlanAuthor | null;
   start?: (label: string) => void;
   change?: (name: string, outcome: string, fields: PackageFields) => void;
 }) {
@@ -69,7 +69,7 @@ export function PackageLines({name, outcome, value, start, change, focus = 'Name
   return <div class="brief-lines">
     {change ? <input class="brief-name" aria-label="Name" data-first={focus === 'Name' || undefined}
       value={name} placeholder="Package name" onInput={e => change(e.currentTarget.value, outcome, value)}/>
-      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}><AuthorMark author={author}/>{name}</button>}
+      : <button class="brief-name" type="button" title={name} aria-label="Edit package name" onClick={() => start?.('Name')}><span class="mark-column"><AuthorMark author={author} fresh={fresh}/></span><span>{name}</span><span class="entry-end"/></button>}
     {line('Outcome', outcome, text => change?.(name, text, value))}
     {!short && fields.map(([key,label]) => line(label, value[key].join('\n'),
       text => change?.(name, outcome, {...value, [key]:text.split('\n')})))}

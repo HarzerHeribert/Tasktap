@@ -5,7 +5,7 @@ import { call, fail, loadTerms, open, page, serves, pref, redraw, terms } from '
 import { Choice, MenuChip, Row } from './form.tsx';
 
 import { type Act, Frame } from './sheets.tsx';
-import { HERE, KEYS_KEPT, mac } from '../system.ts';
+import { HERE, KEYS_KEPT } from '../system.ts';
 
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -131,7 +131,7 @@ function Key({ server, value, onInput }: { server: string; value?: string; onInp
     return <><span class="v">Saved {KEYS_KEPT[0]!.toLowerCase()}{KEYS_KEPT.slice(1)}</span><button type="button" class="btn" onClick={() => void call('key.remove', { server }).catch(fail)}>Remove</button></>;
   return (
     <>
-      <input class="text wide" type="password" aria-label="Key" autocomplete="off" spellcheck={false} maxLength={512} placeholder={onInput ? 'Paste a key, if the service wants one' : `Paste the key, then press ${mac ? 'Return' : 'Enter'}`}
+      <input class="text wide" type="password" aria-label="Key" autocomplete="off" spellcheck={false} maxLength={512} placeholder="Key"
         value={value} onInput={(e) => (say(''), onInput?.(e.currentTarget.value))}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || onInput || !e.currentTarget.value.trim()) return;

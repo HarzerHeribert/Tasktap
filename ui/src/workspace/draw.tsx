@@ -265,7 +265,7 @@ export function Draw({ project }: { project: string }) {
                   <i style={{ background: palette[i] }} />
                   <input
                     aria-label={'Name the ' + colourName(i) + ' colour'}
-                    placeholder={'Name ' + colourName(i)}
+                    placeholder={colourName(i) + ' name'}
                     readOnly={sent}
                     value={names[i] ?? ''}
                     onInput={(e) => {
@@ -285,7 +285,7 @@ export function Draw({ project }: { project: string }) {
             <div class="sketch-composer">
               <input
                 aria-label="What the sketch shows"
-                placeholder="What does the sketch show?"
+                placeholder="Sketch caption"
                 value={caption}
                 onInput={(e) => update({ caption: e.currentTarget.value })}
               />

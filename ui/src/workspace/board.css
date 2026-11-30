@@ -376,9 +376,9 @@
 .board-thing.shape-line .shape-hit,
 .board-thing.shape-line .shape-words { pointer-events: stroke; }
 .board-thing.shape-line .shape-words { pointer-events: auto; }
-.shape-author, .board-thing .pin-new { position:absolute; top:0; pointer-events:none; }
+.shape-author { position:absolute; top:0; pointer-events:none; }
 .shape-author { left:0; transform:translateY(-100%); }
-.board-thing .pin-new { right:0; transform:translateY(-100%); }
+
 .shape-art { position: absolute; left: 0; top: 0; overflow: visible; }
 .shape-words {
   position: relative;
@@ -425,7 +425,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: max(120px, calc(100% - var(--sp4)));
+  width: calc(100% - var(--sp2));
   min-height: var(--ctl-h);
   field-sizing: content;
   box-sizing: border-box;
@@ -440,7 +440,8 @@
   resize: none;
   z-index: var(--layer-bar);
 }
-.board-thing.shape-text .shape-writing { left: 0; top: 0; transform: none; text-align: left; font: var(--f-text); }
+.board-thing:has(.shape-writing) .board-card.board-shape { outline: none; }
+.board-thing.shape-text .shape-writing { width:auto; max-width:100%; left: 0; top: 0; transform: none; text-align: left; font: var(--f-text); }
 .shape-sketch { position: absolute; overflow: visible; pointer-events: none; }
 .project-board.inking,
 .project-board.inking .board-card {

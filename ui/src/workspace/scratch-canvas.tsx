@@ -291,10 +291,10 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
           : [['nw', 0, 0], ['ne', r.w, 0], ['sw', 0, r.h], ['se', r.w, r.h]];
         return (
           <g key={i} data-pad-shape={i} transform={'translate(' + r.x + ' ' + r.y + ')'} class={on ? 'selected' : undefined}>
-            <ShapeOutline kind={s.kind} w={s.w} h={s.h} color={palette[s.color] ?? palette[0]!} weight={s.weight} hit />
+            <ShapeOutline kind={s.kind} w={s.w} h={s.h} color={wording?.index === i ? 'var(--accent)' : palette[s.color] ?? palette[0]!} weight={s.weight} hit />
             {s.text && wording?.index !== i && <text x={s.kind === 'text' ? 0 : r.w / 2} y={r.h / 2} fill={s.kind === 'text' ? palette[s.color] : 'var(--fg)'}
               stroke="none" text-anchor={s.kind === 'text' ? 'start' : 'middle'} dominant-baseline="middle">{s.text}</text>}
-            {on && grips.map(([grip, x, y]) => <circle key={grip} class="pad-grip" data-pad-grip={grip} cx={x} cy={y} r="5" />)}
+            {on && wording?.index !== i && grips.map(([grip, x, y]) => <circle key={grip} class="pad-grip" data-pad-grip={grip} cx={x} cy={y} r="5" />)}
           </g>
         );
       })}
@@ -305,7 +305,7 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
       {labels.map((l, i) => <text key={i} data-label={i} x={l.x} y={l.y} fill={palette[l.color]}
         class={selected?.kind === 'label' && selected.index === i && !locked ? 'selected' : ''}>{l.text}</text>)}
       {editing && !locked && <foreignObject x={Math.min(editing.x, 435)} y={Math.max(0, editing.y - 26)} width="200" height="40">
-        <input ref={input} class="label-editor" aria-label="Drawing label" placeholder="Type a label" style={{color: palette[editing.color]}}
+        <input ref={input} class="label-editor" aria-label="Drawing label" placeholder="Label" style={{color: palette[editing.color]}}
           value={editing.text} onInput={e => edit({ ...editing, text: e.currentTarget.value })}
           onBlur={save} onKeyDown={e => {
             e.stopPropagation();
@@ -315,8 +315,8 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
       </foreignObject>}
       {wording && !locked && shapes[wording.index] && (() => {
         const r = bounds(shapes[wording.index]!);
-        return <foreignObject x={Math.max(0, Math.min(440, r.x + r.w / 2 - 100))} y={Math.max(0, r.y + r.h / 2 - 20)} width="200" height="40">
-          <input ref={input} class="label-editor shape-words-editor" aria-label="Words in the shape" placeholder="Type the words"
+        return <foreignObject x={r.x} y={r.y + r.h / 2 - 16} width={Math.max(1,r.w)} height="32">
+          <input ref={input} class="label-editor shape-words-editor" aria-label="Words in the shape"
             value={wording.text} onInput={e => word({ ...wording, text: e.currentTarget.value })}
             onBlur={saveWords} onKeyDown={e => {
               e.stopPropagation();

@@ -5,7 +5,7 @@ import { FacePicture } from './picture.tsx';
 import { PadShapes, inkColors, line } from './scratch-canvas.tsx';
 import { ShapeOutline, strokeWidth, shapeColor } from './shapes.tsx';
 
-export function BoardPinView({ item, page, showAuthor = true }: { item: BoardItem; page: PlanPage; showAuthor?: boolean }) {
+export function BoardPinView({ item, page, showAuthor = true, fresh = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; showAuthor?: boolean }) {
   const pin = item.pin;
   if (!pin) return null;
   const body = pin.body;
@@ -57,7 +57,7 @@ export function BoardPinView({ item, page, showAuthor = true }: { item: BoardIte
       )}
       {showAuthor && author?.kind !== 'person' && (
         <span class="board-author" title={'Written by ' + name}>
-          <AuthorMark author={author}/>{author?.kind === 'agent' && name !== 'Unknown agent' && name}
+          <AuthorMark author={author} fresh={fresh}/>{author?.kind === 'agent' && name !== 'Unknown agent' && name}
         </span>
       )}
       {body.kind === 'note' && <span class="board-note-words">{link ? <a href={link.href} title={link.href} draggable={false} onClick={e => {

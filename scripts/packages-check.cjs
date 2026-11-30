@@ -45,7 +45,9 @@ async function main() {
       await page.locator(`[data-workspace="${project}"] .name`).click();
       await page.locator('.tab[data-id="project"]').click();
       await page.locator('[data-part="part/core"]').dblclick();
-      await page.locator('.part-package').first().click();
+      await page.locator('section[data-tool=package] .section-toggle').click();
+    await page.locator('section[data-tool=package] .plan-line').first().click();
+    await page.getByRole('button',{name:'Open package',exact:true}).click();
       const detail = page.locator('.package-detail');
       // “Realignment”, row 2.10: the worker gets the part's newest picture, agreed or not, so the package shows it.
       const scratch = page.locator('.package-detail figcaption').filter({hasText:'The earlier scratch on the part.'});

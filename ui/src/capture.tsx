@@ -213,7 +213,7 @@ function Places({ w, hooks }: { w: ReturnType<typeof where>; hooks: Hooks }) {
       onMouseDown={e => !(e.target as HTMLElement).closest('input') && e.preventDefault()}>
       <label class="cap-find">
         <I n="search" />
-        <input id="cap-find" autocomplete="off" spellcheck={false} aria-label="Find a project" placeholder="Find a project" value={cap.find}
+        <input id="cap-find" autocomplete="off" spellcheck={false} aria-label="Find a project" placeholder="Project" value={cap.find}
           onInput={(e) => {
             cap.find = e.currentTarget.value;
 
@@ -389,7 +389,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       }}>
         {!hearing && <AgentControl session={session} />}
         {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
-        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} data-work-at={context?.place} placeholder={said ? hears(d) : line ?? 'Describe a task'}
+        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} data-work-at={context?.place} placeholder={said ? hears(d) : line ?? 'Task'}
           value={cap.draft}
           onInput={(e) => {
             const first = !cap.draft.trim();

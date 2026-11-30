@@ -60,7 +60,7 @@ export function Answers({ q, terminal, who, on }: { q: Question; terminal?: () =
       {answers(q).map((label, i) => (i < 9 ? <Answer k={String(i + 1)} title={label} label={label} onClick={() => void choose(q, i)} /> : null))}
       <label class="reply" data-hears={hears || undefined}>
         {d?.phase === 'recording' ? <Level size={14} l={d.level / 100} /> : <Key k="T" cap />}
-        <input aria-label="Reply" placeholder={d?.phase === 'recording' ? 'Listening' : hears ? 'Transcribing…' : q.kind === 'text' ? 'Your answer' : 'Reply in your own words'} autocomplete="off" spellcheck={false}
+        <input aria-label="Reply" placeholder={d?.phase === 'recording' ? 'Listening' : hears ? 'Transcribing…' : q.kind === 'text' ? 'Your answer' : 'Reply'} autocomplete="off" spellcheck={false}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.isComposing) {
               const text = e.currentTarget.value.trim();

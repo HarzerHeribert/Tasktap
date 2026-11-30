@@ -198,7 +198,7 @@ async function run(browser, url) {
   },({records})=>{records.faults={'host.update':'Update service unavailable'};});
   await screen('capture','empty',async p=>{
     const field=p.locator('#capture-input');
-    assert.equal(await field.getAttribute('placeholder'),'Describe a task');
+    assert.equal(await field.getAttribute('placeholder'),'Task');
     assert.equal(await p.locator('.cap>.cap-agent').count(),0);
     const a=await field.boundingBox(), b=await p.locator('.task-actions').boundingBox();
     assert(b.y>=a.y+a.height-1);

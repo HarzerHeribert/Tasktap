@@ -106,7 +106,8 @@ async function check() {
     await wait("!!document.querySelector('.agent-options [aria-selected=true] kbd')");
     await ask("document.querySelector('.agent-options [aria-selected=true]').click()");
     await ask("document.querySelector('.path-up').click()");
-    await ask("document.querySelector('.part-package').click()");
+    for (const target of ['.section-toggle','.plan-line','.open-package'])
+      await ask("document.querySelector('section[data-tool=package] " + target + "').click()");
     await wait('!!document.querySelector(\'[aria-label="Edit Outcome"]\')');
     await ask('document.querySelector(\'[aria-label="Edit Outcome"]\').click()');
     await wait("document.activeElement?.ariaLabel === 'Outcome'");

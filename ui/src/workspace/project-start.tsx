@@ -119,7 +119,7 @@ export function ProjectStart({ page, purpose }: { page: PlanPage; purpose?: stri
           <textarea
             id={'purpose-' + page.project_id}
             rows={2}
-            placeholder="Write the purpose in one sentence"
+            placeholder="Purpose"
             value={value}
             onInput={(e) => type(e.currentTarget.value)}
           />

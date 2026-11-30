@@ -17,6 +17,15 @@
   --fg3:#7c7d84;       /*  4.8 : 1; times, hints, disabled */
   --fg-field:#c4c5cb;  /* secondary words on the Composer's surface: 10 : 1 on it with the keyboard */
   --ink:#0d0d0e;       /* text on metal */
+  --writer-new:#b9c3f6;
+  --writer-seen:#8b8c93;
+  --writer-glow:rgb(174 185 242/.65);
+  --field-fill:rgb(255 255 255/.045);
+  --field-edge:rgb(255 255 255/.06);
+  --field-focus:rgb(223 228 236/.3);
+  --entry-key:rgb(255 255 255/.05);
+  --flow-fill:rgb(255 255 255/.03);
+  --flow-edge:rgb(255 255 255/.09);
   /* lines */
   --line:#1f2024; --line2:#33343a;
   /* meaning */

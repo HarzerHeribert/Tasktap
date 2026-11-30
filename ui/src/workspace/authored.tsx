@@ -5,7 +5,6 @@ import { useEffect, useState } from 'preact/hooks';
 import type { PlanAuthor, ProjectRecord, SeenWrite } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail, redraw } from '../page.ts';
 import { spell } from '../keys.ts';
-import { Arrived } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { planFor, takeBack } from './plan-reader.ts';
 import { blockSentence } from './written.ts';
@@ -16,21 +15,14 @@ export function authorName(author?: PlanAuthor | null) {
   return author.kind === 'agent' ? (author.agent?.trim() ? agentName(author.agent) : 'Unknown agent') : author.kind === 'helper' ? 'Helper' : 'You';
 }
 
-/** An agent's product mark beside what it wrote. The person's entries have no agent mark. Older blocks carry a neutral dot. The helper is no product and is named by its word. */
-export function AuthorMark({ author }: { author?: PlanAuthor | null }) {
-  if (author?.kind === 'person') return null;
+/** The writer’s mark carries the visit state. Entries without a credited writer leave the gutter empty. */
+export function AuthorMark({ author, fresh = false }: { author?: PlanAuthor | null; fresh?: boolean }) {
+  if (!author || author.kind === 'person') return null;
   const name = authorName(author);
-  return (
-    <span class="author-mark" title={'Written by ' + name} role="img" aria-label={'Written by ' + name}>
-      {author?.kind !== 'helper' ? <Glyph agent={author?.agent || 'unknown'} size={14} /> : <span>{name}</span>}
-    </span>
-  );
-}
-
-/** The quiet new sign: the Arrived sign's still mark, lit once when the write arrived in this window. */
-export function NewSign({ project, at }: { project: string; at: string }) {
-  const reader = planFor(project);
-  return <Arrived key={reader.changing.get(at)?.revision ?? 'new'} label="New" arrival={reader.changing.get(at) ?? { revision: 0, seen: true }} />;
+  const label = 'Written by ' + name + (fresh ? ', new since your last visit' : ', seen');
+  return <span class="author-mark" data-new={fresh || undefined} title={label} role="img" aria-label={label}>
+    <Glyph agent={author.kind === 'helper' ? 'own' : author.agent} size={14}/>
+  </span>;
 }
 
 /** The shortcut that takes back the selected new write. ⌘Z stays the person's own Go back. */

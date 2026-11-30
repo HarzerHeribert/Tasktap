@@ -27,18 +27,19 @@ import { Pictures } from './picture.tsx';
 import { onPart, parentOf } from './part-face.tsx';
 import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
+import { rememberPosition } from './part-order.ts';
 import { editKey, newKey, planFor, takeBack, write, writePlan } from './plan-reader.ts';
 import { offer } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
-import { AuthorMark, NewSign, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
+import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
 import { uuid7 } from '../client.ts';
 import './project.css';
 
 /** An entry being written in place: an existing one (`key`) or a new one (`key` empty) at the place it will stand.
  *  `field: 'note'` marks a note pinned to the part named by the body's `at`. */
-export type Entry = { key: string; body: ElementBody; name: string; text: string; rev: number; then?: PlanTool;
-  field?: string; compared?: boolean; original?: PlanElement };
+export type Entry = { key: string; body: ElementBody; name: string; text: string; rev: number; then?: PlanTool; after?: string | null;
+  field?: string; compared?: boolean; pin?: BoardItem; original?: PlanElement };
 /** What a part's tool adds where the entry will stand. `note` is a note pinned to the part. */
 export type Adding = ElementBody['kind'] | 'note';
 type Undo = { inverse: PlanEdit; rev: number; record: string };
@@ -98,14 +99,15 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const root = scroller.current;
     if (editing) {
       const form = root?.querySelector<HTMLElement>('.entry-editor, .package-editor');
-      (form?.querySelector<HTMLElement>('[data-first]') ?? form?.querySelector<HTMLElement>('input, textarea'))?.focus();
+      (root?.querySelector<HTMLElement>('.flow-name[data-first]') ?? form?.querySelector<HTMLElement>('[data-first]') ?? form?.querySelector<HTMLElement>('input, textarea'))?.focus();
     } else if (opener.current !== undefined) {
       const { key, field } = opener.current;
       opener.current = undefined;
       if (document.activeElement !== document.body) return;
+      const node = key ? root?.querySelector<HTMLButtonElement>('[data-step="' + CSS.escape(key) + '"]') : null;
       const row = key ? root?.querySelector('[data-element="' + CSS.escape(key) + '"]') : null;
       // A package line gives the caret back to the line it was opened from.
-      ((field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) || row?.querySelector<HTMLElement>('.plan-line,button') ||
+      ((field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) || node || row?.querySelector<HTMLElement>('.plan-line,button') ||
         root?.querySelector<HTMLElement>('.path-up,.stage-line button'))?.focus({preventScroll:true});
     }
   }, [editing?.key, editing?.body.kind, editing?.field, !!editing]);
@@ -233,6 +235,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       const at = event.target as Element;
       if (at !== document.body && (!scroller.current?.contains(at) || at.closest('input,textarea,[contenteditable=true],.xterm,[role=menu],.project-board,.tool-tray'))) return;
       const entry = page?.items.find((i) => i.element.key === selected)?.element;
+      if (event.key === 'Enter' && at.closest('button')) return;
       if (!entry || !scroller.current?.getClientRects().length) return;
       const fresh = newWrite(entry.key);
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(entry, entry.key === part?.key ? 'text' : undefined); }
@@ -246,7 +249,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     ? <><Failed>{issue} <button class="btn" onClick={() => void reader.read()}>Read plan again</button></Failed>
       {reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}</>
     : <Loading label="Reading project plan" />}</article></div>;
-  const remember = (key: string, receipt: WriteReceipt, after?: PlanElement) => {
+  const remember = (key: string, receipt: Pick<WriteReceipt, 'record' | 'rev'>, after?: PlanElement) => {
     if (rememberVisionLine(page,key,after,receipt.rev)) return;
     const original = get(key);
     const undo: Undo = { rev: receipt.rev, record: receipt.record, inverse: original ? write(plain(original)) : { kind: 'remove', at: key } };
@@ -262,21 +265,23 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     }, spell('⌘Z'));
   };
   /** Start the in-place entry a tool adds, at the place it will stand. */
-  const add = (body: ElementBody, then?: PlanTool, rev = page.rev) =>
-    startEditing({ key: '', body, name: '', text: '', rev, then });
-  const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev) => {
+  const add = (body: ElementBody, then?: PlanTool, rev = page.rev, after?: string | null) =>
+    startEditing({ key: '', body, name: '', text: '', rev, then, after });
+  const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev, after?: string | null) => {
     const place = at ?? undefined;
     if (place !== reader.review) to(place);
     if (tool === 'challenge') { setChallenge(at ?? ''); return; }
     if (!at && (tool === 'look' || tool === 'decision')) to('details');
-    add(planBody(tool, at), undefined, rev);
+    const body = planBody(tool, at);
+    if (at && after === undefined) after = elements.filter(e => e.body.kind === body.kind && placeOf(e.body) === at).at(-1)?.key ?? null;
+    add(body, undefined, rev, after);
   };
   /** Note in a part's rail: a question or mark at the selected entry, or a note pinned to the part. */
-  const useNote = (at: string, entry?: string) => entry
+  const useNote = (at: string, entry?: string, after?: string | null) => entry
     ? startEditing({ key: '', body: { kind: 'question', at: entry, answers: [] }, name: '', text: '', rev: page.rev })
-    : startEditing({ key: '', body: { kind: 'decision', at }, name: '', text: '', rev: page.rev, field: 'note' });
+    : startEditing({ key: '', body: { kind: 'decision', at }, name: '', text: '', rev: page.rev, field: 'note', after });
   const save = (form: Entry) => run(form.key || 'new', async () => {
-    if (form.field === 'note') return saveNote(form);
+    if (form.field === 'note' || form.pin) return saveNote(form);
     let body = form.body;
     if (body.kind === 'package') {
       const p=body.package;
@@ -284,28 +289,46 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       body={...body,package:{...p, not_handling:lines(p.not_handling),cleared_first:lines(p.cleared_first),pieces_to_reuse:lines(p.pieces_to_reuse),depends_on:lines(p.depends_on)}};
     }
     const text = form.text.trim();
-    const name = body.kind === 'question' ? text : body.kind === 'purpose' ? 'Purpose' : form.name.trim();
+    const name = body.kind === 'question' || (body.kind === 'decision' && (!form.original || form.original.name === form.original.text)) ? text : body.kind === 'purpose' ? 'Purpose' : form.name.trim();
     if (!text || !name) throw new Error(!text ? 'The sentence is empty.' : 'The name is empty.');
     const key = form.key || keyFor(page, body, name);
     const element = { key, body, name, text, pictures: form.original?.pictures ?? [] };
-    const receipt = await writePlan(project, write(element), form.rev);
+    let receipt: Pick<WriteReceipt, 'record' | 'rev'>;
+    if (!form.key && form.after !== undefined && body.kind !== 'package') {
+      // The board transaction inserts into the same Markdown block order used by the command.
+      const order = elements.map(e => e.key);
+      const first = elements.find(e => e.body.kind === body.kind && placeOf(e.body) === placeOf(body));
+      const index = form.after ? order.indexOf(form.after) + 1 : first ? order.indexOf(first.key) : order.length;
+      order.splice(index, 0, key);
+      receipt = await reader.editBoard([], [], form.rev, [write(element)], order);
+    } else receipt = await writePlan(project, write(element), form.rev);
+    if (!form.key && body.kind === 'package' && form.after !== undefined) {
+      rememberPosition(project,body.part,'package',key,form.after,elements.filter(e => e.body.kind === 'package' && e.body.part === body.part));
+    }
     remember(key, receipt, element);
     opener.current = { key, field: form.field };
     edit(null);
     if (form.then) usePlanTool(form.then, key, receipt.rev);
     else if (!form.key && body.kind === 'part') to(key);
+    else if (part) select(key);
   });
   // A note on the part is a board note pinned to the part's card, so the board shows it beside the card too.
   async function saveNote(form: Entry) {
     const words = form.text.trim();
     const at = placeOf(form.body);
     if (!words || !at) throw new Error('The note is empty.');
+    if (form.pin?.pin) {
+      const pin = form.pin.pin;
+      await reader.editBoard([{...form.pin,pin:{...pin,says:words,body:pin.body.kind === 'note' ? {kind:'note',words} : pin.body}}],[],form.rev);
+      edit(null); return;
+    }
     const card = page!.board?.find((i) => i.key === at);
     const near = (page!.board ?? []).filter((i) => i.part === at).length;
     const pin: BoardItem = { key: 'pin/' + uuid7(), x: (card?.x ?? 0) + near * 24, y: (card?.y ?? 0) + 260 + near * 24, part: at,
       pin: { agent: null, says: words, body: { kind: 'note', words } } };
-    await reader.editBoard([pin], [], page!.rev);
-    edit(null);
+    await reader.editBoard([pin], [], form.rev);
+    if (form.after !== undefined) rememberPosition(project,at,'note',pin.key,form.after,(page!.board ?? []).filter(i => i.part === at && i.pin?.body.kind === 'note'));
+    select(pin.key); edit(null);
   }
   const remove = (e: PlanElement) => run(e.key, async () => {
     const receipt = await writePlan(project, { kind: 'remove', at: e.key }, page.rev);
@@ -316,9 +339,11 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const stale = form.rev !== page.rev;
     const kind = form.body.kind;
     const note = form.field === 'note';
-    const named = !note && kind !== 'purpose' && kind !== 'question' && kind !== 'vision';
-    const field = note ? 'Note' : kind === 'question' ? 'Question or mark' : kind === 'package' ? 'Outcome' : 'Sentence';
+    const inFlow = !!part && kind === 'step';
+    const named = !form.pin && !note && !inFlow && !['purpose', 'question', 'vision', 'decision'].includes(kind) && !(part?.key && kind === 'part' && form.field === 'text');
+    const field = form.pin && form.pin.pin?.body.kind !== 'note' ? 'Caption' : note ? 'Note' : kind === 'step' || kind === 'part' || kind === 'look' ? 'Description' : names[kind][0]!.toUpperCase() + names[kind].slice(1);
     const current = form.key ? get(form.key) : undefined;
+    const currentPin = form.pin && page.board?.find(i => i.key === form.key);
     return <form class="entry-editor" data-element={form.key || undefined} data-adding={form.key ? undefined : note ? 'note' : kind}
       aria-label={form.key ? 'Edit ' + (form.name || names[kind]) : 'New ' + (note ? 'note' : names[kind])}
       onSubmit={(e) => { e.preventDefault(); if (!stale || !form.key) void save(form); }}
@@ -326,23 +351,26 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         e.stopPropagation();
         if (e.isComposing) return;
         if (e.key === 'Escape') { e.preventDefault(); stopEditing(); }
+        if (inFlow && e.key === 'Tab' && e.shiftKey && e.target instanceof HTMLTextAreaElement) {
+          e.preventDefault(); scroller.current?.querySelector<HTMLInputElement>('.flow-name')?.focus();
+        }
         if (e.key === 'Enter' && !e.shiftKey && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); e.currentTarget.requestSubmit(); }
       }}>
-      {named && <input class="entry-name" aria-label="Name" placeholder={kind === 'part' ? 'Part name' : 'Name'} data-first={form.field !== 'text' || undefined}
+      {named && <input class="entry-name" aria-label="Name" placeholder={kind === 'step' ? 'Step name' : names[kind][0]!.toUpperCase() + names[kind].slice(1) + ' name'} data-first={form.field !== 'text' || undefined}
         value={form.name} onInput={(e) => edit({ ...form, name: e.currentTarget.value })} />}
-      <textarea class="entry-text" rows={1} aria-label={field} placeholder={note ? 'Write a note' : kind === 'question' ? 'Write the question' : 'Write the sentence'}
+      <textarea class="entry-text" rows={1} aria-label={field} placeholder={field}
         data-first={!named || form.field === 'text' || undefined}
         value={form.text} onInput={(e) => edit({ ...form, text: e.currentTarget.value })} />
       {form.body.kind === 'look' && <input class="entry-theme" aria-label="Theme file" placeholder="ui/src/tokens.css"
         value={form.body.tokens ?? ''} onInput={(e) => form.body.kind === 'look' && edit({ ...form, body: { ...form.body, tokens: e.currentTarget.value || null } })} />}
       {stale && form.key ? <Refused>{form.name || names[kind]} changed while you were editing. <button type="button" class="btn" onClick={() => {
-        edit({ ...form, rev: page.rev, compared: true, original: current ?? form.original });
-      }}>Compare edits</button></Refused> : form.compared && current && <section class="edit-comparison" aria-label="Current wording">
-        <h3>Current wording</h3><p>{current.name}</p><p>{current.text || '—'}</p></section>}
+        edit({ ...form, rev: page.rev, compared: true, original: current ?? form.original, pin: currentPin ?? form.pin });
+      }}>Compare edits</button></Refused> : form.compared && (current || currentPin) && <section class="edit-comparison" aria-label="Current wording">
+        <h3>Current wording</h3><p>{current?.name}</p><p>{current?.text ?? currentPin?.pin?.says}</p></section>}
       {error && <Refused>{error}</Refused>}
       <div class="plan-actions">
-        <button class="btn" disabled={!!busy || !form.text.trim() || (named && !form.name.trim()) || (stale && !!form.key)}>Save</button>
-        <button class="btn" type="button" onClick={stopEditing}>Cancel</button>
+        <button class="btn" aria-label="Keep" disabled={!!busy || !form.text.trim() || ((named || inFlow) && !form.name.trim()) || (stale && !!form.key)}>Keep<kbd>↩</kbd></button>
+        <button class="btn" aria-label="Cancel" type="button" onClick={stopEditing}>Cancel<kbd>esc</kbd></button>
       </div>
     </form>;
   };
@@ -389,34 +417,31 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const current = selected === e.key;
     const pointCount = page!.challenges?.filter(p=>p.at===e.key && p.resolution.state==='open').length ?? 0;
     const partHeading = part?.key === e.key;
-    const readsAsSentence = partHeading || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
-    const flowStep = !!part && e.body.kind === 'step';
+    const summary = section === 'part-entry';
+    const readsAsSentence = summary || partHeading || e.body.kind === 'decision' || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
     const fresh = newWrite(e.key);
     const keys = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(e, partHeading ? 'text' : undefined); }
       else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && e.body.kind !== 'purpose') { event.preventDefault(); void remove(e); }
       else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
-    if (e.body.kind === 'package') return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
+    if (e.body.kind === 'package' && !summary) return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
       <LiveMarks at={e.key}/>
-      <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} start={field => editExisting(e, field)}/>
+      <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} fresh={!!fresh} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
     const questions = part ? elements.filter((q) => q.body.kind === 'question' && q.body.at === e.key) : [];
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (flowStep ? ' step-card' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
+    return <div key={e.key} data-element={e.key} class={'plan-row' + (summary ? ' summary-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
       <LiveMarks at={e.key}/>
-      <button type="button" class="plan-line" title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
+      <button type="button" class="plan-line" tabIndex={0} title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
         onKeyDown={keys}>
-        <AuthorMark author={e.author}/>
-        {fresh && <NewSign project={project} at={e.key}/>}
-        {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span class="sentence">{e.text}</span> : flowStep ? (
-          <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
-        ) : e.body.kind === 'question' ? <span class="question-words">{e.text}</span> : <strong>{e.name}</strong>}
-        {!partHeading && <ChallengeCount count={pointCount}/>}
+        <span class="mark-column"><AuthorMark author={e.author} fresh={!!fresh}/></span>
+        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && ['state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : e.text) : e.name}</span>
+        <span class="entry-end">{!partHeading && <ChallengeCount count={pointCount}/>}</span>
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>
-        {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
+        {!readsAsSentence && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
         {!showLook && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {pictures.length > 0 && !(showLook && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
         {/* Decision 4: an agent's choices on a question are plain Decision shortcuts. Nothing waits for them. */}
@@ -427,9 +452,12 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
             remember(element.key, await writePlan(project, write(element), page!.rev), element);
           })}>{answer}</button>)}</div>}
       </>}
-      {current && fresh && <div class="row-keys">
+      {current && <div class="row-keys">
+        <button type="button" class="btn" onClick={() => editExisting(e, partHeading ? 'text' : undefined)}>Change</button>
+        {summary && e.body.kind === 'package' && <button type="button" class="btn open-package" onClick={() => to(e.key)}>Open package</button>}
+        {fresh && <>
         <TakeBackKey project={project} write={fresh} name={e.name}/>
-        <WhatChanged project={project} write={fresh} now={e.text}/>
+        <WhatChanged project={project} write={fresh} now={e.text}/></>}
       </div>}
       {questions.map((q) => row(q))}
       {adding('question', e.key)}
@@ -503,9 +531,23 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {path(single.name)}
       {row(single)}
     </> : part ? <Part key={part.key || 'new'} stage={part.key ? stages.facts?.parts[part.key] : undefined}
-      agreement={page.items.find(i => i.element.key === part.key)?.agreement}
+      editing={editing} change={editExisting}
+      changePin={pin => startEditing({key:pin.key,pin,field:'note',body:{kind:'decision',at:part.key},name:'',
+        text:pin.pin?.body.kind === 'note' ? pin.pin.body.words : pin.pin?.says ?? '',rev:page.rev})}
+      pinEditor={editing?.pin && editorFor(editing)}
+      stepName={editing?.body.kind === 'step' && <input type="text" class="flow-name" aria-label="Step name" placeholder="Step name"
+        data-first={editing.field !== 'text' || undefined} data-new={!editing.key || undefined} value={editing.name}
+        onInput={event => edit({...editing, name: event.currentTarget.value})}
+        onKeyDown={event => {
+          event.stopPropagation();
+          if (event.isComposing) return;
+          if (event.key === 'Escape') { event.preventDefault(); stopEditing(); }
+          if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) {
+            event.preventDefault(); scroller.current?.querySelector<HTMLTextAreaElement>('.entry-editor textarea')?.focus();
+          }
+        }}/>}
       initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry}
-      back={back} openPackage={to} row={row} adding={adding} useTool={usePlanTool} useNote={useNote} selected={selected} select={select}
+      back={back} openPackage={to} row={row} adding={adding} useTool={(tool, at, after) => usePlanTool(tool, at, page.rev, after)} useNote={useNote} selected={selected} select={select}
       challenge={!!part.key && challenge === part.key} newWrite={newWrite} editingPackage={editing?.body.kind === 'package' ? editing.key || undefined : undefined}/> : pointed && pointed.body.kind === 'package' ? <>
       {path(pointed.name,'Build',()=>to('build'))}
       <Packages page={page} elements={[pointed]} initial={pointed.key} editing={editing?.key || undefined} row={row}/>
@@ -530,7 +572,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   </article></div>
     {(onBoard || (part && part.key)) && !editing && !ui.sheet && <div class="project-composer">
       {/* Asking an agent about a thing is the Composer with that thing selected. */}
-      <Capture key={part?.key ?? 'board'} raised weights line="Describe a task" part={part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined} project={project} shortcut={COMPOSER_KEY}
+      <Capture key={part?.key ?? 'board'} raised weights line="Task" part={part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined} project={project} shortcut={COMPOSER_KEY}
         agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
     </div>}</LivePlaces.Provider>;
 }

@@ -23,7 +23,7 @@ import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
-import { AuthorMark, NewSign, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
+import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, type XY } from './board-view.ts';
@@ -940,7 +940,7 @@ export function ProjectBoard(props: Props) {
                         <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
-                          <strong><AuthorMark author={e.author} />{e.name}{reader.newWrites(i.key).length > 0 && <NewSign project={project} at={i.key} />}</strong>
+                          <strong><AuthorMark author={e.author} fresh={!!reader.newWrites(i.key).length}/>{e.name}</strong>
                           {e.body.kind === 'part' && <PartMark facts={stages?.[e.key]} agreement={page.items.find((item) => item.element.key === e.key)?.agreement} />}
                           <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                           <span>{e.text}</span>
@@ -951,19 +951,18 @@ export function ProjectBoard(props: Props) {
                   </>
                 ) : body?.kind === 'shape' && r ? (
                   <>
-                    <span class="shape-author"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
+                    <span class="shape-author"><AuthorMark fresh={!!reader.newWrites(i.key).length} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
                     <svg class="shape-art" width={Math.max(1, r.w)} height={Math.max(1, r.h)} overflow="visible" aria-hidden="true">
-                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={shapeColor(body.color)} weight={body.weight} hit />
+                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={edit?.item.key === i.key ? 'var(--accent)' : shapeColor(body.color)} weight={body.weight} hit />
                     </svg>
                     {edit?.item.key !== i.key && i.pin!.says && <span class="shape-words" style={{ color: body.shape === 'text' ? shapeColor(body.color) : undefined }}>{i.pin!.says}</span>}
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                   </>
                 ) : (
-                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} />
+                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} fresh={!!reader.newWrites(i.key).length}/>
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/></>
                 )}
               </div>
-              {i.pin && reader.newWrites(i.key).length > 0 && <span class="pin-new"><NewSign project={project} at={i.key}/></span>}
               {body?.kind === 'shape' && chosen && selected.length === 1 && tool === 'select' && !edit && (
                 (lineShape(body.shape) ? ['start', 'end'] : ['nw', 'ne', 'sw', 'se']).map((grip) => {
                   const at = lineShape(body.shape)
@@ -977,7 +976,7 @@ export function ProjectBoard(props: Props) {
                   ref={editing}
                   class={body?.kind === 'shape' ? 'shape-writing' : 'board-writing'}
                   aria-label={body?.kind === 'shape' ? 'Words in the ' + shapeName(body.shape).toLowerCase() : edit.item.pin?.body.kind === 'note' ? 'Note' : 'Picture caption'}
-                  placeholder={body?.kind === 'shape' ? '' : 'Write a note'}
+                  placeholder={body?.kind === 'shape' ? (body.shape === 'text' ? 'Label' : undefined) : body?.kind === 'note' ? 'Note' : 'Picture caption'}
                   value={edit.value}
                   onInput={(e) => setEdit({ ...edit, value: e.currentTarget.value })}
                   onBlur={finishEdit}

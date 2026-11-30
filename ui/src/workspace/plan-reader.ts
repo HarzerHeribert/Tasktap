@@ -244,9 +244,6 @@ export function writePlan(project: string, edit: PlanEdit, rev?: number): Promis
 export function takeBack(project: string, record: string) {
   return changePlan('plan.take_back', { project_id: project, record });
 }
-export function markAgreed(project: string, at: string, agreed: boolean, rev: number) {
-  return changePlan('plan.mark', { project_id: project, at, agreed, if_rev: rev });
-}
 export function changeChallenge(project: string, action: PointAction) {
   return call('challenge.change', { project_id: project, action });
 }

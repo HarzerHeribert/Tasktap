@@ -1107,19 +1107,27 @@ impl Screen {
     /// Reads until the terminal has ended.
     pub fn ended(&mut self) {
         while !self.closed {
-            assert!(self.pump(), "the core went away first");
+            self.receive().unwrap_or_else(|e| {
+                panic!(
+                    "waiting for the terminal to close: {e}; screen: {:?}",
+                    self.text()
+                )
+            });
         }
     }
 
-    /// Takes the next frame; false once the core is gone.
+    /// Takes the next frame. Returns false if it could not be read.
     pub fn pump(&mut self) -> bool {
-        match self.c.recv() {
-            Ok(Frame::Data(Data { s, bytes })) if s == self.s => self.bytes.extend(bytes),
-            Ok(Frame::Control(Control::Close(close))) if close.s == self.s => self.closed = true,
-            Ok(_) => {}
-            Err(_) => return false,
+        self.receive().is_ok()
+    }
+
+    fn receive(&mut self) -> std::io::Result<()> {
+        match self.c.recv()? {
+            Frame::Data(Data { s, bytes }) if s == self.s => self.bytes.extend(bytes),
+            Frame::Control(Control::Close(close)) if close.s == self.s => self.closed = true,
+            _ => {}
         }
-        true
+        Ok(())
     }
 }
 

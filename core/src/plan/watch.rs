@@ -13,12 +13,34 @@ pub(crate) struct Plans {
     waits: Vec<Wait>,
 }
 struct Entry {
+    writes: Writes,
     watcher: Paths,
+    pins: BTreeMap<String, BoardItem>,
+    files: PlanActivity,
+    source_paths: BTreeSet<PathBuf>,
     settings: tokio::sync::watch::Sender<ProjectSettings>,
     wake: Arc<Notify>,
     observed: Option<std::time::Instant>,
     last: Option<(Rev, Vec<PlanItem>, BTreeMap<String, String>)>,
     challenges: Option<challenge::History>,
+}
+// A watcher may finish reading a commit before the writer's reply runs.
+// Keep the author and both versions together under the same project lock.
+struct Written {
+    before: Plan,
+    after: Plan,
+    writer: Option<SessionId>,
+}
+#[derive(Clone, Default)]
+pub(super) struct Writes(Arc<std::sync::Mutex<Vec<Written>>>);
+impl Writes {
+    pub(super) fn record(&self, before: Plan, after: Plan, writer: Option<SessionId>) {
+        self.0.lock().unwrap().push(Written {
+            before,
+            after,
+            writer,
+        });
+    }
 }
 struct Wait {
     requested: std::time::Instant,
@@ -30,6 +52,9 @@ struct Wait {
 }
 
 impl Plans {
+    pub(super) fn writes(&self, id: ProjectId) -> Writes {
+        self.entries[&id].writes.clone()
+    }
     pub fn left(&mut self, link: &Rc<Link>) {
         self.waits.retain(|w| !Rc::ptr_eq(&w.link, link));
     }
@@ -162,7 +187,11 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
         tokio::sync::watch::channel(crate::effects::read(core, |tx| tx.plan_settings(id))?);
     let mut entry = Entry {
         settings,
+        writes: Writes::default(),
         watcher,
+        pins: BTreeMap::new(),
+        files: PlanActivity::default(),
+        source_paths: BTreeSet::new(),
         wake: wake.clone(),
         last: None,
         challenges: None,
@@ -206,6 +235,16 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             let options = options.clone();
             let root = root.clone();
             let data = data.clone();
+            let pictures = core.borrow().plan_runs.pictures(id);
+            let loose: Vec<_> = core
+                .borrow()
+                .registry
+                .loose
+                .values()
+                .flatten()
+                .filter(|f| f.project == id)
+                .cloned()
+                .collect();
             let result = tokio::task::spawn_blocking(move || {
                 checkout_read(&root, &data, |p, observed| {
                     if let Err(e) = observed {
@@ -216,7 +255,35 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                     } else {
                         Ok(())
                     };
-                    Ok((p, sync))
+                    let mut files = PlanActivity::default();
+                    let mut paths = BTreeSet::new();
+                    for pic in pictures
+                        .iter()
+                        .filter(|pic| p.assets.contains_key(&pic.file))
+                    {
+                        watches::file(&mut paths, &pic.source);
+                        if pic.differs() {
+                            files.different.push(pic.file.clone());
+                        }
+                    }
+                    files.different.sort();
+                    let (unplaced, resolved) = if loose.is_empty() {
+                        (Vec::new(), Vec::new())
+                    } else {
+                        crate::registry::unplaced(&root, &loose, &p.elements())?
+                    };
+                    for f in unplaced {
+                        let path = crate::registry::path_of(&f.code);
+                        watches::file(&mut paths, &f.source.join(path));
+                        let agents = files.unplaced.entry(path.into()).or_default();
+                        if !agents.contains(&f.author) {
+                            agents.push(f.author);
+                        }
+                    }
+                    for agents in files.unplaced.values_mut() {
+                        agents.sort_by_key(|a| a.session);
+                    }
+                    Ok((p, sync, files, paths, resolved))
                 })
             })
             .await;
@@ -230,13 +297,21 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                 return;
             }
             match result.map_err(files::read_err).and_then(|r| r) {
-                Ok((plan, sync)) => {
+                Ok((plan, sync, files, paths, resolved)) => {
+                    if let Err(e) = crate::registry::resolved_files(&mut core, resolved) {
+                        answer(&mut core, id, Err(e));
+                        continue;
+                    }
+                    let entry = core.plans.entries.get_mut(&id).unwrap();
+                    entry.files = files;
+                    entry.source_paths = paths;
                     pending_settings = sync.is_err();
                     if let Err(e) = sync {
                         eprintln!("Project settings need attention: {}", e.message);
                     }
                     previous = Some(plan.rev);
-                    publish(&mut core, id, &plan);
+                    written(&mut core, id);
+                    publish(&mut core, id, &plan, None);
                 }
                 Err(e) => answer(&mut core, id, Err(e)),
             }
@@ -245,6 +320,9 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
     Ok(())
 }
 fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
+    if !core.plans.waits.iter().any(|w| w.project == id) {
+        return;
+    }
     let devices: BTreeSet<_> = core
         .plans
         .waits
@@ -256,6 +334,21 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
     for d in devices {
         seen.insert(d, crate::effects::read(core, |tx| tx.seen_writes(d, id)));
     }
+    let mut activity = core
+        .plans
+        .entries
+        .get(&id)
+        .map(|e| e.files.clone())
+        .unwrap_or_default();
+    activity.unread = core.plan_runs.unread(id);
+    let stamp = if activity == PlanActivity::default() {
+        String::new()
+    } else {
+        format!(
+            "/{}",
+            agreement::digest(&serde_json::to_vec(&activity).unwrap())
+        )
+    };
     core.plans.waits.retain(|w| {
         let seen = w.device.and_then(|d| seen.get(&d));
         let acknowledged = seen.and_then(|r| r.as_ref().ok());
@@ -271,6 +364,7 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
             ),
             _ => version,
         };
+        let version = version + &stamp;
         // “Plan and page”: a read requested after an editor save must not be
         // answered by a snapshot which was already in progress at the time.
         if w.project != id
@@ -287,7 +381,7 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
             if let Some(Err(e)) = seen {
                 return Err(e.clone());
             }
-            let mut page = page(id, p, w.args.cursor.as_deref(), acknowledged)?;
+            let mut page = page(id, p, w.args.cursor.as_deref(), acknowledged, &activity)?;
             page.record_version = Some(version);
             Ok(page)
         });
@@ -295,20 +389,28 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
         false
     });
 }
-/// Both the writer and the watcher publish here. Seed a project's first
-/// comparison with what the writer actually replaced, including a change
-/// made before any window has requested the project's first page.
-pub(super) fn written(core: &mut Core, id: ProjectId, before: &Plan, after: &Plan) {
-    if let Some(entry) = core.plans.entries.get_mut(&id)
-        && entry.last.is_none()
-    {
-        entry.last = Some((before.rev, before.items(), before.hashes.clone()));
+/// Publish writes in checkout order even when their callbacks finish out of order.
+pub(super) fn written(core: &mut Core, id: ProjectId) {
+    let Some(entry) = core.plans.entries.get(&id) else {
+        return;
+    };
+    let writes = std::mem::take(&mut *entry.writes.0.lock().unwrap());
+    if !writes.is_empty() {
+        core.registry.signal(id);
+        core.plans.signal(id);
     }
-    core.registry.signal(id);
-    publish(core, id, after);
-    core.plans.signal(id);
+    for Written {
+        before,
+        after,
+        writer,
+    } in writes
+    {
+        // A text editor can also have written since the last observed snapshot.
+        publish(core, id, &before, None);
+        publish(core, id, &after, writer);
+    }
 }
-fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
+fn publish(core: &mut Core, id: ProjectId, plan: &Plan, writer: Option<SessionId>) {
     let Some(entry) = core.plans.entries.get_mut(&id) else {
         return;
     };
@@ -317,10 +419,19 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         return;
     }
     entry.observed = Some(plan.observed);
-    entry.watcher.update(&paths(&plan.root, Some(plan)), 96);
+    let mut watched = paths(&plan.root, Some(plan));
+    watched.extend(entry.source_paths.iter().cloned());
+    entry.watcher.update(&watched, 96);
     let current = plan.items();
     let mut changes = vec![];
     let mut ready = Vec::new();
+    let pins: BTreeMap<_, _> = plan
+        .board
+        .items
+        .iter()
+        .filter(|(_, item)| item.pin.is_some())
+        .map(|(key, item)| (key.clone(), item.clone()))
+        .collect();
     if let Some((rev, old, hashes)) = &entry.last
         && *rev != plan.rev
     {
@@ -354,6 +465,38 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
                 });
             }
         }
+        for key in entry
+            .pins
+            .keys()
+            .chain(pins.keys())
+            .collect::<BTreeSet<_>>()
+        {
+            let before = entry.pins.get(key);
+            let after = pins.get(key);
+            if before == after {
+                continue;
+            }
+            let Some(pin) = after.or(before).and_then(|i| i.pin.as_ref()) else {
+                continue;
+            };
+            let sentence = match &pin.body {
+                PinBody::Note { words } => words,
+                _ => &pin.says,
+            };
+            let change = if after.is_none() {
+                "removed"
+            } else if before.is_none() {
+                "added"
+            } else {
+                "changed"
+            };
+            changes.push(ChangedElement {
+                at: key.clone(),
+                name: key.clone(),
+                change: change.into(),
+                sentence: sentence.clone(),
+            });
+        }
         for item in old {
             let e = &item.element;
             if !plan.hashes.contains_key(&e.key) {
@@ -361,7 +504,7 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
                     at: e.key.clone(),
                     name: e.name.clone(),
                     change: "removed".into(),
-                    sentence: String::new(),
+                    sentence: e.text.clone(),
                 });
             }
         }
@@ -370,16 +513,38 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
         changes.extend(plan.challenges.changes(previous, &current));
     }
     entry.challenges = Some(plan.challenges.clone());
-    let touched = if changes.is_empty() {
-        HashSet::new()
-    } else {
+    if !changes.is_empty() {
         let old = entry
             .last
             .as_ref()
             .map_or(&[][..], |(_, items, _)| items.as_slice());
-        stages::touched_parts(old, &current, &changes)
-    };
-    if !changes.is_empty() {
+        let mut owners = stages::part_keys(old);
+        owners.extend(
+            entry
+                .pins
+                .iter()
+                .filter_map(|(k, i)| Some((k.clone(), i.part.clone()?))),
+        );
+        let previous = owners.clone();
+        owners.extend(stages::part_keys(&current));
+        owners.extend(
+            pins.iter()
+                .filter_map(|(k, i)| Some((k.clone(), i.part.clone()?))),
+        );
+        let touched: HashSet<_> = changes
+            .iter()
+            .flat_map(|c| {
+                [previous.get(&c.at), owners.get(&c.at)]
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+            })
+            .collect();
+        let names: HashMap<_, _> = old
+            .iter()
+            .chain(&current)
+            .map(|i| (i.element.key.clone(), i.element.name.clone()))
+            .collect();
         let now = core.seams.now();
         if let Err(error) = crate::effects::write(core, |tx| {
             for part in &touched {
@@ -402,12 +567,13 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan) {
             rev: plan.rev,
             changes,
         };
-        if let Err(error) = crate::plan_runs::publish(core, batch) {
+        if let Err(error) = crate::plan_runs::publish(core, batch, writer, &owners, &names) {
             core.plans.signal(id);
             answer(core, id, Err(error));
             return;
         }
     }
+    core.plans.entries.get_mut(&id).unwrap().pins = pins;
     core.plans.entries.get_mut(&id).unwrap().last = Some((plan.rev, current, plan.hashes.clone()));
     for at in ready {
         crate::helper::check_package(
@@ -455,6 +621,7 @@ fn page(
     plan: &Plan,
     cursor: Option<&str>,
     seen: Option<&BTreeMap<String, String>>,
+    activity: &PlanActivity,
 ) -> Result<PlanPage, Error> {
     let mut index = 0;
     if let Some(cursor) = cursor {
@@ -469,11 +636,27 @@ fn page(
     let board: Vec<_> = plan.board.items.values().collect();
     let end_board = end_items + board.len();
     let challenges: Vec<_> = plan.challenges.points().collect();
-    let total = end_board + challenges.len();
+    let end_points = end_board + challenges.len();
+    let mut statuses = Vec::new();
+    for (key, agents) in &activity.unread {
+        for agent in agents {
+            statuses.push((key, Some(agent), false));
+        }
+    }
+    for (key, agents) in &activity.unplaced {
+        for agent in agents {
+            statuses.push((key, Some(agent), true));
+        }
+    }
+    for key in &activity.different {
+        statuses.push((key, None, false));
+    }
+    let total = end_points + statuses.len();
     if index > total {
         return Err(conflict());
     }
     let mut page = PlanPage {
+        activity: None,
         unseen: Some(Vec::new()),
         record_version: plan.record_version.clone(),
         project_id: id,
@@ -485,6 +668,30 @@ fn page(
     };
     let mut bytes = 256;
     for i in index..total {
+        if i >= end_points {
+            let (key, agent, loose) = statuses[i - end_points];
+            let size = json_len(key) + json_len(&agent) + 32;
+            if bytes + size > MAX_FRAME {
+                if i == index {
+                    return Err(invalid("A delivery entry is too large for a page."));
+                }
+                page.next = Some(format!("{}/{}", plan.rev.get(), i));
+                break;
+            }
+            bytes += size;
+            let status = page.activity.get_or_insert_with(PlanActivity::default);
+            if let Some(agent) = agent {
+                let rows = if loose {
+                    &mut status.unplaced
+                } else {
+                    &mut status.unread
+                };
+                rows.entry(key.clone()).or_default().push(agent.clone());
+            } else {
+                status.different.push(key.clone());
+            }
+            continue;
+        }
         // “Hands on the board”. Credit the writer of a legacy pin on the page.
         // The stored board and the inverse of a paste retain the original JSON.
         let board_item = (end_items..end_board).contains(&i).then(|| {

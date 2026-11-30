@@ -131,6 +131,9 @@ impl Core {
                         .map(|s| &s.id)
                         .chain(&rows.del)
                     {
+                        if let Some(s) = rows.put.iter().find(|s| s.id == *id) {
+                            self.plans.signal(s.project_id);
+                        }
                         self.plan_runs.forget(*id);
                         self.registry.end_turn(*id);
                     }
@@ -249,6 +252,7 @@ async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> 
             fixture_check: opts.check,
         })
     });
+    crate::plan_runs::restore_sources(&mut core.borrow_mut()).map_err(io::Error::other)?;
     crate::plan::challenge::clean_previous(core.borrow().terminals.data());
     crate::plan::record::flush_runs(&mut core.borrow_mut());
     crate::plan::watch::start(&mut core.borrow_mut());

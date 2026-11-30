@@ -687,16 +687,23 @@ pub(crate) fn change(cx: &mut Cx, args: ChangeChallenge) -> Option<Control> {
     let root = PathBuf::from(project.folder);
     let data = cx.core.terminals.data().to_owned();
     let role = roles.challenge.clone();
+    if let Err(e) = watch::open(cx.core, project.id, &root) {
+        return Some(call::ChallengeChange::reply(cx.id, Err(e)));
+    }
+    let writes = cx.core.plans.writes(project.id);
+    let writer = crate::plan_runs::session(cx).ok().map(|s| s.id);
     calls::off_thread::<call::ChallengeChange, _>(
         cx,
         move || {
-            let part = locked(&root, |p| {
+            let part = locked_drafts(&root, Some(&data), |p| {
                 let part = p.action_part(&args.action, &who)?;
                 let trial = match args.action {
                     PointAction::Start { .. } => None,
                     PointAction::Try { point } => Some(point),
                     action => {
                         p.change_point(action, &who)?;
+                        let after = Plan::load_under_lock(&root, Some(&data))?;
+                        writes.record(p, after, writer);
                         return Ok(None);
                     }
                 };
@@ -708,6 +715,7 @@ pub(crate) fn change(cx: &mut Cx, args: ChangeChallenge) -> Option<Control> {
             }
         },
         move |core, result| {
+            watch::written(core, project.id);
             if let Some((job, prompt)) = result?
                 && let Err(e) = start(core, &job, prompt, &role)
             {

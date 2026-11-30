@@ -112,7 +112,7 @@ pub fn boundary(agent: &str, args: &[String], payload: &[u8]) -> Option<Boundary
         "PostToolUse" | "postToolUse" | "PostToolUseFailure" | "tool_result" if !child => {
             let (cwd, writes) = destinations(agent, &p).unwrap_or_default();
             if writes.is_empty() {
-                PlanHook::Prompt
+                PlanHook::Tool { cwd, writes }
             } else {
                 PlanHook::Wrote {
                     cwd,
@@ -121,18 +121,15 @@ pub fn boundary(agent: &str, args: &[String], payload: &[u8]) -> Option<Boundary
                 }
             }
         }
-        "TurnStart"
-        | "UserPromptSubmit"
-        | "userPromptSubmitted"
-        | "before_agent_start"
-        | "plan.context"
+        "TurnStart" | "UserPromptSubmit" | "userPromptSubmitted" | "before_agent_start"
             if !child && agent != "goose" =>
         {
             PlanHook::Prompt
         }
+        "plan.context" if !child => PlanHook::Context,
         "PreToolUse" | "preToolUse" | "tool_call" | "plan.write" => {
             let (cwd, writes) = destinations(agent, &p)?;
-            if child || matches!(agent, "cursor-agent" | "opencode" | "copilot") {
+            if child || matches!(agent, "cursor-agent" | "opencode" | "copilot" | "goose") {
                 if writes.is_empty() {
                     return None;
                 }
@@ -158,18 +155,17 @@ impl Boundary {
     pub fn output(&self, agent: &str, answer: &PlanHookAnswer) -> Option<Value> {
         let reason = answer.refuse.as_deref();
         let context = answer.context.as_deref();
-        if reason.is_none() && context.is_none() {
+        if self.hook == PlanHook::Stop || (reason.is_none() && context.is_none()) {
             return None;
         }
         if matches!(agent, "pi" | "opencode" | "fixture") {
             return Some(json!(answer));
         }
-        // Goose has a block reason but no context field. Hand a new plan back before
-        // the next call executes so Goose can choose its next tool against that plan.
+        // Goose can explain a denied write. Its observer hooks cannot deliver context.
         if agent == "goose" {
-            return Some(json!({"decision":"block","reason":reason.or(context)?}));
+            return Some(json!({"decision":"block","reason":reason?}));
         }
-        if agent == "crush" && self.hook != PlanHook::Stop {
+        if agent == "crush" {
             let mut out = json!({});
             if let Some(text) = context {
                 out["context"] = text.into();
@@ -179,12 +175,6 @@ impl Boundary {
                 out["reason"] = why.into();
             }
             return Some(out);
-        }
-        if self.hook == PlanHook::Stop {
-            return Some(match agent {
-                "cursor-agent" => json!({"followup_message":reason?}),
-                _ => json!({"decision":"block","reason":reason?}),
-            });
         }
         if agent == "cursor-agent" {
             return Some(match reason {

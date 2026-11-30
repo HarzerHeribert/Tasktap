@@ -12,6 +12,7 @@ import { projectName, openPad } from './model.ts';
 import type { Agreement, BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { Failed } from '../signs/index.tsx';
+import { DeliveryRings } from './delivery.tsx';
 import { Pictures } from './picture.tsx';
 import { BoardPinView } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
@@ -36,20 +37,23 @@ const sections = {
   package: 'package',
 } as const;
 /** The section a tool fills, headed by that tool's drawing. `hinted` lights while the person rests on the tool. */
-function Section({ tool, name = tool === 'look' ? 'Screen drawings' : toolName(tool), count, hinted, ghost, children }: {
-  tool: ToolName; name?: string; count?: number; hinted?: boolean; ghost?: boolean; children?: ComponentChildren;
+function Section({ tool, name = tool === 'look' ? 'Screen drawings' : toolName(tool), count, hinted, ghost, children, places, writing }: {
+  writing?: boolean; places?: {page: PlanPage; at: string[]}; tool: ToolName; name?: string; count?: number; hinted?: boolean; ghost?: boolean; children?: ComponentChildren;
 }) {
   // While the person rests on a tool whose section is still empty, the section's heading stands faintly where the
   // tool's first entry will go, and leaves with the pointer: the rail shows what it adds and where.
+  const [open, expand] = useState(true);
+  useEffect(() => { if (writing) expand(true); }, [writing]);
   if (ghost) return <section class="part-section ghost" aria-hidden="true" data-tool={tool}><h2 class="part-tool-heading"><Drawing name={tool} />{name}</h2></section>;
   return (
     <section class="part-section" aria-label={name} data-tool={tool} data-hinted={hinted || undefined}>
       <h2 class="part-tool-heading">
-        <Drawing name={tool} />
-        {name}
-        {!!count && <span class="section-count">{count}</span>}
+        {places ? <button type="button" class="delivery-heading" aria-expanded={open} onClick={() => expand(!open)}>
+          <Drawing name={tool}/>{name}{!!count && <span class="section-count">{count}</span>}
+          {!open && <DeliveryRings {...places}/>}
+        </button> : <><Drawing name={tool}/>{name}{!!count && <span class="section-count">{count}</span>}</>}
       </h2>
-      {children}
+      {open && children}
     </section>
   );
 }
@@ -224,7 +228,7 @@ export function Part({
                 const writing = adding(sections[t], part.key);
                 if (!entries.length && !pictures.length && !writing) return hinted === t ? <Section key={t} tool={t} ghost /> : null;
                 return (
-                  <Section key={t} tool={t} count={entries.length} hinted={hinted === t}>
+                  <Section key={t} tool={t} writing={!!writing} places={{page, at: entries.flatMap(e => [e.key, ...questions(e.key).map(q => q.key)])}} count={entries.length} hinted={hinted === t}>
                     {!!pictures.length && <Pictures project={page.project_id} at={part.key} rev={page.rev} pictures={pictures} />}
                     {entries.map((e) => (
                       <div key={e.key} class="part-entry">
@@ -245,13 +249,14 @@ export function Part({
                 const name = {note:'Notes', picture:'Pictures', drawing:'Drawings', other:'Pins'}[kind];
                 if (!kept.length && !writing) return kind !== 'other' && hinted === tool ? <Section key={kind} tool={tool} ghost name={name} /> : null;
                 return (
-                  <Section key={kind} tool={tool} count={kept.length} hinted={hinted === tool} name={name}>
+                  <Section key={kind} tool={tool} writing={!!writing} places={{page, at: kept.map(i => i.key)}} count={kept.length} hinted={hinted === tool} name={name}>
                     {kept.map((i) => {
                       const write = newWrite(i.key);
                       return <div key={i.key} class="part-pin" data-board-key={i.key}>
                         <LiveMarks at={i.key}/>
                         <span class="pin-by"><AuthorMark author={i.pin!.author ?? (i.pin!.agent ? { kind: 'agent', agent: i.pin!.agent } : undefined)}/>
                           {write && <><NewSign project={page.project_id} at={i.key}/><TakeBackKey project={page.project_id} write={write}/></>}</span>
+                        <DeliveryRings page={page} at={i.key}/>
                         <BoardPinView item={i} page={page} showAuthor={false} />
                       </div>;
                     })}
@@ -276,6 +281,7 @@ function PackageRow({ e, open, fresh, project }: { e: PlanElement; open: () => v
       <AuthorMark author={e.author}/>
       <span>{e.name}</span>
       {fresh && <NewSign project={project} at={e.key}/>}
+      <DeliveryRings page={planFor(project).page} at={e.key}/>
     </button>
   );
 }

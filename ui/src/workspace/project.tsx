@@ -1,3 +1,4 @@
+import { DeliveryRings, DeliveryText, UnplacedFiles } from './delivery.tsx';
 import { ChallengeCount, Failed, Loading, Refused } from '../signs/index.tsx';
 // “Realignment” (2026-11-28): the project surface shows what agents and the person wrote; it never asks. Every write
 // holds at once and carries its writer's mark. The person changes anything in place: Return or a double-click edits
@@ -400,6 +401,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     if (e.body.kind === 'package') return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
       <LiveMarks at={e.key}/>
       <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} start={field => editExisting(e, field)}/>
+      <DeliveryRings page={page} at={e.key}/>
+      {(current || reader.review === e.key) && <DeliveryText page={page} at={e.key}/>}
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
     const questions = part ? elements.filter((q) => q.body.kind === 'question' && q.body.at === e.key) : [];
@@ -411,12 +414,14 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         <AuthorMark author={e.author}/>
         {fresh && <NewSign project={project} at={e.key}/>}
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span class="sentence">{e.text}</span> : flowStep ? (
-          <span class="step-copy"><strong>{e.name}</strong>{e.text !== e.name && <span>{e.text}</span>}</span>
+          <span class="step-copy"><strong>{e.name}<DeliveryRings page={page} at={e.key}/></strong>{e.text !== e.name && <span>{e.text}</span>}</span>
         ) : e.body.kind === 'question' ? <span class="question-words">{e.text}</span> : <strong>{e.name}</strong>}
         {!partHeading && <ChallengeCount count={pointCount}/>}
+        {!flowStep && <DeliveryRings page={page} at={e.key}/>}
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>
         {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
+        {current && <DeliveryText page={page} at={e.key}/>}
         {!showLook && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {pictures.length > 0 && !(showLook && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
       </>}
@@ -475,7 +480,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
-  }}>{stageHead}<article>
+  }}>{stageHead}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
     {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}

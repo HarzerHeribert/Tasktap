@@ -233,6 +233,10 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 78 | Outside a project, including Scratch | `This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.` |
 | 78 | Incomplete session environment | `<variable> is missing. Run the command in the Tasktap terminal for this task.` The variable is `TASKTAP_SOCKET` or `TASKTAP_TOKEN`. |
 
+A changed entry reaches its writer and the sessions working in its part. Each dashed agent mark stays beside the entry until delivery. The writer of the change receives no echo. Other sessions get the changed part names at their next prompt. A challenge reader keeps its snapshot. A full `tasktap project read` from an agent session also collects its queued entries. Goose uses this command during its one-task run because its observer hooks cannot supply context.
+
+A turn can finish with unplaced files or a result that differs from a shown picture. The project page lists the files under **No part yet**. The picture carries **The result differs** until replaced or matching again. The agent receives the details at its next prompt.
+
 The direct-write hook gives an agent that writes into `.tasktap/project/` around the command this wording: `Change the project plan through tasktap project. Run tasktap project --help for its commands.` Only the project's plan folder is covered. A write the hook did not catch, such as the person's own editor, shows on the board as a change like any other.
 
 ## The plan on disk

@@ -160,48 +160,46 @@ pub(crate) fn words(facts: &StageFacts, at: Option<&str>) -> String {
 }
 
 /// "Package 24. Rows". Moving an entry dates both its old and new part.
-pub(super) fn touched_parts(
+pub(crate) fn part_keys(items: &[PlanItem]) -> HashMap<String, String> {
+    let elements: HashMap<_, _> = items
+        .iter()
+        .map(|i| (i.element.key.as_str(), &i.element))
+        .collect();
+    let mut owners = HashMap::new();
+    for item in items {
+        let mut entry = &item.element;
+        let mut chain = HashSet::new();
+        while chain.insert(entry.key.as_str()) {
+            if entry.body == ElementBody::Part {
+                owners.insert(item.element.key.clone(), entry.key.clone());
+                break;
+            }
+            let Some(parent) =
+                super::challenge::parent(&entry.body).and_then(|at| elements.get(at))
+            else {
+                break;
+            };
+            entry = parent;
+        }
+    }
+    owners
+}
+
+#[cfg(test)]
+fn touched_parts(
     old: &[PlanItem],
     current: &[PlanItem],
     changes: &[ChangedElement],
 ) -> HashSet<String> {
-    let mut touched = HashSet::new();
-    for items in [old, current] {
-        let parents: HashMap<_, _> = items
-            .iter()
-            .map(|i| {
-                let e = &i.element;
-                let parent = match &e.body {
-                    ElementBody::Part => Some(e.key.as_str()),
-                    ElementBody::Step { part }
-                    | ElementBody::State { part }
-                    | ElementBody::Package { part, .. } => Some(part.as_str()),
-                    ElementBody::Question { at, .. } => Some(at.as_str()),
-                    ElementBody::Look { at, .. } | ElementBody::Decision { at } => at.as_deref(),
-                    _ => None,
-                };
-                (
-                    e.key.as_str(),
-                    (matches!(e.body, ElementBody::Part), parent),
-                )
-            })
-            .collect();
-        for change in changes {
-            let mut at = change.at.as_str();
-            let mut seen = HashSet::new();
-            while seen.insert(at) {
-                match parents.get(at) {
-                    Some((true, _)) => {
-                        touched.insert(at.to_owned());
-                        break;
-                    }
-                    Some((false, Some(parent))) => at = parent,
-                    _ => break,
-                }
-            }
-        }
-    }
-    touched
+    [old, current]
+        .into_iter()
+        .map(part_keys)
+        .flat_map(|owners| {
+            changes
+                .iter()
+                .filter_map(move |c| owners.get(&c.at).cloned())
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+import { Difference } from './delivery.tsx';
 import { LiveMarks } from './live-work.tsx';
 import { Done, Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: the preview and the Project page read the same asset. “Realignment”: a picture an agent
@@ -385,7 +386,7 @@ export function Picture({
       {review && author && author.kind !== 'person' && <div class="picture-by"><AuthorMark author={author}/><span>{author.kind === 'agent' ? agentName(author.agent) : 'Helper'}</span></div>}
       {inPad && asset?.drawingKind && <strong class="drawing-kind">{asset.drawingKind}</strong>}
       {content}
-      <figcaption>{picture.sentence}</figcaption>
+      <figcaption>{picture.sentence}<Difference page={page} file={picture.file}/></figcaption>
       {mark && (
         <p class="picture-mark" role="note">
           Helper — {mark}

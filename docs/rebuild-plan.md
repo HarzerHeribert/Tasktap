@@ -299,7 +299,7 @@ For an agent whose tool cannot refuse, the command's own refusal and the seal re
 
 - **What is told:** one line for each changed element: the element's name, what changed, and the element's new sentence. The lines end with "Follow the plan as changed. Give an opinion only when asked." Changes made within a few seconds go together.
 - **When:** between two tool calls, through the run's hook, for an agent whose tool lets a hook answer. Any other agent in the middle of a turn gets the lines on its terminal line (to check for each such agent while building). An agent that waits for the person gets the lines with the next thing the person sends, so a change alone never starts a turn.
-- **Who:** every session of the project, workers sent off from packages included. Tasktap does not work out which part a session is on (decision 20). An agent whose work the change does not touch reads one line and carries on.
+- **Who (revised 2026-11-30):** the session that wrote the entry and sessions working in its part receive the sentence. The changing session gets no echo. Other sessions receive one line naming changed parts at their next prompt. Challenge readers keep their snapshot.
 - **What the agent does:** the agent follows the plan as changed. The agent does not comment on the change, object to it or revert it.
 - **What a change touches is shown by the app, not said by an agent.** The changed element's agreement ends, and a ready package on that element shows as changed. *Superseded on 2026-11-28 by [Terminals first](#terminals-first-the-surface-shows-it-never-asks-2026-11-28): nothing waits for agreement after the change.*
 

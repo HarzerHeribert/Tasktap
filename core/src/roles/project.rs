@@ -902,6 +902,9 @@ fn perform(
         Command::Change { at, says } => {
             let mut element = resolve(&at)?.clone();
             element.text = plan::nonblank("sentence", &says).map_err(failure)?.into();
+            if matches!(element.body, ElementBody::Question { .. }) {
+                element.name.clone_from(&element.text);
+            }
             let edit = PlanEdit::Write {
                 element,
                 after: None,
@@ -929,6 +932,14 @@ fn perform(
             }
         }
         Command::Read | Command::ReadAt(_) => {
+            if matches!(command, Command::Read)
+                && let Some(c) = &mut client
+            {
+                let changes = rpc::<call::SessionPlanChanges>(c, &proto::Empty {})?;
+                if !changes.changes.is_empty() {
+                    println!("{}", crate::plan_runs::message(&changes));
+                }
+            }
             let facts = match &mut client {
                 Some(c) => {
                     let mut request = proto::ReadStages {
@@ -1068,8 +1079,8 @@ fn perform(
                         element: PlanElement {
                             author: None,
                             key,
-                            name: question,
-                            text: String::new(),
+                            name: question.clone(),
+                            text: question,
                             body: ElementBody::Question { at },
                             pictures: vec![],
                         },

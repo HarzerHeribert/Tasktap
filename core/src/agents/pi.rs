@@ -111,7 +111,10 @@ export default function (pi) {
     if (reply.context) pi.sendMessage({ customType: "tasktap-plan", content: reply.context, display: false }, { deliverAs: "steer" });
     if (reply.refuse) return { block: true, reason: reply.refuse };
   });
-  pi.on("tool_result", (event, ctx) => tell("tool_result", ctx, { tool: event.toolName, input: event.input, isError: event.isError, cwd: ctx.cwd }));
+  pi.on("tool_result", async (event, ctx) => {
+    const reply = await tell("tool_result", ctx, { tool: event.toolName, input: event.input, isError: event.isError, cwd: ctx.cwd });
+    if (reply.context) pi.sendMessage({ customType: "tasktap-plan", content: reply.context, display: false }, { deliverAs: "steer" });
+  });
   pi.on("ui_prompt_start", (event, ctx) => tell("ui_prompt_start", ctx, { kind: event.kind, title: event.title }));
   pi.on("ui_prompt_end", (_event, ctx) => tell("ui_prompt_end", ctx));
   // The last thing it said in this run, and how that ended.
@@ -123,8 +126,7 @@ export default function (pi) {
       ? requests.reduce((n, entry) => n + entry.message.usage.totalTokens, 0) : undefined;
     said = { sessionTokens, totalTokens: last.usage?.totalTokens, stop: last.stopReason, error: last.errorMessage, text: text.join("\n") };
     if (last.stopReason !== "aborted" && last.stopReason !== "error") {
-      const reply = await tell("plan.stop", ctx);
-      if (reply.refuse) pi.sendUserMessage(reply.refuse, { deliverAs: "followUp" });
+      await tell("plan.stop", ctx);
     }
   });
   // Only now is the run over: after `agent_end` Pi may still try again.

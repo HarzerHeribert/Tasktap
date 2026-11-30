@@ -242,6 +242,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         pictures: vec![],
     };
     let written = PlanPage {
+        activity: None,
         project_id: id(2),
         rev: rev(9),
         record_version: None,

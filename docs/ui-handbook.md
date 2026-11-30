@@ -146,7 +146,7 @@ One sign for one meaning, at the place the sign is about. The sign paints its st
 
 ## 10. Tasktap's values, as an example
 
-Tasktap is a dark drafting table: rows between hairlines, numbers in columns, amber only where a terminal waits at an agent’s prompt. Its values live in `ui/src/tokens.css`; the short form for briefs is `docs/ui-rules.md`.
+Tasktap is a dark drafting table: rows between hairlines, numbers in columns, amber where a terminal waits at an agent’s prompt. On the project page the asks colour also marks a queued change and a difference from a shown picture. Its values live in `ui/src/tokens.css`; the short form for briefs is `docs/ui-rules.md`.
 
 | Motion | Value |
 | --- | --- |

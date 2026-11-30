@@ -571,7 +571,18 @@ fn questions_have_a_sentence_and_reject_answer_options() {
         .find(|i| i.element.name == "Which colour?")
         .unwrap();
     assert!(output.contains(&e.element.key));
+    assert_eq!(e.element.text, "Which colour?");
     assert!(matches!(&e.element.body, ElementBody::Question{at} if at=="part/core"));
+    let path = b.root.join(".tasktap/project/open.md");
+    let words = fs::read_to_string(&path).unwrap().replace(
+        "Key: open/large-media",
+        "Key: open/large-media\nAnswer: Old choice",
+    );
+    fs::write(&path, &words).unwrap();
+    let page = b.read();
+    let old = item(&page, "open/large-media");
+    assert!(!serde_json::to_string(old).unwrap().contains("Old choice"));
+    assert_eq!(fs::read_to_string(path).unwrap(), words);
 }
 
 #[test]

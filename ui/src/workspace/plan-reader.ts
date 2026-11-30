@@ -163,10 +163,20 @@ export class PlanReader {
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
         const items = [...first.items], board = [...first.board ?? []], challenges = [...first.challenges ?? []], unseen = [...first.unseen ?? []];
+        const activity = first.activity ?? { unread: {}, unplaced: {}, different: [] };
         while (first.next) {
           const more = await call('plan.read', { project_id: this.project, cursor: first.next });
           if (this.generation !== generation) return;
           if (first.rev !== more.rev || more.project_id !== this.project) throw new CallError('conflict', 'The plan changed during the read.');
+          if (first.record_version !== more.record_version) throw new CallError('conflict', 'The plan changed during the read.');
+          if (more.activity) {
+            for (const field of ['unread', 'unplaced'] as const) {
+              for (const [key, agents] of Object.entries(more.activity[field])) {
+                (activity[field][key] ??= []).push(...agents!);
+              }
+            }
+            activity.different.push(...more.activity.different);
+          }
           items.push(...more.items);
           unseen.push(...more.unseen ?? []);
           board.push(...more.board ?? []);
@@ -203,7 +213,7 @@ export class PlanReader {
         }
         // “Realignment”, decision 1: the window shows the core's unseen writes. A pair this device acknowledged
         // a moment ago stays acknowledged even when a read that started earlier still lists it.
-        this.page = { ...first, items, board, challenges, unseen: unseen.filter(w => !this.acknowledged.has(w.record + '\n' + w.at)) };
+        this.page = { ...first, items, board, challenges, activity, unseen: unseen.filter(w => !this.acknowledged.has(w.record + '\n' + w.at)) };
         checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();

@@ -236,6 +236,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         })
         .collect();
     let page = PlanPage {
+        activity: None,
         unseen: None,
         record_version: None,
         project_id: project,

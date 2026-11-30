@@ -251,7 +251,7 @@ function fixture(state, screen) {
     items.push(element('part/list', 'Cue sheet', 'Keep the cues in performance order.', { kind: 'part' }));
   }
   if (screen === 'list' && !empty && !one) {
-    items.push(element('open/stop','Stopped early','How does a stopped cue appear?',{kind:'question',at:part.element.key,answers:[]}));
+    items.push(element('open/stop','Stopped early','How does a stopped cue appear?',{kind:'question',at:part.element.key}));
     for (let i = 2; i < (many ? 200 : 5); i++)
       items.push(element('part/cue-' + i, 'Cue ' + i, 'Keep the stage cue visible.', {kind:'part'}));
   }

@@ -166,7 +166,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 
 /* The Composer puts the task above the destination and send controls. */
 .cap{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:var(--sp3);min-width:0;cursor:text}
-.cap textarea{grid-column:2;min-width:0;max-height:calc(3*round(22px*var(--ts),1px) + 2 * var(--sp3));padding:var(--sp3) 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
+.cap textarea{grid-column:2;min-width:0;field-sizing:content;max-height:calc(3*round(22px*var(--ts),1px) + 2 * var(--sp3));padding:var(--sp3) 0;resize:none;overflow:auto;font:var(--f-question);letter-spacing:var(--ls-question);caret-color:var(--accent)}
 .cap-row{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp2);min-width:0;padding-top:var(--sp2);border-top:1px solid var(--line);cursor:default}
 .capture:is(:focus-within,.has) .cap-row{border-image:var(--lit) 1}
 /* Package 31, Lit edges. A single line marks the active Composer on its dark ground. */

@@ -263,6 +263,7 @@ export function followSpeech(){
 const here=()=>!talk.field || talk.field.id==='capture-input';
 /** What a dictation is doing, in a word. */
 const hears = (d: Dictation | undefined) => (d?.phase === 'transcribing' ? 'Transcribing…' : d ? 'Listening' : 'Opening the microphone…');
+const sizesField = globalThis.CSS?.supports('field-sizing', 'content');
 
 /** The row while the person speaks and while their words are written down: the mark as loud as the voice, how long it
  *  has run once that matters, what letting go does, the key that ends a new thought as words to edit first (E), the
@@ -322,11 +323,10 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
   const related = useSessionHint(w, session ? '' : cap.draft);
   const does = cap.refused ? 'Send again' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
-  // The field is as high as its words, a line at a time. It is measured when they change, typed or put there, or its
-  // width or the text size does (set on the page's root once the core has said it, or the person changed it), and on
-  // no other render: a measure makes the page lay itself out there and then.
+  // Let layout wrap the draft and size its field in one pass. Older webviews need a measured height.
   const area = useRef<HTMLTextAreaElement>(null), fitted = useRef({ text: '', width: -1, size: '' });
   const fit = (width = fitted.current.width) => {
+    if (sizesField) return;
     const el = area.current!, size = document.documentElement.dataset.text ?? '';
     if (el.value === fitted.current.text && width === fitted.current.width && size === fitted.current.size) return;
     fitted.current = { text: el.value, width, size };
@@ -336,6 +336,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   useLayoutEffect(() => fit());
 
   useLayoutEffect(() => {
+    if (sizesField) return;
     let frame = 0;
     const watch = new ResizeObserver(([e]) => {
       const width = e!.contentRect.width;

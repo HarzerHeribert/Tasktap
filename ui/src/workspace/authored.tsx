@@ -13,13 +13,13 @@ export function authorName(author?: PlanAuthor | null) {
   return author.kind === 'agent' ? (author.agent?.trim() ? agentName(author.agent) : 'Unknown agent') : author.kind === 'helper' ? 'Helper' : 'You';
 }
 
-/** The writer’s mark carries the visit state. Entries without a credited writer leave the gutter empty. */
+/** The writer’s mark carries the visit state. Older entries without credit carry the unknown writer’s dot. */
 export function AuthorMark({ author, fresh = false }: { author?: PlanAuthor | null; fresh?: boolean }) {
-  if (!author || author.kind === 'person') return null;
+  if (author?.kind === 'person') return null;
   const name = authorName(author);
   const label = 'Written by ' + name + (fresh ? ', new since your last visit' : ', seen');
   return <span class="author-mark" data-new={fresh || undefined} title={label} role="img" aria-label={label}>
-    <Glyph agent={author.kind === 'helper' ? 'own' : author.agent} size={14}/>
+    <Glyph agent={author?.kind === 'helper' ? 'own' : author?.agent || 'unknown'} size={14}/>
   </span>;
 }
 

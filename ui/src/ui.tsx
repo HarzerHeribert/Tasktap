@@ -127,6 +127,7 @@ const lit = () => (
 function glyph(agent: string, one: boolean) {
   // Files written by an outside agent can carry the product's display name.
   const name = agent.trim().toLowerCase();
+  if (!name || name === 'external' || name === 'unknown') return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
   const product = [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
   if (product === 'crush' || product === 'aider')
     return <image href={product+'.png'} x="3" y="3" width="18" height="18" />;

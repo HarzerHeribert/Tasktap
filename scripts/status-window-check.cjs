@@ -58,9 +58,19 @@ async function check() {
           }),name);
           assert(found,'Missing product mark for '+name);
         }
-        assert(await part.locator('[title="Written by Unknown agent"] svg circle').count()>=2);
-        assert.equal(await part.locator('[title="Written by Unknown agent"] svg text').count(),0);
-        await part.locator('[title="Written by Unknown agent"]').last().scrollIntoViewIfNeeded();
+        for (const writer of ['external', null]) {
+          const key='flow/timer/'+(names.indexOf(writer)+1);
+          const step=part.locator('[data-step="'+key+'"]');
+          await step.click();
+          const detail=part.locator('.part-flow [data-element="'+key+'"] .plan-line');
+          for (const row of [step,detail]) {
+            const mark=row.getByRole('img',{name:/^Written by Unknown agent, (seen|new since your last visit)$/});
+            await mark.waitFor();
+            assert.equal(await mark.locator('svg circle').count(),1);
+            assert.equal(await mark.locator('svg text').count(),0);
+            assert.equal(await mark.innerText(),'');
+          }
+        }
         await shot(part,'authors');
         const board=await visit(browser, server.url, 'board','many',({plan})=>{
           plan.board.push({key:'pin/unknown-writer',part:null,x:10,y:10,

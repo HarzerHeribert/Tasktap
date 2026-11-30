@@ -274,8 +274,21 @@ class WorkflowTest < Minitest::Test
       inventory = File.join(dir, 'inventory')
       env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}", 'INVENTORY' => inventory, 'RUNNER_TEMP' => dir }
       (groups.map { |group| [group] } + [%w[integration true], ['behavior']]).each do |args|
+        before = File.exist?(inventory) ? File.size(inventory) : 0
         output, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', *args, chdir: dir)
         assert status.success?, output
+        next if args.first == 'behavior'
+        checks = File.read(inventory, nil, before).lines.map { |line| line.split.first }
+        captures = checks.index('state-pictures.cjs')
+        assert captures, output
+        pictures = %w[state-pictures.cjs states-check.cjs]
+        assert_empty checks.take(captures) & pictures
+        tail = checks.drop(captures)
+        if args.first == 'integration'
+          assert_equal %w[countdown-check.cjs countdown-check.cjs], tail.pop(2)
+        end
+        assert_empty tail - pictures, 'Other browser checks overlapped the picture wave'
+        assert_equal args.first == 'layout', checks.take(captures).include?('type-check.cjs')
       end
       calls = File.readlines(inventory, chomp: true).map(&:split)
       expected = %w[flat-check align-check status-window-check models-check windows-check motion-pages instrument-shots

@@ -51,35 +51,54 @@ lane() {
   esac
 }
 
+# Each track runs in order. Invoke a lane in its own strict shell so a failed
+# check stops that lane even while the parent collects the other results.
+track() {
+  local name started result failed=0
+  for name in "$@"; do
+    started=$SECONDS
+    if "$0" "$name" > "$out/$name.log" 2>&1; then
+      result=Passed
+    else
+      result=Failed
+      failed=1
+    fi
+    echo "$result $name in $((SECONDS-started))s" >> "$out/$name.log"
+  done
+  return "$failed"
+}
+
+status=0
+# Run the first lane beside the remaining track, then free the whole runner
+# for the two picture engines (each photographs up to three pages at once).
+pair() {
+  local first=$1 pid name
+  shift
+  track "$first" & pid=$!
+  track "$@" || status=1
+  wait "$pid" || status=1
+  for name in "$first" "$@"; do cat "$out/$name.log"; done
+}
+alone() {
+  track "$1" || status=1
+  cat "$out/$1.log"
+}
+
 case "${1:-}" in
   integration)
-    lanes=(flat board)
-    case "${2:-}" in
-      true) lanes+=(craft-default) ;;
-      false) ;;
-      *) echo "The path plan must select or skip default-text pictures." >&2; exit 2 ;;
-    esac
+    case "${2:-}" in true|false) ;; *) echo "The path plan must select or skip default-text pictures." >&2; exit 2 ;; esac
+    pair flat board
+    if [[ $2 == true ]]; then alone craft-default; fi
+    alone countdown
     ;;
-  layout) lanes=(alignment settings craft-small) ;;
-  workspace-pages) lanes=(workspace rules type craft-large) ;;
+  layout)
+    pair settings alignment type
+    alone craft-small
+    ;;
+  workspace-pages)
+    pair rules workspace
+    alone craft-large
+    ;;
   *) lane "${1:?expected a page group or lane}"; exit ;;
 esac
-pids=()
-for name in "${lanes[@]}"; do
-  (echo "Starting $name"; lane "$name"; echo "Passed $name in ${SECONDS}s") > "$out/$name.log" 2>&1 &
-  pids+=("$!")
-done
-status=0
-for i in "${!lanes[@]}"; do
-  wait "${pids[i]}" || status=1
-  cat "$out/${lanes[i]}.log"
-done
-if [[ $1 == integration ]]; then
-  # The close shortcut samples a real shell's foreground process. Keep this brief
-  # check out of the burst of browser and fixture launches at the start of the job.
-  started=$SECONDS
-  "$0" countdown > "$out/countdown.log" 2>&1 || status=1
-  cat "$out/countdown.log"
-  echo "Countdown took $((SECONDS-started))s"
-fi
 exit "$status"

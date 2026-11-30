@@ -43,7 +43,7 @@ capture() {
     if [ "$engine" = webkit ]; then set -- --webkit; fi
     echo "$engine $size"
     TEXT="$size" TASKTAP_SURFACE_DIST="$dist" TASKTAP_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@" & child=$!
-    wait "$child" || return 1
+    wait "$child" || { echo "Failed $engine $size picture capture" >&2; return 1; }
     child=
     node scripts/states-check.cjs "$dir" || return 1
   done

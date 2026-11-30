@@ -24,6 +24,7 @@ jobs:
             .github
             scripts
             core/proto
+            ui/src
           persist-credentials: false
       - name: Release and deployment rules
         run: ruby scripts/workflows-test.rb
@@ -80,13 +81,8 @@ jobs:
   core:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).core
-    name: Core on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows from day one, so nothing Unix-only slips into the protocol.
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Core on ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults: &core-defaults
       run:
@@ -129,6 +125,15 @@ jobs:
           if ($lent) { throw "Unix tools still on the PATH: $($lent -join ', ')" }
           git --version
           cargo test --workspace --no-fail-fast
+
+  win_core:
+    name: Core on windows-latest
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).win_core
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: *core-defaults
+    steps: *core-steps
 
   mac_core:
     name: Core on macos-26
@@ -175,7 +180,10 @@ jobs:
       - uses: ./.github/actions/browser-tools
       - *build-pages
       - uses: ./.github/actions/compiler-cache
-      - run: scripts/ci-pages.sh integration
+      - name: Real-core checks and default-text pictures when the pages changed
+        env:
+          PICTURES: ${{ fromJSON(needs.changes.outputs.plan).interface }}
+        run: scripts/ci-pages.sh integration "$PICTURES"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -184,35 +192,41 @@ jobs:
           if-no-files-found: ignore
 
   interface:
-    name: Mac pages (${{ matrix.group }})
+    name: Mac pages (layout)
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).interface
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [layout, workspace-pages]
+    env:
+      GROUP: layout
     runs-on: macos-26
     timeout-minutes: 35
-    steps:
+    steps: &mac-page-steps
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/browser-tools
       - *build-pages
       - name: Browser checks and craft pictures
-        env:
-          GROUP: ${{ matrix.group }}
         run: scripts/ci-pages.sh "$GROUP"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: interface-pages-${{ matrix.group }}
+          name: interface-pages-${{ env.GROUP }}
           path: ${{ runner.temp }}/pages
           if-no-files-found: ignore
 
-  host:
+  workspace_pages:
+    name: Mac pages (workspace-pages)
     needs: [changes, mac_core]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).host }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).workspace_pages }}
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      GROUP: workspace-pages
+    steps: *mac-page-steps
+
+  host:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).host
     name: Host on macOS (lint, release build)
     runs-on: macos-26
     timeout-minutes: 30
@@ -288,7 +302,7 @@ jobs:
 
   mac_install:
     name: Mac install line (stand-ins)
-    needs: [changes, smoke]
+    needs: [changes, interface]
     if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).mac_install }}
     runs-on: macos-26
     steps:
@@ -313,7 +327,7 @@ jobs:
 
   rule-interface:
     name: "UI, behavior and documentation"
-    needs: [changes, interface, board, behavior, site, core, mac_core, mac_install, win_install]
+    needs: [changes, interface, workspace_pages, board, behavior, site, core, win_core, mac_core, mac_install, win_install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -325,11 +339,11 @@ jobs:
       - name: Compare every result with the path plan
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: ruby scripts/ci-scope.rb verify interface board behavior site core mac_core mac_install win_install
+        run: ruby scripts/ci-scope.rb verify interface workspace_pages board behavior site core win_core mac_core mac_install win_install
 
   rule-host:
     name: "macOS build and notch geometry"
-    needs: [changes, host, smoke, interface]
+    needs: [changes, host, smoke, interface, workspace_pages]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -341,7 +355,7 @@ jobs:
       - name: Compare every result with the path plan
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: ruby scripts/ci-scope.rb verify host smoke interface
+        run: ruby scripts/ci-scope.rb verify host smoke interface workspace_pages
 
   # Only when every check passed, the install lines' included (interface, core); from main, on a push to it or by hand
   # (Run workflow on main). The order at a release: publish the release, then merge into main.

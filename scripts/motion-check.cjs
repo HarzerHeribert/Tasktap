@@ -69,7 +69,9 @@ async function main() {
     await page.waitForFunction(() => window.craft);
     const show = (name) => page.evaluate((n) => window.craft(n), name);
     const names = () => page.evaluate(() => document.getAnimations().map((a) => a.animationName));
-    await page.clock.install();
+    // Measure the loading delay in page time, even while other browser lanes are busy.
+    await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2025-01-01T01:00:00Z'));
     await show('loading');
     await page.clock.runFor(950);
     assert.equal(await page.getByRole('status').count(), 0);

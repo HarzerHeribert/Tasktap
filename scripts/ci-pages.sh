@@ -41,7 +41,6 @@ lane() {
       check composer-check
       ;;
     countdown) both countdown-check ;;
-    craft-pair) scripts/ui-check.sh --pictures default; scripts/ui-check.sh --pictures small ;;
     rules) scripts/ui-check.sh --rules ;;
     type) check type-check ;;
     behavior)
@@ -53,8 +52,15 @@ lane() {
 }
 
 case "${1:-}" in
-  integration) lanes=(flat board countdown) ;;
-  layout) lanes=(alignment settings craft-pair) ;;
+  integration)
+    lanes=(flat board)
+    case "${2:-}" in
+      true) lanes+=(craft-default) ;;
+      false) ;;
+      *) echo "The path plan must select or skip default-text pictures." >&2; exit 2 ;;
+    esac
+    ;;
+  layout) lanes=(alignment settings craft-small) ;;
   workspace-pages) lanes=(workspace rules type craft-large) ;;
   *) lane "${1:?expected a page group or lane}"; exit ;;
 esac
@@ -68,4 +74,12 @@ for i in "${!lanes[@]}"; do
   wait "${pids[i]}" || status=1
   cat "$out/${lanes[i]}.log"
 done
+if [[ $1 == integration ]]; then
+  # The close shortcut samples a real shell's foreground process. Keep this brief
+  # check out of the burst of browser and fixture launches at the start of the job.
+  started=$SECONDS
+  "$0" countdown > "$out/countdown.log" 2>&1 || status=1
+  cat "$out/countdown.log"
+  echo "Countdown took $((SECONDS-started))s"
+fi
 exit "$status"

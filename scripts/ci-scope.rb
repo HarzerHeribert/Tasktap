@@ -3,9 +3,9 @@ require 'json'
 require 'open3'
 
 module Scope
-  CORE = %w[core mac_core].freeze
+  CORE = %w[core win_core mac_core].freeze
   APP = %w[behavior board host smoke].freeze
-  UI = (APP + %w[interface]).freeze
+  UI = (APP + %w[interface workspace_pages]).freeze
   ALL = (CORE + UI + %w[site mac_install win_install]).freeze
 
   def self.jobs_for(path)
@@ -69,8 +69,9 @@ if $PROGRAM_NAME == __FILE__
     Scope.verify(JSON.parse(ENV.fetch('NEEDS')), ARGV.drop(1))
   else
     base = Scope.base(ENV.fetch('GITHUB_EVENT_NAME'), ENV.fetch('GITHUB_REF'), ENV['BEFORE'], ENV['PR_BASE'])
-    if base && !system('git', 'cat-file', '-e', "#{base}^{commit}", err: File::NULL)
-      refspec = base == 'refs/remotes/origin/main' ? '+refs/heads/main:refs/remotes/origin/main' : base
+    main = base == 'refs/remotes/origin/main'
+    if main || (base && !system('git', 'cat-file', '-e', "#{base}^{commit}", err: File::NULL))
+      refspec = main ? '+refs/heads/main:refs/remotes/origin/main' : base
       system('git', 'fetch', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', refspec) || base = nil
     end
     plan = Scope.plan(base, ENV.fetch('GITHUB_SHA'))

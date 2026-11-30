@@ -63,7 +63,7 @@ class WorkflowTest < Minitest::Test
         if [ "$2" = list ]; then
           printf '{"databaseId":1,"headSha":"%s","status":"completed","conclusion":"success"}\n' "$RUN_SHA"
         else
-          echo '{"jobs":[{"name":"Mac pages (small)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks and craft pictures","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]}]}'
+          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks and craft pictures","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]}]}'
         fi
       SH
       %w[gh git].each { |file| File.chmod(0755, File.join(dir, file)) }
@@ -71,7 +71,7 @@ class WorkflowTest < Minitest::Test
       [['def5678', 2], ['abc1234', 0]].each do |sha, expected|
         output, status = Open3.capture2e(env.merge('RUN_SHA' => sha), 'bash', script, '--steps', 'review', chdir: dir)
         assert_equal expected, status.exitstatus, output
-        assert_includes output, 'PASS  Mac pages (small)'
+        assert_includes output, 'PASS  Mac pages (layout)'
         assert_includes output, 'Browser checks and craft pictures (67 s)'
         assert_includes output, 'SKIP  Host on macOS'
       end
@@ -100,12 +100,12 @@ class WorkflowTest < Minitest::Test
     %w[interface site core host smoke].each { |job| assert_includes needed, job }
   end
   def test_changed_paths_select_consumers
-    ui = %w[behavior board interface host smoke]
-    core = %w[core mac_core]
+    ui = %w[behavior board interface workspace_pages host smoke]
+    core = %w[core win_core mac_core]
     {
       'site/index.html' => %w[site], 'site/docs/index.html' => %w[site],
       'site/install.sh' => %w[site mac_install], 'site/install.ps1' => %w[site mac_install win_install],
-      'ui/src/workspace.tsx' => ui + %w[site], 'core/src/lib.rs' => core + (ui - ['interface']),
+      'ui/src/workspace.tsx' => ui + %w[site], 'core/src/lib.rs' => core + (ui - %w[interface workspace_pages]),
       'core/src/agents/pi.rs' => core + ui,
       'core/proto/samples/reply.json' => core + ui + %w[site],
       'host/src/frames.rs' => %w[host smoke], '.github/workflows/release.yml' => Scope::ALL,
@@ -150,6 +150,12 @@ class WorkflowTest < Minitest::Test
         assert status.success?, log
         plan = JSON.parse(File.read(output_file).sub(/\Aplan=/, ''))
         assert_equal expected, plan.select { |_, v| v }.keys.sort
+        # A local remote-tracking ref can also exist but point at yesterday's main.
+        git.call('-C', 'shallow', 'update-ref', rebuild, head)
+        File.write(output_file, '')
+        log, status = Open3.capture2e(env, 'ruby', File.join(__dir__, 'ci-scope.rb'), chdir: File.join(dir, 'shallow'))
+        assert status.success?, log
+        assert_equal plan, JSON.parse(File.read(output_file).sub(/\Aplan=/, ''))
         assert_equal expected, Scope.plan(rebuild, head).select { |_, v| v }.keys.sort
         git.call('update-ref', 'refs/remotes/origin/main', head)
         main = Scope.base('push', 'refs/heads/main', before, nil)
@@ -172,8 +178,8 @@ class WorkflowTest < Minitest::Test
   def test_rules_reject_accidental_skips_failures_cancellations_and_missing_plans
     pipeline = jobs('verify-and-publish')
     gates = {
-      'rule-interface' => ['UI, behavior and documentation', %w[behavior board interface core mac_core win_install mac_install site]],
-      'rule-host' => ['macOS build and notch geometry', %w[host smoke interface]]
+      'rule-interface' => ['UI, behavior and documentation', %w[behavior board interface workspace_pages core win_core mac_core win_install mac_install site]],
+      'rule-host' => ['macOS build and notch geometry', %w[host smoke interface workspace_pages]]
     }
     gates.each do |id, (title, workers)|
       rule = pipeline.fetch(id)
@@ -206,12 +212,14 @@ class WorkflowTest < Minitest::Test
     end
     assert_equal Scope::ALL.sort, gates.values.flat_map(&:last).uniq.sort
     assert_equal %w[rule-interface rule-host site].sort, pipeline.fetch('deploy').fetch('needs').sort
-    assert_equal %w[ubuntu-latest windows-latest], pipeline.fetch('core').dig('strategy', 'matrix', 'os')
-    assert_equal 'macos-26', pipeline.fetch('mac_core')['runs-on']
-    # Three page runners plus two ordered chains. The live installer follows deploy.
+    assert_equal %w[ubuntu-latest windows-latest macos-26],
+      %w[core win_core mac_core].map { |job| pipeline.fetch(job)['runs-on'] }
+    %w[win_core mac_core].each { |job| assert_equal pipeline.fetch('core')['steps'], pipeline.fetch(job)['steps'] }
+    # Five slots. Workspace follows Site and Mac core, and Mac installer follows Layout.
     assert_includes pipeline.fetch('mac_core')['needs'], 'site'
-    assert_includes pipeline.fetch('host')['needs'], 'mac_core'
-    assert_includes pipeline.fetch('mac_install')['needs'], 'smoke'
+    assert_equal 'changes', pipeline.fetch('host')['needs']
+    assert_includes pipeline.fetch('workspace_pages')['needs'], 'mac_core'
+    assert_includes pipeline.fetch('mac_install')['needs'], 'interface'
   end
 
   def test_only_registry_sources_are_sent_to_the_compiler_cache
@@ -224,18 +232,38 @@ class WorkflowTest < Minitest::Test
       end
       env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}" }
       { '/cargo/registry/src/index/serde-1/src/lib.rs' => 'sccache', 'src/main.rs' => 'rustc',
-        '/checkout/host/build.rs' => 'rustc', '/checkout/core/proto/src/lib.rs' => 'rustc' }.each do |source, expected|
-        output, status = Open3.capture2e(env, wrapper, 'rustc', '--crate-name', 'example', source)
+        '/checkout/vendor/registry/src/example/src/lib.rs' => 'rustc', '/checkout/host/build.rs' => 'rustc',
+        '/checkout/core/proto/src/lib.rs' => 'rustc' }.each do |source, expected|
+        output, status = Open3.capture2e(env.merge('CARGO_HOME' => '/cargo'), wrapper, 'rustc', '--crate-name', 'example', source)
         assert status.success?, output
         assert_equal expected, output.strip, source
       end
     end
   end
 
+  def test_a_full_run_fits_five_macs
+    pipeline = jobs('verify-and-publish')
+    macs = pipeline.keys.select { |job| pipeline.fetch(job)['runs-on'].start_with?('macos-') }
+    ancestors = lambda do |job|
+      parents = Array(pipeline.fetch(job)['needs'])
+      parents | parents.flat_map { |parent| ancestors.call(parent) }
+    end
+    dependencies = macs.to_h { |job| [job, ancestors.call(job)] }
+    possible = ->(group) { group.all? { |job| (dependencies.fetch(job) & group).empty? } }
+    assert macs.combination(5).any?(&possible)
+    assert_nil macs.combination(6).find(&possible), 'Six Mac jobs can run together'
+  end
+
   def test_page_groups_run_the_full_inventory_once
-    matrix = jobs('verify-and-publish').fetch('interface').fetch('strategy').fetch('matrix').fetch('group')
-    assert_equal %w[layout workspace-pages], matrix
-    assert_includes jobs('verify-and-publish').fetch('board').fetch('steps').map { |step| step['run'] }, 'scripts/ci-pages.sh integration'
+    pipeline = jobs('verify-and-publish')
+    groups = %w[interface workspace_pages].map do |job|
+      worker = pipeline.fetch(job)
+      assert(worker.fetch('steps').any? { |step| step['run'] == 'scripts/ci-pages.sh "$GROUP"' })
+      worker.fetch('env').fetch('GROUP')
+    end
+    assert_equal %w[layout workspace-pages], groups
+    board_step = jobs('verify-and-publish').fetch('board').fetch('steps').find { |step| step['run'] == 'scripts/ci-pages.sh integration "$PICTURES"' }
+    assert_equal '${{ fromJSON(needs.changes.outputs.plan).interface }}', board_step.fetch('env')['PICTURES']
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(File.join(dir, 'scripts'))
       FileUtils.mkdir_p(File.join(dir, 'ui/dist'))
@@ -248,8 +276,8 @@ class WorkflowTest < Minitest::Test
       File.chmod(0755, File.join(dir, 'node'))
       inventory = File.join(dir, 'inventory')
       env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}", 'INVENTORY' => inventory, 'RUNNER_TEMP' => dir }
-      (matrix + %w[integration behavior]).each do |group|
-        output, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', group, chdir: dir)
+      (groups.map { |group| [group] } + [%w[integration true], ['behavior']]).each do |args|
+        output, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', *args, chdir: dir)
         assert status.success?, output
       end
       calls = File.readlines(inventory, chomp: true).map(&:split)
@@ -272,8 +300,15 @@ class WorkflowTest < Minitest::Test
       JS
       assert status.success?
       assert_equal 3870, Integer(count) * pairs.size
-      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'flat-check'), 'bash', 'scripts/ci-pages.sh', 'integration', chdir: dir)
+      File.write(inventory, '')
+      _, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', 'integration', 'false', chdir: dir)
+      assert status.success?
+      assert_includes File.read(inventory), 'flat-check.cjs'
+      refute_includes File.read(inventory), 'state-pictures.cjs'
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'flat-check'), 'bash', 'scripts/ci-pages.sh', 'integration', 'true', chdir: dir)
       refute status.success?, 'A failed background lane passed the group'
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'countdown-check'), 'bash', 'scripts/ci-pages.sh', 'integration', 'false', chdir: dir)
+      refute status.success?, 'A failed countdown passed the group'
     end
   end
 end

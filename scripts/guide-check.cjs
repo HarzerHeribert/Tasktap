@@ -195,6 +195,8 @@ test('the rule books say amber means a terminal waits and name the rules of the 
     assert.match(book, /amber[^.]{0,60}terminal waits|terminal waits[^.]{0,60}(?:accent|amber)|accent colour that means "a terminal waits/i);
     assert.doesNotMatch(book, /amber (?:only )?where (?:someone needs to act|the person is needed)|means "needs you"|unless Behaviour asks|band on Home|Home band|confirmation popup or immediate ending/);
   }
+  assert.match(rules, /ring’s hover hint and accessible name identify the recipient/);
+  assert.match(handbook, /queued change and a difference from a shown picture/);
   for (const rule of ['**Never ask.**', '**Visible workers.**', '**Marked until seen.**', '**One rail.**']) assert.ok(rules.includes(rule), rule);
   for (const rule of ['**The surface shows; it never asks.**', '**An agent\'s write holds at once and is marked.**', '**A worker is always visible.**', '**One system in one place.**'])
     assert.ok(handbook.includes(rule), rule);

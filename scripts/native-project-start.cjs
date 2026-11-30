@@ -76,7 +76,9 @@ async function main() {
       ),
     );
     await until('!!document.querySelector(".scratch-bar [data-pen=text]")');
-    await ask("(document.querySelector('.scratch-bar [data-pen=text]').click(), document.querySelector('.scratch-ink').focus(), document.querySelector('.scratch-ink').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})), true)");
+    await ask("(document.querySelector('.scratch-bar [data-pen=text]').click(),true)");
+    await until("document.querySelector('.scratch-bar [data-pen=text]')?.getAttribute('aria-pressed') === 'true'");
+    await ask("(document.querySelector('.scratch-ink').focus(), document.querySelector('.scratch-ink').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})), true)");
     await until("!!document.querySelector('.label-editor')");
     await ask(
       "(() => { const f=document.querySelector('.label-editor'); f.value='Choose a harbour'; f.dispatchEvent(new Event('input',{bubbles:true})); return true; })()",

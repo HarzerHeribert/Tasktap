@@ -1,6 +1,6 @@
 # Tasktap UI craft
 
-Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs. Show what exists and at most one next step. Separate groups with space and hairlines. Use amber for a waiting terminal, a queued plan change or a picture whose source differs.
+Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs. Show what exists and at most one next step. Separate groups with space and hairlines. Use amber where a terminal waits at its agent’s prompt. On the plan, amber marks a queued change or a picture whose source differs.
 
 1. **Rows.** Keep the name and key on one line at every width. Drop the least important column first. Shorten running text with an ellipsis and expose the full text in one interaction. Prose may wrap.
 2. **Space.** Use 4, 8, 12, 16, 24, 32 or 48 px. Leave more space between groups than within them.

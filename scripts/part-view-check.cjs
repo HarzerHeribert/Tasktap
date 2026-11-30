@@ -43,7 +43,7 @@ async function photographField(page, field, base) {
   const width=Math.min(250,size.width), height=158;
   const x=Math.max(0,Math.min(size.width-width,Math.round(b.x+b.width/2-width/2)));
   const y=Math.max(0,Math.min(size.height-height,Math.round(b.y+b.height/2-height/2)));
-  await page.screenshot({path:base,clip:{x,y,width,height},scale:'css'});
+  await page.screenshot({path:base,clip:{x,y,width,height},scale:'css',caret:'initial'});
 }
 async function boardFields(page,engine,width,out) {
   await page.locator('.path-up').click();
@@ -133,7 +133,12 @@ async function check(core, temp, browser, engine, width, url, out) {
     await page.screenshot({path:base+'.png',scale:'css'});
     // Keep the connector and both adjoining boxes in the insertion photographs.
     const tool = ['arrow','insert-step'].includes(name) ? 'flow' : ['divider','insert-row'].includes(name) ? 'decision' : '';
-    if (tool) await page.locator('section[data-tool="'+tool+'"]').screenshot({path:base+'-section.png',animations:'disabled'});
+    if (tool) {
+      const group = page.locator('section[data-tool="'+tool+'"]');
+      await group.scrollIntoViewIfNeeded();
+      if (name === 'divider') await group.getByRole('button',{name:'Add a decision after '+decisions[0],exact:true}).hover();
+      await group.screenshot({path:base+'-section.png',animations:'disabled',caret:'initial'});
+    }
     if (['selected-row','guide','change-row','divider','insert-row'].includes(name)) {
       const section=await page.locator('section[data-tool=decision]').boundingBox();
       const pane=await page.locator('.project-page').boundingBox();
@@ -223,11 +228,11 @@ async function check(core, temp, browser, engine, width, url, out) {
     await words.press('Escape');
     await button('Add a decision after '+decisions[0]).hover();
     await shot('divider');await button('Add a decision after '+decisions[0]).click();
-    await words.fill('Rinse the pot.');await words.press('Enter');await draft.waitFor({state:'detached'});
+    await words.fill('Rinse the pot.');await shot('insert-row');await words.press('Enter');await draft.waitFor({state:'detached'});
     await button('Add a decision after '+decisions[0]).focus();await page.keyboard.press('Enter');await words.press('Escape');
     await button('Add a decision at the top').click();await words.press('Escape');
     await section.locator('.section-toggle').focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
-    await words.fill('Use filtered water.');await shot('insert-row');await words.press('Enter');await draft.waitFor({state:'detached'});
+    await words.fill('Use filtered water.');await words.press('Enter');await draft.waitFor({state:'detached'});
     assert.deepEqual(await readOrder('decision'),['Use filtered water.',decisions[0],'Rinse the pot.',...decisions.slice(1)]);
     await section.locator('.section-toggle').click();await page.keyboard.press('4');await words.waitFor();
     await words.press('Escape');

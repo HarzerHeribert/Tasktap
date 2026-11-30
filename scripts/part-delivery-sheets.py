@@ -71,7 +71,7 @@ def sheet(engine, width, index, folder):
     dest = destination / f"pv-join-sheet-{index}.jpg"
     for quality in [90, 85, 78, 72, 66, 60]:
         render(body, "-background", ground, "-gravity", "northwest", "-splice", "0x38", "-font", font, "-pointsize", "22",
-               "-fill", text, "-annotate", "+10+6", f"{engine.capitalize()}   {width} px",
+               "-fill", text, "-annotate", "+10+6", f"{'WebKit' if engine == 'webkit' else 'Chromium'}   {width} px",
                "-strip", "-quality", quality, dest)
         if dest.stat().st_size < 300000:
             return

@@ -630,14 +630,11 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 }
 .sheet :is(input.text,textarea.text,.fld .text):focus,.sheet .field:focus-within{outline:0;border-bottom-color:var(--fg2)}
 .sheet.bare .sh-h{display:flex}
-.sheet .capture:not(.raised) .cap{border:0;border-block:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding:0}
+.sheet .capture:not(.raised) .cap{padding:0}
 .sheet .capture:not(.raised) .cap::after{display:none}
-.sheet .capture .cap:focus-within{border-bottom-color:var(--fg2)}
 .sheet .capture .cap-row{padding-block:var(--sp2)}
 .sheet .task-actions .cap-to{margin-left:0}
 .cap-starting{margin-right:auto;font:var(--f-small);color:var(--fg2)}
-.sheet .cap-find,.project-composer .cap-find{border-radius:0;border-block:1px solid var(--line);background:transparent}
-.sheet .cap-find:focus-within,.project-composer .cap-find:focus-within{border-bottom-color:var(--fg2)}
 
 .sheet.lg,.sheet.md:has(.terms){container:settings-sheet/inline-size}
 @container settings-sheet (max-width:780px){

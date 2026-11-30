@@ -28,7 +28,7 @@ pub struct Runs {
     summaries: HashMap<SessionId, BTreeSet<String>>,
     agents: HashMap<SessionId, String>,
     stop_notes: HashMap<SessionId, String>,
-    last_stop: HashMap<SessionId, String>,
+    last_stop: HashMap<SessionId, [Option<String>; 2]>,
     shown: HashMap<SessionId, Vec<Shown>>,
     adopted_briefs: HashMap<SessionId, String>,
 }
@@ -668,21 +668,25 @@ fn remember_stop(core: &mut Core, s: &Session) -> Result<Option<String>, Error> 
             files.join(", ")
         )
     });
-    let note = [code, picture]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    if note.is_empty() {
-        core.plan_runs.stop_notes.remove(&s.id);
-        core.plan_runs.last_stop.remove(&s.id);
-        return Ok(None);
+    let result = picture.clone();
+    let facts = [code, picture];
+    let previous = core.plan_runs.last_stop.remove(&s.id).unwrap_or_default();
+    let waiting = core.plan_runs.stop_notes.remove(&s.id).unwrap_or_default();
+    let mut pending = Vec::new();
+    for (fact, old) in facts.iter().zip(&previous) {
+        if let Some(text) = fact
+            && (fact != old || waiting.split("\n\n").any(|line| line == text))
+        {
+            pending.push(text.as_str());
+        }
     }
-    if core.plan_runs.last_stop.get(&s.id) != Some(&note) {
-        core.plan_runs.stop_notes.insert(s.id, note.clone());
-        core.plan_runs.last_stop.insert(s.id, note.clone());
+    if !pending.is_empty() {
+        core.plan_runs.stop_notes.insert(s.id, pending.join("\n\n"));
     }
-    Ok(Some(note))
+    if facts.iter().any(Option::is_some) {
+        core.plan_runs.last_stop.insert(s.id, facts);
+    }
+    Ok(result)
 }
 
 pub fn result_note(core: &mut Core, id: SessionId) -> Option<String> {
@@ -694,7 +698,5 @@ pub fn result_note(core: &mut Core, id: SessionId) -> Option<String> {
     effects::read(core, |tx| tx.package_job(job))
         .ok()
         .flatten()?;
-    note.lines()
-        .find(|line| line.starts_with(crate::packages::PICTURE_DIFFERENCE))
-        .map(str::to_owned)
+    Some(note)
 }

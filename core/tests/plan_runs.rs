@@ -1210,6 +1210,13 @@ fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
         1
     );
     assert_eq!(fs::read_dir(plan.join("record")).unwrap().count(), 2);
+    let instructions = fs::read_to_string(scene.data.0.join("app/AGENTS.md")).unwrap();
+    assert_eq!(
+        instructions
+            .matches("Explain with a picture where a picture says it faster")
+            .count(),
+        1
+    );
 }
 
 #[test]

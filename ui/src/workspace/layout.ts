@@ -263,8 +263,11 @@ export function placeWorkers(l: Layout, workers: string[], narrow: boolean, id =
     const bounds = availableWidth === undefined ? undefined : geometry(out, availableWidth, 1).panes;
     const here = bounds?.get(active.id);
     if (here && here.w < 2 * 320) {
-      const neighbor = panes(out).find(pane => pane.id !== active.id && workers.includes(pane.active ?? '') &&
-        Math.abs((bounds?.get(pane.id)?.x ?? -1) - (here.x + here.w)) <= 1);
+      // Draw can sit to the right of every worker. Reuse an existing worker pane
+      // even when none is immediately to the right of the person's work.
+      const workerPanes = panes(out).filter(pane => pane.id !== active.id && workers.includes(pane.active ?? ''));
+      const neighbor = workerPanes.find(pane =>
+        Math.abs((bounds?.get(pane.id)?.x ?? -1) - (here.x + here.w)) <= 1) ?? workerPanes[0];
       const opened = open(out, worker, neighbor?.id ?? active.id, id);
       out = neighbor ? {...opened, selected: active.id} : opened;
     } else {

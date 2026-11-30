@@ -148,7 +148,9 @@ export function useBoardView(project: string) {
     };
     let width = el.clientWidth,
       height = el.clientHeight;
-    const resize = new ResizeObserver(() => {
+    let frame = 0;
+    const refit = () => {
+      frame = 0;
       if (el.clientWidth !== width || el.clientHeight !== height) {
         width = el.clientWidth;
         height = el.clientHeight;
@@ -159,7 +161,8 @@ export function useBoardView(project: string) {
         if (edited) fit(edited);
         else if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening');
       }
-    });
+    };
+    const resize = new ResizeObserver(() => { if (!frame) frame = requestAnimationFrame(refit); });
     resize.observe(el);
     const shortcut = { port: el, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
     boards.add(shortcut);
@@ -169,15 +172,16 @@ export function useBoardView(project: string) {
     fit(undefined, true);
     return () => {
       boards.delete(shortcut);
+      cancelAnimationFrame(frame);
       resize.disconnect();
       el.removeEventListener('wheel', wheel);
       names.forEach((n) => el.removeEventListener(n, gesture));
     };
   }, [project]);
-  const resized = (entries: ResizeObserverEntry[]) => {
+  const resized = (cards: HTMLElement[]) => {
     const key = focusedPlace.current;
     if (framing.current === 'opening') fit(undefined, true);
-    else if (key && entries.some(e => (e.target as HTMLElement).dataset.boardKey === key)) fit(key);
+    else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key);
   };
   return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured };
 }

@@ -278,6 +278,12 @@ test('successive workers stay beside a readable board when a second split would 
   assert.equal(selectedPane(placed)?.active, PROJECT);
   assert.equal(paneOf(placed,'challenger')?.active,'trial');
   assert.equal(paneOf(placed,'trial')?.id,paneOf(placed,'drawer')?.id);
+
+  const drawing = openDraw(placed, 'drawer', false, id);
+  const reading = placeWorkers(drawing, ['drawer','challenger','trial','read-back'], false, id, 900);
+  assert.equal(selectedPane(reading)?.active, DRAW);
+  assert.equal(paneOf(reading,'drawer')?.active, 'read-back');
+  assert.equal(panes(reading).length, panes(drawing).length);
 });
 
 test('a worker selects its tab in the current narrow pane', () => {

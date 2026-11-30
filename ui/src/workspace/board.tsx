@@ -532,18 +532,18 @@ export function ProjectBoard(props: Props) {
     if (edit) editing.current?.focus();
   }, [edit?.item.key]);
   useLayoutEffect(() => {
-    // The sizes are taken in the next frame: a shape resized under the pointer changes its size every frame, and
-    // a render inside the observer's own callback would resize it again before the observer is done (WebKit reports
-    // that loop as an error).
+    // Measure and refit together after delivery. A thumbnail and a registry
+    // label can change the same card while the camera is framing the board.
     let frame = 0;
     const sized = new Set<HTMLElement>();
     const obs = new ResizeObserver((entries) => {
-      resized(entries);
       for (const e of entries) sized.add(e.target as HTMLElement);
-      cancelAnimationFrame(frame);
+      if (frame) return;
       frame = requestAnimationFrame(() => {
+        frame = 0;
         const all = [...sized];
         sized.clear();
+        resized(all);
         measure((prev) => {
           const next = { ...prev };
           for (const n of all) next[n.dataset.boardKey!] = { x: n.offsetWidth, y: n.offsetHeight };

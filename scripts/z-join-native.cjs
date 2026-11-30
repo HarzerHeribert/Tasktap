@@ -118,6 +118,7 @@ async function run() {
     const terminal=await ask(app,worker+'.id');
     const attached=`!!__ws.engines.get('${terminal}')?.attached`;
     await check(app,attached);
+    await check(app,`__ws.text('${terminal}').includes('Before reopening the drawer')`);
     if(films) await filmed(app,'worker-before-quit',6,()=>check(app,attached));
     await app.closeHost();
     reopened=await launch({...options,env:{TASKTAP_DATA:path.join(app.tmp,'data')}});
@@ -126,6 +127,8 @@ async function run() {
       assert.equal(await ask(reopened,worker+'.id'),terminal);
       await ask(reopened,`__ws.focusSession('${terminal}')`);
       await ask(reopened,"__ws.type('Resume the check')");
+      await check(reopened,`__ws.text('${terminal}').includes('Before reopening the drawer')`);
+      await check(reopened,`__ws.text('${terminal}').includes('read:Resume the check')`);
       await check(reopened,`__ws.text('${terminal}').includes('After reopening the drawer')`);
     });
     await filmed(reopened,'waiting-terminal',5,async()=>{

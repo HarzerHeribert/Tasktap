@@ -130,7 +130,11 @@ export class Engine {
     // The DOM renderer: measured against WebGL on a 5 MB burst it was as fast (23.6 MB/s both),
     // used 7 % more processor time and 12 to 25 MB less memory, with no context to lose.
     this.mute();
-    this.term.onData((data) => this.reply || this.write(encoder.encode(data)));
+    // The pane can take the keyboard while its history is still being parsed.
+    // Queue those keys with the launch text. Replies to queries in history stay muted.
+    this.term.onData((data) => {
+      if (!this.reply && (this.stream || this.opening)) this.type(data);
+    });
     this.term.onBinary((data) => this.write(Uint8Array.from(data, (c) => c.charCodeAt(0))));
     // The app's keys are the application menu's and the page's, never input (keys.ts `ours`).
     this.term.attachCustomKeyEventHandler((e) => !ours(e));
@@ -263,12 +267,14 @@ export class Engine {
         onclose: () => {
           this.resume = this.offset();
           this.stream = null;
+          this.queued = '';
           redraw();
         },
       });
       this.base = { offset: this.stream.from ?? 0, at: 0 };
     } finally {
       this.opening = false;
+      if (!this.stream) this.queued = '';
     }
     // The pane may have changed while the stream opened, or had no size to measure before.
     queueFit(this);
@@ -280,6 +286,7 @@ export class Engine {
     this.resume = this.offset();
     this.stream.close();
     this.stream = null;
+    this.queued = '';
   }
 
   private offset() {

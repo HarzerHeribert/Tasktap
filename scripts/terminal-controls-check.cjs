@@ -42,13 +42,21 @@ async function sample(browser, url, width, size) {
     await page.mouse.move(0,400);
 
     const toggle = page.locator('.side-top [aria-label$="sidebar"]:visible,.lead [aria-label$="sidebar"]:visible');
+    const wasOpen = await toggle.getAttribute('aria-label') === 'Hide sidebar';
     await toggle.evaluate(el=>el.focus({focusVisible:true}));
-    await page.keyboard.press('Enter');
-    await frame(page);
-    assert(await toggle.evaluate(el=>el===document.activeElement && el.matches(':focus-visible')),prefix+' sidebar toggle keeps keyboard focus');
-    await page.waitForFunction(()=>!__ws.ui.slide);
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>!__ws.ui.slide);
+    // At the end of the slide the title bar replaces the sidebar's button. Read
+    // focus in the page so both the element and its keyboard ring are from the same frame.
+    const toggleHasFocus = () => page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.matches(':is(.side-top,.lead) button[aria-label$="sidebar"]:focus-visible') && el.getClientRects().length > 0;
+    });
+    for (const open of [!wasOpen, wasOpen]) {
+      await page.keyboard.press('Enter');
+      await frame(page);
+      assert(await toggleHasFocus(), prefix+' sidebar toggle keeps keyboard focus');
+      await page.waitForFunction(open => !__ws.ui.slide && (__ws.ui.narrow ? __ws.ui.peek : __ws.ui.sidebar) === open, open);
+      assert(await toggleHasFocus(), prefix+' sidebar toggle keeps keyboard focus at rest');
+    }
     if (width === 1180) {
       // Sample both directions and a reversal, including the last frame at rest.
       for (const reverse of [false,true]) {

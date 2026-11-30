@@ -306,7 +306,9 @@ async function main() {
             assert.ok(Math.abs(box.x + box.width - line.x - line.width) <= 1, 'Take back aligns with the row end');
             await record.mouse.move(0,0);
             await row.focus();
-            await record.keyboard.press('Tab');
+            assert.ok(await key.isVisible(), 'Keyboard focus on the row reveals Take back');
+            // Option-Tab includes buttons in the Mac WebKit fixture’s keyboard navigation.
+            await record.keyboard.press(engine === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
             assert.ok(await key.evaluate(el => el === document.activeElement));
           } finally {await record.context().close();}
           if (out) {

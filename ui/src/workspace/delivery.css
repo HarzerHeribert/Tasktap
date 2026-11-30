@@ -11,4 +11,6 @@
 .unplaced-file code{overflow-wrap:anywhere;font:var(--f-small);font-family:var(--mono)}
 .part-tool-heading .delivery-heading{font:inherit;display:flex;align-items:center;gap:var(--sp2);color:inherit;width:100%;text-align:start;min-height:24px}
 
-.step-copy>strong>.delivery-rings{margin-inline-start:var(--sp2);vertical-align:middle}
+.step-copy>strong:has(.delivery-rings){display:flex;align-items:center;gap:var(--sp2)}
+.step-copy>strong:has(.delivery-rings)>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.step-copy>strong>.delivery-rings{margin-inline-start:0;flex-shrink:0}

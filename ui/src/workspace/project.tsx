@@ -414,7 +414,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         <AuthorMark author={e.author}/>
         {fresh && <NewSign project={project} at={e.key}/>}
         {e.body.kind === 'purpose' ? <span class="purpose">{e.text}</span> : readsAsSentence ? <span class="sentence">{e.text}</span> : flowStep ? (
-          <span class="step-copy"><strong>{e.name}<DeliveryRings page={page} at={e.key}/></strong>{e.text !== e.name && <span>{e.text}</span>}</span>
+          <span class="step-copy"><strong><span>{e.name}</span><DeliveryRings page={page} at={e.key}/></strong>{e.text !== e.name && <span>{e.text}</span>}</span>
         ) : e.body.kind === 'question' ? <span class="question-words">{e.text}</span> : <strong>{e.name}</strong>}
         {!partHeading && <ChallengeCount count={pointCount}/>}
         {!flowStep && <DeliveryRings page={page} at={e.key}/>}

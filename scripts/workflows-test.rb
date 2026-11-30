@@ -4,13 +4,14 @@ require 'tmpdir'
 require 'fileutils'
 require 'open3'
 require 'minitest/autorun'
+require_relative 'ci-scope'
 
 # Let Dir.mktmpdir's ensure block run when the test runner is interrupted.
 %w[HUP TERM].each { |signal| Signal.trap(signal) { raise Interrupt, signal } } unless Gem.win_platform?
 
 class WorkflowTest < Minitest::Test
   def jobs(name)
-    YAML.load_file(File.join(__dir__, "../.github/workflows/#{name}.yml")).fetch('jobs')
+    YAML.safe_load(File.read(File.join(__dir__, "../.github/workflows/#{name}.yml")), aliases: true).fetch('jobs')
   end
 
   def steps
@@ -62,14 +63,17 @@ class WorkflowTest < Minitest::Test
         if [ "$2" = list ]; then
           printf '{"databaseId":1,"headSha":"%s","status":"completed","conclusion":"success"}\n' "$RUN_SHA"
         else
-          echo '{"jobs":[]}'
+          echo '{"jobs":[{"name":"Mac pages (small)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks and craft pictures","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]}]}'
         fi
       SH
       %w[gh git].each { |file| File.chmod(0755, File.join(dir, file)) }
       env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}" }
       [['def5678', 2], ['abc1234', 0]].each do |sha, expected|
-        output, status = Open3.capture2e(env.merge('RUN_SHA' => sha), 'bash', script, 'review', chdir: dir)
+        output, status = Open3.capture2e(env.merge('RUN_SHA' => sha), 'bash', script, '--steps', 'review', chdir: dir)
         assert_equal expected, status.exitstatus, output
+        assert_includes output, 'PASS  Mac pages (small)'
+        assert_includes output, 'Browser checks and craft pictures (67 s)'
+        assert_includes output, 'SKIP  Host on macOS'
       end
     end
   end
@@ -94,5 +98,182 @@ class WorkflowTest < Minitest::Test
       pending.concat(Array(pipeline.fetch(job)['needs']))
     end
     %w[interface site core host smoke].each { |job| assert_includes needed, job }
+  end
+  def test_changed_paths_select_consumers
+    ui = %w[behavior board interface host smoke]
+    core = %w[core mac_core]
+    {
+      'site/index.html' => %w[site], 'site/docs/index.html' => %w[site],
+      'site/install.sh' => %w[site mac_install], 'site/install.ps1' => %w[site mac_install win_install],
+      'ui/src/workspace.tsx' => ui + %w[site], 'core/src/lib.rs' => core + (ui - ['interface']),
+      'core/src/agents/pi.rs' => core + ui,
+      'core/proto/samples/reply.json' => core + ui + %w[site],
+      'host/src/frames.rs' => %w[host smoke], '.github/workflows/release.yml' => Scope::ALL,
+      'ui/package-lock.json' => Scope::ALL, 'host/Cargo.lock' => Scope::ALL,
+      'scripts/build-site.py' => Scope::ALL, 'host/scripts/build.sh' => Scope::ALL,
+      'unclassified' => Scope::ALL
+    }.each { |path, expected| assert_equal expected.sort, Scope.jobs_for(path).sort, path }
+  end
+
+  def test_first_rebuild_push_and_landing_the_same_commits_on_main
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        git = lambda do |*args|
+          out, status = Open3.capture2e('git', *args)
+          assert status.success?, out
+          out.strip
+        end
+        git.call('init', '-q')
+        git.call('config', 'user.name', 'CI')
+        git.call('config', 'user.email', 'ci@example.invalid')
+        git.call('commit', '-q', '--allow-empty', '-m', 'Base.')
+        before = git.call('rev-parse', 'HEAD')
+        git.call('update-ref', 'refs/remotes/origin/main', before)
+        %w[host/src/font.rs site/index.html].each do |file|
+          FileUtils.mkdir_p(File.dirname(file))
+          File.write(file, "change\n")
+          git.call('add', file)
+          git.call('commit', '-qm', file)
+        end
+        head = git.call('rev-parse', 'HEAD')
+        rebuild = Scope.base('push', 'refs/heads/rebuild-fast', '0' * 40, nil)
+        assert_equal 'refs/remotes/origin/main', rebuild
+        assert_equal rebuild, Scope.base('push', 'refs/heads/rebuild-fast', head, nil)
+        expected = %w[host site smoke]
+        git.call('checkout', '-qb', 'rebuild-test')
+        git.call('branch', '-f', 'main', before)
+        git.call('clone', '--no-local', '--depth=1', '-b', 'rebuild-test', '.', 'shallow')
+        output_file = File.join(dir, 'scope-output')
+        env = { 'GITHUB_EVENT_NAME' => 'push', 'GITHUB_REF' => 'refs/heads/rebuild-test', 'GITHUB_SHA' => head,
+                'BEFORE' => '0' * 40, 'GITHUB_OUTPUT' => output_file }
+        log, status = Open3.capture2e(env, 'ruby', File.join(__dir__, 'ci-scope.rb'), chdir: File.join(dir, 'shallow'))
+        assert status.success?, log
+        plan = JSON.parse(File.read(output_file).sub(/\Aplan=/, ''))
+        assert_equal expected, plan.select { |_, v| v }.keys.sort
+        assert_equal expected, Scope.plan(rebuild, head).select { |_, v| v }.keys.sort
+        git.call('update-ref', 'refs/remotes/origin/main', head)
+        main = Scope.base('push', 'refs/heads/main', before, nil)
+        assert_equal before, main
+        assert_equal expected, Scope.plan(main, head).select { |_, v| v }.keys.sort
+        assert_equal before, Scope.base('pull_request', 'refs/pull/1/merge', nil, before)
+        assert Scope.plan(Scope.base('workflow_dispatch', 'refs/heads/main', nil, nil), head).values.all?
+        assert Scope.plan(nil, head).values.all?
+        assert_empty Scope.plan(head, head).values.select { |v| v }
+        # A rename out of a checked area must still count its deleted source.
+        FileUtils.mkdir('ui')
+        git.call('mv', 'host/src/font.rs', 'ui/font.ts')
+        git.call('commit', '-qm', 'Move the source.')
+        assert_equal (Scope.jobs_for('host/src/font.rs') | Scope.jobs_for('ui/font.ts')).sort,
+          Scope.plan(head, 'HEAD').select { |_, v| v }.keys.sort
+      end
+    end
+  end
+
+  def test_rules_reject_accidental_skips_failures_cancellations_and_missing_plans
+    pipeline = jobs('verify-and-publish')
+    gates = {
+      'rule-interface' => ['UI, behavior and documentation', %w[behavior board interface core mac_core win_install mac_install site]],
+      'rule-host' => ['macOS build and notch geometry', %w[host smoke interface]]
+    }
+    gates.each do |id, (title, workers)|
+      rule = pipeline.fetch(id)
+      assert_equal title, rule['name']
+      assert_includes rule.fetch('if'), 'always()'
+      assert_equal (workers + ['changes']).sort, rule.fetch('needs').sort
+      step = rule.fetch('steps').last
+      assert_equal '${{ toJSON(needs) }}', step.fetch('env')['NEEDS']
+      assert_equal ['ruby', 'scripts/ci-scope.rb', 'verify'] + workers.sort,
+        step.fetch('run').split.take(3) + step.fetch('run').split.drop(3).sort
+      workers.each do |worker|
+        assert_includes pipeline.fetch(worker).fetch('if'), "fromJSON(needs.changes.outputs.plan).#{worker}"
+      end
+      [[], workers, workers & %w[site]].each do |selected|
+        plan = Scope::ALL.to_h { |job| [job, selected.include?(job)] }
+        needs = workers.to_h { |job| [job, { 'result' => plan[job] ? 'success' : 'skipped' }] }
+        needs['changes'] = { 'result' => 'success', 'outputs' => { 'plan' => JSON.generate(plan) } }
+        Scope.verify(needs, workers)
+        assert_raises(RuntimeError) { Scope.verify(needs.reject { |job, _| job == workers.first }, workers) }
+        workers.each do |job|
+          (%w[success skipped failure cancelled] - [needs[job]['result']]).each do |wrong|
+            assert_raises(RuntimeError, "#{job} #{wrong}") { Scope.verify(needs.merge(job => { 'result' => wrong }), workers) }
+          end
+        end
+        %w[failure cancelled skipped].each do |result|
+          assert_raises(RuntimeError) { Scope.verify(needs.merge('changes' => { 'result' => result }), workers) }
+        end
+        assert_raises(KeyError) { Scope.verify(needs.merge('changes' => { 'result' => 'success' }), workers) }
+      end
+    end
+    assert_equal Scope::ALL.sort, gates.values.flat_map(&:last).uniq.sort
+    assert_equal %w[rule-interface rule-host site].sort, pipeline.fetch('deploy').fetch('needs').sort
+    assert_equal %w[ubuntu-latest windows-latest], pipeline.fetch('core').dig('strategy', 'matrix', 'os')
+    assert_equal 'macos-26', pipeline.fetch('mac_core')['runs-on']
+    # Three page runners plus two ordered chains. The live installer follows deploy.
+    assert_includes pipeline.fetch('mac_core')['needs'], 'site'
+    assert_includes pipeline.fetch('host')['needs'], 'mac_core'
+    assert_includes pipeline.fetch('mac_install')['needs'], 'smoke'
+  end
+
+  def test_only_registry_sources_are_sent_to_the_compiler_cache
+    wrapper = File.join(__dir__, 'ci-rustc.sh')
+    Dir.mktmpdir do |dir|
+      %w[rustc sccache].each do |command|
+        path = File.join(dir, command)
+        File.write(path, "#!/bin/sh\necho #{command}\n")
+        File.chmod(0755, path)
+      end
+      env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}" }
+      { '/cargo/registry/src/index/serde-1/src/lib.rs' => 'sccache', 'src/main.rs' => 'rustc',
+        '/checkout/host/build.rs' => 'rustc', '/checkout/core/proto/src/lib.rs' => 'rustc' }.each do |source, expected|
+        output, status = Open3.capture2e(env, wrapper, 'rustc', '--crate-name', 'example', source)
+        assert status.success?, output
+        assert_equal expected, output.strip, source
+      end
+    end
+  end
+
+  def test_page_groups_run_the_full_inventory_once
+    matrix = jobs('verify-and-publish').fetch('interface').fetch('strategy').fetch('matrix').fetch('group')
+    assert_equal %w[layout workspace-pages], matrix
+    assert_includes jobs('verify-and-publish').fetch('board').fetch('steps').map { |step| step['run'] }, 'scripts/ci-pages.sh integration'
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'scripts'))
+      FileUtils.mkdir_p(File.join(dir, 'ui/dist'))
+      %w[ci-pages.sh ui-check.sh test-folder.sh].each { |name| FileUtils.cp(File.join(__dir__, name), File.join(dir, 'scripts')) }
+      File.write(File.join(dir, 'node'), <<~'SH')
+        #!/bin/sh
+        echo "$(basename "$1") ${TEXT:-} $2 $3" >> "$INVENTORY"
+        [ "$1" != "scripts/${BREAK_CHECK:-none}.cjs" ]
+      SH
+      File.chmod(0755, File.join(dir, 'node'))
+      inventory = File.join(dir, 'inventory')
+      env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}", 'INVENTORY' => inventory, 'RUNNER_TEMP' => dir }
+      (matrix + %w[integration behavior]).each do |group|
+        output, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', group, chdir: dir)
+        assert status.success?, output
+      end
+      calls = File.readlines(inventory, chomp: true).map(&:split)
+      expected = %w[flat-check align-check status-window-check models-check windows-check motion-pages instrument-shots
+        settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
+        z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check test-folder-check
+        value-check motion-check row-check frames-check record-check]
+      both = %w[tools-check challenge-check packages-check countdown-check terminal-controls-check window-join-check]
+      ordinary = calls.reject { |row| %w[state-pictures.cjs states-check.cjs].include?(row.first) }
+      assert_equal (expected + both + both).map { |file| file + '.cjs' }.sort, ordinary.map(&:first).sort
+      both.each do |file|
+        assert_equal [[], ['--webkit']], ordinary.select { |row| row.first == file + '.cjs' }.map { |row| row.drop(1) }.sort
+      end
+      pairs = calls.select { |row| row.first == 'state-pictures.cjs' }.map { |row| row.drop(1) }
+      assert_equal %w[default small large].flat_map { |size| [[size], [size, '--webkit']] }.sort, pairs.sort
+      assert_equal 6, calls.count { |row| row.first == 'states-check.cjs' }
+      count, status = Open3.capture2('node', '-e', <<~'JS', chdir: File.expand_path('..', __dir__))
+        const { screens, states, widths } = require('./scripts/craft-scenes.cjs');
+        console.log(screens.length * states.length * widths.length);
+      JS
+      assert status.success?
+      assert_equal 3870, Integer(count) * pairs.size
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'flat-check'), 'bash', 'scripts/ci-pages.sh', 'integration', chdir: dir)
+      refute status.success?, 'A failed background lane passed the group'
+    end
   end
 end

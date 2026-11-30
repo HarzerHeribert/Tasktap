@@ -5,26 +5,94 @@ on:
     branches: [main, 'rebuild*']
   workflow_dispatch:
 
-# No job reads a secret, so pull requests from forks run every check. Only the deployment
+# No job reads a secret, so pull requests from forks can run the same checks. Only the deployment
 # asks for more than read access, and it never runs for a pull request.
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changed paths and workflow rules
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.scope.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            .github
+            scripts
+            core/proto
+          persist-credentials: false
+      - name: Release and deployment rules
+        run: ruby scripts/workflows-test.rb
+      - name: No whitespace errors in the tip commit
+        run: |
+          parent=$(git rev-parse --verify HEAD^ || git hash-object -t tree /dev/null)
+          git diff --check "$parent" HEAD
+      - name: Select checks for the landing range
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: ruby scripts/ci-scope.rb
+
+  site:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).site
+    name: Public site
+    # The site compares before/after screenshots in WebKit and checks whether text fits.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/browser-tools
+      - name: The site's scripts parse
+        run: for file in site/*.js; do node --check "$file"; done
+      - name: Install links match the release filenames
+        # The Mac installer also checks these names on a full or installer run.
+        if: ${{ !fromJSON(needs.changes.outputs.plan).mac_install }}
+        run: sh scripts/install-names.sh
+      - name: Build the site
+        run: python3 scripts/build-site.py
+      - name: Verify the landing page and guide in Chromium and WebKit
+        run: |
+          export TASKTAP_SCREENSHOTS="$RUNNER_TEMP/site-shots"
+          mkdir -p "$TASKTAP_SCREENSHOTS"
+          node --test scripts/guide-check.cjs
+          node scripts/verify-pages.cjs
+      - name: Turn the photographed window in Chromium and WebKit
+        run: TASKTAP_SCREENSHOTS="$RUNNER_TEMP/site-shots" node scripts/story-check.cjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: site-checks
+          path: ${{ runner.temp }}/site-shots
+          if-no-files-found: ignore
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: build/pages
+
   core:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).core
     name: Core on ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # Windows from day one, so nothing Unix-only slips into the protocol.
-        os: [ubuntu-latest, macos-26, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    defaults:
+    defaults: &core-defaults
       run:
         shell: bash
         working-directory: core
-    steps:
+    steps: &core-steps
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -61,136 +129,90 @@ jobs:
           if ($lent) { throw "Unix tools still on the PATH: $($lent -join ', ')" }
           git --version
           cargo test --workspace --no-fail-fast
-      # The Windows install line (site/install.ps1) in Windows PowerShell 5.1 and PowerShell 7, with a stand-in
-      # installer and a stand-in running app; nothing is installed for the runner's account.
-      - name: The Windows install line (stand-ins only)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        working-directory: .
-        run: ./scripts/install-check.ps1
 
-  interface:
-    name: Interface (types, tests, build, pages)
-    # On a Mac: the page checks measure text in the system's face, which is the app's on a Mac (SF) and on
-    # Windows (Segoe UI) and neither on Linux. There system-ui is DejaVu Sans, and Chromium on Linux lends a
-    # pixel of its ascent to its descent at 2x (subpixel positioning), so each label stood 1.5 to 2 px off the
-    # mark that leads it: 37 things out of line on the Linux runner that are in line in the app.
+  mac_core:
+    name: Core on macos-26
+    needs: [changes, site]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).mac_core }}
     runs-on: macos-26
-    # This job also photographs 43 screens in five states, at three widths and three text sizes, in both engines.
-    # The alignment step alone took seven minutes on a hosted Mac (see the smoke job).
-    timeout-minutes: 60
+    timeout-minutes: 15
+    defaults: *core-defaults
+    steps: *core-steps
+
+  behavior:
+    name: Interface types, tests and core behavior
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).behavior
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            ui/package-lock.json
-      - name: Release and deployment rules
-        run: ruby scripts/workflows-test.rb
-      - name: No whitespace errors in this change
-        run: git diff --check HEAD^ HEAD
-      # With stand-ins only: nothing is installed or started. Its accepting path needs a notarised image and is tried by
-      # a signed run of release.yml.
-      - name: The Mac's install line refuses what it must
-        run: scripts/install-check.sh
-      - name: Install
-        run: npm ci --no-audit --no-fund
+      - uses: ./.github/actions/browser-tools
+      - &build-pages
+        name: Build the pages
         working-directory: ui
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Types and tests
+        working-directory: ui
         run: npm run check
-        working-directory: ui
-      - name: Build the pages
-        run: npm run build
-        working-directory: ui
-      # Chromium and WebKit, the Mac's engine, in which a click on a button gives it no keyboard: three defects in a
-      # row were of that kind. Where CI is set a check that cannot start WebKit fails (composer-check,
-      # settings-rows-check, late-cleanup-check); at a desk without it, it says so in a NOTE.
-      - uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install the headless browsers
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npx --no-install playwright install chromium webkit
       - name: The page scripts parse
         run: for file in scripts/*.cjs; do node --check "$file"; done
-      # Each check a step of its own, so that what each takes is in the run (scripts/ci.sh --steps).
-      - name: Narrow tabs and agent marks in Chromium and WebKit
-        run: node scripts/status-window-check.cjs
-      - name: Every list keeps its columns
-        run: node scripts/align-check.cjs
-      - name: The workspace renders in every state without a page error
-        run: |
-          node scripts/motion-pages.cjs "$RUNNER_TEMP/pages/states"
-          node scripts/instrument-shots.cjs "$RUNNER_TEMP/pages/instrument" 1
-      # Run by workers, and until now nowhere in the workflow. (The smoke runs words-check, composer-check, type-check,
-      # links-check, frame-check, voice-check and speech-check in the host job.)
-      - name: Settings' rows by the pointer and the keyboard, in Chromium and WebKit
-        run: node scripts/settings-rows-check.cjs "$RUNNER_TEMP/pages/rows"
-      # After an update the new page talks to the 2.0.0 core for as long as its terminals run.
-      - name: A core of 2.0.0 is offered only what it answers, and shows no error
-        run: node scripts/earlier-check.cjs
-      # What a part of a page undoes when it goes, undone that moment, never after the next frame (the hold-to-talk
-      # recorder's defect was of that kind).
-      - name: What goes with a part of a page goes at once, in Chromium and WebKit
-        run: node scripts/late-cleanup-check.cjs
-      # The window can be up before the core is (a first start held up by a virus scan): the page says "Starting…",
-      # claims nothing it does not know, and enables workspace actions with the first snapshot.
-      - name: Workspace actions wait for the first core snapshot
-        run: node scripts/starting-check.cjs
-      - name: Model choices and per-run agent selection
-        run: node scripts/models-check.cjs
-      - name: A workspace in a window of its own, its row and its page
-        run: node scripts/windows-check.cjs "$RUNNER_TEMP/pages/windows"
-      - name: The board, project starts, pictures and all Workspace pages stay flat in both engines
-        run: node scripts/flat-check.cjs
-      - name: Board tools, part sections and outside commands
-        run: |
-          node scripts/tools-check.cjs
-          node scripts/tools-check.cjs --webkit
-          node scripts/part-view-check.cjs
-      - name: Plan changes reach their agents and stops leave a visible result
-        run: node scripts/part-delivery-shots.cjs "$RUNNER_TEMP/pages/part-delivery"
-      - name: A second agent challenges a part and tries an assumption
-        run: |
-          node scripts/challenge-check.cjs
-          node scripts/challenge-check.cjs --webkit
-      - name: Craft rules and five states at three widths
-        run: scripts/ui-check.sh
-      - name: Map code and reconcile an outside edit on its part
-        run: node scripts/project-registry-check.cjs
-      - name: Build a package and inspect its returned picture
-        run: |
-          node scripts/packages-check.cjs
-          node scripts/packages-check.cjs --webkit
-      - name: Vision and package order in Build
-        run: node scripts/vision-build-check.cjs
-      - name: The shell restores projects and shows workers as they start
-        run: node scripts/z-shell-check.cjs
-      - name: Part rows sort, the Composer names its agent and a failed package save keeps the draft
-        run: node scripts/rows-check.cjs
-      - name: Closing idle and running terminals, undoing a close and keeping scrollback
-        run: |
-          node scripts/closing-check.cjs --pictures "$RUNNER_TEMP/pages/closing"
-          node scripts/countdown-check.cjs
-          node scripts/countdown-check.cjs --webkit
-          node scripts/terminal-controls-check.cjs
-          node scripts/terminal-controls-check.cjs --webkit
+      - name: Core compatibility and code registry
+        run: scripts/ci-pages.sh behavior
+
+  board:
+    name: Board and real-core page checks
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).board
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/browser-tools
+      - *build-pages
+      - uses: ./.github/actions/compiler-cache
+      - run: scripts/ci-pages.sh integration
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: interface-pages
+          name: interface-board
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: ignore
+
+  interface:
+    name: Mac pages (${{ matrix.group }})
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).interface
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [layout, workspace-pages]
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/browser-tools
+      - *build-pages
+      - name: Browser checks and craft pictures
+        env:
+          GROUP: ${{ matrix.group }}
+        run: scripts/ci-pages.sh "$GROUP"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: interface-pages-${{ matrix.group }}
           path: ${{ runner.temp }}/pages
           if-no-files-found: ignore
 
   host:
+    needs: [changes, mac_core]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).host }}
     name: Host on macOS (lint, release build)
     runs-on: macos-26
     timeout-minutes: 30
@@ -205,6 +227,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             ui/package-lock.json
+      - uses: ./.github/actions/compiler-cache
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - name: Format
@@ -229,9 +252,9 @@ jobs:
           # program's own entitlements, no program left unsigned.
           host/scripts/sign-mac.sh "$app"
 
-  # The smoke in a job of its own: with the release build, the lint and the host's tests before it, one job took 2611
-  # of its 2700 s (run 44698235184), and the smoke builds what it runs itself.
   smoke:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).smoke
     name: Smoke on macOS (the real app on the fixture agent)
     runs-on: macos-26
     # Sixty, not forty-five: a passing smoke took 2657 s on a slow day and the job was cut off as it ended (run 45202257275).
@@ -240,27 +263,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            ui/package-lock.json
+      - uses: ./.github/actions/browser-tools
+      - uses: ./.github/actions/compiler-cache
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Install the pages' tools
         run: npm ci --no-audit --no-fund
         working-directory: ui
-      # WebKit too: the smoke's composer-check tries the Mac's engine, and fails where CI is set without it.
-      - uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install the headless browsers
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npx --no-install playwright install chromium webkit
       - name: Smoke (the real app on the fixture agent, passive, in a temporary data folder)
         # The smoke run expects the Mac's default shell, zsh: it looks for a terminal named after it
         # and for a bracketed paste, which the system's bash does not do. The runner's account
@@ -269,7 +278,7 @@ jobs:
         # it took 7 of the smoke's 33 minutes, which with the build ran the job into its 45 (run 44679720318).
         run: |
           touch "$HOME/.zshrc"
-          SHELL=/bin/zsh SHOTS="$RUNNER_TEMP/smoke" ALIGNED=elsewhere host/scripts/smoke.sh
+          SHELL=/bin/zsh SHOTS="$RUNNER_TEMP/smoke" ALIGNED=elsewhere host/scripts/smoke.sh --ci-native
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -277,16 +286,11 @@ jobs:
           path: ${{ runner.temp }}/smoke
           if-no-files-found: ignore
 
-  # The public site describes this app. What it takes from the app (site/app) is made on a Mac by
-  # scripts/render-site.cjs and committed; here it is assembled and checked on every run, and
-  # published from main only.
-  site:
-    name: Public site
-    # Not ubuntu-latest: that is Ubuntu 26.04 now, for which Playwright 1.60 has no browser.
-    runs-on: ubuntu-24.04
-    # The browsers' system packages took ten minutes to install on a slow day (2026-11-23), and the story check
-    # was cut off at fifteen: twice the usual seven minutes is not enough room.
-    timeout-minutes: 30
+  mac_install:
+    name: Mac install line (stand-ins)
+    needs: [changes, smoke]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).mac_install }}
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v6
         with:
@@ -294,62 +298,56 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-      - name: The site's scripts parse
-        run: for file in site/*.js; do node --check "$file"; done
-      - name: Build the site
-        run: python3 scripts/build-site.py
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx --no-install playwright install --with-deps chromium webkit
-      - name: Verify the landing page and guide in Chromium and WebKit
-        run: |
-          export TASKTAP_SCREENSHOTS="$RUNNER_TEMP/site-shots"
-          mkdir -p "$TASKTAP_SCREENSHOTS"
-          node --test scripts/guide-check.cjs
-          node scripts/verify-pages.cjs
-      - name: Turn the photographed window in Chromium and WebKit
-        run: TASKTAP_SCREENSHOTS="$RUNNER_TEMP/site-shots" node scripts/story-check.cjs
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: site-checks
-          path: ${{ runner.temp }}/site-shots
-          if-no-files-found: ignore
-      - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        with:
-          path: build/pages
+      - run: scripts/install-check.sh
 
-  # The rule that guards main asks for two checks by the names the first Tasktap's workflow gave its jobs. These two
-  # stand for today's jobs under those names. Each passes only when every job it stands for passed: a job that is
-  # skipped because one it needs failed would count as passed with the rule, so each says so itself.
+  win_install:
+    name: Windows install line (stand-ins)
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).win_install
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: ./scripts/install-check.ps1
+
   rule-interface:
     name: "UI, behavior and documentation"
-    needs: [interface, site, core]
+    needs: [changes, interface, board, behavior, site, core, mac_core, mac_install, win_install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Interface, Public site and Core passed
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts/ci-scope.rb
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Compare every result with the path plan
         env:
-          RESULTS: ${{ needs.interface.result }} ${{ needs.site.result }} ${{ needs.core.result }}
-        run: '[ "$RESULTS" = "success success success" ] || { echo "::error::not all passed: $RESULTS"; exit 1; }'
+          NEEDS: ${{ toJSON(needs) }}
+        run: ruby scripts/ci-scope.rb verify interface board behavior site core mac_core mac_install win_install
 
   rule-host:
     name: "macOS build and notch geometry"
-    needs: [host, smoke]
+    needs: [changes, host, smoke, interface]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Host and Smoke passed
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts/ci-scope.rb
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Compare every result with the path plan
         env:
-          RESULTS: ${{ needs.host.result }} ${{ needs.smoke.result }}
-        run: '[ "$RESULTS" = "success success" ] || { echo "::error::not all passed: $RESULTS"; exit 1; }'
+          NEEDS: ${{ toJSON(needs) }}
+        run: ruby scripts/ci-scope.rb verify host smoke interface
 
   # Only when every check passed, the install lines' included (interface, core); from main, on a push to it or by hand
   # (Run workflow on main). The order at a release: publish the release, then merge into main.
   deploy:
     name: Publish GitHub Pages
-    needs: [rule-interface, rule-host]
+    needs: [rule-interface, rule-host, site]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     outputs:
       published: ${{ steps.ready.outputs.publish }}

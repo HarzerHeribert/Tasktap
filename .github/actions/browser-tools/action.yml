@@ -1,0 +1,25 @@
+name: Install the browser tools
+description: Install the checkout's locked Node tools and browser revisions
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          ui/package-lock.json
+    - shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - uses: actions/cache@v4
+      if: runner.os == 'macOS'
+      with:
+        path: ~/Library/Caches/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: npx --no-install playwright install chromium webkit
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: npx --no-install playwright install --with-deps chromium

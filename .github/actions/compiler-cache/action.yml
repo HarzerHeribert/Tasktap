@@ -1,0 +1,21 @@
+name: Cache compiler invocations
+description: Rebuild each app and its embedded assets from a clean Cargo target
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LOCKS: ${{ hashFiles('core/Cargo.lock', 'host/Cargo.lock') }}
+      run: |
+        echo "SCCACHE_GHA_VERSION=tasktap-1-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:?}-$LOCKS" >> "$GITHUB_ENV"
+        echo 'SCCACHE_GHA_ENABLED=true' >> "$GITHUB_ENV"
+        echo 'CARGO_INCREMENTAL=0' >> "$GITHUB_ENV"
+        echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/scripts/ci-rustc.sh" >> "$GITHUB_ENV"
+        echo 'CMAKE_C_COMPILER_LAUNCHER=sccache' >> "$GITHUB_ENV"
+        echo 'CMAKE_CXX_COMPILER_LAUNCHER=sccache' >> "$GITHUB_ENV"
+    - uses: mozilla-actions/sccache-action@v0.0.11
+      with:
+        version: v0.16.0
+    - name: Initialize the cache before parallel compiler invocations
+      shell: bash
+      run: sccache --show-stats

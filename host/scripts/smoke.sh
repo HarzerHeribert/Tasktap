@@ -28,10 +28,12 @@ root="$(cd "$host/.." && pwd)"
 # --only <words>[,<words>…]: the build, the app's start and of the app's steps only the sections whose names hold one
 # of these; the headless checks are left out. For a step that fails now and then, run in a loop: `--only Settings`.
 only=""
+ci_native=false
 case "${1:-}" in
+  --ci-native) ci_native=true ;;
   --only) only="${2:-}"; [ -n "$only" ] || { echo "--only takes words of a section's name, as the run prints it after ==" >&2; exit 2; } ;;
   "") ;;
-  *) echo "usage: smoke.sh [--only <words of a section's name>[,<words of another's>]]" >&2; exit 2 ;;
+  *) echo "usage: smoke.sh [--ci-native | --only <words of a section's name>[,<words of another's>]]" >&2; exit 2 ;;
 esac
 fails=0
 pass() { echo "PASS  $1"; }
@@ -89,6 +91,8 @@ if [ $? = 0 ]; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"
 elif echo "$out" | grep -q "nothing can be measured\|nothing drawn on it can be measured"; then pass "the capture flow was not timed: $(echo "$out" | grep -o 'The [^:]*: nothing[^.]*' | head -1)"
 else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "the capture flow keeps its pace" "$(echo "$out" | grep -q '^FAIL' || echo "$out" | grep -v '^ *at ' | tail -4 | tr '\n' '|' | cut -c1-400)"; fi
 
+# CI runs these three independent suites in the required Mac page jobs.
+if [ "$ci_native" = false ]; then
 section "One type system (headless, every state of both pages)"
 if out="$(node "$root/scripts/type-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "the type scale"; fi
 
@@ -97,6 +101,7 @@ if out="$(node "$root/scripts/words-check.cjs" 2>&1)"; then pass "$(echo "$out" 
 
 section "The Composer's field is the person's while a thought is sent (headless, real keys, a core that answers late or refuses)"
 if out="$(node "$root/scripts/composer-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "the Composer's field"; fi
+fi
 
 section "Links in terminals (headless, a real pointer and real keys, a host that keeps what it is asked to open)"
 if out="$(node "$root/scripts/links-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "links in terminals"; fi

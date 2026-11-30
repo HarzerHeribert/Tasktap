@@ -48,16 +48,7 @@ elif shellcheck -s sh "$script" && shellcheck -x -P "$root/scripts" "$0"; then p
 else fail "shellcheck"; fi
 if LC_ALL=C grep -n '[^[:print:][:space:]]' "$script" "$root/site/install.ps1"; then fail "the install scripts are not plain ASCII"
 else pass "both install scripts are plain ASCII"; fi
-names_agree() {
-  local name file
-  for name in Tasktap_aarch64.dmg Tasktap_x64-setup.exe SHA256SUMS; do
-    for file in .github/workflows/release.yml site/install.sh site/install.ps1 scripts/verify-pages.cjs site/index.html; do
-      case "$name:$file" in Tasktap_x64-setup.exe:site/install.sh | Tasktap_aarch64.dmg:site/install.ps1 | SHA256SUMS:scripts/verify-pages.cjs | SHA256SUMS:site/index.html) continue ;; esac
-      grep -qF "$name" "$root/$file" || { echo "$file does not name $name"; return 1; }
-    done
-  done
-}
-if names_agree; then pass "the release's file names agree in release.yml, both install scripts, the page and its check"; else fail "the release's file names disagree"; fi
+if sh "$root/scripts/install-names.sh"; then pass "the release's file names agree in release.yml, both install scripts, the page and its check"; else fail "the release's file names disagree"; fi
 
 # The requirement: Apple's anchor, the Developer ID intermediate, a Developer ID Application leaf, and the team.
 expected='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "'

@@ -2,14 +2,22 @@
 # “Work packages 22 to 28”. Verify this checkout's window and saved evidence.
 set -eu
 cd "$(dirname "$0")/.."
-node scripts/test-folder-check.cjs
-node scripts/value-check.cjs
-node scripts/motion-check.cjs
-node scripts/row-check.cjs
-node scripts/frames-check.cjs
-node scripts/record-check.cjs
-node scripts/window-join-check.cjs
-node scripts/window-join-check.cjs --webkit
+case "${1:-}" in
+  --pictures) case "${2:-}" in default|small|large) sizes=$2 ;; *) exit 2 ;; esac ;;
+  ""|--rules|--existing-pictures) sizes="default small large" ;;
+  *) echo "usage: ui-check.sh [--rules | --pictures default|small|large | --existing-pictures]" >&2; exit 2 ;;
+esac
+if [ "${1:-}" != --pictures ]; then
+  node scripts/test-folder-check.cjs
+  node scripts/value-check.cjs
+  node scripts/motion-check.cjs
+  node scripts/row-check.cjs
+  node scripts/frames-check.cjs
+  node scripts/record-check.cjs
+  node scripts/window-join-check.cjs
+  node scripts/window-join-check.cjs --webkit
+fi
+if [ "${1:-}" = --rules ]; then exit 0; fi
 # Final joins leave picture regeneration to the joined window. Still run the live
 # route and layout checks above and validate every saved picture below.
 if [ "${1:-}" = "--existing-pictures" ]; then
@@ -28,7 +36,7 @@ capture() {
   engine=$1
   child=
   trap '[ -z "$child" ] || kill -TERM "$child" 2>/dev/null; wait; exit 1' HUP INT TERM
-  for size in default small large; do
+  for size in $sizes; do
     dir="$review/$engine/$size"
     if [ "$engine/$size" = chromium/default ]; then dir="$pictures"; fi
     set --

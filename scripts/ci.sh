@@ -3,7 +3,7 @@
 # ended and, for a job that failed, the steps that failed. Exits 0 when every job passed or was skipped, 1 when any
 # failed or was cancelled, 2 while this commit is waiting for a run or for it to finish. A push is finished when this says 0
 # for the commit that was pushed (it says when the run is of another commit). Each job says how long it took; with
-# --steps, so does each of its steps.
+# --steps, so does each of its steps. Matrix jobs are listed by the name Actions returns.
 # usage: scripts/ci.sh [--steps] [branch]
 set -euo pipefail
 steps=false

@@ -26,7 +26,26 @@
     color-mix(in srgb, var(--fg3) 38%, transparent) 0.8px,
     transparent 1px
   );
-  background-size: 24px 24px;
+  --grid-size: 24px;
+  --grid-origin: 0px 0px;
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: var(--grid-origin);
+}
+.board-lit-dots {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--layer-under);
+  background: radial-gradient(circle 84px at var(--pointer-x) var(--pointer-y), var(--lit-white), var(--lit-ice) 30%, var(--lit-steel) 60%, var(--lit-mauve) 90%);
+  mask-image: radial-gradient(circle, black .84px, transparent 1.05px), radial-gradient(circle 84px at var(--pointer-x) var(--pointer-y), black 25%, transparent);
+  mask-size: var(--grid-size) var(--grid-size), 100% 100%;
+  mask-position: var(--grid-origin), 0 0;
+  mask-repeat: repeat, no-repeat;
+  mask-composite: intersect;
+}
+@media (prefers-reduced-motion: no-preference) and (any-hover: hover) {
+  :root:not([data-effects=still],[data-effects=off]) .board-lit-dots[data-on] { display: block; }
 }
 .board-plane {
   position: absolute;

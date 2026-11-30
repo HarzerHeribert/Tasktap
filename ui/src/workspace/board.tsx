@@ -851,7 +851,7 @@ export function ProjectBoard(props: Props) {
         port.current?.focus({preventScroll:true});
       }}
     >
-      <Lamp />
+      <Lamp dots />
       {targets && <div class="tool-targets" role="group" aria-label={'Part for ' + toolName(targets)}>
         <strong>{toolName(targets)} on part</strong>
         {ordered.filter(e => e.body.kind === 'part').map(e =>

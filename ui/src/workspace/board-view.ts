@@ -51,9 +51,9 @@ export function useBoardView(project: string) {
       }
     }
     port.current!.dispatchEvent(new Event('boardview'));
-    port.current!.style.backgroundPosition = x + 'px ' + y + 'px';
+    port.current!.style.setProperty('--grid-origin', x + 'px ' + y + 'px');
     const spacing = 24 * z * Math.pow(2, -Math.round(Math.log2(z)));
-    port.current!.style.backgroundSize = spacing + 'px ' + spacing + 'px';
+    port.current!.style.setProperty('--grid-size', spacing + 'px');
   };
   const local = (x: number, y: number) => {
     const rect = port.current!.getBoundingClientRect();

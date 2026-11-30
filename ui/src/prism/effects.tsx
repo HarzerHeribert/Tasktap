@@ -5,9 +5,8 @@ import { duration, motionAllowed, timing, token } from '../motion/timing.ts';
 import { Scene } from './scene.ts';
 import { sparks, sparksAt } from './sparks.ts';
 
-/** The lamp under the pointer, for the tray and the board. It lives inside the surface it lights and follows the
- *  pointer by transform alone, so moving it restyles nothing else. */
-export function Lamp() {
+/** Only the light layer follows the pointer. The board masks its colour with the camera’s dot grid. */
+export function Lamp({ dots = false }: { dots?: boolean } = {}) {
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const lamp = ref.current!,
@@ -16,13 +15,16 @@ export function Lamp() {
       x = 0,
       y = 0;
     const move = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' || !motionAllowed()) return;
+      if (e.pointerType === 'touch' || !motionAllowed()) return leave();
       const r = host.getBoundingClientRect();
       x = e.clientX - r.left + host.scrollLeft;
       y = e.clientY - r.top + host.scrollTop;
       frame ||= requestAnimationFrame(() => {
         frame = 0;
-        lamp.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`;
+        if (dots) {
+          lamp.style.setProperty('--pointer-x', x + 'px');
+          lamp.style.setProperty('--pointer-y', y + 'px');
+        } else lamp.style.transform = `translate(${x}px,${y}px)`;
         lamp.dataset.on = 'true';
       });
     };
@@ -39,7 +41,7 @@ export function Lamp() {
       cancelAnimationFrame(frame);
     };
   }, []);
-  return <i class="prism-lamp" aria-hidden="true" ref={ref} />;
+  return <i class={dots ? "board-lit-dots" : "prism-lamp"} aria-hidden="true" ref={ref} />;
 }
 
 /** The large drawing leans toward the pointer while the pointer rests on its tool. */

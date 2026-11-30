@@ -35,7 +35,7 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 **Slats.** The large chromatic band went with Home and stands nowhere else. Popups use a plain ground. Use stripes on small surfaces only to read a level or usage.
 
-**Effects.** An event starts each one and it comes to rest: split light on an arriving popup and at the place on the board where an agent used a tool, sparks when something is kept, when a part reaches Tested or Built and where a challenge hits, the lamp under the pointer on the tray and the board, the large drawing leaning toward the pointer, an agent’s light travelling from its tool to its place, a dropped card settling. Leave an effect out behind rows a person works in, and where it would fire twice for one event. Only the breath of a working agent runs while the window rests.
+**Effects.** An event starts each one and it comes to rest: split light on an arriving popup and at the place on the board where an agent used a tool, sparks when something is kept, when a part reaches Tested or Built and where a challenge hits, the lamp on the tray and the dots that light within 84 px of the pointer on the board, the large drawing leaning toward the pointer, an agent’s light travelling from its tool to its place, a dropped card settling. Leave an effect out behind rows a person works in, and where it would fire twice for one event. Only the breath of a working agent runs while the window rests.
 
 | Sign | While motion is on | Still twin |
 | --- | --- | --- |

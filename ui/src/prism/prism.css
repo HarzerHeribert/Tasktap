@@ -33,7 +33,6 @@
 /* The lamp under the pointer. On the board it lies under the cards; on the tray it adds light over the keys. */
 .prism-lamp{position:absolute;left:0;top:0;width:320px;height:320px;translate:-50% -50%;border-radius:var(--r-round);background:radial-gradient(closest-side,color-mix(in srgb,var(--lit-ice) 13%,transparent),transparent);opacity:0;pointer-events:none;mix-blend-mode:screen}
 .prism-lamp[data-on]{opacity:1}
-.project-board>.prism-lamp{z-index:var(--layer-under)}
 .tool-tray>.prism-lamp{width:150px;height:150px;background:radial-gradient(closest-side,color-mix(in srgb,var(--lit-ice) 20%,transparent),transparent)}
 
 /* Split light: two ghosts of an edge close on it while the thing arrives. A popup, and the place on the board

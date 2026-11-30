@@ -384,8 +384,9 @@
 .part-targets>strong{font:var(--f-label);margin-inline-end:var(--sp2)}
 .part-targets .btn{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .part-pin{position:relative}
-.part-foot{grid-column:1/-1;position:sticky;bottom:var(--sp3);display:flex;pointer-events:none;height:0;overflow:visible}
-.part-foot>.board-offer{position:relative;bottom:calc(var(--ctl-h) + var(--sp2));pointer-events:auto}
+.part-foot{grid-column:1/-1;display:flex;min-width:0}
+.part-foot:empty{display:none}
+.part-foot>.board-offer{position:static}
 .fresh-mark{padding:var(--sp2) 0;border-bottom:1px solid var(--line)}
 .fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
 .package-working{gap:var(--sp2)}

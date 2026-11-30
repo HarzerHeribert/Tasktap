@@ -52,7 +52,8 @@ async function boardFields(page,engine,width,out) {
   await page.mouse.wheel(0,2400);await board.focus();await page.keyboard.press('p');
   for(const [i,pen] of ['diamond','box','ellipse','text'].entries()) {
     await page.locator('.board-ink-tools [data-pen="'+pen+'"]').click();
-    const x=rect.x+rect.width*(i%2 ? .70 : .34), y=rect.y+rect.height*(i<2 ? .45 : .73);
+    const x=rect.x+rect.width*.56, y=rect.y+rect.height*.60;
+    await page.mouse.move(x,y);await page.mouse.wheel(0,1200);
     await page.mouse.click(x,y);
     const field=page.locator('.shape-writing');await field.fill(['Ready','Brew','Done','Tea timer'][i]);
     const style=await field.evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).boxShadow]);
@@ -66,16 +67,16 @@ async function boardFields(page,engine,width,out) {
   }
 }
 async function canvasFields(browser,url,engine,width,out) {
-  const page=await require('./state-pictures.cjs').visit(browser,url,'pad','empty');
-  try {
-    await page.setViewportSize({width,height:820});
-    const canvas=page.getByLabel('Drawing canvas');
-    for (const [index,pen] of ['diamond','box','ellipse','text'].entries()) {
+  for (const [index,pen] of ['diamond','box','ellipse','text'].entries()) {
+    const page=await require('./state-pictures.cjs').visit(browser,url,'pad','empty');
+    try {
+      await page.setViewportSize({width,height:820});
+      const canvas=page.getByLabel('Drawing canvas');
       await page.locator('[data-pen="'+pen+'"]').click();
-      const point=await canvas.evaluate((el,index)=>{
-        const pos=new DOMPoint(160+index%2*265,120+Math.floor(index/2)*155).matrixTransform(el.getScreenCTM());
+      const point=await canvas.evaluate(el=>{
+        const pos=new DOMPoint(290,200).matrixTransform(el.getScreenCTM());
         return {x:pos.x,y:pos.y};
-      },index);
+      });
       await page.mouse.click(point.x,point.y);
       const field=page.getByRole('textbox',{name:pen==='text'?'Drawing label':'Words in the shape'});
       await field.fill(['Ready','Brew','Done','Tea timer'][index]);
@@ -89,8 +90,8 @@ async function canvasFields(browser,url,engine,width,out) {
         await photographField(page,field,path.join(out,engine+'-'+width+'-pad-'+pen+'.png'));
       }
       await field.press('Enter');
-    }
-  } finally {await page.context().close();}
+    } finally {await page.context().close();}
+  }
 }
 
 async function check(core, temp, browser, engine, width, url, out) {
@@ -132,7 +133,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     await page.screenshot({path:base+'.png',scale:'css'});
     if (['selected-row','guide','change-row','divider','insert-row'].includes(name)) {
       const section=await page.locator('section[data-tool=decision]').boundingBox();
-      const y=Math.max(39,Math.floor(section.y)-8), bottom=Math.min(710,Math.ceil(section.y+section.height)+8);
+      const pane=await page.locator('.project-page').boundingBox();
+      const y=Math.max(Math.ceil(pane.y),Math.floor(section.y)-8), bottom=Math.min(Math.floor(pane.y+pane.height),Math.ceil(section.y+section.height)+8);
       fs.writeFileSync(base+'.crop',width+'x'+Math.max(1,bottom-y)+'+0+'+y);
     }
   };

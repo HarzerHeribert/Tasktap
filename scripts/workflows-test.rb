@@ -215,9 +215,9 @@ class WorkflowTest < Minitest::Test
     assert_equal %w[ubuntu-latest windows-latest macos-26],
       %w[core win_core mac_core].map { |job| pipeline.fetch(job)['runs-on'] }
     %w[win_core mac_core].each { |job| assert_equal pipeline.fetch('core')['steps'], pipeline.fetch(job)['steps'] }
-    # Five slots. Workspace follows Site and Mac core, and Mac installer follows Layout.
-    assert_includes pipeline.fetch('mac_core')['needs'], 'site'
-    assert_equal 'changes', pipeline.fetch('host')['needs']
+    # Each short early job has its own successor, leaving Board and Smoke their own slots.
+    assert_includes pipeline.fetch('host')['needs'], 'site'
+    assert_equal 'changes', pipeline.fetch('mac_core')['needs']
     assert_includes pipeline.fetch('workspace_pages')['needs'], 'mac_core'
     assert_includes pipeline.fetch('mac_install')['needs'], 'interface'
   end

@@ -137,8 +137,8 @@ jobs:
 
   mac_core:
     name: Core on macos-26
-    needs: [changes, site]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).mac_core }}
+    needs: changes
+    if: fromJSON(needs.changes.outputs.plan).mac_core
     runs-on: macos-26
     timeout-minutes: 15
     defaults: *core-defaults
@@ -225,8 +225,8 @@ jobs:
     steps: *mac-page-steps
 
   host:
-    needs: changes
-    if: fromJSON(needs.changes.outputs.plan).host
+    needs: [changes, site]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).host }}
     name: Host on macOS (lint, release build)
     runs-on: macos-26
     timeout-minutes: 30

@@ -1,0 +1,3 @@
+.stage{--pane-width:896px}
+@media (max-width:1319px){.stage{--pane-width:608px}}
+@media (max-width:520px){.stage{--pane-width:400px}}

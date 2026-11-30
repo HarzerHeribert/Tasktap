@@ -1,218 +1,89 @@
-/* The product and guide use the window’s dark tokens and type roles. */
+@property --rx{syntax:"<angle>";inherits:true;initial-value:9deg}
+@property --ry{syntax:"<angle>";inherits:true;initial-value:17deg}
+@property --raise{syntax:"<number>";inherits:false;initial-value:0}
 :root{
-  --f-display:600 clamp(40px,4.8vw,64px)/1.04 var(--ui); --ls-display:-.03em;  /* the page's one headline */
-  --f-head:600 clamp(26px,2.9vw,34px)/1.14 var(--ui); --ls-head:-.022em;        /* a section's headline */
-  --f-sub:600 20px/28px var(--ui);                                             /* a chapter; a guide's chapter */
-  --f-prose:400 16px/25px var(--ui);                                           /* running text read as a page */
-  --site-w:1120px;                 /* the page's column */
-  --gut:clamp(20px,5vw,48px);
-  --gap:clamp(88px,11vw,152px);    /* between sections */
-  --bar:52px;                      /* the bar's height, which anchors scroll clear of */
-  --f-beat:600 clamp(28px,3.4vw,40px)/1.1 var(--ui);                           /* a chapter's words, and a section's, where nothing is held */
-  --f-poster:600 clamp(38px,4.3vw,62px)/1.04 var(--ui);                        /* a chapter's words beside the held chrome */
-  --menu:36px;                     /* the bar as a screen's menu bar, where the stage is held */
-  --beat:64svh;                    /* one chapter of the held story, in scroll: five of them and a rest, under four screens */
+  color-scheme:dark;
+  --bg:#0a0a0b; --fg:#f2f2f3; --fg-text:#d3d4d9; --fg2:#a3a4aa; --fg3:#7c7d84; --line:#1f2024; --line2:#3a3b42;
+  --lit:linear-gradient(90deg,#b98a5e,#edcda6 18%,#f7f8fa 40%,#a9c0df 62%,#7b92c4 82%,#a58aa6);
+  --text:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
 }
-*,::before,::after{box-sizing:border-box}
-html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:calc(var(--bar) + var(--sp4))}
-body{margin:0;font:var(--f-prose);color:var(--fg2);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:clip;background:var(--bg)}
-:where(h1,h2,h3,h4,p,ol,ul,dl,dd,dt,figure,table,pre){margin:0;padding:0;font:inherit}
-:where(ol,ul){list-style:none}
-:where(button){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;border-radius:0;cursor:default}
-:where(b,strong,th){font-weight:inherit}
-a{color:inherit;text-decoration:none}
-img,picture{display:block}
-[hidden]{display:none!important}
-/* No scroll bar anywhere, as in the app (ui/src/parts.css). */
-*{scrollbar-width:none}
-::-webkit-scrollbar{display:none}
-/* A ring for keyboard focus only, as in the app. */
-:focus{outline:0}
-:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px;border-radius:var(--r1)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.skip{position:absolute;z-index:20;left:var(--gut);top:-48px;height:var(--ctl-h);padding:0 10px;display:inline-flex;align-items:center;border-radius:var(--r1);background:var(--fill);color:var(--fg);font:var(--f-small);box-shadow:inset 0 0 0 1px var(--line2)}
-.skip:focus{top:10px}
-.wrap{width:100%;max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding-inline:var(--gut)}
-.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:var(--i-w);stroke-linecap:var(--i-cap);stroke-linejoin:var(--i-join)}
-.i>*{vector-effect:non-scaling-stroke}
-:not(pre)>code{font-family:var(--mono);font-size:.875em;white-space:nowrap}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--fg-text);font:400 21px/1.48 var(--text);-webkit-font-smoothing:antialiased}
+#light{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+a{color:inherit}
 
-/* ——— the app's parts ——— */
-/* Metal: the key, the one primary action in view; and the caps that show a key. */
-.key,kbd{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
-.key{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;height:var(--ctl-h);padding:0 10px 0 var(--sp2);border-radius:var(--r1);font:var(--f-title);white-space:nowrap}
-.key .i{width:14px;height:14px;stroke-width:var(--i-w-key)}
-.key:hover{filter:brightness(1.07)}
-.key:active{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
-kbd{display:inline-grid;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 4px;margin:0 1px;border-radius:var(--r1);font:var(--f-key);vertical-align:2px}
-/* Quiet: every other control. Text, a hairline round a button, a fill only under the pointer. */
-.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp2);flex:none;height:var(--ctl-h);padding:0 10px;border-radius:var(--r1);font:var(--f-small);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);white-space:nowrap}
-.btn:hover{background:var(--hover)}
-.btn:active{background:var(--sel)}
-.lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 14px 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
-.btn.lg{padding:0 14px;font:var(--f-label)}
-/* A finger needs more than a pointer does: the same key, a larger place to land. */
-:is(.key,.btn).lg::after,.copy::after{content:"";position:absolute;inset:-6px -2px}
-/* Tasktap's mark: the app's (ui/src/parts.css .brand-m), a slab of the chrome set drawn once from the app's motion
-   engine (scripts/mark-pictures.cjs). Still. */
-.mark{display:inline-grid;flex:none;width:22px;height:22px}
-.mark img{grid-area:1/1;width:100%;height:100%}
-.mark img:not(:first-child){display:none}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:3;display:flex;align-items:center;gap:10px;
+  padding-block:16px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px));font-size:14px;background:linear-gradient(180deg,var(--bg) 40%,transparent)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.mark{width:10px;height:20px;border-radius:1px;transform:skewX(-18deg);background:var(--lit);background-size:300% 100%;animation:sheen 7s ease-in-out infinite alternate}
+@keyframes sheen{from{background-position:0 0}to{background-position:100% 0}}
+.top b{font-weight:600;color:var(--fg)}
+.top .right{margin-left:auto;display:flex;align-items:center;gap:20px}
+.top .right a.guide{color:var(--fg2);text-decoration:none}
+.key{display:inline-flex;align-items:center;font:500 14px/1 var(--text);color:var(--bg);background:var(--fg);border:0;border-radius:8px;corner-shape:squircle;padding:11px 14px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.top .for-win,.windows .top .for-mac{display:none}
+.windows .top .for-win{display:inline-flex}
+.key.quiet{color:var(--fg);background:rgba(255,255,255,.09)}
+.key:focus-visible,.say:focus-visible,.copy:focus-visible{outline:1px solid #dfe4ec;outline-offset:3px}
 
-/* ——— the bar: the name at the left, Install and the guide at the right, there for the whole page ——— */
-.bar{position:sticky;z-index:5;top:0;height:var(--bar);background:rgb(10 10 11/.94);box-shadow:0 1px 0 var(--line)}
-.bar-in,.guide-page .bar{display:flex;align-items:center;gap:var(--sp5);height:100%;max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding-inline:var(--gut)}
-.brand{display:inline-flex;align-items:center;gap:10px;height:var(--row-h);font:var(--f-title);color:var(--fg)}
-.bar-nav{display:flex;align-items:center;gap:var(--sp1);margin-left:auto}
-.bar-nav a,.foot nav a{display:inline-flex;align-items:center;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
-:is(.bar-nav,.foot nav) a:hover{background:var(--hover);color:var(--fg)}
-.bar-nav [aria-current]{color:var(--fg)}
-:is(.bar-nav,.foot nav) a:active{background:var(--sel)}
+main{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,620px) minmax(0,1fr);gap:40px;align-items:start;overflow-x:clip;
+  padding-block:clamp(36px,8vh,104px) 96px;padding-left:max(36px,env(safe-area-inset-left,0px))}
+.words{display:grid;gap:1.25em;min-width:0}
+.words>*,.get>*{min-width:0}
+.words :is(h1,p){margin:0;text-wrap:pretty}
+.words h1{font:inherit;color:var(--fg);font-weight:600;letter-spacing:-.012em}
+.phrase{white-space:nowrap}
+.say{display:inline;font:inherit;color:var(--fg);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line2);text-decoration-thickness:1px;text-underline-offset:6px;transition:text-decoration-color .2s}
+.say:hover,.say[aria-pressed="true"]{text-decoration-color:#a9c0df}
 
-/* ——— the first screen ——— */
-.top{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;column-gap:var(--sp6);max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding:var(--sp6) var(--gut) var(--sp5)}
-.top-text{min-width:0;max-width:620px}
-h1{font:var(--f-display);letter-spacing:var(--ls-display);color:var(--fg);text-wrap:balance}
-.lead{margin-top:var(--sp5);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg2);max-width:27em;text-wrap:pretty}
-.fine{font:var(--f-small);color:var(--fg2)}
-.fine a,.license a,.doc article a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;text-decoration-thickness:1px}
-:is(.fine,.license,.doc article) a:hover{text-decoration-color:var(--fg2)}
-/* A line to paste, and its Copy: the line wraps where it must, so nothing in the page scrolls on its own. */
-.line{display:flex;align-items:center;gap:var(--sp2)}
-.line pre{flex:1 1 0;min-width:0;padding:var(--sp2) var(--sp3);border-radius:var(--r2);box-shadow:inset 0 0 0 1px var(--line2);font:var(--f-code);color:var(--fg);white-space:pre-wrap;overflow-wrap:break-word;-webkit-user-select:all;user-select:all}
-.line .copy{height:var(--ctl-l);padding:0 var(--sp3)}
-/* At the top, the visitor's system's line, whole on one line where the column allows; Copy under it, with what
-   Tasktap runs on beside the key. */
-.get-top{margin-top:var(--sp6)}
-.get-top pre{padding:var(--sp3);border-radius:var(--r2);box-shadow:inset 0 0 0 1px var(--line2);background:rgb(255 255 255/.02);font:var(--f-term);color:var(--fg);white-space:pre-wrap;overflow-wrap:break-word;-webkit-user-select:all;user-select:all}
-.get-row{display:flex;align-items:center;gap:var(--sp4);margin-top:var(--sp3)}
-.get-row .runs{max-width:34em}
-html:not(.js) .copy{display:none}
-.get-top .for-win,.win .get-top .for-mac{display:none}
-.win .get-top .for-win{display:block}
-/* “Terminals first”. Each chapter shows the window at its photographed size. */
-.top{min-height:min(66svh,580px);grid-template-columns:minmax(0,1fr) auto}
-.product-mark{width:44px;height:44px;align-self:start;margin-block-start:var(--sp6)}
-.story-links{display:flex;gap:var(--sp4);flex-wrap:wrap}
-.story-links a{color:var(--fg2);padding-block:var(--sp3)}
-.story-links a:hover{color:var(--fg)}
-.chapter{scroll-margin-top:var(--bar);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,464px);align-items:center;gap:var(--sp6);border-top:1px solid var(--line);padding-block:clamp(32px,6vw,72px)}
-.chapter h2{font:var(--f-beat);letter-spacing:var(--ls-display)}
-.chapter p{max-width:36ch;margin-top:var(--sp3);font:var(--f-prose);color:var(--fg2)}
-.chapter picture img{display:block;width:100%;height:auto;max-width:464px;border-radius:var(--r2)}
-.status-mark{display:block;margin-top:var(--sp3)}
-.slot{display:block}
-@media(max-width:700px){.chapter{grid-template-columns:minmax(0,1fr)}.product-mark{display:none}.top{grid-template-columns:minmax(0,1fr)}.chapter picture img{max-width:min(100%,464px)}}
+.get{display:grid;gap:12px;justify-items:start;margin-top:.4em}
+.keys{display:flex;gap:10px}
+.cmd{display:flex;align-items:center;gap:12px;max-width:100%;font:400 12.5px/1.3 var(--mono);color:var(--fg2);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:8px 8px 8px 13px}
+.cmd code{font:inherit;white-space:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0}
+.cmd code::-webkit-scrollbar{display:none}
+.copy{font:500 12.5px/1 var(--text);color:var(--fg);background:rgba(255,255,255,.09);border:0;border-radius:5px;padding:7px 9px;cursor:pointer;flex:none}
+.small{font-size:14px;color:var(--fg3)}
 
-/* ——— Tasktap's own window, once: the workspace with its terminals, as wide as the column, never panned ——— */
-.terminals{margin-top:var(--gap)}
-.held .terminals{margin-top:var(--sp6)}
-.terminals .slot{width:100%;max-width:1040px;aspect-ratio:1040/700;margin:var(--sp6) 0 0;border-radius:var(--r3);box-shadow:0 0 0 1px var(--line);overflow:clip}
-.terminals img{width:100%;height:auto}
-.terminals figcaption{font:var(--f-beat);letter-spacing:var(--ls-display);color:var(--fg);text-wrap:balance}
+/* The window in space. Every measure inside a plane is a share of the pane's own 1016 by 780; the layers keep the window's coordinates. */
+.stage{position:sticky;top:84px;margin:0;container-type:inline-size;height:calc(var(--pane-width) * .82);perspective:1800px;perspective-origin:38% 42%}
+.plane{position:absolute;left:3cqw;top:5cqw;width:var(--pane-width);aspect-ratio:1016/780;transform-origin:0 45%;
+  transform:rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(-3deg);visibility:hidden}
+.plane.on{visibility:visible}
+.plane img{display:block;width:100%;height:auto}
+.plane .base{display:block;width:100%;height:auto;border-radius:14px;corner-shape:squircle;outline:1px solid var(--line2);outline-offset:-1px;overflow:hidden;box-shadow:0 60px 140px rgba(0,0,0,.75)}
+.layer{position:absolute;display:block;height:auto;left:var(--left);top:var(--top);width:var(--width);
+  /* Project the lift into the face's coordinates. WebKit also paints this displacement when
+     it flattens the photographed window into a single composited surface. */
+  --raise:var(--lift);
+  --height:calc(var(--raise) * var(--pane-width) / 1016);
+  transform:translate(calc(var(--height) * sin(var(--ry))),calc(-1 * var(--height) * sin(var(--rx)))) scale(calc(1 + var(--raise) / 2100));
+  border-radius:8px;box-shadow:0 22px 46px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.07);
+  overflow:hidden;transition:--raise .6s cubic-bezier(.2,.7,.2,1)}
+.stage[data-scene="screen"] .layer{--raise:var(--screen-lift)}
 
-/* ——— the facts: what a person needs to decide, six lines; the rest is the guide's ——— */
-.facts{margin-top:var(--gap)}
-h2{color:var(--fg);text-wrap:balance}
-.facts h2{padding-top:var(--sp3);border-top:1px solid var(--line);font:600 12px/16px var(--ui);color:var(--fg2)}
-.cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp6) var(--sp6);margin-top:var(--sp5)}
-.cells dt{font:var(--f-sub);letter-spacing:var(--ls-thought);color:var(--fg)}
-.cells dd{margin-top:var(--sp2);font:400 14px/21px var(--ui);color:var(--fg2);text-wrap:pretty;max-width:34em}
-.guide-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp4);margin-top:var(--sp6);padding-top:var(--sp4);border-top:1px solid var(--line);font:var(--f-label);color:var(--fg)}
-.install{margin-top:var(--gap)}
-.install h2{font:var(--f-beat);letter-spacing:var(--ls-display)}
-/* A system is one row: its name, its download, its line with Copy; what a person must know of it under the line. */
-.build{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp5);margin-top:var(--sp6)}
-.build>div{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp3) var(--sp4);padding-top:var(--sp5);border-top:1px solid var(--line)}
-.build h3{flex:0 0 104px;font:var(--f-label);color:var(--fg)}
-.build .acts{display:flex;flex:none}
-.build .line{flex:1 1 440px;min-width:0}
-.build .fine{flex-basis:100%;margin-left:calc(104px + var(--sp4))}
-
-.foot{display:grid;grid-template-columns:minmax(0,600px) auto;justify-content:space-between;align-items:start;gap:var(--sp5) var(--sp6);margin-top:var(--gap);padding-top:var(--sp4);padding-bottom:var(--sp6)}
-.foot::before{content:"";grid-column:1/-1;height:1px;background:var(--line);margin-bottom:var(--sp1)}
-.foot .license{font:var(--f-small);color:var(--fg2);text-wrap:pretty}
-.foot nav{display:flex;gap:var(--sp1);margin:-6px calc(-1 * var(--sp2)) 0 0}
-
-/* ——— the guide: its chapters in a column, their list beside them ——— */
-.doc{padding-top:clamp(56px,9vw,120px)}
-.doc-head{max-width:600px}
-.doc .lead{font:var(--f-thought)}
-.doc-in{display:grid;grid-template-columns:minmax(0,200px) minmax(0,600px);justify-content:space-between;column-gap:var(--sp6);margin-top:clamp(48px,7vw,88px)}
-.contents{position:sticky;top:calc(var(--bar) + var(--sp5));align-self:start;display:grid;padding-top:var(--sp3);border-top:1px solid var(--line)}
-.contents a{display:flex;align-items:center;height:var(--row-h);margin-left:calc(-1 * var(--sp2));padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
-.contents a:hover{background:var(--hover);color:var(--fg)}
-.contents a:active{background:var(--sel)}
-.doc article>section{padding:var(--sp4) 0 clamp(40px,6vw,64px);border-top:1px solid var(--line)}
-.doc article>section:last-child{padding-bottom:0}
-.doc article h2{font:var(--f-sub);letter-spacing:var(--ls-thought)}
-.doc article :is(p,ul,dl){margin-top:var(--sp3);text-wrap:pretty}
-.doc article :not(pre)>code{white-space:normal;overflow-wrap:anywhere}
-.doc article h2+*{margin-top:var(--sp4)}
-.doc li{position:relative;padding-left:var(--sp4)}
-.doc li+li{margin-top:var(--sp2)}
-.doc li::before{content:"";position:absolute;left:0;top:12px;width:6px;height:1px;background:var(--fg3)}
-.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--sp6);border-bottom:1px solid var(--line)}
-.keys>div{display:flex;align-items:center;gap:var(--sp3);height:var(--home-row);border-top:1px solid var(--line)}
-.keys dt{flex:none;width:76px}
-.keys dd{font:var(--f-text);color:var(--fg)}
-.keys kbd{vertical-align:0}
-.doc .rows{border-bottom:1px solid var(--line)}
-.doc .rows>div{display:grid;grid-template-columns:180px minmax(0,1fr);column-gap:var(--sp4);padding:var(--sp3) 0;border-top:1px solid var(--line)}
-.doc .rows dt{font:var(--f-label);color:var(--fg);padding-top:3px}
-
-/* ——— wider and narrower ——— */
-@media(max-width:1135px) and (min-width:1000px){
-  :root{--gut:24px}
-  .get-top pre{font:var(--f-code)}
+@media (max-width:980px){
+  body{font-size:19px}
+  .words{max-width:620px}
+  main{grid-template-columns:minmax(0,1fr);gap:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .top{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .top .right{gap:12px}
+  .stage{position:relative;top:auto;height:calc(var(--pane-width) * .83);perspective:1100px}
+  .plane{left:2cqw;top:4cqw}
+  @supports (animation-timeline:view()){
+    .stage{animation:turn linear both;animation-timeline:view();animation-range:entry 0% cover 60%}
+    @keyframes turn{from{--rx:22deg;--ry:30deg}to{--rx:8deg;--ry:14deg}}
+  }
 }
-@media(max-width:999px){
-  .cells{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .foot{grid-template-columns:minmax(0,1fr)}
-  .doc-in{grid-template-columns:minmax(0,1fr)}
-  .contents{position:static;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));column-gap:var(--sp5);padding-bottom:var(--sp5)}
-  .foot nav{margin:0 0 0 calc(-1 * var(--sp2))}
-}
-@media(max-width:620px){
-  .cells{grid-template-columns:minmax(0,1fr);row-gap:var(--sp5)}
-  .line{flex-wrap:wrap}
-  .line pre{flex-basis:100%}
-  .build h3{flex-basis:100%}
-  .build .fine{margin-left:0}
-}
-@media(max-width:520px){
-  :root{--bar:48px}
-  .top{padding-top:var(--sp5)}
-  .lead{font:var(--f-prose);font-size:17px;line-height:26px}
-  .doc .rows>div{grid-template-columns:minmax(0,1fr)}
-  .keys{grid-template-columns:minmax(0,1fr)}
-}
-/* The board is photographed in its narrow layout so the whole toolbar fits. */
-@media(max-width:760px){
-  .terminals .slot{max-width:720px;aspect-ratio:720/540}
-}
-@media(max-width:520px){
-  .terminals .slot{max-width:390px;aspect-ratio:390/580}
-}
-/* A phone on its side: Tasktap's window, too, is no taller than the screen. */
-@media(orientation:landscape) and (max-height:520px){
-  .terminals .slot{width:min(100%,calc((100svh - var(--bar) - var(--sp4)) * 1040 / 700));min-height:0}
-  .terminals img{width:100%}
-}
-/* A finger needs 44 px to land on: the same links, a taller place, nothing moved. */
-@media(hover:none),(pointer:coarse){
-  .foot nav a{height:36px}
-  .bar-nav a,.brand{height:44px}
-  .held .chapters-nav{bottom:calc(var(--sp4) - 8px)}
-  .chapters-nav a{height:44px}
-  .chapters-nav [aria-current]::before{top:8px}
-  .skip-story a,.runs a{padding-block:16px}
-}
+footer{position:relative;display:flex;gap:20px;padding:0 36px 28px;font:400 14px/1.5 var(--text);color:var(--fg2)}
+footer a,.guide{text-decoration:none}
+:is(footer a,.guide):hover{text-decoration:underline;text-underline-offset:4px}
+.skip{position:fixed;z-index:5;top:8px;left:12px;transform:translateY(-150%);padding:8px;background:var(--bg);color:var(--fg)}
+.skip:focus{transform:none}
+#install{scroll-margin-top:80px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.copy[hidden]{display:none}
+@media(max-width:980px){footer{padding-inline:16px}}
+@media(max-width:520px){main{padding-block:32px 44px}.stage{perspective:900px}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
-
-.status-demo{margin-top:var(--sp4)}
-.status-demo summary{display:flex;align-items:center;gap:var(--sp2);width:fit-content;cursor:pointer}
-.status-demo summary .status-mark{margin:0}
-.status-demo button{max-width:100%;white-space:normal;height:auto;margin-top:var(--sp2);padding:var(--sp2);text-align:left}
-.chapter iframe{width:100%;height:340px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg)}
-html:not(.js) .status-demo{display:none}

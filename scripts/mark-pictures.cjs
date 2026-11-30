@@ -6,7 +6,7 @@
 //   ui/src/mark/       the pages' (ui.tsx Brand, Level, Mark): at 14, 24 and 28 CSS pixels, drawn at 2x; at rest
 //                      (mark-N-0) and with the light three steps further down its face (1, 2, 3), which the pages fade
 //                      through and back while the mark is at work, and which the voice's level chooses between
-//   site/assets/       the site's header, at 1x and 2x, the same four; and its favicon
+//   site/assets/       the site's header, at 1x and 2x, at rest; and its favicon
 //   host/icons/tray/   the notification area on Windows (host/src/tray.rs): 16, 20, 24 and 32 pixels, for a dark
 //                      taskbar and a light one
 // Its palette is the app's default (chromatic). Run on a Mac: node scripts/mark-pictures.cjs [--out folder]
@@ -26,7 +26,7 @@ function pictures() {
   const out = [];
   PASS.forEach((phase, k) => {
     for (const size of [14, 24, 28]) out.push({ file: `ui/src/mark/mark-${size}-${k}.png`, px: size * 2, phase });
-    for (const [n, sfx] of [[1, ''], [2, '@2x']]) out.push({ file: `site/assets/mark-${k}${sfx}.png`, px: 22 * n, phase });
+    if (k === 0) for (const [n, sfx] of [[1, ''], [2, '@2x']]) out.push({ file: `site/assets/mark-0${sfx}.png`, px: 22 * n, phase });
   });
   out.push({ file: 'site/assets/favicon.png', px: 32, phase: (REST + PALE) / 2 });
   for (const px of [16, 20, 24, 32]) {

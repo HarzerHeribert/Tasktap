@@ -64,9 +64,9 @@ async function main() {
   fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
   for (const f of [
     'ui/src/tokens.css',
-    'site/app/shots/window-say.webp',
-    'site/app/shots/window-result.webp',
-    'site/app/shots/chrome-mark.webp',
+    'scripts/fixtures/media/window-say.webp',
+    'scripts/fixtures/media/window-result.webp',
+    'scripts/fixtures/media/chrome-mark.webp',
   ]) {
     fs.mkdirSync(path.dirname(path.join(folder, f)), { recursive: true });
     fs.copyFileSync(path.join(root, f), path.join(folder, f));

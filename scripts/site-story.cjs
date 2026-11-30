@@ -1,4 +1,4 @@
-// “Terminals first”. The site follows a task from capture through its agent’s prompt to its kept result.
+// The waiting rehearsal terminal for the demo and the kept result for the narrow-tab check.
 // Only fixture records reach the public site.
 const { scene } = require('./instrument-fixtures.cjs');
 const E = (codes, text) => `\x1b[${codes}m${text}\x1b[0m`;
@@ -26,12 +26,11 @@ function story(step) {
       path:'/Users/example/projects/cuegrid-timer', branch:'tasktap/timer', changes:'kept', files:3, insertions:21, deletions:6}});
     session.state = 'idle';
   }
-  const active = ['place','work','ask','result'].includes(step);
-  return {...records, thoughts:active ? [thought] : [], sessions:active ? [session] : [],
-    terminals:active ? [terminal] : [], projects:records.projects.filter(p => p.id === projects.cuegrid),
+  return {...records, thoughts:[thought], sessions:[session],
+    terminals:[terminal], projects:records.projects.filter(p => p.id === projects.cuegrid),
     questions:step === 'ask' ? [question] : [], results:step === 'result' ? [result] : [],
-    layouts:[], dictations:[], screens:{[terminal.id]: step === 'place' ? 'Claude Code\r\n\r\n> '+task : step === 'ask' ? prompt : work},
-    glance:{...records.glance, working:active && step !== 'result' ? 1 : 0, needs_you:0,
+    layouts:[], dictations:[], screens:{[terminal.id]: step === 'ask' ? prompt : work},
+    glance:{...records.glance, working:step !== 'result' ? 1 : 0, needs_you:0,
       done:step === 'result' ? 1 : 0, failed:0, question:step === 'ask' ? question.id : null}};
 }
 

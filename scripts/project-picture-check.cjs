@@ -53,9 +53,9 @@ function assets(dir, address) {
     path.join(dir, 'wave.frag'),
     '#version 300 es\nprecision mediump float; uniform float strength; uniform float u_time; out vec4 color; void main(){color=vec4(strength,0.3,abs(sin(u_time)),1.0);}',
   );
-  fs.copyFileSync(path.join(root, 'site/assets/motion/phase.jpg'), path.join(dir, 'still.jpg'));
-  fs.copyFileSync(path.join(root, 'site/assets/motion/phase-mobile.mp4'), path.join(dir, 'motion.mp4'));
-  fs.copyFileSync(path.join(root, 'site/app/shots/chrome-mark.webp'), path.join(dir, 'chrome.webp'));
+  fs.copyFileSync(path.join(root, 'scripts/fixtures/media/phase.jpg'), path.join(dir, 'still.jpg'));
+  fs.copyFileSync(path.join(root, 'scripts/fixtures/media/phase-mobile.mp4'), path.join(dir, 'motion.mp4'));
+  fs.copyFileSync(path.join(root, 'scripts/fixtures/media/chrome-mark.webp'), path.join(dir, 'chrome.webp'));
   fs.writeFileSync(path.join(dir, 'pixel.gif'), Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'));
   fs.writeFileSync(
     path.join(dir, 'pixel.png'),
@@ -177,8 +177,8 @@ async function main() {
   fs.mkdirSync(path.join(dir, 'ui/src'), { recursive: true });
   fs.copyFileSync(path.join(root, 'ui/src/tokens.css'), path.join(dir, 'ui/src/tokens.css'));
   for (const file of ['window-say.webp', 'window-result.webp', 'chrome-mark.webp']) {
-    fs.mkdirSync(path.join(dir, 'site/app/shots'), { recursive: true });
-    fs.copyFileSync(path.join(root, 'site/app/shots', file), path.join(dir, 'site/app/shots', file));
+    fs.mkdirSync(path.join(dir, 'scripts/fixtures/media'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'scripts/fixtures/media', file), path.join(dir, 'scripts/fixtures/media', file));
   }
   fs.writeFileSync(path.join(dir, 'agent.cjs'), '(' + agent.toString() + ')()');
   const blocked = [],

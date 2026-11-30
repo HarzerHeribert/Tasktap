@@ -2,111 +2,167 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0b">
-<title>Tasktap: See what your coding agents plan and build.</title>
-<meta name="description" content="Your coding agents keep working in their terminals while the project board shows what they plan and build. Change anything, take back any change and let a second agent check the plan.">
-<meta property="og:title" content="Tasktap: See what your coding agents plan and build.">
-<meta property="og:description" content="Your coding agents keep working in their terminals while the project board shows what they plan and build. Change anything, take back any change and let a second agent check the plan.">
-<meta property="og:type" content="website">
+<title>Tasktap</title>
+<meta name="description" content="Tasktap is a desktop app where your coding agents show you their plans as pictures.">
 <link rel="icon" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="app/tokens.css">
 <link rel="stylesheet" href="site.css">
-<script>document.documentElement.classList.add('js');if(/Windows/.test(navigator.userAgent))document.documentElement.classList.add('win')</script>
+<link rel="stylesheet" href="app/planes/sizes.css">
+<script>if (/Windows/i.test(navigator.userAgent)) document.documentElement.classList.add('windows')</script>
 <script src="site.js" defer></script>
 </head>
-<body class="product">
+<body>
+<canvas hidden id="light" aria-hidden="true"></canvas>
+
 <a class="skip" href="#main">Skip to content</a>
-<header class="bar">
-  <div class="bar-in">
-    <a class="brand" href="#top" aria-label="Tasktap"><span class="mark" aria-hidden="true"><img src="assets/mark-0.png" srcset="assets/mark-0@2x.png 2x" width="22" height="22" alt=""></span><span class="brand-name">Tasktap</span></a>
-    <nav class="bar-nav" aria-label="Site">
-      <a href="#install">Install</a>
-      <a href="docs/">Guide</a>
-    </nav>
-  </div>
+<header class="top">
+  <i class="mark" aria-hidden="true"></i><b>Tasktap</b>
+  <nav class="right" aria-label="Site">
+    <a class="guide" href="docs/">Guide</a>
+    <a class="key for-mac" href="https://github.com/HarzerHeribert/Tasktap/releases/latest/download/Tasktap_aarch64.dmg">Download for Mac</a>
+    <a class="key for-win" href="https://github.com/HarzerHeribert/Tasktap/releases/latest/download/Tasktap_x64-setup.exe">Download for Windows</a>
+  </nav>
 </header>
 
 <main id="main">
-  <section class="top" id="top" aria-labelledby="top-h">
-    <div class="top-text">
-      <h1 id="top-h">See what your coding agents plan and&nbsp;build.</h1>
-      <p class="lead">Your agents keep working in their terminals. The project board shows what they plan and do, you change anything on the board, and a second agent checks the plan.</p>
-      <div class="get-top copies">
-        <pre class="for-mac" aria-label="The install line for a Mac’s Terminal"><code>curl -fsSL https://harzerheribert.github.io/Tasktap/install.sh | sh</code></pre>
-        <pre class="for-win" aria-label="The install line for Windows PowerShell"><code>irm https://harzerheribert.github.io/Tasktap/install.ps1 | iex</code></pre>
-        <div class="get-row"><button type="button" class="key lg copy" aria-label="Copy the Mac install line" data-win="Copy the Windows install line">Copy</button><p class="fine runs">Tasktap runs on Macs with Apple silicon and macOS 13 or later, and on Windows on x64. <a href="#install">Downloads and other ways to install</a></p></div>
+  <div class="words">
+    <h1>Tasktap is a desktop app where your coding agents show you their plans as pictures.</h1>
+    <p>Nothing about the agents changes. Claude Code, Codex and ten others run in <span class="phrase"><button class="say" type="button" data-show="terminal" aria-pressed="false">their own terminals</button>,</span> on the subscriptions you already pay for. Tasktap puts a board beside the terminals.</p>
+    <p>On the board an agent draws what it is about to build: <span class="phrase"><button class="say" type="button" data-show="flow" aria-pressed="false">the steps of a feature</button>,</span> <span class="phrase"><button class="say" type="button" data-show="screen" aria-pressed="false">a screen before the screen exists</button>,</span> <span class="phrase"><button class="say" type="button" data-show="board" aria-pressed="true">the whole project</button>.</span> A wrong plan shows in seconds. You change the drawing, and the agent works from your change. Nothing waits for your approval.</p>
+    <p>The plan is saved in your project as plain files, so the next session, or a different agent, starts from the plan and not from zero.</p>
+    <div class="get" id="install">
+      <div class="keys">
+        <a class="key" id="download-main" href="https://github.com/HarzerHeribert/Tasktap/releases/latest/download/Tasktap_aarch64.dmg">Download for Mac</a>
+        <a class="key quiet" id="download-other" href="https://github.com/HarzerHeribert/Tasktap/releases/latest/download/Tasktap_x64-setup.exe">Windows</a>
       </div>
-    </div>
-    <img class="product-mark" src="assets/mark-0@2x.png" width="44" height="44" alt="">
-  </section>
-<nav class="story-links wrap" aria-label="A task in Tasktap"><a href="#say">Capture</a><a href="#place">Start</a><a href="#work">Work</a><a href="#ask">Prompt</a><a href="#result">Result</a></nav>
-<div class="chapters wrap">
-  <section class="chapter" id="say">
-    <div><h2>Capture a task.</h2><p>Tap the global shortcut to type. Hold it to speak while another app has the keyboard. The status icon follows your voice.</p><img class="status-mark" src="app/shots/status-recording.png" width="32" height="32" alt="The recording icon shows the input level."></div>
-    <picture><source media="(max-width:520px)" srcset="app/shots/window-say-s.webp 1x, app/shots/window-say-s@2x.webp 2x, app/shots/window-say-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-say.webp" srcset="app/shots/window-say.webp 1x, app/shots/window-say@2x.webp 2x" width="464" height="300" alt="New task open in the workspace."></picture>
-  </section>
-  <section class="chapter" id="place">
-    <div><h2>Start in your project.</h2><p>Claude Code receives the task in Cuegrid’s terminal.</p></div>
-    <picture><source media="(max-width:520px)" srcset="app/shots/window-place-s.webp 1x, app/shots/window-place-s@2x.webp 2x, app/shots/window-place-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-place.webp" srcset="app/shots/window-place.webp 1x, app/shots/window-place@2x.webp 2x" width="464" height="300" alt="Claude Code receives the task to fit the timer digits on phones."></picture>
-  </section>
-  <section class="chapter" id="work">
-    <div><h2>Watch the work.</h2><p>The terminal shows the files the agent reads and the layout it checks.</p></div>
-    <picture><source media="(max-width:520px)" srcset="app/shots/window-work-s.webp 1x, app/shots/window-work-s@2x.webp 2x, app/shots/window-work-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-work.webp" srcset="app/shots/window-work.webp 1x, app/shots/window-work@2x.webp 2x" width="464" height="300" alt="The agent checks the rehearsal timer at 390 pixels."></picture>
-  </section>
-  <section class="chapter" id="ask">
-    <div><h2>Return to a waiting terminal.</h2><p>An amber dot appears on the menu bar or tray icon. Choose the agent and its prompt from the menu to type in that terminal.</p><details class="status-demo"><summary aria-label="Tasktap status menu"><img class="status-mark" src="app/shots/status-waiting.png" width="32" height="32" alt="">Status menu</summary><button class="btn" type="button" id="open-prompt" data-terminal="01a22182-1170-7000-8000-00000000000f">Claude Code — cuegrid — Move the lap list below the timer on phones?</button></details></div>
-    <picture><source media="(max-width:520px)" srcset="app/shots/window-ask-s.webp 1x, app/shots/window-ask-s@2x.webp 2x, app/shots/window-ask-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-ask.webp" srcset="app/shots/window-ask.webp 1x, app/shots/window-ask@2x.webp 2x" width="464" height="300" alt="The terminal asks where the lap list should go."></picture>
-  </section>
-  <section class="chapter" id="result">
-    <div><h2>Read the result.</h2><p>Tasktap keeps the clean changes. The Result tab shows the changed files inside the window.</p><img class="status-mark" src="app/shots/status-rest.png" width="32" height="32" alt="Tasktap’s resting mark."></div>
-    <picture><source media="(max-width:520px)" srcset="app/shots/window-result-s.webp 1x, app/shots/window-result-s@2x.webp 2x, app/shots/window-result-s@3x.webp 3x" width="390" height="340"><img loading="lazy" src="app/shots/window-result.webp" srcset="app/shots/window-result.webp 1x, app/shots/window-result@2x.webp 2x" width="464" height="300" alt="The timer result and its changes in the workspace."></picture>
-  </section>
-</div>
-<figure class="terminals wrap" id="terminals">
-  <figcaption>The rehearsal timer on Cuegrid’s project board. Open its part to follow the flow. Arrows turn down where the steps wrap. A dashed agent mark shows who still has a change queued.</figcaption>
-  <span class="slot"><picture><source media="(max-width:520px)" srcset="app/shots/workspace-390.webp 1x, app/shots/workspace-390@2x.webp 2x" width="390" height="580"><source media="(max-width:760px)" srcset="app/shots/workspace-720.webp 1x, app/shots/workspace-720@2x.webp 2x" width="720" height="540"><img src="app/shots/workspace.webp" srcset="app/shots/workspace.webp 1x, app/shots/workspace@2x.webp 2x" width="1040" height="700" decoding="async"
-    alt="The project board with its vision, the agent’s timer drawing and the tool tray. Vision, Plan and Build share the toolbar with Board, List and Record."></picture></span>
-</figure>
-
-<section class="facts wrap" id="facts" aria-labelledby="facts-h">
-  <h2 id="facts-h">The facts</h2>
-  <dl class="cells">
-    <div><dt>Agents</dt><dd>Claude Code, Codex, Cursor, Copilot, OpenCode, Antigravity, Pi, Qwen Code, Goose, Crush, Droid and Aider, on your own subscriptions, and any command-line agent you add.</dd></div>
-    <div><dt>Speech</dt><dd>Choose on-device transcription on Mac or a speech service in Settings.</dd></div>
-    <div><dt>Privacy</dt><dd>Settings names the data sent to the helper and speech service. Automatic update checks can be turned off in Settings.</dd></div>
-    <div><dt>Your code</dt><dd>In a git project where an agent already works, a new task gets its own copy and branch. Tasktap merges clean changes when the task ends, and Discard takes the changes back.</dd></div>
-    <div><dt>Systems</dt><dd>macOS 13 or later on Apple silicon. Windows on x64, where Tasktap starts Claude Code, Codex and agents you add.</dd></div>
-    <div><dt>Cost</dt><dd>Tasktap uses your existing agent subscriptions.</dd></div>
-  </dl>
-  <p class="guide-row"><a class="btn lg" href="docs/">Read the guide</a></p>
-</section>
-
-<section class="install wrap" id="install" aria-labelledby="install-h">
-  <h2 id="install-h">Install Tasktap</h2>
-  <div class="build">
-    <div class="for-mac">
-      <h3>On a Mac</h3>
-      <p class="acts"><a class="key lg" href="https://github.com/HarzerHeribert/Tasktap/releases/latest/download/Tasktap_aarch64.dmg"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.75 3.5v4.75H3.5M6.75 5L3.5 8.25l3.25 3.25"/></svg>Download for Mac</a></p>
-      <div class="line copies"><pre aria-label="The line for Terminal"><code>curl -fsSL https://harzerheribert.github.io/Tasktap/install.sh | sh</code></pre><button type="button" class="btn copy" aria-label="Copy the Mac install line">Copy</button></div>
-      <p class="fine">Tasktap for the Mac is signed by its developer and notarised by Apple. <a href="install.sh.txt">Read the Mac’s install script</a></p>
-    </div>
-    <div class="for-win">
-      <h3>On Windows</h3>
-      <div class="line copies"><pre aria-label="The line for PowerShell"><code>irm https://harzerheribert.github.io/Tasktap/install.ps1 | iex</code></pre><button type="button" class="btn copy" aria-label="Copy the Windows install line">Copy</button></div>
-      <p class="acts"><a class="btn lg" href="https://github.com/HarzerHeribert/Tasktap/releases/latest/download/Tasktap_x64-setup.exe">Download the installer</a></p>
-      <p class="fine">The downloaded installer is not code-signed: SmartScreen stops the installer until you choose More info, then Run anyway. <a href="install.ps1.txt">Read the Windows install script</a></p>
+      <span class="cmd"><code id="line">curl -fsSL https://harzerheribert.github.io/Tasktap/install.sh | sh</code><button class="copy" id="copy" hidden type="button">Copy</button></span>
+      <span class="small">macOS 13 or later on Apple silicon, Windows on x64. Free with the agent subscriptions you have.</span>
     </div>
   </div>
-</section>
-</main>
 
-<p class="sr" id="said" role="status" aria-live="polite"></p>
-<footer class="foot wrap">
-  <p class="license">Tasktap is source-available under Apache License 2.0 with the Commons Clause. The licence permits use, modification and free redistribution. Selling Tasktap or a service whose value comes substantially from Tasktap requires separate permission. Third-party tools retain their own terms. <a href="https://github.com/HarzerHeribert/Tasktap/blob/main/LICENSE">Full license</a></p>
-  <nav aria-label="More"><a href="docs/">Guide</a><a href="https://github.com/HarzerHeribert/Tasktap">Source</a></nav>
+  <figure class="stage" id="stage" data-scene="board" aria-label="The Tasktap window">
+    <!-- Photographed planes -->
+    <div class="plane on" data-plane="board">
+      <picture class="base">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/board-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/board-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/board-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/board-medium.png">
+        <source type="image/webp" srcset="app/planes/board.webp">
+        <img src="app/planes/board.png" width="1016" height="780" alt="Cuegrid’s project board with the rehearsal timer and cue sheet.">
+      </picture>
+      <picture class="layer" style="--left:18.2087%;--top:22.8205%;--width:37.8937%;--lift:46;--screen-lift:46">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/board-vision-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/board-vision-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/board-vision-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/board-vision-medium.png">
+        <source type="image/webp" srcset="app/planes/board-vision.webp">
+        <img src="app/planes/board-vision.png" width="385" height="159" alt="">
+      </picture>
+      <picture class="layer" style="--left:18.2087%;--top:49.8718%;--width:20.5709%;--lift:28;--screen-lift:28">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/board-note-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/board-note-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/board-note-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/board-note-medium.png">
+        <source type="image/webp" srcset="app/planes/board-note.webp">
+        <img src="app/planes/board-note.png" width="209" height="65" alt="">
+      </picture>
+      <picture class="layer" style="--left:64.6654%;--top:22.8205%;--width:24.2126%;--lift:96;--screen-lift:96">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/board-timer-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/board-timer-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/board-timer-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/board-timer-medium.png">
+        <source type="image/webp" srcset="app/planes/board-timer.webp">
+        <img src="app/planes/board-timer.png" width="246" height="201" alt="">
+      </picture>
+      <picture class="layer" style="--left:64.6654%;--top:67.1795%;--width:24.2126%;--lift:60;--screen-lift:60">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/board-list-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/board-list-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/board-list-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/board-list-medium.png">
+        <source type="image/webp" srcset="app/planes/board-list.webp">
+        <img src="app/planes/board-list.png" width="246" height="120" alt="">
+      </picture>
+    </div>
+    <div class="plane" data-plane="part">
+      <picture class="base">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/part-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/part-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/part-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/part-medium.png">
+        <source type="image/webp" srcset="app/planes/part.webp">
+        <img src="app/planes/part.png" width="1016" height="780" alt="The rehearsal timer drawing and its three steps.">
+      </picture>
+      <picture class="layer" style="--left:10.4331%;--top:18.9744%;--width:48.5236%;--lift:24;--screen-lift:110">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/part-picture-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/part-picture-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/part-picture-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/part-picture-medium.png">
+        <source type="image/webp" srcset="app/planes/part-picture.webp">
+        <img src="app/planes/part-picture.png" width="493" height="164" alt="">
+      </picture>
+      <picture class="layer" style="--left:10.4331%;--top:53.4615%;--width:17.5197%;--lift:64;--screen-lift:16">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/part-step0-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/part-step0-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/part-step0-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/part-step0-medium.png">
+        <source type="image/webp" srcset="app/planes/part-step0.webp">
+        <img src="app/planes/part-step0.png" width="178" height="45" alt="">
+      </picture>
+      <picture class="layer" style="--left:31.7913%;--top:53.4615%;--width:17.5197%;--lift:112;--screen-lift:16">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/part-step1-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/part-step1-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/part-step1-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/part-step1-medium.png">
+        <source type="image/webp" srcset="app/planes/part-step1.webp">
+        <img src="app/planes/part-step1.png" width="178" height="45" alt="">
+      </picture>
+      <picture class="layer" style="--left:53.2480%;--top:53.4615%;--width:17.5197%;--lift:64;--screen-lift:16">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/part-step2-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/part-step2-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/part-step2-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/part-step2-medium.png">
+        <source type="image/webp" srcset="app/planes/part-step2.webp">
+        <img src="app/planes/part-step2.png" width="178" height="45" alt="">
+      </picture>
+    </div>
+    <div class="plane" data-plane="terminal">
+      <picture class="base">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/terminal-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/terminal-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/terminal-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/terminal-medium.png">
+        <source type="image/webp" srcset="app/planes/terminal.webp">
+        <img src="app/planes/terminal.png" width="1016" height="780" alt="Claude Code working on the timer in its own terminal.">
+      </picture>
+      <picture class="layer" style="--left:1.5748%;--top:10.2564%;--width:51.1811%;--lift:70;--screen-lift:70">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/terminal-text-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/terminal-text-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/terminal-text-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/terminal-text-medium.png">
+        <source type="image/webp" srcset="app/planes/terminal-text.webp">
+        <img src="app/planes/terminal-text.png" width="520" height="96" alt="">
+      </picture>
+      <picture class="layer" style="--left:0.0000%;--top:84.3590%;--width:100.0000%;--lift:36;--screen-lift:36">
+        <source media="(max-width:520px)" type="image/webp" srcset="app/planes/terminal-ask-phone.webp">
+        <source media="(max-width:520px)" type="image/png" srcset="app/planes/terminal-ask-phone.png">
+        <source media="(max-width:1319px)" type="image/webp" srcset="app/planes/terminal-ask-medium.webp">
+        <source media="(max-width:1319px)" type="image/png" srcset="app/planes/terminal-ask-medium.png">
+        <source type="image/webp" srcset="app/planes/terminal-ask.webp">
+        <img src="app/planes/terminal-ask.png" width="1016" height="96" alt="">
+      </picture>
+    </div>
+    <!-- End photographed planes -->
+  </figure>
+</main>
+<p class="sr" id="said" role="status"></p>
+<footer aria-label="More">
+  <a href="docs/">Guide</a>
+  <a href="https://github.com/HarzerHeribert/Tasktap">Source</a>
+  <a href="https://github.com/HarzerHeribert/Tasktap/blob/main/LICENSE">Full license</a>
 </footer>
 </body>
 </html>

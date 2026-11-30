@@ -1,6 +1,6 @@
 """Build the GitHub Pages site (the product page and the guide) into build/pages.
 
-The site is static. What it takes from the app (site/app: the status images, the token file and the window pictures)
+The site is static. What it takes from the app (site/app: the token file, the demo and its layered pictures)
 is made on a Mac by scripts/render-site.cjs and committed, so what is published is what was looked at; this script
 copies the site and refuses to publish it incomplete or with anything private in it.
 """
@@ -31,9 +31,11 @@ for page in (site / 'index.html', site / 'docs' / 'index.html'):
         target = (page.parent / name)
         if name.endswith('/'):
             target = target / 'index.html'
-        if not target.exists() and name not in [f'{s}.txt' for s in SCRIPTS]:
+        if target.resolve() in [(site / (s + '.txt')).resolve() for s in SCRIPTS]:
+            continue
+        if not target.exists():
             missing.append(f'{page.relative_to(root)} names {name}')
-for name in ('tokens.css', 'shots/status-waiting.png', 'shots/status-recording.png', 'shots/status-rest.png'):
+for name in ('tokens.css', 'window/index.html', 'planes/sizes.css'):
     if not (site / 'app' / name).is_file():
         missing.append(f'site/app/{name}')
 for name in SCRIPTS:

@@ -10,9 +10,7 @@
 <link rel="icon" href="../assets/favicon.png">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 <link rel="stylesheet" href="../app/tokens.css">
-<link rel="stylesheet" href="../site.css">
-<script>document.documentElement.classList.add('js')</script>
-<script src="../site.js" defer></script>
+<link rel="stylesheet" href="guide.css">
 </head>
 <body class="guide-page">
 <a class="skip" href="#main">Skip to content</a>
@@ -52,6 +50,7 @@
     <article>
       <section id="terminals-first" aria-labelledby="terminals-first-h">
         <h2 id="terminals-first-h">How work goes</h2>
+        <p>In Cuegrid, you capture a task to fit the timer digits on phones. Claude Code opens it in the project terminal. You can watch which files it reads and which screen sizes it checks. When it asks where the lap list should go, its prompt appears in the status menu. The Result tab shows the files that changed.</p>
         <dl class="rows">
           <div><dt>Agents work in terminals</dt><dd>Claude Code, Codex and your other agents keep working in their own terminals, the way they always do. Tasktap starts each agent in that agent’s own unattended mode.</dd></div>
           <div><dt>The board shows their plan</dt><dd>What an agent writes with <code>tasktap project</code> stands on the project board at once: a part, a step, a decision, a picture or a connection, with the agent’s own mark lit until you open its part or select its card.</dd></div>
@@ -212,7 +211,7 @@
         <h2 id="windows-h">On Windows</h2>
         <p>On Windows, Tasktap’s tray icon carries an amber dot when terminals wait at an agent’s prompt. Choose a terminal in the menu to put the keyboard in its pane. Open Tasktap, Settings and Quit Tasktap are available there.</p>
         <p>On Windows, use Ctrl in place of <kbd>⌘</kbd>. For most letter shortcuts, also hold Shift so Ctrl and a letter remain available to the terminal. <kbd>Ctrl+Shift+T</kbd> opens a terminal and <kbd>Ctrl+Shift+F</kbd> opens Find. In the Composer, <kbd>Ctrl+Shift+J</kbd> opens the agent list, <kbd>Ctrl+Shift+K</kbd> chooses a project and <kbd>Ctrl+Shift+L</kbd> chooses a weight. Split right uses <kbd>Ctrl+Shift+D</kbd>, Split down uses <kbd>Ctrl+Shift+E</kbd> and Open project in new window uses <kbd>Ctrl+Shift+M</kbd>. Undo is <kbd>Ctrl+Z</kbd>. <kbd>Ctrl+,</kbd> opens Settings. <kbd>Ctrl+1</kbd> to <kbd>Ctrl+9</kbd> select Settings sections. Capture uses <kbd>Alt+Shift+Space</kbd>. Hold <kbd>Ctrl+Space</kbd> to speak in a Tasktap field.</p>
-        <p>On Windows, the built-in agents are Claude Code and Codex. Tasktap can also start agents you add by command. Windows speech recognition uses a speech service. The installer requires an x64 processor. For a per-user installation, the PowerShell command under <a href="../#install">Install</a> verifies the installer’s SHA-256 before installation. Windows SmartScreen may prompt when you launch the unsigned installer downloaded through a browser.</p>
+        <p>On Windows, the built-in agents are Claude Code and Codex. Tasktap can also start agents you add by command. Windows speech recognition uses a speech service. The installer requires an x64 processor. For a per-user installation, the PowerShell command under <a href="../#install">Install</a> verifies the installer’s SHA-256 before installation. Windows SmartScreen may stop the unsigned installer downloaded through a browser. Choose More info, then Run anyway.</p>
       </section>
 
       <section id="settings" aria-labelledby="settings-h">
@@ -240,6 +239,8 @@
 
       <section id="missing" aria-labelledby="missing-h">
         <h2 id="missing-h">Installation and further help</h2>
+        <p>Tasktap runs on Apple silicon with macOS 13 or later and on x64 Windows. It uses the agent subscriptions you already pay for. The Mac app is signed by its developer and notarised by Apple.</p>
+        <p>You can read the install script for <a href="../install.sh.txt">Mac</a> or <a href="../install.ps1.txt">Windows</a>. Settings lists the data sent to your helper and speech service. You can turn off automatic update checks there.</p>
         <ul>
           <li>Get Tasktap from <a href="../#install">Install</a>. Check for updates in Settings › About.</li>
           <li>For agent installation and sign-in instructions, consult the agent’s own documentation.</li>

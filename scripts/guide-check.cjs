@@ -141,13 +141,11 @@ test('challengers read their frozen part and enabled rules, and the drawing agen
   assert.match(section('agents'), /own unattended mode/);
 });
 
-test('the public story and guide open waiting terminals in Tasktap', () => {
-  assert.match(section('questions'), /menu|tray/);
-  const page = words(product);
-  assert.match(page, /Choose the agent and its prompt from the menu/);
-  assert.match(page, /Tasktap keeps the clean changes/);
-  assert.match(page, /See what your coding agents plan and build\./);
-  assert.doesNotMatch(page + words(guide), /·/);
+test('the guide follows the rehearsal task from its terminal to the changed files', () => {
+  assert.match(section('questions'), /Choosing a prompt puts the keyboard in that terminal/);
+  assert.match(section('terminals-first'), /The Result tab shows the files that changed/);
+  assert.match(words(product), /coding agents show you their plans as pictures/);
+  assert.doesNotMatch(words(product) + words(guide), /·/);
 });
 
 test('the window, guide and overview use the same names for plan work', () => {

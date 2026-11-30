@@ -390,9 +390,7 @@
 .fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
 .package-working{gap:var(--sp2)}
 .part-card strong .author-mark{display:inline-flex}
-.vision-value .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
 .part-card .agreed-mark{display:inline-flex}
-.brief-name .author-mark{margin-inline-end:var(--sp2);vertical-align:-2px}
 
 /* Each sentence has the same gutter, including sentences written by the person. */
 .project-page article:has(.part-worktable){max-width:1040px}
@@ -401,7 +399,7 @@
 .part-worktable .part-section{margin-top:var(--part-section-space)}
 .project-page .plan-row{padding:0}
 .project-page .plan-row .plan-row{margin-inline-start:0}
-.project-page .plan-row>.plan-line,.pin-line,.section-toggle,.part-tool-heading:not(:has(.section-toggle)){
+.project-page .plan-row>.plan-line,.package-browser nav .plan-line,.pin-line,.section-toggle,.part-tool-heading:not(:has(.section-toggle)){
   display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:var(--sp2);align-items:start;
   width:100%;box-sizing:border-box;text-align:left;padding:var(--entry-row-pad) var(--sp2) var(--entry-row-pad) var(--entry-key-gap);
 }
@@ -459,7 +457,6 @@
 .entry-editor input.entry-name{font:var(--f-label)}
 .part-pin:has(.pin-line){display:block;padding:0}
 .vision-line .vision-value:has(.mark-column),.brief-lines .brief-name:has(.mark-column){display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:var(--sp2);align-items:baseline}
-.record-who{display:grid;grid-template-columns:16px minmax(0,1fr);gap:var(--sp2)}
 .record-who .mark-column{overflow:visible}
 .entry-title{display:block;color:var(--fg2);font:var(--f-small)}
 .summary-row.selected{display:flex;align-items:start;flex-wrap:wrap;background:var(--field-fill)}

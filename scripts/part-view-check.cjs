@@ -38,6 +38,33 @@ async function checkDotPixels(page, ground, x, y) {
   assert.ok(result.count>1 && result.count<1200 && !result.far && result.longest<=4,JSON.stringify(result));
 }
 
+async function photographField(page, field, base) {
+  const b=await field.boundingBox(), size=page.viewportSize();
+  const width=Math.min(250,size.width), height=158;
+  const x=Math.max(0,Math.min(size.width-width,Math.round(b.x+b.width/2-width/2)));
+  const y=Math.max(0,Math.min(size.height-height,Math.round(b.y+b.height/2-height/2)));
+  await page.screenshot({path:base,clip:{x,y,width,height},scale:'css'});
+}
+async function boardFields(page,engine,width,out) {
+  await page.locator('.path-up').click();
+  const board=page.locator('.project-board'), rect=await board.boundingBox();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.wheel(0,2400);await board.focus();await page.keyboard.press('p');
+  for(const [i,pen] of ['diamond','box','ellipse','text'].entries()) {
+    await page.locator('.board-ink-tools [data-pen="'+pen+'"]').click();
+    const x=rect.x+rect.width*(i%2 ? .70 : .34), y=rect.y+rect.height*(i<2 ? .45 : .73);
+    await page.mouse.click(x,y);
+    const field=page.locator('.shape-writing');await field.fill(['Ready','Brew','Done','Tea timer'][i]);
+    const style=await field.evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).boxShadow]);
+    if(pen==='text') assert.notEqual(style[0],'rgba(0, 0, 0, 0)');
+    else {
+      assert.deepEqual(style,['rgba(0, 0, 0, 0)','none']);
+      assert.equal(await field.getAttribute('placeholder'),null);
+    }
+    if(out) await photographField(page,field,path.join(out,engine+'-'+width+'-board-'+pen+'.png'));
+    await field.press('Enter');await field.waitFor({state:'detached'});
+  }
+}
 async function canvasFields(browser,url,engine,width,out) {
   const page=await require('./state-pictures.cjs').visit(browser,url,'pad','empty');
   try {
@@ -57,7 +84,10 @@ async function canvasFields(browser,url,engine,width,out) {
         const tint=await field.evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).boxShadow]);
         assert.deepEqual(tint,['rgba(0, 0, 0, 0)','none']);
       }
-      if(out) await page.screenshot({path:path.join(out,engine+'-'+width+'-'+pen+'.png'),scale:'css'});
+      if(out) {
+        await page.screenshot({path:path.join(out,engine+'-'+width+'-'+pen+'.png'),scale:'css'});
+        await photographField(page,field,path.join(out,engine+'-'+width+'-pad-'+pen+'.png'));
+      }
       await field.press('Enter');
     }
   } finally {await page.context().close();}
@@ -215,6 +245,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     await mark.waitFor();assert.equal(await mark.getAttribute('data-new'),null);
     await nodes.nth(1).click();assert.equal(await button('What changed').count(),0);
     await nodes.nth(1).press('Enter');assert.equal(await detail.count(),0);
+    await boardFields(page,engine,width,out);
     assert.deepEqual(page.errors,[]);
     console.log(engine,width,'flow, persisted positions, selection, fields, gutters and board grid passed');
   } finally {await page.context().close();}

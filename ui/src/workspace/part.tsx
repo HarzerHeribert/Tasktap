@@ -185,7 +185,7 @@ export function Part({
             <Section tool="package" count={packages.length}>
               <Packages
                 page={page}
-                elements={packages}
+                elements={packages} fresh={key => !!newWrite(key)}
                 row={(e) => (
                   <>
                     {row(e)}

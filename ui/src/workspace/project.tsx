@@ -217,15 +217,18 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     ];
     const writes = reader.acknowledge(keys);
     setVisit((was) => {
+      if (!writes.length && was.place === visitPlace) return was;
       const kept = was.place === visitPlace ? new Map(was.writes) : new Map<string, SeenWrite>();
       for (const w of writes) kept.set(w.at, w);
-      return kept.size === was.writes.size && was.place === visitPlace ? was : { place: visitPlace, writes: kept };
+      return { place: visitPlace, writes: kept };
     });
   }, [visitPlace, page?.rev, page?.unseen?.length]);
   /** The newest write still shown as new at this entry: the core's unseen one, or one this visit acknowledged. */
   const newWrite = (key: string) => {
+    const write = reader.newWrites(key).at(-1) ?? visit.writes.get(key);
+    if (!write) return;
     if ((get(key)?.author ?? page?.board?.find(i => i.key === key)?.pin?.author)?.kind === 'person') return undefined;
-    return reader.newWrites(key).at(-1) ?? visit.writes.get(key);
+    return write;
   };
   const select = (key: string) => {
     if (editing) edit(null);

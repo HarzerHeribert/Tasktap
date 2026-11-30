@@ -96,15 +96,18 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           const who = speaker(line.who);
           const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
           const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
+          const author = line.who === 'helper' ? {kind:'helper' as const}
+            : line.who === 'you' || line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
           const undoable = !!line.blocks?.length;
           return <div class="record-line" key={line.id}>
             <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
               aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
               onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
-              <span class="record-who"><span class="mark-column">{!actors[line.who] && <AuthorMark author={{kind:'agent',agent:line.who}} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/>}</span><span>{who}</span></span>
+              <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span><span>{who}</span></span>
               <span class="record-action">{actionText(line)}</span>
               <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
               {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
+              <span class="entry-end"/>
             </button>
             {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
               onClick={() => void takeLineBack(line)}>

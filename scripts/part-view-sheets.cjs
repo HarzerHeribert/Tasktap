@@ -14,7 +14,7 @@ const sheets = [
   ['Writers and the sentence gutter',['selected-row','guide']],
   ['Adding and changing a decision',['divider','insert-row','change-row']],
   ['The dot ground at three zooms',['ink-0','ink-1','ink-2']],
-  ['Words on the drawing canvas',['diamond','box','ellipse','text']],
+  ['Writing on the Draw pane (left) and board (right)',['diamond','box','ellipse','text']],
   ['Pictures, packages and challenges',['part','package','challenge']],
   ['Project entries',['record','vision']],
 ];
@@ -57,7 +57,10 @@ try {
         const tile=path.join(work,'tile-'+row+'-'+width+'.png');
         const bound=input.replace(/\.png$/,'.crop');
         const rectangle=fs.existsSync(bound)?fs.readFileSync(bound,'utf8'):crop(width,state);
-        magick(input,'-crop',rectangle,'+repage','-filter',state.startsWith('ink')?'point':'Lanczos',
+        if(index===5) {
+          const field=kind=>path.join(source,engine+'-'+width+'-'+kind+'-'+state+'.png');
+          magick(field('pad'),field('board'),'+append','-resize',col+'x'+cell,'-background',ink,'-gravity','center','-extent',col+'x'+cell,tile);
+        } else magick(input,'-crop',rectangle,'+repage','-filter',state.startsWith('ink')?'point':'Lanczos',
           '-resize',col+'x'+cell,'-background',ink,'-gravity','center','-extent',col+'x'+cell,tile);
         compose.push(tile,'-geometry','+'+x+'+'+y,'-composite','-annotate','+'+x+'+'+(y-8),
           (engine==='webkit'?'WebKit':'Chromium')+'   '+width+' px    '+captions[state]);

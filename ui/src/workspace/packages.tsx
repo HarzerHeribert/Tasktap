@@ -161,6 +161,7 @@ export function Packages({
   elements,
   row,
   initial,
+  fresh,
   openPackage,
   editing,
 }: {
@@ -169,6 +170,7 @@ export function Packages({
   elements: PlanElement[];
   row: (e: PlanElement) => ComponentChildren;
   initial?: string;
+  fresh?: (key: string) => boolean;
   openPackage?: (key: string) => void;
 }) {
   const [expanded, expand] = useState('');
@@ -246,8 +248,9 @@ export function Packages({
               say('');
             }}
           >
+            <span class="mark-column"><AuthorMark author={e.author} fresh={fresh?.(e.key)}/></span>
             <strong title={e.name}>{e.name}</strong>
-            <span class="plan-status">
+            <span class="row-trailing"><span class="plan-status">
               {
                 packageLabels[
                   job(e.key)?.state ??
@@ -258,7 +261,7 @@ export function Packages({
                       : 'draft')
                 ]
               }
-            </span>
+            </span><span class="entry-end"/></span>
           </button>
         ))}
       </nav>}

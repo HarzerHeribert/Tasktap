@@ -9,7 +9,8 @@
 .record-line:last-child>.record-row{border-bottom:1px solid var(--line)}
 .record-row:hover,.record-row:focus-visible{background:var(--hover)}
 .record-row span,.record-row time{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.record-who{display:flex;align-items:center;gap:var(--sp2);font:var(--f-label)}
+.record-row>.entry-end:empty{display:none}
+.record-who{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:var(--sp2);font:var(--f-label)}
 .record-who svg{flex:none}
 .record-tool,.record-row time{color:var(--fg2)}
 .record-row time{text-align:right;font:var(--f-num);font-variant-numeric:tabular-nums}

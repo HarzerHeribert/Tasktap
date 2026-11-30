@@ -165,7 +165,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const part = item.body.part;
     to(page?.items.some(i => i.element.key === part) ? part : 'build');
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editing || reader.review || selected)) return;
       const el = event.target as Element;
@@ -241,7 +241,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   // The selected entry answers its keys even where a press does not focus the row (WebKit leaves the focus on the
   // page): Return edits it in place, Delete removes it, ⌥⌘Z takes back an agent's new write.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const keys = (event: KeyboardEvent) => {
       if (!selected || editing || event.defaultPrevented || event.isComposing || ui.sheet) return;
       const at = event.target as Element;

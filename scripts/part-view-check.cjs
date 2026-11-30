@@ -196,6 +196,25 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.deepEqual(await readOrder('decision'),['Use filtered water.',decisions[0],'Rinse the pot.',...decisions.slice(1)]);
     await section.locator('.section-toggle').click();await page.keyboard.press('4');await words.waitFor();
     await words.press('Escape');
+    // Save the complementary pointer and keyboard paths too, then read the files again.
+    await nodes.nth(1).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+    await keepStep('Check cup','Check the cup for tea.');
+    await button('Add a step after Serve').click(); await keepStep('Clear cup','Clear the tea cup.');
+    assert.deepEqual(await readOrder('step'),['Choose tea','Start timer','Check cup','Warm cup','Pour water','Ring once','Serve','Clear cup']);
+    await button('Add a decision at the top').click();await words.fill('Measure the tea.');await words.press('Enter');
+    await draft.waitFor({state:'detached'});
+    const middle=button('Add a decision after '+decisions[0]);
+    await middle.focus();await page.keyboard.press('Enter');await words.fill('Weigh the leaves.');await words.press('Enter');
+    await draft.waitFor({state:'detached'});
+    assert.deepEqual(await readOrder('decision'),['Measure the tea.','Use filtered water.',decisions[0],'Weigh the leaves.','Rinse the pot.',...decisions.slice(1)]);
+    await nodes.nth(1).click();await page.keyboard.press('1');await keepStep('Read dial','Read the dial.');
+    assert.equal((await readOrder('step'))[2],'Read dial');
+    await page.locator('.path-up').click();await page.locator('[data-part="'+part+'"]').dblclick();
+    await nodes.nth(1).waitFor();
+    const mark=nodes.nth(1).getByRole('img',{name:'Written by Codex, seen',exact:true});
+    await mark.waitFor();assert.equal(await mark.getAttribute('data-new'),null);
+    await nodes.nth(1).click();assert.equal(await button('What changed').count(),0);
+    await nodes.nth(1).press('Enter');assert.equal(await detail.count(),0);
     assert.deepEqual(page.errors,[]);
     console.log(engine,width,'flow, persisted positions, selection, fields, gutters and board grid passed');
   } finally {await page.context().close();}

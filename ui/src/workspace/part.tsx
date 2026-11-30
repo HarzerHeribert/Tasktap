@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import {LiveMarks} from './live-work.tsx';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
 import { PartMark } from './part-list.tsx';
 import { projectName, openPad } from './model.ts';
@@ -113,7 +113,7 @@ export function Part({
     const rows = entriesFor(kind);
     insert(kind, rows.find(e => e.key === selected)?.key ?? rows.at(-1)?.key ?? null);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (!body.current?.getClientRects().length) return;
       const target = event.target as HTMLElement;

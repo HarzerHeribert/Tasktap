@@ -1037,14 +1037,7 @@ fn unattended_outside_plan_challenge_build_dependency_and_discard() {
         "--says",
         "The bell is silent before noon.",
     ]);
-    outside(&[
-        "question",
-        "--at",
-        "part/bell",
-        "Which bell?",
-        "--answer",
-        "Brass",
-    ]);
+    outside(&["question", "--at", "part/bell", "Which bell?"]);
     scene.w.ok::<call::Put>(&Put {
         target: PutTarget::Prefs(PrefPatch::AgentRoles(AgentRoles {
             challenge: "fixture".into(),

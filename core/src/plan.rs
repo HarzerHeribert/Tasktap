@@ -749,6 +749,7 @@ impl Plan {
         }
         lines.push("The project plan is in `.tasktap/project/`. Change the plan through the `tasktap project` command. `tasktap project --help` lists its verbs. `tasktap project where` shows the person’s current selection.".into());
         lines.push("A write holds at once and shows on the project board with your name. The person watches the board and may change or take back any entry.".into());
+        lines.push(crate::plan_runs::PICTURE_INSTRUCTION.into());
         lines.push("When you want the person's word, ask in your terminal.".into());
         files::managed(
             &self.root,

@@ -368,7 +368,6 @@ pub enum ElementBody {
     },
     Question {
         at: String,
-        answers: Vec<String>,
     },
     Package {
         part: String,

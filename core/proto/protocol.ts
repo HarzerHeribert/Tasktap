@@ -808,7 +808,7 @@ export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
  */
 if_rev?: Rev | null, };
 
-export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, answers: Array<string>, } | { "kind": "package", part: string, package: PackageFields, };
+export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
 
 /**
  * Arguments of a call that takes none: `{}`.

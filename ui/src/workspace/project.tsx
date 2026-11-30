@@ -273,7 +273,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   /** Note in a part's rail: a question or mark at the selected entry, or a note pinned to the part. */
   const useNote = (at: string, entry?: string) => entry
-    ? startEditing({ key: '', body: { kind: 'question', at: entry, answers: [] }, name: '', text: '', rev: page.rev })
+    ? startEditing({ key: '', body: { kind: 'question', at: entry }, name: '', text: '', rev: page.rev })
     : startEditing({ key: '', body: { kind: 'decision', at }, name: '', text: '', rev: page.rev, field: 'note' });
   const save = (form: Entry) => run(form.key || 'new', async () => {
     if (form.field === 'note') return saveNote(form);
@@ -419,13 +419,6 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         {!readsAsSentence && !flowStep && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
         {!showLook && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {pictures.length > 0 && !(showLook && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
-        {/* Decision 4: an agent's choices on a question are plain Decision shortcuts. Nothing waits for them. */}
-        {e.body.kind === 'question' && e.body.answers.length > 0 && <div class="question-answers">{e.body.answers.map((answer) =>
-          <button type="button" class="btn" key={answer} title={'Decide ' + answer} onClick={() => run(e.key, async () => {
-            const at = e.body.kind === 'question' ? e.body.at : e.key;
-            const element = { key: keyFor(page!, { kind: 'decision', at }, e.text), name: e.text, text: answer, body: { kind: 'decision' as const, at }, pictures: [] };
-            remember(element.key, await writePlan(project, write(element), page!.rev), element);
-          })}>{answer}</button>)}</div>}
       </>}
       {current && fresh && <div class="row-keys">
         <TakeBackKey project={project} write={fresh} name={e.name}/>

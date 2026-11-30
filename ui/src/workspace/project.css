@@ -395,7 +395,6 @@
 .change-words del{color:var(--fg3)}
 .change-words ins{text-decoration:none;color:var(--fg)}
 .question-words{color:var(--fg2)}
-.question-answers{display:flex;flex-wrap:wrap;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
 .plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
 /* The in-place entry: flat rows between hairlines at the place the entry stands, never a box. */
 .entry-editor{display:grid;gap:0;margin:var(--sp2) 0}

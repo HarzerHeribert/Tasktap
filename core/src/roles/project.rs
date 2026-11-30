@@ -27,7 +27,7 @@ pub const HELP: &str = "Usage:
   tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
   tasktap project change <element> --says <sentence>
   tasktap project decide --at <element> <sentence>
-  tasktap project question --at <element> <question> [--answer <choice>]...
+  tasktap project question --at <element> <question>
   tasktap project remove <element>
   tasktap project agree <element> [--clear]
   tasktap project take-back <record-id>
@@ -126,7 +126,6 @@ pub enum Command {
     Question {
         at: String,
         question: String,
-        answers: Vec<String>,
     },
     /// Keep missing values distinct. The show refusal names each missing piece.
     Show {
@@ -363,11 +362,9 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             let at = flags
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "A project question needs --at <element>.".into()))?;
-            let answers = std::iter::from_fn(|| flags.take("--answer")).collect();
             Command::Question {
                 at,
                 question: (*question).into(),
-                answers,
             }
         }
         ["show", file] => Command::Show {
@@ -1060,17 +1057,10 @@ fn perform(
             signal.at(vec![written.picture.file.clone()]);
             println!("Placed {} on {}.", written.picture.file, written.write.at);
         }
-        Command::Question {
-            at,
-            question,
-            answers,
-        } => {
+        Command::Question { at, question } => {
             let at = resolve(&at)?.key.clone();
             {
                 plan::nonblank("question", &question).map_err(failure)?;
-                for choice in &answers {
-                    plan::nonblank("answer", choice).map_err(failure)?;
-                }
                 let key = plan::new_key("open", &question, &elements);
                 return write(
                     &mut client,
@@ -1080,7 +1070,7 @@ fn perform(
                             key,
                             name: question,
                             text: String::new(),
-                            body: ElementBody::Question { at, answers },
+                            body: ElementBody::Question { at },
                             pictures: vec![],
                         },
                         after: None,
@@ -1289,22 +1279,12 @@ mod tests {
     }
 
     #[test]
-    fn the_questions_numbered_answers_keep_the_callers_order() {
+    fn a_question_has_a_place_and_words() {
         assert_eq!(
-            parsed(&[
-                "question",
-                "--at",
-                "Send off",
-                "Who starts work?",
-                "--answer",
-                "Me",
-                "--answer",
-                "An agent"
-            ]),
+            parsed(&["question", "--at", "Send off", "Who starts work?",]),
             Command::Question {
                 at: "Send off".into(),
                 question: "Who starts work?".into(),
-                answers: vec!["Me".into(), "An agent".into()],
             }
         );
     }

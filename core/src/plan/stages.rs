@@ -235,14 +235,12 @@ mod tests {
                 "open/stop",
                 ElementBody::Question {
                     at: "flow/cue".into(),
-                    answers: Vec::new(),
                 },
             ),
         ];
         let mut moved = original.clone();
         moved[4].element.body = ElementBody::Question {
             at: "part/two".into(),
-            answers: Vec::new(),
         };
         let change = [ChangedElement {
             at: "open/stop".into(),

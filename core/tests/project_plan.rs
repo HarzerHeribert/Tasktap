@@ -243,6 +243,12 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     assert_eq!(item(&updated, "part/editor").element.text, "From a file.");
     assert_eq!(item(&updated, "part/core").agreement, Agreement::Changed);
     let agents = fs::read_to_string(b.root.join("AGENTS.md")).unwrap();
+    assert_eq!(
+        agents
+            .matches("Explain with a picture where a picture says it faster")
+            .count(),
+        1
+    );
     assert!(agents.starts_with("Owner first\r\n\r\n<!-- tasktap:project -->\r\n"));
     assert!(agents.ends_with("<!-- /tasktap:project -->\r\nOwner last"));
     assert!(agents.contains("Workspace window, Editor.") && !agents.contains("Obsolete."));
@@ -539,9 +545,9 @@ fn an_abandoned_git_index_lock_still_allows_a_stable_plan_to_open() {
 }
 
 #[test]
-fn written_questions_keep_choice_order_and_return_before_any_answer() {
+fn questions_have_a_sentence_and_reject_answer_options() {
     let mut b = Bench::new();
-    let output = stdout(cli(
+    let refused = cli(
         &b.root,
         &[
             "question",
@@ -550,9 +556,13 @@ fn written_questions_keep_choice_order_and_return_before_any_answer() {
             "Which colour?",
             "--answer",
             "Blue",
-            "--answer",
-            "Grey",
         ],
+    );
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--answer"));
+    let output = stdout(cli(
+        &b.root,
+        &["question", "--at", "part/core", "Which colour?"],
     ));
     let page = b.read();
     let e = page
@@ -561,9 +571,7 @@ fn written_questions_keep_choice_order_and_return_before_any_answer() {
         .find(|i| i.element.name == "Which colour?")
         .unwrap();
     assert!(output.contains(&e.element.key));
-    assert!(
-        matches!(&e.element.body, ElementBody::Question{answers,..} if answers==&["Blue","Grey"])
-    );
+    assert!(matches!(&e.element.body, ElementBody::Question{at} if at=="part/core"));
 }
 
 #[test]
@@ -743,16 +751,7 @@ fn named_outside_question_is_visible_only_at_its_element() {
     let mut b = Bench::new();
     stdout(cli(
         &b.root,
-        &[
-            "--as",
-            "claude",
-            "question",
-            "--at",
-            "Core",
-            "Which form?",
-            "--answer",
-            "Flow",
-        ],
+        &["--as", "claude", "question", "--at", "Core", "Which form?"],
     ));
     let page = b.read();
     let entry = page

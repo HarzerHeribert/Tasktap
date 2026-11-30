@@ -266,6 +266,13 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
             "{expected} missing from {prompt}"
         );
     }
+    assert_eq!(
+        prompt
+            .matches("Explain with a picture where a picture says it faster")
+            .count(),
+        1
+    );
+    assert!(!prompt.contains("then mark agreement"));
     assert_eq!(prompt.matches("Keep the tide.").count(), 1);
     assert!(!prompt.contains(&off));
     assert!(!prompt.contains("Speech turns the words"));

@@ -202,7 +202,6 @@ pub fn calls(seen: &mut Vec<Name>) {
             "Package 8 checks the reported figures.",
             ElementBody::Question {
                 at: "part/home".into(),
-                answers: vec![],
             },
         ),
         item(

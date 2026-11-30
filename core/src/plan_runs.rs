@@ -14,8 +14,9 @@ use tasktap_proto::{
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-const LEVELS: &str = "Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>. For a visible change, show a picture with tasktap project show and go on without waiting.";
-const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Ask in your terminal when you want the person’s word, then mark agreement with tasktap project agree <element>. Write a missing purpose or part. Show a picture with tasktap project show <file> --at <element> --says <sentence>. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
+pub(crate) const PICTURE_INSTRUCTION: &str = "Explain with a picture where a picture says it faster: draw the plan, the flow or the look as a file and put the picture on the board with `tasktap project show <file> --at <element> --says <sentence>`.";
+const LEVELS: &str = "Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>.";
+const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Ask in your terminal when you want the person’s word. Write a missing purpose or part. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
 
 #[derive(Default)]
 pub struct Runs {
@@ -144,7 +145,7 @@ pub fn brief(
         if project.kind != ProjectKind::Scratch {
             sections.push(project_text(Path::new(&project.folder), task)?);
         }
-        sections.extend([LEVELS.into(), COMMAND.into()]);
+        sections.extend([LEVELS.into(), PICTURE_INSTRUCTION.into(), COMMAND.into()]);
     }
     if let Ok(exe) = std::env::current_exe() {
         sections.push(format!("If tasktap is missing from your shell path, use this executable for the same commands: {}", crate::agents::quoted(&exe)));

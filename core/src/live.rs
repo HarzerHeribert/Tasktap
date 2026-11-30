@@ -100,13 +100,13 @@ fn project(cx: &mut Cx, folder: Option<&str>) -> Result<ProjectId, Error> {
     if let Caller::Session(_) = cx.who {
         return Ok(plan::project(cx, None)?.id);
     }
-    let folder = folder.ok_or_else(|| invalid(plan::NO_PROJECT))?;
+    // Outside commands send a canonical path. Compare it in the form project.add stores,
+    // including drive and UNC paths on Windows.
+    let folder = crate::terminal::folder(folder.ok_or_else(|| invalid(plan::NO_PROJECT))?.into());
     effects::read(cx.core, |tx| tx.projects())?
         .into_iter()
         .find(|p| {
-            p.open
-                && p.kind == ProjectKind::Folder
-                && std::path::Path::new(&p.folder) == std::path::Path::new(folder)
+            p.open && p.kind == ProjectKind::Folder && std::path::Path::new(&p.folder) == folder
         })
         .map(|p| p.id)
         .ok_or_else(|| invalid(plan::NO_PROJECT))

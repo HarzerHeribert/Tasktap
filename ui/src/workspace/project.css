@@ -425,7 +425,8 @@
 .part-section[data-tool=package]{--join-color:var(--tool-package)}
 .part-section[data-tool=look]{--join-color:var(--tool-look)}
 .entry-with-join,.insert-at-top{position:relative}
-.flow-picture{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));row-gap:var(--sp4)}
+.flow-picture{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));row-gap:var(--sp4)}
+.flow-width{position:absolute;inset:0 0 auto;height:0;pointer-events:none}
 .flow-cell{display:flex;align-items:center;min-width:0}
 .flow-node,.flow-name{flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 var(--flow-name-pad);border-radius:var(--r2);font:var(--f-label)}
 .flow-node{display:flex;align-items:center;gap:var(--sp2);text-align:left;background:var(--flow-fill);box-shadow:inset 0 0 0 1px var(--flow-edge)}

@@ -39,20 +39,21 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
   fresh: (key: string) => boolean; after?: string | null; nameField?: ComponentChildren; editingKey?: string;
   insert: (after: string) => void;
 }) {
-  const grid = useRef<HTMLDivElement>(null);
+  const width = useRef<HTMLSpanElement>(null);
   const [columns, setColumns] = useState(1);
   useLayoutEffect(() => {
-    const el = grid.current!;
-    // Read the grid the pane actually laid out, including when a split is resized.
-    const measure = () => setColumns(getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    const ruler = width.current!, grid = ruler.parentElement!;
+    // Turning the arrows changes the grid's height. Only its width determines the tracks.
+    const measure = () => setColumns(getComputedStyle(grid).gridTemplateColumns.split(' ').length);
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    observer.observe(ruler);
     return () => observer.disconnect();
   }, []);
   const cells: (PlanElement | null)[] = [...steps];
   if (nameField && !editingKey) cells.splice(after ? steps.findIndex(e => e.key === after) + 1 : 0, 0, null);
-  return <div ref={grid} class="flow-picture" data-single={columns === 1 || undefined} role="group" aria-label="Flow steps">
+  return <div class="flow-picture" data-single={columns === 1 || undefined} role="group" aria-label="Flow steps">
+    <span ref={width} class="flow-width" aria-hidden="true"/>
     {cells.map((step, i) => {
       const next = cells[i + 1];
       const field = !step || step.key === editingKey;

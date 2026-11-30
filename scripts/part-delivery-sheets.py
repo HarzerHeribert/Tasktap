@@ -1,46 +1,83 @@
-"""Assemble the comparison sheets from part-delivery-shots.cjs using ImageMagick."""
+"""Arrange fresh delivery and part-view fixture captures in one sheet per browser and width."""
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-font = "/System/Library/Fonts/Supplemental/Arial.ttf" if sys.platform == "darwin" else "DejaVu-Sans"
-photos, destination = map(Path, sys.argv[1:])
+delivery, surface, destination = map(Path, sys.argv[1:])
 destination.mkdir(parents=True, exist_ok=True)
-pairs = [
-    (("row", "Selected entry"), ("received", "After hand-over")),
-    (("flow", "Flow step"), ("closed-section", "Closed section")),
-    (("different", "Changed picture source"), ("matches", "Source matches again")),
-    (("closed-files", "Files after a stop"), ("open-files", "Files and their authors")),
-    (("placed", "After mapping the files"), ("question", "Plan question")),
-]
+font = "/System/Library/Fonts/Supplemental/Arial.ttf" if sys.platform == "darwin" else "DejaVu-Sans"
+ground, text = "#121317", "#f2f2f3"
 
 
 def render(*args):
     subprocess.run(["magick", *map(str, args)], check=True)
 
 
+def sheet(engine, width, index, folder):
+    column = min(width, 880)
+    prefix = f"{engine}-{width}-"
+
+    def photo(name):
+        return (delivery if (delivery / (prefix + name + ".png")).exists() else surface) / (prefix + name + ".png")
+
+    def stack(name, *files, horizontal=False):
+        image = folder / (name + ".png")
+        render(*files, "-background", ground, "-gravity", "northwest", "+append" if horizontal else "-append", image)
+        return image
+
+    def tile(label, file):
+        image = folder / (label + ".png")
+        render(file, "-resize", f"{column}x>", "-background", ground, "-gravity", "northwest",
+               "-extent", f"{column}x", "-splice", "0x26", "-font", font, "-pointsize", "15",
+               "-fill", text, "-annotate", "+0+4", label, "-bordercolor", ground, "-border", "10x6", image)
+        return image
+
+    def fields(where):
+        rows = [stack(where + a + b, photo(f"{where}-{a}"), photo(f"{where}-{b}"), horizontal=True)
+                for a, b in [("diamond", "box"), ("ellipse", "text")]]
+        return stack(where, *rows)
+
+    left = [
+        ("Flow", photo("flow")),
+        ("Selected step", photo("selected")),
+        ("Same step after hand-over", photo("received")),
+        ("Add between steps", photo("arrow-section")),
+        ("New step and description", photo("insert-step-section")),
+        ("Folded section with two recipients", photo("closed-section")),
+        ("Decisions", photo("decisions")),
+        ("Add between decisions", photo("divider-section")),
+        ("New decision", photo("insert-row-section")),
+    ]
+    right = [
+        ("No part yet", photo("closed-files")),
+        ("Files and writers", photo("open-files")),
+        ("After placing the files", photo("placed")),
+        ("The result differs", photo("different")),
+        ("The source matches again", photo("matches")),
+        ("Plan question", photo("question")),
+        ("Vision", photo("vision-ring")),
+        ("Package", photo("package-ring")),
+        ("Record", photo("record-ring")),
+        ("Drawing fields", fields("pad")),
+        ("Board fields", fields("board")),
+        ("Board dots under the pointer", photo("ink-0")),
+    ]
+    if width == 360:
+        right = left[5:] + right
+        left = left[:5]
+    strips = [stack("col" + str(i), *(tile(label, file) for label, file in cells)) for i, cells in enumerate([left, right])]
+    body = stack("sheet", *strips, horizontal=True)
+    dest = destination / f"pv-join-sheet-{index}.jpg"
+    for quality in [90, 85, 78, 72, 66, 60]:
+        render(body, "-background", ground, "-gravity", "northwest", "-splice", "0x38", "-font", font, "-pointsize", "22",
+               "-fill", text, "-annotate", "+10+6", f"{engine.capitalize()}   {width} px",
+               "-strip", "-quality", quality, dest)
+        if dest.stat().st_size < 300000:
+            return
+    raise ValueError(f"{dest} exceeds 300 kB")
+
+
 with tempfile.TemporaryDirectory() as tmp:
-    folder = Path(tmp)
-    for index, (engine, width) in enumerate(
-        (engine, width) for engine in ("chromium", "webkit") for width in (360, 720, 1180)
-    ):
-        rows = []
-        column = min(width, 820)
-        for row, pair in enumerate(pairs):
-            tiles = []
-            for name, label in pair:
-                photo = photos / f"{engine}-{width}-{name}.png"
-                tile = folder / f"{name}.png"
-                render(photo, "-resize", f"{column}x>", "-background", "#19191d",
-                       "-gravity", "northwest", "-splice", "0x30", "-font", font,
-                       "-pointsize", "15", "-fill", "#f2f2f3", "-annotate", "+5+5", label,
-                       "-extent", f"{column}x", "-bordercolor", "#19191d", "-border", "6x4", tile)
-                tiles.append(tile)
-            strip = folder / f"row-{row}.png"
-            render(*tiles, "-gravity", "northwest", "-background", "#19191d", "+append", strip)
-            rows.append(strip)
-        render(*rows, "-append", "-gravity", "northwest", "-background", "#19191d",
-               "-splice", "0x32", "-font", font, "-pointsize", "19", "-fill", "white",
-               "-annotate", "+10+5", f"{engine.capitalize()}   {width} px", "-quality", "90",
-               destination / f"pv-core-sheet-{index+1}.jpg")
+    for i, (browser, size) in enumerate((e, w) for e in ("chromium", "webkit") for w in (360, 720, 1180)):
+        sheet(browser, size, i + 1, Path(tmp))

@@ -19,6 +19,7 @@ export function DeliveryRings(places: Places) {
   const agents = recipients(places);
   return agents.length ? <span class="delivery-rings">{agents.map(({session, agent}) =>
     <span key={session} role="img" class="delivery-ring" aria-label={waiting(agent)} title={waiting(agent)}>
+      <svg class="delivery-outline" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9.5"/></svg>
       <Glyph agent={agent} size={12}/>
     </span>)}</span> : null;
 }

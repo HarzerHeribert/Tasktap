@@ -1,6 +1,6 @@
 # Tasktap UI craft
 
-Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs. Show what exists and at most one next step. Separate groups with space and hairlines. Use amber only where a terminal waits at an agent’s own prompt.
+Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs. Show what exists and at most one next step. Separate groups with space and hairlines. Use amber for a waiting terminal, a queued plan change or a picture whose source differs.
 
 1. **Rows.** Keep the name and key on one line at every width. Drop the least important column first. Shorten running text with an ellipsis and expose the full text in one interaction. Prose may wrap.
 2. **Space.** Use 4, 8, 12, 16, 24, 32 or 48 px. Leave more space between groups than within them.
@@ -15,7 +15,7 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 11. **Signs.** Show one sign at the thing it describes. Keep one thing moving at a time. A sign paints its mark on the surrounding ground. Give a live process a ten-second row with Undo; the countdown is the only behaviour before ending running work. Confirm discards in their existing dialogs.
 12. **Drawings.** Use the shared 24-unit hand, Prism, to name a tool, show a stage or explain an empty pane once. White light draws what is there; one colour draws what a plan tool makes. Omit empty sections.
 
-**Colour.** The six tool colours are `--tool-flow`, `--tool-states`, `--tool-look`, `--tool-decision`, `--tool-package` and `--tool-challenge`. Together they form `--ramp`. A part’s five-bar stage mark fills as the part advances. A tool colour is never amber or red. Amber marks a terminal that waits at its agent’s prompt, at the terminal and at its session. On the plan, the asks colour draws the dashed ring around an agent awaiting a change and the label on a picture whose source differs. `--arrived` marks what an agent wrote until the person has seen it. Red marks a failure and the key that ends running work or discards work. White keys, selection, focus and the Composer may carry the chromatic lit edge. Ordinary dividers use the neutral line.
+**Colour.** The six tool colours are `--tool-flow`, `--tool-states`, `--tool-look`, `--tool-decision`, `--tool-package` and `--tool-challenge`. Together they form `--ramp`. A part’s five-bar stage mark fills as the part advances. A tool colour is never amber or red. Amber marks a terminal that waits at its agent’s prompt, at the terminal and at its session. On the plan, the asks colour draws the dashed ring around an agent awaiting a change and the label on a picture whose source differs. The ring’s hover hint and accessible name identify the recipient. Folded sections gather one ring per recipient session. `--arrived` marks what an agent wrote until the person has seen it. Red marks a failure and the key that ends running work or discards work. White keys, selection, focus and the Composer may carry the chromatic lit edge. Ordinary dividers use the neutral line.
 
 **Never ask.** No key, row, list, badge or screen asks the person to take, leave, agree, answer, permit or confirm before work goes on, and no key is a step that work waits for. An agent that wants the person’s word asks in its own terminal. The person changes, moves, removes or takes back anything at any time. The countdown with Undo before the person ends running work and the confirmation of a discard are the person’s own actions and stay.
 
@@ -42,7 +42,7 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 | Working | The agent’s own mark breathes while it works, one breath in 2.8 seconds. | Its mark and words stay. |
 | Loading | After 1 second a light crosses the grey lines once. The lines stay until the page arrives. | The lines stay. |
 | Arrived | An agent’s or an outside change lights its place once for 1.6 seconds in the cool end of the ramp. | Its ice-coloured mark stays until the person has seen the change. |
-| NeedsYou | An amber mark stands at a terminal that waits at its agent’s own prompt, and at that terminal’s session, until the prompt is answered in the terminal. Nothing else is amber. | Same. |
+| NeedsYou | An amber mark stands at a terminal that waits at its agent’s own prompt, and at that terminal’s session, until the prompt is answered in the terminal. | Same. |
 | Failed | A red mark, what failed and the next step stay at the failure. | Same. |
 | Refused | The field shakes once for 300 ms, each swing smaller than the last. Its reason stays beside it. | Only the reason. |
 | Done | The key names the outcome. Its check draws itself over 300 ms, with sparks at the press that kept the thing. | The completed check. |

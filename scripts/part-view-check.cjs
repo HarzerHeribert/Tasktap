@@ -131,6 +131,9 @@ async function check(core, temp, browser, engine, width, url, out) {
     if (!out) return;
     const base=path.join(out,engine+'-'+width+'-'+name);
     await page.screenshot({path:base+'.png',scale:'css'});
+    // Keep the connector and both adjoining boxes in the insertion photographs.
+    const tool = ['arrow','insert-step'].includes(name) ? 'flow' : ['divider','insert-row'].includes(name) ? 'decision' : '';
+    if (tool) await page.locator('section[data-tool="'+tool+'"]').screenshot({path:base+'-section.png',animations:'disabled'});
     if (['selected-row','guide','change-row','divider','insert-row'].includes(name)) {
       const section=await page.locator('section[data-tool=decision]').boundingBox();
       const pane=await page.locator('.project-page').boundingBox();

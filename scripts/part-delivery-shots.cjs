@@ -27,7 +27,7 @@ function example(key, name, text, body, writer) {
 
 async function photograph(browser, server, width, screen, out) {
   let publish, snapshot;
-  const page = await visit(browser, server.url, screen, 'normal', scene => {
+  const page = await visit(browser, server.url, screen === 'package-list' ? 'package' : screen, 'normal', scene => {
     const writers = [null,'codex','claude',null];
     const items = scene.plan.items.filter(i => i.element.body.kind !== 'step');
     steps.forEach((name, i) => items.push(example('flow/timer/'+i, name,
@@ -37,6 +37,10 @@ async function photograph(browser, server, width, screen, out) {
     items.push(example('open/cue','Who starts the next cue?','Who starts the next cue?',{kind:'question',at:part},'claude'));
     // Keep each recipient attached to its entry across all of the window’s views.
     items.push(example('look/stand','Stage clock','Keep the clock visible from the stands.',{kind:'look',at:part,tokens:null},'codex'));
+    if (screen === 'package-list') {
+      const first = items.find(i=>i.element.key==='package/timer');
+      items.push({...first,element:{...first.element,key:'package/bell',name:'Build the bell'}});
+    }
     const activity = structuredClone(changed);
     activity.unread['look/stand'] = [claude];
     if (scene.plan.challenges?.length) activity.unread['challenge/'+scene.plan.challenges[0].id] = [codex];
@@ -115,6 +119,8 @@ async function photograph(browser, server, width, screen, out) {
       assert.doesNotMatch(await flow.innerText(),/has not read/);
       const nameBox = await nodes.nth(1).locator('strong').boundingBox(), mark = await ring.boundingBox();
       assert.equal(mark.width,20);
+      const outline = await ring.locator('circle').evaluate(el=>getComputedStyle(el).strokeDasharray);
+      assert.notEqual(outline,'none','The queued agent has a dashed outline');
       assert.ok(mark.x >= nameBox.x+nameBox.width-1);
       await capture('selected',flow);
       const look = section('Screen drawings');
@@ -155,12 +161,35 @@ async function photograph(browser, server, width, screen, out) {
       update({different:[]});
       await face.locator('.picture-difference').waitFor({state:'detached'});
       await capture('matches',face);
+
+      const longName = 'Advance to the next rehearsal cue when the music reaches the last bar and the lights are ready';
+      snapshot = {...snapshot,rev:snapshot.rev+1,items:snapshot.items.map(item => item.element.key === step
+        ? {...item,element:{...item.element,name:longName}} : item)};
+      update({unread:{[step]:[claude]}});
+      const longStep = flow.getByTitle(longName,{exact:true});
+      await longStep.waitFor();
+      const fits = await longStep.evaluate(el=>{
+        const name = el.querySelector('strong'), mark = el.querySelector('.delivery-ring').getBoundingClientRect();
+        return name.scrollWidth > name.clientWidth && name.getBoundingClientRect().right <= mark.left
+          && mark.right <= el.getBoundingClientRect().right;
+      });
+      assert.ok(fits,'A long step keeps its full title and makes room for its ring');
     } else {
-      const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name',record:'.record-row'}[screen];
+      const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-row'}[screen];
       await page.locator(target).first().waitFor();
       const slots = page.locator(target+' > .entry-end');
       await count(slots, screen === 'record' ? 2 : 1);
-      await capture(screen+'-ring',slots.filter({has:page.locator('.delivery-ring')}).first().locator('..'));
+      if (screen.startsWith('package')) await count(page.locator('.package-browser'),1);
+      const marked = slots.filter({has:page.locator('.delivery-ring')});
+      const targetRow = screen === 'record' ? marked.last().locator('..') : marked.first().locator('..');
+      if (screen === 'record') {
+        const mark = targetRow.locator('.delivery-ring');
+        await mark.hover();
+        const undo = targetRow.locator('..').getByRole('button',{name:/Take back/});
+        const key = await undo.boundingBox(), ring = await mark.boundingBox();
+        assert.ok(key && key.x+key.width<=ring.x,'Take back leaves the delivery hint reachable');
+      }
+      await capture(screen+'-ring',screen==='record' ? targetRow.locator('..') : targetRow);
     }
     assert.deepEqual(page.errors,[]);
   } finally {await page.context().close();}
@@ -176,7 +205,7 @@ async function main() {
       const browser = await engine.launch();
       try {
         for (const width of [360,720,1180]) {
-          for(const screen of ['part','board','vision','package','record']) await photograph(browser,server,width,screen,out);
+          for(const screen of ['part','board','vision','package','package-list','package-return','record']) await photograph(browser,server,width,screen,out);
           console.log(engine.name(),width,'delivery, hand-over, stop outcomes and question passed');
         }
       } finally {await browser.close();}

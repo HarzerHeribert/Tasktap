@@ -1416,7 +1416,7 @@ export function ProjectBoard(props: Props) {
               )}
               {edit?.item.key === i.key && writing(i)}
               {failure?.card === i.key && <BoardFailure key={failure.n} error={failure.error} place="card" />}
-              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && !(body?.kind === 'shape' && lineShape(body.shape)) && !(entry && opened(i)) && (
+              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && !i.title && !(body?.kind === 'shape' && lineShape(body.shape)) && !(entry && opened(i)) && (
                 <Handles id={i.key} box={box(i)} edit={connections} />
               )}
             </div>

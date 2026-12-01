@@ -116,5 +116,9 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
   Checks that open a part whose real plan has steps or states now land on its canvas, not on the List
   (`part-view-check`, `entries-check`, `tools-check`, `flow-check`, `packages-check` if they open such a part by a
   double-click): they need `choosePartMode` to List or a click on "List" first. I could not run that lane here.
+- Checks rewritten to the design without an answer field or a stage mark in the part's heading: `plan-control-check`
+  (a settled point's "Reopen point" against a resolution changed underneath), `rows-check` (the heading's switch),
+  `challenge-check`, `part-view-check` and `tools-check` (as above). Scripts outside the lanes still describe the
+  answer field and were left alone: `join-surface-check`, `points-sheets`, `join-4-native`, `challenge-signed-native`.
 - The real service's `canvases` drive everything; the page fixture (`scripts/part-canvas-fixture.cjs`) imitates its
   shapes from `docs/build/same-page.md`.

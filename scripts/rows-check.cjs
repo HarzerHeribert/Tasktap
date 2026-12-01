@@ -92,7 +92,8 @@ async function check(browser, url) {
     assert.match(await timer.locator('svg[aria-label]').getAttribute('aria-label'), /tested no, building yes, built no/);
     // A press selects a part's row; a double press opens its part view.
     await timer.locator('[data-column=Open]').dblclick();
-    await page.locator('.part-heading .part-stage').waitFor();
+    // “Same page”: the part's heading carries no stage mark; it offers its Canvas and its List.
+    await page.locator('.part-heading .part-view-switch').waitFor();
     const chip = page.locator('.board-task-chip');
     for (const width of [360, 768, 1280]) {
       await page.setViewportSize({ width, height: 760 });

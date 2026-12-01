@@ -6,7 +6,7 @@ import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
 import { planFor, boardOf } from './plan-reader.ts';
 import { docks } from './board-pin.tsx';
-import { choosePartMode, pointHolder, scopeOfKey } from './part-canvas.ts';
+import { choosePartMode, partMode, pointHolder, scopeOfKey } from './part-canvas.ts';
 import { selection } from './board-selection.ts';
 
 export type XY = { x: number; y: number };
@@ -301,8 +301,9 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
     el.dataset.ring = glide ? 'glide' : '';
     setTimeout(() => delete el.dataset.ring, duration('--t-arrived') + (glide ? duration('--t-card') : 0));
   };
-  // Another canvas than the one on screen opens at once; the camera then frames the place there.
-  const here = [...boards].some(shown);
+  // Another canvas than the one shown (or about to be shown: the List hands its pane to its board) opens at once; the
+  // camera then frames the place there.
+  const here = scope ? reader.review === scope && partMode(project, reader.page, scope) === 'canvas' : !reader.review;
   if (!glide || !here) point();
   let frames = 0;
   const wait = () => {

@@ -158,15 +158,14 @@ pub fn claude_reading(v: &Value, read: Time) -> Result<Reading, String> {
             },
         });
     }
-    // Further windows of `rate_limits`, such as one per model.
+    // Further windows of `rate_limits` are named after the window they
+    // narrow: `seven_day_opus` is one model's weekly window. Its other keys
+    // (the spend, lists, settings) are no windows, whatever they hold.
     for (key, w) in rl.as_object().into_iter().flatten() {
-        if matches!(key.as_str(), "five_hour" | "seven_day") || !w.is_object() {
-            continue;
-        }
-        if percent_of(w).is_some() {
-            let model = key
-                .trim_start_matches("seven_day_")
-                .trim_start_matches("five_hour_");
+        let model = key
+            .strip_prefix("seven_day_")
+            .or_else(|| key.strip_prefix("five_hour_"));
+        if let Some(model) = model.filter(|_| w.is_object() && percent_of(w).is_some()) {
             push(&mut out, window(LimitKind::Model, model, w, read, source));
         }
     }
@@ -186,14 +185,25 @@ pub fn claude_reading(v: &Value, read: Time) -> Result<Reading, String> {
     }
     for w in list("limits") {
         let kind_text = w.get("kind").and_then(Value::as_str).unwrap_or("");
-        let group = ["group", "scope"]
-            .iter()
-            .find_map(|k| w.get(*k)?.as_str())
-            .filter(|g| !g.is_empty() && !matches!(*g, "account" | "organization" | "global"));
-        let (kind, name) = match (group, kind_named(kind_text)) {
-            (Some(g), _) => (LimitKind::Model, g.to_owned()),
-            (None, Some(k)) => (k, kind_text.to_owned()),
-            (None, None) if !kind_text.is_empty() => (LimitKind::Other, kind_text.to_owned()),
+        // What a limit is narrowed to: a model in `scope.model`, or a
+        // surface in `scope.surface`; an earlier answer named the model in
+        // `scope` or `group` itself. A group that only repeats the window
+        // ("weekly") narrows nothing.
+        let named = |at: &str| {
+            w.pointer(at)
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+        };
+        let model = named("/scope/model/display_name")
+            .or_else(|| named("/scope/model/id"))
+            .or_else(|| named("/scope"))
+            .or_else(|| named("/group").filter(|g| kind_named(g).is_none()))
+            .filter(|g| !matches!(*g, "account" | "organization" | "global"));
+        let (kind, name) = match (model, named("/scope/surface"), kind_named(kind_text)) {
+            (Some(m), _, _) => (LimitKind::Model, m.to_owned()),
+            (None, Some(surface), _) => (LimitKind::Other, surface.to_owned()),
+            (None, None, Some(k)) => (k, kind_text.to_owned()),
+            (None, None, None) if !kind_text.is_empty() => (LimitKind::Other, kind_text.to_owned()),
             _ => continue,
         };
         // `rate_limits` already said the account's own windows.
@@ -207,21 +217,28 @@ pub fn claude_reading(v: &Value, read: Time) -> Result<Reading, String> {
         out.retain(|o| !(o.kind == kind && matches!(o.state, LimitState::Unknown { .. })));
         push(&mut out, window(kind, &name, &w, read, source));
     }
+    // The spend beyond the plan, said once: `spend`, or `extra_usage` in an
+    // earlier answer. Switched off, there is no such limit, whatever share
+    // the answer names beside it.
     for key in ["spend", "extra_usage"] {
-        match v.get(key) {
-            Some(Value::Null) => push(
+        let Some(w) = v.get(key).or_else(|| rl.get(key)) else {
+            continue;
+        };
+        let off = w.is_null()
+            || ["enabled", "is_enabled"]
+                .iter()
+                .any(|k| w.get(*k) == Some(&Value::Bool(false)));
+        if off {
+            push(
                 &mut out,
-                window(LimitKind::Spend, key, &Value::Null, read, source),
-            ),
-            Some(w) if w.get("is_enabled") == Some(&Value::Bool(false)) => push(
-                &mut out,
-                window(LimitKind::Spend, key, &Value::Null, read, source),
-            ),
-            Some(w) if percent_of(w).is_some() => {
-                push(&mut out, window(LimitKind::Spend, key, w, read, source))
-            }
-            _ => {}
+                window(LimitKind::Spend, "spend", &Value::Null, read, source),
+            );
+        } else if percent_of(w).is_some() {
+            push(&mut out, window(LimitKind::Spend, "spend", w, read, source));
+        } else {
+            continue;
         }
+        break;
     }
     Ok(Reading {
         plan: v["subscription_type"].as_str().map(str::to_owned),
@@ -280,6 +297,58 @@ mod tests {
 
     fn t(ms: u64) -> Time {
         Time::new(ms).unwrap()
+    }
+
+    /// The shape Claude Code 2.1.333 answered with on a Max plan on
+    /// 2 December 2026 (figures changed): no five-hour window, the spend
+    /// switched off inside `rate_limits`, and one model's weekly window said
+    /// twice, in `limits` under the group "weekly" and in `model_scoped`.
+    #[test]
+    fn the_answer_of_a_max_plan_reads_as_three_windows_and_no_spend() {
+        let answer = json!({
+            "subscription_type": "max",
+            "rate_limits_available": true,
+            "rate_limits": {
+                "five_hour": null,
+                "seven_day": {"utilization": 25, "utilization_precise": 24.8, "resets_at": "2026-12-07T22:00:00.521494+00:00", "limit_dollars": null},
+                "seven_day_opus": null,
+                "seven_day_sonnet": null,
+                "pace": null,
+                "extra_usage": {"is_enabled": false, "utilization": null, "user_disabled": true},
+                "limits": [
+                    {"kind": "weekly_all", "group": "weekly", "percent": 25, "percent_precise": 24.8, "resets_at": "2026-12-07T22:00:00.521494+00:00", "scope": null, "is_active": true},
+                    {"kind": "weekly_scoped", "group": "weekly", "percent": 17, "percent_precise": 17, "resets_at": "2026-12-07T22:00:00.521661+00:00",
+                     "scope": {"model": {"id": null, "display_name": "Fable"}, "surface": null}, "is_active": false}
+                ],
+                "spend": {"used": {"amount_minor": 0, "currency": "USD"}, "limit": null, "percent": 0, "enabled": false},
+                "seven_day_breakdown": {"rows": [{"key": "claude_code", "percent": 100, "percent_of_limit": 25}]},
+                "weekly_scoped_shares": [{"limit_index": 1, "used_percent_of_weekly": 8}],
+                "model_scoped": [{"display_name": "Fable", "utilization": 17, "resets_at": "2026-12-07T22:00:00.521661+00:00"}]
+            }
+        });
+        let r = claude_reading(&answer, t(5)).unwrap();
+        let said: Vec<_> = r
+            .windows
+            .iter()
+            .map(|w| {
+                let share = match &w.state {
+                    LimitState::Used { percent, .. } => format!("{percent}"),
+                    LimitState::Absent => "absent".into(),
+                    LimitState::Unknown { .. } => "unknown".into(),
+                };
+                (w.kind, w.name.as_str(), share)
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (LimitKind::FiveHour, "five_hour", "absent".to_owned()),
+                (LimitKind::Weekly, "seven_day", "24.8".to_owned()),
+                (LimitKind::Model, "Fable", "17".to_owned()),
+                (LimitKind::Spend, "spend", "absent".to_owned()),
+            ]
+        );
+        assert_eq!((r.plan.as_deref(), r.limited), (Some("max"), Some(true)));
     }
 
     #[test]

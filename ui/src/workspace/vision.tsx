@@ -9,6 +9,7 @@ import { Drawing } from '../drawings/index.tsx';
 import { Refused } from '../signs/index.tsx';
 import { changePlan, planFor, write, writePlan } from './plan-reader.ts';
 import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
+import { Foretold, foretell, setEarlier } from './outcome.tsx';
 
 const fields = [
   ['purpose', 'Purpose'],
@@ -33,6 +34,19 @@ function matchesLine(item: PlanElement | undefined, saved: SavedLine) {
   return item?.text === saved.after.text && item.name === saved.after.name && JSON.stringify(item.pictures) === JSON.stringify(saved.after.pictures);
 }
 const plain = ({ author: _author, ...element }: PlanElement): PlanElement => element;
+/** The way back on a line of the person's own: it names the line and what the press does to it. While it stands, the
+ *  earlier words wait unseen under the line; while the pointer or the keyboard is on it they stand in its place, or
+ *  the line shows as about to go when the person had added it. */
+function GoBackKey({ project, at, label, before, busy, restore }: { project: string; at: string; label: string; before?: string; busy: boolean; restore: () => void }) {
+  useEffect(() => {
+    setEarlier(project, at, before);
+    return () => setEarlier(project, at, undefined);
+  }, [project, at, before]);
+  return <button type="button" class="btn" disabled={busy} data-outcome-key={before === undefined ? 'leaves' : 'returns'}
+    title={before === undefined ? 'Removes your ' + label + ' line' : 'Brings back “' + before + '”'}
+    {...foretell(() => [[at, before === undefined ? 'leaves' : 'returns']], (key) => (before === undefined ? [key.closest('.vision-line')!] : []))}
+    onClick={e => { e.stopPropagation(); restore(); }}>{before === undefined ? 'Remove your ' + label + ' line' : 'Undo your change to ' + label}</button>;
+}
 /** A line on the purpose card, one piece per word (a word carries the space before it), so that a line too long for
  *  the card ends in an ellipsis after its last whole word (vision-build.css). */
 function CardWords({ text }: { text: string }) {
@@ -102,7 +116,7 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
       const text = element?.text ?? '';
       const editing = edit?.element.key === key;
       const newWrite = reader.newWrites(key).at(-1) ?? fresh?.get(key);
-      const words = card && text ? <CardWords text={text}/> : <span>{text || '—'}</span>;
+      const words = <Foretold project={page.project_id} at={key}>{card && text ? <CardWords text={text}/> : <span>{text || '—'}</span>}</Foretold>;
       return <div class="vision-line" key={key} data-vision={key}>
         <span class="vision-label">{card && key === 'purpose' && <Drawing name="board"/>}{label}</span>
         {editing ? <div class="vision-edit" onPointerDown={e => e.stopPropagation()} onKeyDown={e => {
@@ -136,7 +150,7 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
           <TakeBackKey project={page.project_id} write={newWrite} name={label}/>
           <WhatChanged project={page.project_id} write={newWrite} now={text}/>
         </span>}
-        {interactive && !editing && !newWrite && matches && <button class="btn" disabled={busy} title={'Restore ' + label} onClick={e => { e.stopPropagation(); void restore(); }}>Go back</button>}
+        {interactive && !editing && !newWrite && matches && <GoBackKey project={page.project_id} at={key} label={label} before={undo.before?.text} busy={busy} restore={() => void restore()}/>}
       </div>;
     })}
     {!edit && error && <Refused>{error}</Refused>}

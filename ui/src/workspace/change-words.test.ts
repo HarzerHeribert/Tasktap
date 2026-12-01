@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BoardItem, PlanElement } from '../../../core/proto/protocol.ts';
-import { changeAt, changeStatement, wordDiff } from './change-words.ts';
+import { boardStepWords, changeAt, changeStatement, wayBackWords, wordDiff } from './change-words.ts';
+import type { PlanPage } from '../../../core/proto/protocol.ts';
 
 const EARLIER = 'Keep the remaining scene time visible to the stage manager and the cast from every seat in the hall, even when the lights go down.';
 const LATER = 'Keep the remaining scene time visible to the stage manager and the cast from every row in the hall, even when the lights go down.';
@@ -52,4 +53,23 @@ test('an added entry is named added', () => {
   const change = changeAt([block('parts.md', null)], { sentence: LATER, element: part(LATER) });
   assert.equal(change.added, true);
   assert.equal(changeStatement('Claude Code', 'part', change), 'Claude Code added this part');
+});
+
+// The board's own Undo and Redo, and the person's way back on a plan entry, name their thing and their outcome.
+const note = (key: string, x: number, says = 'Bring the bell forward.'): BoardItem => ({ key, x, y: 0, part: null, pin: { says, agent: null, body: { kind: 'note', words: says } } });
+const card = (x: number): BoardItem => ({ key: 'part/timer', x, y: 0, part: null, pin: null });
+const page = { items: [{ agreement: 'unagreed', element: part(EARLIER) }], board: [card(0), note('pin/a', 0), note('pin/b', 40)] } as unknown as PlanPage;
+test('a board edit names its thing and what its undo and redo do', () => {
+  assert.deepEqual(boardStepWords(page, [card(24)], []), { undo: 'Move Rehearsal timer back', redo: 'Move Rehearsal timer again', undoes: [['part/timer', 'returns']], redoes: [['part/timer', 'returns']] });
+  assert.deepEqual(boardStepWords(page, [note('pin/a', 10), note('pin/b', 50)], []).undo, 'Move 2 notes back');
+  assert.deepEqual(boardStepWords(page, [note('pin/c', 0)], []), { undo: 'Remove the note', redo: 'Add the note again', undoes: [['pin/c', 'leaves']], redoes: [] });
+  assert.deepEqual(boardStepWords(page, [], ['pin/a']), { undo: 'Put back the note', redo: 'Remove the note again', undoes: [], redoes: [['pin/a', 'leaves']] });
+  assert.deepEqual(boardStepWords(page, [note('pin/a', 0, 'Bring the bell forward by two seconds.')], []).undo, 'Undo your change to the note');
+  assert.deepEqual(boardStepWords(page, [note('pin/c', 0), card(24)], []).undo, 'Undo your change to 2 things');
+});
+test('the person\'s way back on a plan entry names the entry and what the press does', () => {
+  const was = part(EARLIER), now = part(LATER);
+  assert.deepEqual(wayBackWords('part', was, now), { label: 'Undo your change to the part', outcome: [['part/timer', 'returns']] });
+  assert.deepEqual(wayBackWords('rule', undefined, { ...now, key: 'decided/x' }), { label: 'Remove the new rule', outcome: [['decided/x', 'leaves']] });
+  assert.deepEqual(wayBackWords('part', was, undefined), { label: 'Put back the part', outcome: [] });
 });

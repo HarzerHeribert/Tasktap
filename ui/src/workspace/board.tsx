@@ -35,6 +35,7 @@ import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGro
 import { Badges, BoardFace, BoardName, EntryPanel, GroupBlock, GroupLabelView, MOCK_CAP, TitleFace } from './part-canvas.tsx';
 import { SET_ASIDE } from './challenges.tsx';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
+import { boardStepWords } from './change-words.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
 import { PartGlance } from './part-face.tsx';
 import { planFor, boardOf, changeChallenge, writePlan } from './plan-reader.ts';
@@ -340,7 +341,7 @@ export function ProjectBoard(props: Props) {
     busy.current = true;
     try {
       const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
-      history.remember(result.action_id, selected, put.map(item => item.key));
+      history.remember(result.action_id, selected, put.map(item => item.key), boardStepWords(page, put, remove, plan));
       setFailure(undefined);
       return result;
     } finally {
@@ -669,7 +670,7 @@ export function ProjectBoard(props: Props) {
       e.preventDefault();
       // A plan entry's Go back, while it stands at the lower left, is the latest edit: ⌘Z takes it first.
       const standing = standingOffer(project);
-      if (!e.shiftKey && standing?.label === 'Go back') return void standing.run();
+      if (!e.shiftKey && standing?.plan) return void standing.run();
       connections.undo(e.shiftKey);
       return;
     }

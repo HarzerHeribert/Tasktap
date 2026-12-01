@@ -51,7 +51,7 @@
    from under the head's mark turns into each line at its first line of words. */
 .record-run-lines>.fold-lines{padding-inline-start:var(--sp5)}
 .record-run-lines .record-line::before{content:"";position:absolute;left:calc(var(--sp3) - var(--sp5));top:-1px;width:calc(var(--sp3) - 2px);height:18px;
-  border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);border-bottom-left-radius:6px;pointer-events:none}
+  border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);border-bottom-left-radius:var(--r-tree);pointer-events:none}
 .record-run-lines .record-line:not(:last-child)::after{content:"";position:absolute;left:calc(var(--sp3) - var(--sp5));top:-1px;bottom:-1px;
   border-left:1px solid var(--line2);pointer-events:none}
 .record-more .record-action{grid-column:2;color:var(--fg2)}

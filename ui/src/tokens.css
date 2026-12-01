@@ -151,6 +151,7 @@
   --part-section-space:28px; --flow-detail-space:14px;
   --hairline:1px; --optical-inset:2px;
   --r-tick:1px; --r-small:2px; --r-round:50%;
+  --r-tree:6px;  /* the elbow of a tree line that hangs detail under its row (Depth by rank) */
   --r-in:calc(var(--r4) - var(--sp3)); /* a control standing 12 px inside that surface */
   /* icons: one owned set on a 16 px grid, and one weight: every stroke of an icon and of an agent's ring is this wide on
      the screen whatever size it is shown at (parts.css), which is the weight of the text beside it at each text size */
@@ -170,6 +171,8 @@
   --t-cheer:700ms;     /* the light after an action that worked */
   --t-play:1200ms;     /* a tool's drawing, once */
   --t-step:70ms;       /* between two things that arrive together */
+  --t-line:50ms;       /* between the lines of a fold as it opens (Depth by rank) */
+  --t-part:80ms;       /* between the parts of an opened entry as they arrive (Depth by rank) */
   --t-ambient:12s; --ambient:1;
   --t-working:2800ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1100ms; --t-spinner:800ms;
   --t-arrived:1600ms; --t-feedback:300ms;

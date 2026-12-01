@@ -79,7 +79,7 @@ kbd .i{width:12px;height:12px}
 .key:hover{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sheen-main-hover)}
 .key:active{background:var(--sheen-main-down);box-shadow:var(--depth-main-down);transform:scale(var(--press-scale))}
 .key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none;transform:none}
-@media (prefers-reduced-motion:no-preference){.key{transition:transform var(--t-switch) var(--ease),box-shadow var(--t-switch) var(--ease)}}
+@media (prefers-reduced-motion:no-preference){.key{transition:transform var(--t-switch) var(--ease)}}
 .key[aria-busy]{pointer-events:none}
 .lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
 /* Quiet: every other control. Text, with a fill only under the pointer, deeper while pressed. An answer is a cap and

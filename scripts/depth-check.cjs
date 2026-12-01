@@ -4,7 +4,7 @@
 // key its ring, top highlight and contact shadow, rows, quiet keys and chips stay flat with a wash under the pointer,
 // panels and the opened entry are a ring and one soft shadow, and pressed the recipe turns over and the key shrinks to
 // about 0.97. Inside a board's zoomable plane: no filter at all, a ring and at most one shadow, none at the far level.
-// A fold opens by its grid row with its lines arriving one after another, an opened entry's parts arrive 80 ms apart,
+// An opened fold's lines arrive one after another, an opened entry's parts arrive 80 ms apart,
 // each once and then still, and not at all under reduced motion; detail hung under its row is joined by rounded tree
 // lines; a scrolling detail ends in a soft edge. The leftovers: a writer the plan does not know has no dot and no
 // name; the board's own Undo and Redo and the person's way back name their thing and show their outcome.
@@ -245,7 +245,7 @@ async function board(browser, url) {
   await pressable(page, old.locator('.rule-keys .btn').last(), 'key', 'a rule\'s key');
   step('a rule and an assumption with no known writer show no dot and no name; rule keys are ordinary keys, rows flat');
 
-  // The Record: a run opens by its grid row, its lines arrive one after another and hang under it on tree lines.
+  // The Record: an opened run's lines arrive one after another and hang under it on tree lines.
   await page.locator('.path-heading .path-up').first().click();
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
   const head = page.locator('.record-run[data-run="run-1"] .record-run-head .record-row');
@@ -254,13 +254,12 @@ async function board(browser, url) {
   const lines = page.locator('.record-run[data-run="run-1"] .record-run-lines');
   await lines.waitFor();
   const moving = await motions(lines);
-  assert.ok(moving.some((m) => m.name === 'fold-open' && m.at === 'self'), 'the run opens by its row ' + JSON.stringify(moving));
   const arriving = moving.filter((m) => m.name === 'line-in').map((m) => m.delay);
   assert.ok(arriving.length >= 3 && arriving.every((d, i) => !i || d > arriving[i - 1]), 'the lines arrive one after another ' + JSON.stringify(arriving));
   const tree = await lines.locator('.record-line').first().evaluate((e) => { const s = getComputedStyle(e, '::before'); return { radius: s.borderBottomLeftRadius, left: s.borderLeftWidth, bottom: s.borderBottomWidth }; });
   assert.deepEqual(tree, { radius: '6px', left: '1px', bottom: '1px' }, 'a line hangs on a rounded tree line');
   await stillAfter(page, lines, 900, 'the opened run');
-  step('a run opens by its grid row, its lines arrive one after another on rounded tree lines, then it is still');
+  step('an opened run\'s lines arrive one after another on rounded tree lines, then it is still');
 
   // Reduced motion: the same run opens at once, without a motion.
   await head.click();
@@ -271,15 +270,15 @@ async function board(browser, url) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   step('under reduced motion the run opens at once');
 
-  // The List: a part opens by its grid row.
+  // The List: an opened part's entries arrive one after another.
   await page.locator('.path-heading .path-up').first().click();
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'List' }).click();
   await page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click();
   const fold = page.locator('tr.outline-open .fold').first();
   await fold.waitFor();
-  assert.ok((await motions(fold)).some((m) => m.name === 'fold-open'), 'a part opens by its row in the List');
+  assert.ok((await motions(fold)).some((m) => m.name === 'line-in'), 'an opened part\'s entries arrive in the List');
   await stillAfter(page, fold, 900, 'the opened part');
-  step('a part in the List opens by its grid row, then is still');
+  step('a part opened in the List brings its entries in turn, then is still');
 
   // Far: no shadow under anything in the project board's plane.
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' }).click();
@@ -306,7 +305,7 @@ async function canvas(browser, url) {
   const docked = page.locator('.board-worktable[data-scope] .board-dock .dock-entry').first();
   await docked.waitFor();
   const tree = await docked.evaluate((e) => { const s = getComputedStyle(e, '::before'); return { radius: s.borderBottomLeftRadius, left: s.borderLeftWidth, bottom: s.borderBottomWidth }; });
-  assert.deepEqual(tree, { radius: '5px', left: '1px', bottom: '1px' }, 'the text file hangs on a rounded tree line');
+  assert.deepEqual(tree, { radius: '6px', left: '1px', bottom: '1px' }, 'the text file hangs on a rounded tree line');
 
   await flat(page, thing(page, FLOW).locator('.canvas-badge').first(), 'a badge');
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();

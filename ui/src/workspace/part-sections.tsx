@@ -1,3 +1,4 @@
+import { nextFrame } from '../frame.ts';
 import { DeliveryRings } from './delivery.tsx';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
@@ -46,9 +47,10 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
     // Turning the arrows changes the grid's height. Only its width determines the tracks.
     const measure = () => setColumns(getComputedStyle(grid).gridTemplateColumns.split(' ').length);
     measure();
-    const observer = new ResizeObserver(measure);
+    // The columns are drawn from the next frame: a write during the delivery could resize what is observed.
+    const measured = nextFrame(measure), observer = new ResizeObserver(measured);
     observer.observe(ruler);
-    return () => observer.disconnect();
+    return () => (observer.disconnect(), measured.cancel());
   }, []);
   const cells: (PlanElement | null)[] = [...steps];
   if (nameField && !editingKey) cells.splice(after ? steps.findIndex(e => e.key === after) + 1 : 0, 0, null);

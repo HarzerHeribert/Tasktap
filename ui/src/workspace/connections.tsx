@@ -1,5 +1,6 @@
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
 import type { ComponentChildren } from 'preact';
+import { nextFrame } from '../frame.ts';
 import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
 import { agentName } from '../page.ts';
@@ -587,12 +588,14 @@ export function ConnectionKeys({
       plane.dispatchEvent(new Event('connectionkeys'));
     };
     update();
-    const resize = new ResizeObserver(update);
+    // The keys are observed and their place can change their width: the place is written in the next frame.
+    const updated = nextFrame(update), resize = new ResizeObserver(updated);
     resize.observe(board);
     resize.observe(keys);
     board.addEventListener('boardview', update);
     return () => {
       resize.disconnect();
+      updated.cancel();
       board.removeEventListener('boardview', update);
       requestAnimationFrame(() => plane.dispatchEvent(new Event('connectionkeys')));
     };

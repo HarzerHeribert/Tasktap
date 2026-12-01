@@ -1,3 +1,4 @@
+import { nextFrame } from '../frame.ts';
 import { Failed, Loading } from '../signs/index.tsx';
 // Settings: one sheet, its sections listed at its left, one section shown at a time, each on its numbered key. The
 // sections are what a person comes here to do, the most frequent and the most consequential first: what happens to a
@@ -304,10 +305,12 @@ export function Settings({ at: requested }: { at: Section }) {
       orient(getComputedStyle(el).flexDirection === 'row');
       el.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest', inline:'nearest'});
     };
-    const observer = new ResizeObserver(sync);
+    // Turning the list sideways redraws the open section, which can resize elements it holds that are observed too: it
+    // is written in the next frame.
+    const synced = nextFrame(sync), observer = new ResizeObserver(synced);
     observer.observe(el);
     sync();
-    return () => observer.disconnect();
+    return () => (observer.disconnect(), synced.cancel());
   }, [at]);
   useEffect(() => void loadTerms(), []);
   // The foot's hint belongs to a row of the section shown: gone with it.

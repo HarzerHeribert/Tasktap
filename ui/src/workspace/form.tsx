@@ -10,6 +10,7 @@ import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PrefPatch, Shortcut } from '../../../core/proto/protocol.ts';
 import { heldNow, isModifier, keyName, pressed, recorder } from '../keys.ts';
+import { nextFrame } from '../frame.ts';
 import { usePicker } from '../picker.ts';
 import { I, Key } from '../ui.tsx';
 import './form.css';
@@ -108,11 +109,13 @@ export function Choice<T extends string | number | boolean>({ name, value, all, 
       if (width > cell.clientWidth + 0.5) cramped.add(me); else cramped.delete(me);
       if (drawn.current !== cramped.size > 0) redraw();
     };
-    const watch = new ResizeObserver(fit);
+    // The width the choices are given and the chip that replaces them change what the observed cell holds: both are
+    // written in the next frame.
+    const fitted = nextFrame(fit), watch = new ResizeObserver(fitted);
     watch.observe(cell);
     watch.observe(row);
     fit();
-    return () => { watch.disconnect(); cramped.delete(me); };
+    return () => { watch.disconnect(); fitted.cancel(); cramped.delete(me); };
   }, [settings, many]);
   const compact = settings && all.length > 1 && (many || cramped.size > 0);
   const arrows = (e: KeyboardEvent) => {

@@ -2,6 +2,7 @@
 // releases its files and strings as soon as the event returns.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardAction, BoardItem, PlanEdit, PlanPage } from '../../../core/proto/protocol.ts';
+import { nextFrame } from '../frame.ts';
 import { Loading } from '../signs/index.tsx';
 import { BoardFailure, boardError } from './board-failure.tsx';
 import { CallError, uuid7 } from '../client.ts';
@@ -188,12 +189,14 @@ export function useBoardHands(
       el.style.top = chosen.y + 'px';
     };
     place();
-    const size = new ResizeObserver(place);
+    // The label is observed and its place can change its width: the place is written in the next frame.
+    const placed = nextFrame(place), size = new ResizeObserver(placed);
     size.observe(el);
     size.observe(port);
     port.addEventListener('boardview', place);
     return () => {
       size.disconnect();
+      placed.cancel();
       port.removeEventListener('boardview', place);
     };
   }, [at]);

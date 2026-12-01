@@ -1,3 +1,4 @@
+import { nextFrame } from '../frame.ts';
 import { Usage, useUsage } from './usage.tsx';
 import { Failed, Loading, Refused } from '../signs/index.tsx';
 // Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
@@ -187,9 +188,10 @@ export function AgentsPane() {
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
-    const watch = new ResizeObserver(mark);
+    // The marks change the lines' height, and the list is the observed element: they are written in the next frame.
+    const marked = nextFrame(mark), watch = new ResizeObserver(marked);
     watch.observe(el);
-    return () => watch.disconnect();
+    return () => (watch.disconnect(), marked.cancel());
   }, [!!list.current]);
   useLayoutEffect(() => {
     if (form === null && returnTo.current) {

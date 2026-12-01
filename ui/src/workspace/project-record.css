@@ -42,7 +42,7 @@
    and a chevron. Opened, its first lines stand indented under it, each with its own key. */
 .record-when{grid-column:3/span 2;display:inline-flex;align-items:center;justify-content:flex-start;gap:var(--sp2);min-width:0;white-space:nowrap}
 .record-when time{min-width:0}
-.record-chevron{display:inline-block;flex:none;width:6px;height:6px;margin-inline:var(--sp1);border-right:1.5px solid var(--fg2);border-bottom:1.5px solid var(--fg2);transform:rotate(-45deg);transition:transform var(--t-switch,120ms) var(--ease,ease)}
+.record-chevron{display:inline-block;flex:none;width:6px;height:6px;margin-inline:var(--sp1);border-right:1.5px solid var(--fg2);border-bottom:1.5px solid var(--fg2);transform:rotate(-45deg);transition:transform var(--t-switch) var(--ease)}
 .record-run-head [aria-expanded=true] .record-chevron{transform:rotate(45deg) translate(-1px,-1px)}
 .record-run-lines{margin-inline-start:var(--sp5)}
 .record-more .record-action{grid-column:2;color:var(--fg2)}

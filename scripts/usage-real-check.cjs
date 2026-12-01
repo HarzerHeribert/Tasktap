@@ -30,9 +30,11 @@ function build(fixtures) {
   return binary.executable;
 }
 
-async function service(exe, data, homeFolder) {
+// A normal build knows no `--idle-ms` (only a build with the test fixtures does); it stays up while this script is
+// connected, which is all the live reading needs.
+async function service(exe, data, homeFolder, fixtures = true) {
   fs.mkdirSync(data, { recursive: true });
-  const child = spawn(exe, ['serve', '--data', data, '--idle-ms', '600000'], {
+  const child = spawn(exe, ['serve', '--data', data, ...(fixtures ? ['--idle-ms', '600000'] : [])], {
     env: { ...process.env, HOME: homeFolder, USERPROFILE: homeFolder },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -189,7 +191,7 @@ async function realData(temp) {
 
 async function liveLimits(temp) {
   const exe = build(false);
-  const core = await service(exe, path.join(temp, 'dl'), home);
+  const core = await service(exe, path.join(temp, 'dl'), home, false);
   try {
     await core.call('usage.read', { day: null, zone, refresh: true });
     for (let i = 0; i < 200; i += 1) {

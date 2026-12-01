@@ -321,7 +321,13 @@ export type BoardHistory = { project_id: ProjectId, action_id: BoardId, directio
  */
 export type BoardId = string;
 
-export type BoardItem = { key: string, x: number, y: number, part: string | null, pin: BoardPin | null, };
+export type BoardItem = { key: string, x: number, y: number, part: string | null,
+/**
+ * “Board order”, D2: the person dragged this entry to its place. A pin or note
+ * with a part and without this mark is drawn docked under its part's card; only
+ * a place the person made is drawn free. Writes by agents and helpers clear it.
+ */
+by_person?: boolean, pin: BoardPin | null, };
 
 export type BoardPin = {
 /**

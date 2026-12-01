@@ -1743,6 +1743,7 @@ mod review_tests {
                 part: None,
                 x: 0,
                 y: 0,
+                by_person: None,
                 pin: Some(BoardPin {
                     author: Some(PlanAuthor::Person),
                     placed_by_person: Some(true),

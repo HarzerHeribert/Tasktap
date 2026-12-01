@@ -1118,6 +1118,7 @@ fn shapes_put_through_the_board_edit_are_read_as_sentences() {
         x: at.0,
         y: at.1,
         part: None,
+        by_person: None,
         pin: Some(BoardPin {
             author: None,
             placed_by_person: None,
@@ -1179,6 +1180,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         x: 612,
         y: 318,
         part: Some("part/core".into()),
+        by_person: None,
         pin: Some(BoardPin {
             author: None,
             placed_by_person: None,
@@ -1602,6 +1604,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
             x: 20,
             y: 30,
             part: Some("part/missing".into()),
+            by_person: None,
             pin: Some(BoardPin {
                 author: None,
                 placed_by_person: None,
@@ -1707,6 +1710,7 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         x: 0,
         y: 0,
         part: None,
+        by_person: None,
         pin: Some(BoardPin {
             author: None,
             placed_by_person: Some(true),
@@ -1866,6 +1870,7 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
         x: 10,
         y: 20,
         part: None,
+        by_person: None,
         pin: Some(BoardPin {
             author: None,
             says: "Clock".into(),

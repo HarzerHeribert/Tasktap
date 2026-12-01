@@ -231,6 +231,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                 x,
                 y,
                 part: None,
+                by_person: None,
                 pin: None,
             }
         })
@@ -868,6 +869,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                 x: 12,
                 y: 16,
                 part: Some(key.into()),
+                by_person: None,
                 pin: Some(BoardPin {
                     author: Some(PlanAuthor::Agent {
                         agent: "codex".into(),

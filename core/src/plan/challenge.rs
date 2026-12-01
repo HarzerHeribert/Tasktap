@@ -1235,6 +1235,7 @@ mod tests {
                     part: None,
                     x: 0,
                     y: 0,
+                    by_person: None,
                     pin: Some(BoardPin {
                         author: None,
                         placed_by_person: None,

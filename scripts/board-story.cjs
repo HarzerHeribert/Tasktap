@@ -7,7 +7,9 @@ async function boardStory(ask, until, part, native, capture, state) {
   const evalPage = (fn, ...args) => ask('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
   const readBox = async (selector) =>
     evalPage((sel) => {
-      const r = document.querySelector(sel).getBoundingClientRect();
+      const el = document.querySelector(sel);
+      if (!el) throw Error('Nothing on the board matches ' + sel);
+      const r = el.getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     }, selector);
   const pointer = async (type, x, y, shift = false) =>
@@ -108,8 +110,37 @@ async function boardStory(ask, until, part, native, capture, state) {
       .querySelector('.board-writing')
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
   );
-  await until('!!document.querySelector(".board-thing.note .board-note-words")', 6, 'Saved note');
+  // “Board order”, D2: the note made at the part is a row docked under its card. The person drags it out onto the
+  // board below the card, where it stays as a free entry of the part.
+  const docked = p.replace('data-part', 'data-board-key') + ' [data-dock-key]';
+  await until('document.querySelector(' + JSON.stringify(docked + ' .entry-sentence') + ')?.textContent === "Keep the steep time visible beside the tea name."', 6, 'Saved note');
   await click('.board-fit');
+  await pause(450);
+  const row = await readBox(docked + ' .dock-entry');
+  // The nearest empty place at least 40 px under the card's lower edge with room for the free note.
+  const below = await evalPage((part, entry) => {
+    const card = document.querySelector(part).getBoundingClientRect(),
+      grab = document.querySelector(entry).getBoundingClientRect(),
+      view = document.querySelector('.project-board').getBoundingClientRect(),
+      z = +document.querySelector('.board-plane').dataset.zoom,
+      width = 280 * z, height = 60 * z, margin = 12;
+    const occupied = [...document.querySelectorAll('.board-thing, .tool-tray, .board-zoom[data-shown], .board-foot > *')].map((n) => n.getBoundingClientRect());
+    let best = null, score = Infinity;
+    for (let y = card.bottom + 40 * z; y + height < view.bottom - margin; y += 8)
+      for (let x = view.left + margin; x + width < view.right - margin; x += 8) {
+        if (occupied.some((o) => x < o.right + margin && x + width > o.left - margin && y < o.bottom + margin && y + height > o.top - margin)) continue;
+        const distance = Math.hypot(x - card.left, y - card.bottom);
+        if (distance < score) (score = distance), (best = { x, y });
+      }
+    if (!best) throw Error('No empty place under ' + part);
+    return { x: best.x + grab.width / 2, y: best.y + grab.height / 2 };
+  }, p, docked + ' .dock-entry');
+  await pointer('pointerdown', row.x, row.y);
+  await pointer('pointermove', row.x + (below.x - row.x) / 2, row.y + (below.y - row.y) / 2);
+  await pointer('pointermove', below.x, below.y);
+  await pointer('pointerup', below.x, below.y);
+  const freed = '.board-thing.note[data-owned-by="' + part + '"] .entry-sentence';
+  await until('!!document.querySelector(' + JSON.stringify(freed) + ') && !document.querySelector(' + JSON.stringify(docked) + ')', 6, 'Free note');
   await pause(450);
   const from = await readBox('.board-thing.note'),
     to = await readBox(p);

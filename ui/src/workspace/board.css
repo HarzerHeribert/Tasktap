@@ -250,7 +250,7 @@
   outline: none;
   box-shadow: inset 0 0 0 1px var(--sketch-violet);
 }
-.board-copy, .board-note-words, .board-caption {
+.board-copy, .board-caption {
   overflow-wrap: anywhere;
 }
 .board-copy {
@@ -282,17 +282,8 @@
 .board-thing.purpose .board-card {
   border-left: 3px solid var(--sketch-violet);
 }
-.board-thing.note,
 .board-thing.picture {
   width: 216px;
-}
-.board-thing.note .board-card {
-  padding: var(--sp4);
-}
-.board-note-words {
-  display: block;
-  white-space: pre-wrap;
-  font: var(--f-text);
 }
 .board-caption,
 .board-author {
@@ -304,10 +295,6 @@
   align-items: center;
   gap: var(--sp1);
   margin: 0 0 var(--sp2);
-}
-.board-thing.picture .board-caption,
-.board-thing.picture .board-author {
-  padding: 0 var(--sp3) var(--sp2);
 }
 .board-thing.picture .board-card {
   overflow: hidden;
@@ -329,6 +316,109 @@
 .board-thing.drawing .board-caption {
   display: none;
 }
+/* “Board order”, D1: an entry is its writer's mark, its kind's glyph and its sentence in three columns, at most two
+   lines of it on the board. --entry-lead is where every sentence starts. */
+.project-board { --entry-lead: calc(32px + 2 * var(--sp2)); }
+.entry-line {
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr);
+  column-gap: var(--sp2);
+  align-items: start;
+  font: var(--f-text);
+  color: var(--fg);
+}
+.entry-glyph { display: grid; place-items: center; height: 1lh; }
+.entry-glyph .tool-drawing { width: 16px; height: 16px; }
+.entry-line > .entry-sentence {
+  min-width: 0;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* A free entry's width follows its words up to 280 px. */
+.board-thing.entry { width: max-content; max-width: 280px; }
+.board-thing.entry > .board-card { padding: var(--sp2) var(--sp3); }
+.board-thing.picture .board-card > .entry-line { padding: var(--sp2) var(--sp3); }
+.board-card > .challenge-count,
+.dock-entry > .challenge-count { margin: var(--sp1) 0 0 var(--entry-lead); }
+.board-thing.picture .board-card > .challenge-count { margin: 0 var(--sp3) var(--sp2) calc(var(--sp3) + var(--entry-lead)); }
+/* D2: the pins and notes of a part are flat rows docked under its card, between hairlines, in the card's width. */
+.board-dock {
+  background: var(--bg);
+}
+.dock-row { position: relative; border-bottom: 1px solid var(--line2); }
+.dock-entry,
+.dock-more {
+  display: block;
+  padding: var(--entry-row-pad) var(--sp2) var(--entry-row-pad) var(--sp4);
+  cursor: grab;
+  outline: none;
+}
+.dock-more {
+  display: grid;
+  grid-template-columns: 16px 16px minmax(0, 1fr) auto;
+  column-gap: var(--sp2);
+  align-items: center;
+  font: var(--f-text);
+  color: var(--fg2);
+  cursor: pointer;
+}
+.dock-more > .entry-end { gap: var(--sp1); }
+.dock-entry:hover,
+.dock-more:hover { background: var(--hover); }
+.dock-row.selected > .dock-entry { background: var(--sel); }
+.dock-entry:focus-visible,
+.dock-more:focus-visible { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.dock-entry > .face-art {
+  height: auto;
+  margin: var(--sp2) 0 0 var(--entry-lead);
+  padding: 0;
+  background: transparent;
+}
+.dock-entry > .face-art :is(img, video) { display: block; width: auto; height: auto; max-width: 100%; max-height: 96px; border-radius: var(--r1); }
+.dock-entry > .face-art[data-format="html"] { height: 96px; overflow: hidden; border-radius: var(--r1); }
+.dock-row > .board-writing { display: block; }
+/* A selected entry with more to show opens in place: its line again with the whole sentence, and its detail under the
+   sentence. It lies over what is beneath it on the raised ground and takes no room on the board. */
+.entry-open {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  z-index: var(--layer-row);
+  min-width: 100%;
+  width: max-content;
+  max-width: min(440px, var(--open-room, 440px));
+  padding: var(--entry-row-pad) var(--sp2) var(--sp3) var(--sp4);
+  background: var(--raised);
+  border-radius: var(--r2);
+  box-shadow: var(--floating-edge), var(--floating-shadow);
+  cursor: default;
+}
+.entry-open > .entry-line > .entry-sentence { display: block; overflow: visible; -webkit-line-clamp: none; line-clamp: none; }
+.entry-open > .entry-detail { margin-left: var(--entry-lead); max-width: calc(100% - var(--entry-lead)); max-height: min(320px, max(96px, var(--detail-room, 320px))); }
+/* On a free entry the opened face is the selected card grown: the same edge, the same padding. */
+.board-thing > .entry-open {
+  padding: var(--sp2) var(--sp3) var(--sp3);
+  border: 1px solid var(--sketch-violet);
+  border-radius: var(--r3);
+  box-shadow: inset 0 0 0 1px var(--sketch-violet), var(--floating-shadow);
+}
+.board-thing > .entry-open[data-picture-first] { width: 100%; max-width: none; padding: 0; overflow: hidden; }
+.entry-open[data-picture-first] > .entry-line { padding: var(--sp2) var(--sp3); }
+.entry-open[data-picture-first] > .face-art { height: auto; margin: 0; padding: 0; background: transparent; }
+.entry-open[data-picture-first] > .face-art :is(img, iframe) { display: block; width: 100%; max-height: 148px; }
+.entry-open[data-picture-first] > .face-art[data-format="html"] { height: 128px; }
+.board-thing.holds-selection { z-index: var(--layer-bar); }
+/* A part's dock takes its lower edge: connections start from the card's other three sides. */
+.board-thing:has(> .board-dock) > .connection-handle.bottom { display: none; }
+.board-thing:has(> .entry-open),
+.board-thing:has(.dock-row > .entry-open) { z-index: var(--layer-menu); }
+/* A free entry and its part, joined while either is selected: the connection's line, without a head or label. */
+.board-wires .board-tie { color: var(--fg2); }
 .board-writing,
 .board-feedback input {
   width: 100%;
@@ -505,9 +595,6 @@
 }
 .board-transfer:not(:has([role=status],progress,[role=alert])) { visibility: hidden }
 .board-transfer p { margin: 0; padding: var(--sp2); }
-/* UI rule 6: a link in a note is a 24 px target as wide as its words, and its focus ring keeps the
-   room of the other keys' rings. The padding is given back so the words stay on the note's edge. */
-.board-note-words a { display: block; width: fit-content; max-width: calc(100% + 2 * var(--sp1)); box-sizing: border-box; min-height: var(--ctl-h); line-height: var(--ctl-h); padding-inline: var(--sp1); margin-inline: calc(-1 * var(--sp1)); border-radius: var(--r1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; }
 
 /* “Hands on the board”. Keep the native drag alive while the sheet gives way. */
 .popup-layer[data-dragging-answer] { opacity: 0; pointer-events: none; }

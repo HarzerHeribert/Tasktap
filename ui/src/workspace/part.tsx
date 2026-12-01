@@ -8,8 +8,8 @@ import type { BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../
 import { type ToolName } from '../drawings/index.tsx';
 import { Failed } from '../signs/index.tsx';
 import { DeliveryRings } from './delivery.tsx';
-import { Pictures } from './picture.tsx';
-import { BoardPinView } from './board-pin.tsx';
+import { FacePicture, Pictures } from './picture.tsx';
+import { BoardPinView, EntryDetail, EntrySentence, detailOf, entryOf, writerOf } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
 import { RegistryRows, type CodeRegistry } from './registry.tsx';
 import { PartFace, onPart, facesFor, pictureView } from './part-face.tsx';
@@ -297,15 +297,21 @@ export function Part({
                     {writing && !editing?.after && writing}
                     {kept.map((i) => {
                       const write = newWrite(i.key);
+                      // “Board order”, D1: the row holds the sentence; the selected row shows its detail under it.
+                      const entry = entryOf(i);
                       return <div key={i.key}><div class="part-pin" data-board-key={i.key}>
                         <LiveMarks at={i.key}/>
                         {editing?.key === i.key ? pinEditor : <div class="pin-line" tabIndex={0} role="button" aria-pressed={selected === i.key}
                           onDblClick={() => i.pin?.body.kind !== 'other' && changePin(i)}
                           onClick={() => select(selected === i.key ? '' : i.key)}
                           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(selected === i.key ? '' : i.key); } }}>
-                          <span class="mark-column"><AuthorMark fresh={!!write} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
-                          <div><BoardPinView item={i} page={page} showAuthor={false}/></div><span class="entry-end"><DeliveryRings page={page} at={i.key}/></span>
+                          <span class="mark-column"><AuthorMark fresh={!!write} author={writerOf(i)}/></span>
+                          <div>{entry ? <>
+                            {entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/>}
+                            <EntrySentence entry={entry}/>
+                          </> : <BoardPinView item={i} page={page} showAuthor={false}/>}</div><span class="entry-end"><DeliveryRings page={page} at={i.key}/></span>
                         </div>}
+                        {selected === i.key && editing?.key !== i.key && entry && <EntryDetail {...detailOf(entry, false)} project={page.project_id} rev={page.rev}/>}
                         {selected === i.key && editing?.key !== i.key && <div class="row-keys">
                           {i.pin?.body.kind !== 'other' && <button class="btn" onClick={() => changePin(i)}>Change</button>}
                           {write && <><TakeBackKey project={page.project_id} write={write}/>

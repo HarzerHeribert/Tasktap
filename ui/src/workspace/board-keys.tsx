@@ -116,7 +116,8 @@ export function OfferKey({ project }: { project: string }) {
 }
 
 /** The keys of what is selected, on the floating ground a selected connection's keys use, placed above the selection
- *  (below it when the board's top edge is in the way) and kept inside the board. */
+ *  (below it and its opened detail when the board's top edge is in the way) and kept inside the board. A row docked
+ *  under a part's card is a selection of its own. */
 export function SelectionKeys({ keys, label, children, hidden }: {
   keys: string[];
   label: string;
@@ -131,13 +132,19 @@ export function SelectionKeys({ keys, label, children, hidden }: {
     if (!ground || !board || !plane) return;
     const place = () => {
       const view = board.getBoundingClientRect();
+      const at = (k: string, selector: string) => {
+        const key = CSS.escape(k);
+        return plane.querySelector(selector.replaceAll('$', () => key))?.getBoundingClientRect();
+      };
+      const shown = (r: DOMRect | undefined): r is DOMRect => !!r && r.width > 0;
       const rects = keys
-        .map((k) => plane.querySelector('[data-board-key="' + CSS.escape(k) + '"] .board-card, [data-board-key="' + CSS.escape(k) + '"] .board-shape')?.getBoundingClientRect())
-        .filter((r): r is DOMRect => !!r && r.width > 0);
+        .map((k) => at(k, '[data-board-key="$"] .board-card, [data-board-key="$"] .board-shape, [data-dock-key="$"] > .dock-entry'))
+        .filter(shown);
       if (!rects.length) return void (ground.style.visibility = 'hidden');
       ground.style.visibility = '';
+      const opened = keys.map((k) => at(k, '[data-board-key="$"] > .entry-open, [data-dock-key="$"] > .entry-open')).filter(shown);
       const left = Math.min(...rects.map((r) => r.left)), right = Math.max(...rects.map((r) => r.right));
-      const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...rects.map((r) => r.bottom));
+      const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...[...rects, ...opened].map((r) => r.bottom));
       const gap = 8, w = ground.offsetWidth, h = ground.offsetHeight;
       const x = Math.max(4, Math.min((left + right) / 2 - w / 2 - view.left, view.width - w - 4));
       const above = top - view.top - h - gap;

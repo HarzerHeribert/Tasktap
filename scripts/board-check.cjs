@@ -203,18 +203,20 @@ async function main() {
     await page.locator('[data-edge]').waitFor({ state: 'attached' });
     await press('Escape');
     const imagePin = page.locator('.board-thing.picture'),
+      dockedPicture = page.locator('[data-board-key="' + part + '"] [data-dock-key]:has(img) > .dock-entry'),
       notePin = page.locator('.board-thing.note');
-    const dragPicture = async (x, y) => {
-      const r = await imagePin.boundingBox();
+    const dragPicture = async (from, x, y) => {
+      const r = await from.boundingBox();
       await page.mouse.move(r.x + 18, r.y + 14);
       await page.mouse.down();
       await page.mouse.move(x, y, { steps: 8 });
       await page.mouse.up();
     };
     const target = await el(part).boundingBox();
-    await dragPicture(target.x + target.width * 0.8, target.y + target.height * 0.7);
+    await dragPicture(imagePin, target.x + target.width * 0.8, target.y + target.height * 0.7);
+    // “Board order”, D2: dropped on a part, the picture docks under its card and keeps showing its picture.
     await page.waitForFunction(
-      () => document.querySelector('.board-thing.picture')?.dataset.ownedBy === 'part/tea-picker',
+      () => !document.querySelector('.board-thing.picture') && !!document.querySelector('[data-board-key="part/tea-picker"] [data-dock-key] > .dock-entry img'),
     );
     await press('Escape');
     await el(part)
@@ -235,8 +237,11 @@ async function main() {
     await page.locator('.path-heading h1 button').first().click();
     await press('f');
     const port = await page.locator('.project-board').boundingBox();
-    await dragPicture(port.x + port.width - 110, port.y + 64);
-    await page.waitForFunction(() => !document.querySelector('.board-thing.picture')?.dataset.ownedBy);
+    await dragPicture(dockedPicture, port.x + port.width - 110, port.y + 64);
+    // Dragged out of the dock, the picture is a free entry of its part where the person put it.
+    await page.waitForFunction(
+      () => document.querySelector('.board-thing.picture')?.dataset.ownedBy === 'part/tea-picker' && !document.querySelector('[data-dock-key] img'),
+    );
     await press('Escape');
     await press('f');
     await page.locator('.board-thing.drawing .board-card').focus();
@@ -260,8 +265,9 @@ async function main() {
     );
     assert.match(fs.readFileSync(path.join(folder, 'read-pins.txt'), 'utf8'), /steep time visible/);
     await pointer.click();
-    await page.locator('.board-thing.selected .board-author').waitFor();
-    const reported = await page.locator('.board-thing.selected').boundingBox(),
+    // The agent's pin is docked under the part's card: the pointer selects it and the camera frames the card.
+    await page.locator('[data-board-key="' + part + '"] [data-dock-key].selected .mark-column .author-mark').waitFor();
+    const reported = await el(part).boundingBox(),
       viewport = await page.locator('.project-board').boundingBox();
     assert.ok(Math.abs(reported.x + reported.width / 2 - viewport.x - viewport.width / 2) < 10);
     assert.ok(Math.abs(reported.y + reported.height / 2 - viewport.y - viewport.height / 2) < 15);
@@ -318,7 +324,7 @@ async function main() {
     await page.mouse.down();
     await page.mouse.move(view.x + view.width - 8, view.y + view.height - 32, { steps: 8 });
     await page.mouse.up();
-    assert.ok((await page.locator('.board-thing.selected').count()) >= 7);
+    assert.ok((await page.locator('.board-thing.selected, .dock-row.selected').count()) >= 7);
     assert.equal(await page.locator('[data-edge].chosen').count(), 1);
     assert.match(await selected.innerText(), /pins and 1 connection/);
     await press('Escape');
@@ -334,7 +340,7 @@ async function main() {
       });
     await core.rpc('plan.board_write', { project_id: id, if_rev: plan.rev, put, remove: [] });
     await page.waitForFunction(
-      () => document.querySelectorAll('[data-board-key],[data-edge]').length === 200,
+      () => document.querySelectorAll('[data-board-key],[data-dock-key],[data-edge]').length === 200,
     );
     await press('f');
     const frame = await page.evaluate(async () => {

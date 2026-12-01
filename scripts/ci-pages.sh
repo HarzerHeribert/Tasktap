@@ -31,6 +31,7 @@ lane() {
       both tools-check
       check part-view-check
       check part-delivery-shots "$out/part-delivery"
+      both entries-check
       both challenge-check
       both packages-check
       check vision-build-check

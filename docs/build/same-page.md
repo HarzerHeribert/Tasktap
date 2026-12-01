@@ -99,3 +99,22 @@ Exactly, after `tasktap: ` on stderr:
 - A rule binds when it has a ground or `author.kind === 'person'`; a rule without either is listed under "No ground" and binds no one.
 - `boardOf(page, scope)` is the only way the window reads board items; the project board is `boardOf(page)`.
 - `open-beside` arrives as `command('open-beside')` from the menu and from ⇧⌘U / Ctrl+Shift+Y.
+
+### Choices the specification left open
+
+- `--in` names a flow on `step`, a box on its board on `state` and `component`, and a canvas group on `show`, `proof` and `pin`; only flows are drawn per name.
+- A named flow's board key `flow/<part>/<flow>` shares its form with step keys: a new step's key passes a flow's board key by, and a flow named like an existing step of its part is refused.
+- A tie between entries is kept on the entry it starts at (`Leads to:` and its kin), one per target; it is taken back with `take-back` or goes with its first entry, and a tie to a removed entry is left out of the drawing.
+- A board inside a part that the person never moved has no stored place; a scoped item's coordinates are its own, never relative to a card.
+- A pin on a part without `--in` docks under the part's card on the project board as before; `--in` puts it on the part's canvas, `--at <board>` docks it under that board.
+- The architecture board shows the part as its subject and the parts it is joined to on the project board as neighbours.
+- `puts`, `working` and `canvases` ride on the page that ends a read, so the reader needs no change to carry them.
+- Working sessions are found from memory: the place of each session's latest plan write (as the page publishes it) or code write (as the code registry sees it).
+- A rule binds when it has a ground or the person wrote it. An agent's rewrite of a rule whose sentence and ground did not change passes without a new ground; a changed sentence keeps its ground unless `--said` or `--because` replaces it.
+- `--because` takes a proof's key, a record id with or without `record/`, or `path:line` of a file under the project root with at least that many lines.
+- The quote check returns the first match in the person's messages, newest first; the original words are the whole sentences around the matched words, cut at `.`, `!`, `?` and line ends, on one line.
+- Outside a terminal, `--said` asks the running Tasktap through `plan.said` (open to any local caller, as `project.where` is); it answers only with whole sentences that hold at least five of the quoted words.
+- A worker's turn that changed the plan is kept as an assumption; a worker's reported plan edits keep landing as they are, so a rule among them stays without a ground until someone grounds it.
+- A follow-up's line for a part itself and for what belongs to the whole project leaves out ` in <Part>`; an unknown key keeps its key as its name.
+- On Windows `open-beside` is Ctrl+Shift+Y; `settings-rows-check` used Ctrl+Shift+Y as a free key a person records and now uses Ctrl+Shift+H.
+- `boardOf` is defined in `board-scope.ts` and exported by `plan-reader.ts`, because `tool-arrivals.ts` has a unit test that runs without a page.

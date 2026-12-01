@@ -393,7 +393,7 @@ async function main() {
       assert.equal(await place.count(), 1, 'The label remains after the light ends');
     };
     await action('flow', picker, ['--as', 'codex', 'step', 'Read the steep time', '--at', picker]);
-    await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.']);
+    await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.', '--because', '.tasktap/project/parts.md:1']);
     await action('connection', picker, ['--as', 'codex', 'join', picker, timer, '--as', 'leads-to', '--says', 'starts']);
     // “Board order”, D2: an agent's pin docks under its part's card, and the agent's light stands at that card.
     const pinned = cli('--as', 'codex', 'pin', 'Serve hot.', '--at', picker, '--says', 'Serve hot.').trim();

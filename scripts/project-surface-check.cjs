@@ -265,7 +265,8 @@ async function main() {
     const { execFileSync } = require('node:child_process');
     const outside = { HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home'), PATH: process.env.PATH };
     for (const name of ['TASKTAP_SOCKET', 'TASKTAP_TOKEN', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE']) delete outside[name];
-    const said = execFileSync(core.exe, ['project', '--as', 'codex', 'decide', '--at', 'Purpose', 'Decide from an agent.'], { cwd: projectRoot, env: outside, encoding: 'utf8' });
+    // “Same page”: an agent's rule stands on a ground; a line of the plan's parts is evidence enough here.
+    const said = execFileSync(core.exe, ['project', '--as', 'codex', 'decide', '--at', 'Purpose', 'Decide from an agent.', '--because', '.tasktap/project/parts.md:1'], { cwd: projectRoot, env: outside, encoding: 'utf8' });
     assert.match(said, /^Wrote .+ \(decided\/[^)]+\)\.\n$/);
     const decided = said.match(/\((decided\/[^)]+)\)/)[1];
     assert.match(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /By: codex/);

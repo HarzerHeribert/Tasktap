@@ -3033,3 +3033,192 @@ fn an_outside_agent_grounds_a_rule_on_words_the_running_tasktap_finds() {
         "{decided}"
     );
 }
+
+/// “Same page”: the command's other refusals, each in its own words.
+#[test]
+fn the_canvas_and_rule_refusals_say_what_to_do() {
+    let mut b = canvas_bench("tt-refusals");
+    let root = b.root.clone();
+    let run = |args: &[&str]| cli(&root, args);
+    stdout(run(&[
+        "step",
+        "Ring",
+        "--at",
+        "Clock",
+        "--says",
+        "It rings.",
+        "--in",
+        "Errors",
+    ]));
+    stdout(run(&["component", "Dial", "--at", "Clock"]));
+    assert_eq!(
+        refusal(run(&["change", "Clock", "--as", "tile"])),
+        "Use --as title or --as badge."
+    );
+    assert_eq!(
+        refusal(run(&[
+            "decide",
+            "--at",
+            "Clock",
+            "It ticks.",
+            "--said",
+            "it ticks once a second",
+            "--because",
+            "parts.md:1"
+        ])),
+        "Give one ground: --said <the person's words> or --because <proof, record or path:line>."
+    );
+    assert_eq!(
+        refusal(run(&[
+            "change",
+            "Clock",
+            "--says",
+            "It shows the hours.",
+            "--because",
+            ".tasktap/project/parts.md:1"
+        ])),
+        "Only a rule has a ground."
+    );
+    assert_eq!(
+        refusal(run(&[
+            "component",
+            "Hand",
+            "--at",
+            "Clock",
+            "--in",
+            "Face\nBack"
+        ])),
+        "The group is one line."
+    );
+    assert_eq!(
+        refusal(run(&[
+            "proof",
+            "Ticks",
+            "--at",
+            "Clock",
+            "--run",
+            "cargo test\nrm",
+            "--says",
+            "It ticks."
+        ])),
+        "The command is one line."
+    );
+    assert_eq!(
+        refusal(run(&["change", "Clock", "--as", "title"])),
+        "Only a decision, an assumption, a point or a note stands as a title."
+    );
+    // Outside a terminal, without a running Tasktap for this data folder, the person's words cannot be checked.
+    let nowhere = root.parent().unwrap().join("no-core");
+    fs::create_dir_all(&nowhere).unwrap();
+    let out = Command::new(EXE)
+        .arg("project")
+        .args([
+            "--as",
+            "codex",
+            "decide",
+            "--at",
+            "Clock",
+            "It ticks.",
+            "--said",
+            "it ticks once every second",
+        ])
+        .env("TASKTAP_DATA", &nowhere)
+        .env_remove("TASKTAP_SOCKET")
+        .env_remove("TASKTAP_TOKEN")
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        refusal(out),
+        "The person's words are checked by the running Tasktap, which this command cannot reach. Run it with Tasktap open, or write an assumption (assume)."
+    );
+    // The window writes entries with their keys: a key that names a board, and two ties to one entry, are refused.
+    let page = b.read();
+    let write = |element: PlanElement, rev: Rev| EditPlan {
+        project_id: Some(b.id),
+        if_rev: Some(rev),
+        edit: PlanEdit::Write {
+            element,
+            after: None,
+        },
+    };
+    let step = PlanElement {
+        author: None,
+        key: "flow/clock/errors".into(),
+        name: "Errors".into(),
+        text: "Errors.".into(),
+        body: ElementBody::Step {
+            part: "part/clock".into(),
+            flow: None,
+            ties: vec![],
+        },
+        pictures: vec![],
+    };
+    let refused = b
+        .device
+        .call::<call::PlanWrite>(&write(step, page.rev))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "The key flow/clock/errors names a board. Choose another name."
+    );
+    let tie = || ElementTie {
+        to: "components/clock/dial".into(),
+        relation: ConnectionKind::Joins,
+        says: "turns".into(),
+    };
+    let hand = PlanElement {
+        author: None,
+        key: "components/clock/hand".into(),
+        name: "Hand".into(),
+        text: "Hand.".into(),
+        body: ElementBody::Component {
+            part: "part/clock".into(),
+            group: None,
+            ties: vec![tie(), tie()],
+        },
+        pictures: vec![],
+    };
+    let refused = b
+        .device
+        .call::<call::PlanWrite>(&write(hand, page.rev))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "components/clock/hand has two ties to components/clock/dial."
+    );
+    // A title is true or absent, and only a pin, a title or a place inside a part leaves the board.
+    let mut card = page
+        .board
+        .iter()
+        .find(|i| i.key == "part/clock")
+        .unwrap()
+        .clone();
+    card.title = Some(false);
+    let board = |put: Vec<BoardItem>, remove: Vec<String>| EditBoard {
+        action: None,
+        plan: None,
+        restore_order: None,
+        project_id: Some(b.id),
+        if_rev: page.rev,
+        put,
+        remove,
+    };
+    let refused = b
+        .device
+        .call::<call::BoardWrite>(&board(vec![card], vec![]))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.message, "A title is marked with true or left out.");
+    let refused = b
+        .device
+        .call::<call::BoardWrite>(&board(vec![], vec!["part/clock".into()]))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "Only a pin, a title or a place inside a part leaves the board."
+    );
+}

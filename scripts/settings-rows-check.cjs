@@ -274,9 +274,10 @@ async function atOnce(browser, url, system) {
   });
   await page.waitForTimeout(400);
   expect(await talk.getAttribute('aria-pressed') === 'true', `${at}: Change listens`);
-  await key(page, 'Control+Shift+KeyY');
+  // Control+Shift+Y is Tasktap's own on Windows (open-beside): H is a key no command and no field has.
+  await key(page, 'Control+Shift+KeyH');
   const stored = await page.evaluate(() => JSON.stringify((window.__fake.records.prefs || []).find((p) => p.id === 'talk_key')?.value ?? null));
-  expect(stored === JSON.stringify({ control: true, alt: false, shift: true, meta: false, code: 'KeyY' }) && await talk.getAttribute('aria-pressed') === 'false',
+  expect(stored === JSON.stringify({ control: true, alt: false, shift: true, meta: false, code: 'KeyH' }) && await talk.getAttribute('aria-pressed') === 'false',
     `${at}: the keys pressed next are the key held to talk, though Thoughts' four recorders went in the meantime (${stored}, listening: ${await talk.getAttribute('aria-pressed')})`);
   for (const e of page.errors) failures.push(`${at}: page: ${e}`);
   await page.context().close();
@@ -493,8 +494,8 @@ async function sweep(browser, url) {
   expect(await page.evaluate(() => window.__ws.ui.sheet?.at) === 'appearance', `${at}: a click on Voice in the list, then the down arrow, shows Appearance`);
   await section(page, 'voice');
   await click(page, row('Key to hold while you talk').locator('.rec'));
-  await key(page, 'Control+Shift+KeyY');
-  expect(JSON.parse(await stored('talk_key'))?.code === 'KeyY', `${at}: the key held to talk: a click on Change, then the keys, is the key`);
+  await key(page, 'Control+Shift+KeyH');
+  expect(JSON.parse(await stored('talk_key'))?.code === 'KeyH', `${at}: the key held to talk: a click on Change, then the keys, is the key`);
   // The terminals' font: a click in the field, words, Tab.
   await section(page, 'terminal');
   await click(page, row('Font in terminals').locator('input'));

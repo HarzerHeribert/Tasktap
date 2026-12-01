@@ -130,7 +130,8 @@ async function check(core, temp, browser, engine, width, url, out) {
   const decisions = ['Keep the selected tea when the timer stops.',
     'Pause keeps the remaining time, even when the window is closed and the current tea card is opened again.',
     'Use the same bell for every tea.'];
-  for (const [i,words] of decisions.entries()) cli('--as',i === 2 ? 'claude' : 'codex','decide','--at',part,words);
+  // “Same page”: an agent's rule stands on a ground; a line of the plan's parts is evidence enough here.
+  for (const [i,words] of decisions.entries()) cli('--as',i === 2 ? 'claude' : 'codex','decide','--at',part,words,'--because','.tasktap/project/parts.md:1');
   // Out-of-session CLI commands have a writer of their own. Give the first and last step and first decision to the person.
   const read = () => core.rpc('plan.read',{project_id:id});
   for (const name of ['Choose tea','Ring once',decisions[0]]) {

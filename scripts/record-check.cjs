@@ -52,7 +52,7 @@ async function check(browser, url) {
       assert.equal(await time.getAttribute('datetime'),removedTime);
     }
     await page.getByRole('button',{name:'Back to record'}).click();
-    await page.getByRole('button',{name:'Decisions',exact:true}).click();
+    await page.getByRole('button',{name:'Rules',exact:true}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.record-row').length===1);
     assert.equal(calls.at(-1).decisions,true);
     assert.match(await lines.first().getAttribute('title'),/Replaces “Reset each cue/);
@@ -72,7 +72,7 @@ async function check(browser, url) {
     for (const engine of [chromium,webkit]) {
       const browser = await engine.launch();
       try { await check(browser,server.url); } finally { await browser.close(); }
-      console.log(engine.name()+' passed Record navigation, day groups, paging and decision filtering.');
+      console.log(engine.name()+' passed Record navigation, day groups, paging and rule filtering.');
     }
   } finally { await server.close(); }
 })().catch(e => { console.error(e); process.exitCode=1; });

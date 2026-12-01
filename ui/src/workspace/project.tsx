@@ -12,6 +12,7 @@ import { records, redraw } from '../page.ts';
 import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
+import { RulesView } from './project-rules.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
 import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
 import { selection, selectBoard } from './board-selection.ts';
@@ -194,7 +195,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     (freshPart && { key: '', name: freshPart.name, text: freshPart.text, body: freshPart.body, pictures: [] });
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
   const live = useLivePlaces(project, page);
-  const boardKeys = !reader.review && !list ? selection(project) : [];
+  const boardKeys = (!reader.review && !list) || reader.review === 'rules' ? selection(project) : [];
   const picture = reader.review?.startsWith('picture/') ? reader.review.slice('picture/'.length) : undefined;
   const entry = editing?.key || selected || picture || (pointed && pointed.body.kind !== 'part' ? pointed.key : '');
   const keys = entry ? [entry] : boardKeys;
@@ -496,12 +497,14 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   // An empty project asks what it is for: that question is the Vision stage.
   const firstVision = !reader.review && !onBoard && !parts.length && !purpose;
+  const hasRules = elements.some(e => e.body.kind === 'decision' || e.body.kind === 'assumption');
   const stageHead = atRoot && <header class="stage-head">
     <h1 class="sr">{projectName}</h1>
     {stages.facts && <StageLine facts={stages.facts} selected={firstVision ? 'vision' : stage} open={s => to(s === 'plan' ? undefined : s)} />}
-    {(!!parts.length || page.record_version) && <nav class="plan-view-switch" aria-label="Plan view">
+    {(!!parts.length || page.record_version || hasRules) && <nav class="plan-view-switch" aria-label="Plan view">
       {!!parts.length && <>{[false,true].map(asList => <button type="button" key={String(asList)}
         aria-pressed={stage === 'plan' && list === asList} onClick={() => { showList(asList); to(); }}>{asList ? 'List' : 'Board'}</button>)}</>}
+      {hasRules && <button type="button" onClick={() => to('rules')}>Rules</button>}
       {page.record_version && <button type="button" onClick={() => to('record')}>Record</button>}
     </nav>}
   </header>;
@@ -536,7 +539,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
     {stage === 'vision' ? <section aria-label="Vision">
       {page.items.length ? <VisionLines page={page} fresh={visit.writes}/> : <ProjectStart page={page}/>}
-    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
+    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} name={projectName} page={page} back={back}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
       version={page.record_version} back={back} historical={historical} visit={openRecord}/> : showLook ? <>
       {path('Look')}
       <Look project={project} page={page} looks={looks} expanded row={row}/>
@@ -594,7 +597,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       <RegistryRows page={page} registry={registry} changes /></>}
     </>}
   </article></div>
-    {(onBoard || (part && part.key)) && !editing && !ui.sheet && <div class="project-composer">
+    {(onBoard || (part && part.key) || reader.review === 'rules') && !editing && !ui.sheet && <div class="project-composer">
       {/* Asking an agent about a thing is the Composer with that thing selected. */}
       <Capture key={part?.key ?? 'board'} raised weights line="Task" part={part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined} project={project} shortcut={COMPOSER_KEY}
         agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />

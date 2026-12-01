@@ -45,6 +45,7 @@ lane() {
       both terminal-controls-check
       check composer-check
       both outline-check
+      both rules-check
       check look-project-check
       ;;
     countdown) both countdown-check ;;

@@ -47,7 +47,12 @@ pub const APP_KEYS: &[AppKey] = &[
         true,
     ),
     // “Same page”: the plan opens in a pane at the right of the terminal in front.
-    app("open-beside", "⇧⌘U", "Open the plan beside the terminal", true),
+    app(
+        "open-beside",
+        "⇧⌘U",
+        "Open the plan beside the terminal",
+        true,
+    ),
     app("preview", "⌘P", "Switch between terminal and preview", true),
     app("reload-preview", "⌘R", "Reload preview", true),
     app("bigger", "⌘=", "Increase terminal text size", true),

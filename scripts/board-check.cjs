@@ -237,6 +237,12 @@ async function main() {
     await page.locator('.path-heading h1 button').first().click();
     await press('f');
     const port = await page.locator('.project-board').boundingBox();
+    // A card shows its facts and is short: the free note that stood under the old tall card now stands just under this one and
+    // takes the room of its docked rows. Move the note clear, and the docked picture shows again.
+    await dragPicture(notePin.locator('.board-card'), port.x + port.width - 160, port.y + port.height - 120);
+    await dockedPicture.waitFor();
+    // The next write follows the saved note, or the board refuses it with the plan's newer revision.
+    await page.waitForTimeout(800);
     await dragPicture(dockedPicture, port.x + port.width - 110, port.y + 64);
     // Dragged out of the dock, the picture is a free entry of its part where the person put it.
     await page.waitForFunction(
@@ -267,6 +273,8 @@ async function main() {
     await pointer.click();
     // The agent's pin is docked under the part's card: the pointer selects it and the camera frames the card.
     await page.locator('[data-board-key="' + part + '"] [data-dock-key].selected .mark-column .author-mark').waitFor();
+    await page.waitForFunction(() => !document.querySelector('.project-board[data-travel]'));
+    await page.waitForTimeout(400);
     const reported = await el(part).boundingBox(),
       viewport = await page.locator('.project-board').boundingBox();
     assert.ok(Math.abs(reported.x + reported.width / 2 - viewport.x - viewport.width / 2) < 10);

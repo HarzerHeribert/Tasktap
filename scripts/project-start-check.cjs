@@ -224,7 +224,6 @@ async function main() {
     const id = await open(empty);
     const field = page.getByLabel('What is this project for?');
     await field.waitFor();
-    await page.locator('[aria-label="Vision"]').waitFor();
     assert.deepEqual(snapshot(empty), untouched);
     assert.ok(await page.getByRole('button',{name:'Draft vision and parts'}).isVisible());
     await shot('start-empty-after');

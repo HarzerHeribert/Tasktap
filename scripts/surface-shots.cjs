@@ -196,20 +196,11 @@ async function main() {
     });
     await core.rpc('plan.mark', { agreed:true, project_id: id, if_rev: (await read()).rev, at: part });
     if (currentBuild) {
-      await card.locator('.part-face[data-view="looks"] img').evaluate(i=>i.decode());
-      assert.equal(await card.locator('.part-face').count(),1);
-      const face = card.locator('figure');
-      const cover = await face.getAttribute('data-picture');
-      assert.ok(cover.endsWith('/project-face.svg'), cover);
-      const next = btn('Next picture', page.locator('.selection-keys'));
+      // The card shows the part's pictures reduced, as thumbnails of what is drawn for it.
+      await card.locator('.glance-thumb[data-kind=mock] img').first().evaluate(i=>i.decode());
+      assert.ok(await card.locator('.glance-thumb[data-kind=mock]').count() >= 1);
+      assert.equal(await card.locator('.part-face').count(),0);
       await card.locator('.board-card').click();
-      // A person can hold the button while the scrolled board lays out its keys.
-      await next.click({delay: 180});
-      // This fixture has two faces. Observe the actual image after each
-      // click, including the return trip, before photographing the card.
-      await card.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"] img').evaluate(img => img.decode());
-      await next.click();
-      await card.locator('figure[data-picture=' + JSON.stringify(cover) + '] img').evaluate(img => img.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));
       await page.locator('.tab[data-id="project"]').click();
       await page.evaluate(()=>__ws.command('focus'));

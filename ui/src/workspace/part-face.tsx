@@ -63,12 +63,13 @@ export function PartFace({ part, page }: { part: PlanElement; page: PlanPage }) 
 /** What a kind of board looks like when it is small: drawn by the app, with the same hand as the boards themselves. */
 function Glyph46({ kind }: { kind: Thumb['kind'] }) {
   const frame = { viewBox: '0 0 46 28', width: 46, height: 28, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' } as const;
+  const edge = <rect x=".5" y=".5" width="45" height="27" rx="4" class="edge"/>;
   switch (kind) {
-    case 'flow': return <svg {...frame}><rect x="5" y="9" width="9" height="10" rx="2"/><rect x="18.5" y="9" width="9" height="10" rx="2" class="lit"/><rect x="32" y="9" width="9" height="10" rx="2"/><path d="M14 14h4.5M27.5 14H32"/></svg>;
-    case 'states': return <svg {...frame}><circle cx="13" cy="14" r="4.5"/><circle cx="33" cy="14" r="4.5" class="lit"/><path d="M17.5 11.5Q23 7 28.5 11.5M28.5 16.5Q23 21 17.5 16.5"/></svg>;
-    case 'architecture': return <svg {...frame}><rect x="4" y="10" width="9" height="8" rx="2"/><rect x="18" y="10" width="10" height="8" rx="2" class="lit"/><rect x="33" y="4" width="9" height="7" rx="2"/><rect x="33" y="17" width="9" height="7" rx="2"/><path d="M13 14h5M28 14h2.5V7.5H33M30.5 14v6.5H33"/></svg>;
-    case 'proof': return <svg {...frame}><path d="M12 9.5l5 4.5-5 4.5" class="lit"/><path d="M21 19h11"/></svg>;
-    default: return <svg {...frame}><path d="M16 6.5h10l5 5V21.5H16z"/><path d="M26 6.5v5h5M19 15.5h9M19 18.5h6" class="lit"/></svg>;
+    case 'flow': return <svg {...frame}>{edge}<rect x="5" y="9" width="9" height="10" rx="2"/><rect x="18.5" y="9" width="9" height="10" rx="2" class="lit"/><rect x="32" y="9" width="9" height="10" rx="2"/><path d="M14 14h4.5M27.5 14H32"/></svg>;
+    case 'states': return <svg {...frame}>{edge}<circle cx="13" cy="14" r="4.5"/><circle cx="33" cy="14" r="4.5" class="lit"/><path d="M17.5 11.5Q23 7 28.5 11.5M28.5 16.5Q23 21 17.5 16.5"/></svg>;
+    case 'architecture': return <svg {...frame}>{edge}<rect x="4" y="10" width="9" height="8" rx="2"/><rect x="18" y="10" width="10" height="8" rx="2" class="lit"/><rect x="33" y="4" width="9" height="7" rx="2"/><rect x="33" y="17" width="9" height="7" rx="2"/><path d="M13 14h5M28 14h2.5V7.5H33M30.5 14v6.5H33"/></svg>;
+    case 'proof': return <svg {...frame}>{edge}<path d="M12 9.5l5 4.5-5 4.5" class="lit"/><path d="M21 19h11"/></svg>;
+    default: return <svg {...frame}>{edge}<path d="M16 6.5h10l5 5V21.5H16z"/><path d="M26 6.5v5h5M19 15.5h9M19 18.5h6" class="lit"/></svg>;
   }
 }
 

@@ -29,6 +29,7 @@ Branch `build/sp-5-glance`. Section 3.5 of the specification: the project at a g
 ## Checks and photographs
 
 - `scripts/glance-check.cjs` (fixture `scripts/glance-fixture.cjs`; registered in the `workspace` lane beside `outline-check`, in both engines; `ui/src/workspace/part-glance.test.ts` is in `npm run check`). `node scripts/glance-check.cjs [--webkit] --pictures output/same-page/glance` rewrites the photographs: the board fitted, one card of each kind, the List, the project's head, the board at 900 px wide, at 1440 by 900 and device scale 2.
+- Thumbnails carry no box of their own (the flat check forbids a box in a card): a picture has its edge drawn on the picture, a glyph its frame inside the drawing.
 - Checks that described the stage ladder were rewritten to the new design: `rows-check`, `challenge-check`, `look-project-check`, `plan-control-check`, `motion-check`, `project-start-check`, `p31-pictures`, `prism-compare`, `prism-record`, `fixtures/craft-motion.tsx`, and the native ones (`rows-native-check`, `prism-native-check`, `package-return-native-check`, `project-surface-check`, `native-board-check`), the last group and `project-start-check` not run here (they need a real service build).
 
 ## What the join must wire
@@ -36,3 +37,9 @@ Branch `build/sp-5-glance`. Section 3.5 of the specification: the project at a g
 - Nothing between packages: the card branch of `board.tsx` renders `PartGlance` with the count of open points; package 2 keeps that branch.
 - If package 2 changes `part.tsx`, the header must not bring `PartMark` back (it is gone from `part-list.tsx`); the `stage` prop of `Part` is removed.
 - `board.tsx` lost the "Next picture" key and its `faceIndex`, because the card no longer rotates pictures; `ProjectBoard` lost its `stages` prop (and `project.tsx` its argument).
+
+## Changes to other checks forced by the new design
+
+- `entries-check`: the card's name is `.glance-name`; the drop onto a part aims at the card's middle (the card is shorter).
+- `board-check`: the free note that stood under the old tall card now stands just under the short card and takes the room of its docked rows (rows show only where there is room); the check moves the note clear first, waits for its save, and waits for the camera to rest before measuring the framed part.
+- `surface-shots`: the card's pictures are thumbnails (the "Next picture" key and the rotating face are gone). `project-surface-check`: a new part shows "1 new" on its card instead of the writer's lit mark. `project-start-check`: no Vision stage button to wait for.

@@ -145,7 +145,7 @@ async function namesClear(page, board) {
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.board-plane *')].filter((e) => !(e instanceof SVGElement) || e instanceof SVGSVGElement).flatMap((e) =>
     [null, '::before', '::after'].filter((p) => getComputedStyle(e, p).filter !== 'none').map((p) => String(e.className?.baseVal ?? e.className) + (p ?? '')))),
   [], 'Nothing inside the board plane carries a CSS filter');
-  await page.addStyleTag({ content: '.project-board[data-name-probe] .board-card[data-part] > .board-copy > strong { color: transparent !important; } .project-board[data-name-probe] .board-card[data-part] > .board-copy > strong .author-mark { visibility: hidden !important; }' });
+  await page.addStyleTag({ content: '.project-board[data-name-probe] .board-card[data-part] > .glance > .glance-name { color: transparent !important; } .project-board[data-name-probe] .board-card[data-part] > .glance > .glance-name .author-mark { visibility: hidden !important; }' });
   const wheel = (init) => board.evaluate((port, init) => {
     const v = port.getBoundingClientRect();
     port.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: v.left + v.width / 2, clientY: v.top + v.height / 2, ...init }));
@@ -169,7 +169,7 @@ async function namesClear(page, board) {
     const v = port.getBoundingClientRect(), bar = port.querySelector('.board-zoom[data-shown]')?.getBoundingClientRect();
     const tray = port.parentElement.querySelector('.tool-tray')?.getBoundingClientRect();
     const meets = (a, b) => b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    return [...port.querySelectorAll('.board-plane .board-card[data-part] > .board-copy > strong')].map((strong) => {
+    return [...port.querySelectorAll('.board-plane .board-card[data-part] > .glance > .glance-name')].map((strong) => {
       const range = document.createRange();
       range.selectNodeContents(strong);
       const r = range.getBoundingClientRect(), mark = strong.querySelector('.author-mark')?.getBoundingClientRect(), card = strong.closest('.board-card').getBoundingClientRect();
@@ -193,7 +193,7 @@ async function namesClear(page, board) {
     const seen = new Set();
     for (const key of keys) {
       if (seen.has(key)) continue;
-      await centre('.board-card[data-part="' + key + '"] > .board-copy > strong');
+      await centre('.board-card[data-part="' + key + '"] > .glance > .glance-name');
       const before = await photograph(page);
       painted(before, view, key + ' in view at ' + z);
       const here = (await names()).filter((n) => n.shown);
@@ -477,7 +477,7 @@ async function check(browser, url, width) {
     if (width < 600) for (const step of ['smaller', 'smaller']) await page.evaluate((step) => __ws.command(step), step);
     await frame('[data-board-key="' + timer + '"]', 8);
     const back = await rect(thing(timer).locator('.board-card'));
-    await drag(free.locator('.board-card'), { x: back.left + back.width / 2, y: back.top + 20 });
+    await drag(free.locator('.board-card'), { x: back.left + back.width / 2, y: back.top + back.height / 2 });
     for (let n = 0; n < 50 && !writes.length; n++) await page.waitForTimeout(40);
     const docked = writes.at(-1)?.put.find((i) => i.key === 'pin/h-checks');
     assert.ok(docked && docked.part === timer && !docked.by_person, 'Dropped on its part, the entry docks: ' + JSON.stringify(docked));

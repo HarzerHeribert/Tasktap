@@ -293,9 +293,9 @@ async function main() {
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
     execFileSync(core.exe,['project','--as','codex','part','Delivery','--says','Delivery publishes the result.'],{cwd:projectRoot,env:outside});
     await page.locator('[data-part="part/delivery"]').waitFor();
-    const arrived = page.locator('[data-part="part/delivery"] .author-mark[data-new]');
+    const arrived = page.locator('[data-part="part/delivery"] .glance-new');
     await arrived.waitFor();
-    assert.match(await arrived.getAttribute('aria-label'),/Codex.*new/);
+    assert.equal(await arrived.textContent(), '1 new');
     assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.ok(await focused(), 'file change kept the terminal keyboard');
     await projectTab.hover();

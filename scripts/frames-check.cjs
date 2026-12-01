@@ -72,7 +72,9 @@ async function check(browser, url, record) {
     await page.evaluate(()=>__ws.command('project-tab'));
     const facts = page.getByRole('group',{name:'The project'});
     await facts.getByText('1 part, 0 drawn').waitFor();
-    await page.locator('.side-stage').getByText('plan',{exact:true}).first().waitFor();
+    // “Same page”, 3.5: no stage word stands anywhere in the window, the sidebar included.
+    assert.equal(await page.locator('.side-stage').count(),0);
+    for (const word of ['Vision','Plan','Build']) assert.ok(!(await page.locator('.tree').innerText()).split(/\s+/).includes(word),'the sidebar names a stage: '+word);
     assert.equal(await page.locator('.spark').count(),0);
     await facts.getByRole('button',{name:/packages?$/}).click();
     await page.getByRole('region',{name:'Build',exact:true}).getByRole('button',{name:plan.items.find(i=>i.element.body.kind==='package').element.name,exact:true}).click();

@@ -75,26 +75,3 @@ export function useStages(project: string, planRev?: number) {
   }, [project, available, revision, planRev, retry]);
   return { ...(reply?.project === project ? reply : undefined), reload: () => again((n) => n + 1) };
 }
-
-export function projectStage(facts: StageFacts) {
-  switch (facts.current) {
-    case 'vision':
-      return 'Vision, ' + (facts.vision_lines_written ?? 0) + ' of 4 lines written';
-    case 'plan':
-      return (
-        'Plan, ' +
-        facts.tested_parts +
-        ' of ' +
-        facts.total_parts +
-        (facts.total_parts === 1 ? ' part tested' : ' parts tested')
-      );
-    case 'build':
-      return (
-        'Build, ' +
-        facts.built_parts +
-        ' of ' +
-        facts.total_parts +
-        (facts.total_parts === 1 ? ' part built' : ' parts built')
-      );
-  }
-}

@@ -143,7 +143,9 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     row.scrollIntoView({ block: 'center' });
     row.focus({ preventScroll: true });
   }, [stood, opened, whole]);
-  const row = (line: ProjectRecord) => {
+  // A line inside an opened run leaves the writer's name to the run's row, which states it once; its mark stays, lit
+  // while the line is new to this device.
+  const row = (line: ProjectRecord, inRun = false) => {
     const who = speaker(line.who);
     const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
     const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
@@ -154,7 +156,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
         aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
         onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
-        <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span><span>{who}</span></span>
+        <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span>{!inRun && <span>{who}</span>}</span>
         <span class="record-action">{actionText(line)}</span>
         <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
         {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
@@ -184,7 +186,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         </button>
       </div>
       {shown && <div class="record-run-lines" role="group" aria-label={words}>
-        {lines.map(l => row(l))}
+        {lines.map(l => row(l, true))}
         {!every && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
           <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
       </div>}

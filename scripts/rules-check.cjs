@@ -183,6 +183,10 @@ async function checkRecord(browser, url) {
     assert.equal(await text(lines.locator('.record-more')), '6 more');
     const heading = await heads.nth(1).locator('.record-who').boundingBox(), inner = await lines.locator('.record-who').first().boundingBox();
     assert.ok(inner.x > heading.x + 16, 'Opened lines are indented under their run');
+    // The run's row states the writer once; its lines keep the writer's mark and leave the name out.
+    assert.deepEqual(await lines.locator('.record-line:not(.record-more) .record-who').evaluateAll((els) => els.map((e) => e.textContent.trim())), ['', '', ''],
+      'an opened run repeats the writer\'s name on its lines');
+    assert.equal(await lines.locator('.record-line:not(.record-more) .record-who .mark-column svg').count(), 3, 'each line of a run keeps its writer\'s mark');
     const key = lines.locator('.record-line').first();
     await key.hover();
     assert.equal(await text(key.locator('.take-back')), 'Take back ' + (await key.locator('.take-back kbd').textContent()).trim());
@@ -195,8 +199,12 @@ async function checkRecord(browser, url) {
     await heads.nth(1).click();
     assert.equal(await view.locator('.record-run-lines').count(), 0, 'and the run closes again');
 
-    // Earlier entries continue a run of the page before.
-    await page.getByRole('button', { name: 'Earlier entries' }).click();
+    // Earlier entries continue a run of the page before. Its key is borderless and tinted, as the house's keys are.
+    const earlier = page.getByRole('button', { name: 'Earlier entries' });
+    const look = await earlier.evaluate((b) => { const s = getComputedStyle(b); return { shadow: s.boxShadow, border: s.borderTopWidth, ground: s.backgroundColor }; });
+    assert.deepEqual([look.shadow, look.border], ['none', '0px'], 'Earlier entries has an outline ' + JSON.stringify(look));
+    assert.notEqual(look.ground, 'rgba(0, 0, 0, 0)', 'Earlier entries is tinted');
+    await earlier.click();
     await view.locator('.record-run[data-count="10"]').waitFor();
     assert.equal(await view.locator('.record-run[data-count="10"] .record-action').textContent(), 'raised 10 points', 'A run continues over the page it was read in');
     assert.equal(await view.locator('.record-run').count(), 3);

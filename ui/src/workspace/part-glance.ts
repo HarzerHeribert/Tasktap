@@ -1,7 +1,7 @@
 // “Same page”, 3.5. A part at a glance shows facts that are true without anyone setting them: what has been drawn for
 // it (counts by kind and up to three small thumbnails), which agents are working there now, and how many of its entries
 // this device has not seen. Nothing in here is a stage: the window never asks the person to set one.
-import type { CanvasBoard, CanvasKind, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { BoardItem, CanvasBoard, CanvasKind, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { boardOf } from './board-scope.ts';
 
 export const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at' in e.body ? e.body.at : null;
@@ -19,12 +19,12 @@ export function onPart(e: PlanElement, part: string, items: PlanPage['items']) {
 }
 
 /** What a part holds, in the order the words give it. */
-export type Fact = 'mock' | 'flow' | 'diagram' | 'proof' | 'rule' | 'file';
+export type Fact = 'mock' | 'flow' | 'diagram' | 'proof' | 'rule' | 'file' | 'point';
 export type Count = { fact: Fact; n: number };
 export type Thumb = { key: string; kind: CanvasKind; name: string; file?: string };
 export type Glance = { counts: Count[]; thumbs: Thumb[]; boards: number; working: string[]; fresh: number };
 
-const order: Fact[] = ['mock', 'flow', 'diagram', 'proof', 'rule', 'file'];
+const order: Fact[] = ['mock', 'flow', 'diagram', 'proof', 'rule', 'file', 'point'];
 const words: Record<Fact, [string, string, string, string]> = {
   mock: ['mockup', 'mockups', 'mock', 'mocks'],
   flow: ['flow', 'flows', 'flow', 'flows'],
@@ -32,8 +32,9 @@ const words: Record<Fact, [string, string, string, string]> = {
   proof: ['proof', 'proofs', 'proof', 'proofs'],
   rule: ['rule', 'rules', 'rule', 'rules'],
   file: ['file', 'files', 'file', 'files'],
+  point: ['open point', 'open points', 'open point', 'open points'],
 };
-/** “3 mockups, 1 flow”; `short` is the List's column: “3 mocks, 1 flow”. */
+/** “3 mockups, 1 flow, 1 open point”; `short` is the List's column: “3 mocks, 1 flow”. */
 export const countWords = (counts: Count[], short = false) =>
   counts.map(({ fact, n }) => n + ' ' + words[fact][(short ? 2 : 0) + (n === 1 ? 0 : 1)]).join(', ');
 const factOf = (kind: CanvasKind): Fact => kind === 'states' || kind === 'architecture' ? 'diagram' : kind === 'text' ? 'file' : kind;
@@ -53,6 +54,32 @@ function placeOf(page: PlanPage, key: string, part: string, boards: Set<string>,
   return point?.part === part;
 }
 
+/** A board's small picture: its kind, and for a mock the picture file. */
+function boardThumb(inside: BoardItem[], b: CanvasBoard): Thumb {
+  const pin = b.kind === 'mock' ? inside.find(i => i.key === b.key)?.pin?.body : undefined;
+  const file = b.kind !== 'mock' ? undefined : b.key.startsWith('picture/') ? b.key.slice(8) : pin?.kind === 'picture' ? pin.file : undefined;
+  return { key: b.key, kind: b.kind, name: b.name, file };
+}
+
+/** The small picture of any key of the plan, as a part's card shows it: the board it is, the board that draws it (a
+ *  step its flow, a state its states, a component its architecture), a picture as a mock, a pin docked under a board
+ *  as a mock or a file. None for what no board draws: a rule, an assumption, a point, a part. */
+export function thumbOf(page: PlanPage | undefined, key: string): Thumb | undefined {
+  if (!page) return;
+  for (const c of page.canvases ?? []) {
+    const b = c.boards.find(x => x.key === key) ?? c.boards.find(x => x.drawing?.nodes.some(n => n.key === key && n.role === 'entry'));
+    if (b) return boardThumb(boardOf(page, c.part), b);
+  }
+  if (key.startsWith('picture/')) return { key, kind: 'mock', name: key.slice(8), file: key.slice(8) };
+  const scopes = [undefined, ...(page.canvases ?? []).map(c => c.part)];
+  for (const scope of scopes) {
+    const pin = boardOf(page, scope).find(i => i.key === key)?.pin;
+    if (pin?.body.kind === 'picture') return { key, kind: 'mock', name: pin.says, file: pin.body.file };
+    if (pin?.body.kind === 'note' && (scope || pin.body.file)) return { key, kind: 'text', name: pin.says };
+  }
+  return;
+}
+
 export function glanceOf(page: PlanPage, part: string): Glance {
   const canvas = page.canvases?.find(c => c.part === part);
   const boards = (canvas?.boards ?? []).slice().sort(mocksFirst);
@@ -61,11 +88,7 @@ export function glanceOf(page: PlanPage, part: string): Glance {
   const rules = page.items.filter(({ element }) => binds(element) && onPart(element, part, page.items)).length;
   if (rules) tally.set('rule', rules);
   const inside = boardOf(page, part);
-  const thumbs = boards.slice(0, 3).map((b): Thumb => {
-    const pin = b.kind === 'mock' ? inside.find(i => i.key === b.key)?.pin?.body : undefined;
-    const file = b.kind !== 'mock' ? undefined : b.key.startsWith('picture/') ? b.key.slice(8) : pin?.kind === 'picture' ? pin.file : undefined;
-    return { key: b.key, kind: b.kind, name: b.name, file };
-  });
+  const thumbs = boards.slice(0, 3).map(b => boardThumb(inside, b));
   const agents: string[] = [];
   for (const live of page.working?.[part] ?? []) if (!agents.includes(live.agent)) agents.push(live.agent);
   const keys = new Set(boards.map(b => b.key));

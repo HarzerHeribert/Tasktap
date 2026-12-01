@@ -5,7 +5,6 @@ import { waitingTerminals } from '../terminal-notices.ts';
 // it never starts or resumes anything. Its menus are the system's.
 import { agentStarts } from './deck.tsx';
 import * as L from './layout.ts';
-import { useStages } from './stage-data.ts';
 import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {
@@ -57,7 +56,6 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
 }
 
 function Workspace({ id, name, folder, waits, loose = false }: { id: string; name: string; folder?: string; waits: boolean; loose?: boolean }) {
-  const stage = useStages(records.projects.get(id)?.kind === 'folder' ? id : '').facts?.current;
   const folded = ui.folded.has(id);
   const rows = (loose ? [id, LOOSE] : [id]).flatMap((project) => {
     const l = layout(project);
@@ -83,7 +81,7 @@ function Workspace({ id, name, folder, waits, loose = false }: { id: string; nam
           <I n="chev" />
         </button>
         <button type="button" class="name" title={folder} aria-current={ui.view === id ? 'page' : undefined} onClick={() => showTerminals(id)}>
-          <span class="lbl">{name}</span>{waits && <span title="A terminal waits" role="img" aria-label="A terminal waits"><NeedsYou/></span>}{stage && <span class="side-stage">{stage}</span>}{out && <span class="mark"><I n="window" /></span>}
+          <span class="lbl">{name}</span>{waits && <span title="A terminal waits" role="img" aria-label="A terminal waits"><NeedsYou/></span>}{out && <span class="mark"><I n="window" /></span>}
         </button>
         {!out && id !== LOOSE && <button type="button" class="pop" title="Open project in new window" aria-label="Open project in new window" onClick={() => popOut(id)}><I n="window" /></button>}
       </div>

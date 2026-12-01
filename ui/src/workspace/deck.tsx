@@ -14,8 +14,9 @@ import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
 import { Answer, Glyph, I, Key, Seat, ago, madeAt, when } from '../ui.tsx';
 import { COMMANDS, tip } from '../keys.ts';
-import { Drawing } from '../drawings/index.tsx';
 import { entryOf, newestKeys, putWords } from './beside.ts';
+import { KindThumb } from './kind-thumb.tsx';
+import { thumbOf } from './part-glance.ts';
 import { shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
@@ -272,7 +273,7 @@ function PutsStrip({ project, terminal, width }: { project: string; terminal: st
   const fits = (...w: number[]) => !!room && w.reduce((a, b) => a + b, 0) + room.gap * (w.length - 1) <= width - room.chrome;
   const thumbs = !room || fits(room.thumbs, room.full, room.key);
   const others = thumbs || fits(room!.full, room!.key);
-  const tiles = keys.map((key) => <span class="put-thumb" key={key}><Drawing name={entryOf(page, key).glyph} /></span>);
+  const tiles = keys.map((key) => <KindThumb key={key} class="put-thumb" page={page!} thumb={thumbOf(page, key)} glyph={entryOf(page, key).glyph}/>);
   const sentence = (more: boolean) => <>{words.lead}<b>{words.part}</b>{more && words.others}</>;
   const label = <><span>Open beside</span><Key k={COMMANDS['open-beside']!} /></>;
   return (

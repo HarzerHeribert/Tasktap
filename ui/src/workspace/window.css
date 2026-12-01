@@ -674,7 +674,6 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .terminal-find input:focus{outline:0;background:var(--lit) bottom/100% 2px no-repeat;border-bottom-color:transparent}
 .terminal-find span{color:var(--fg2);font:var(--f-small);white-space:nowrap;font-variant-numeric:tabular-nums}
 .terminal-find button{flex:none;width:24px;height:24px}
-.side-stage{flex:none;font:var(--f-small);color:var(--fg3);text-transform:capitalize}
 
 .sheet.bare{container-type:inline-size}
 @container(max-width:440px){
@@ -821,9 +820,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .strip.put-strip{display:flex;align-items:center;gap:var(--sp3);overflow:hidden}
 .put-ruler{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 .put-ruler>*{position:absolute;width:max-content;white-space:nowrap}
-.put-thumbs{display:flex;gap:var(--sp1);flex:none}
-.put-thumb{display:grid;place-items:center;width:40px;height:26px;border-radius:var(--r1);background:var(--entry-key);color:var(--fg2)}
-.put-thumb .tool-drawing{width:18px;height:18px}
+.put-thumbs{display:flex;gap:var(--sp2);flex:none}
 .put-words{flex:1 1 0;min-width:0;margin:0;font:var(--f-small);color:var(--fg2);overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:pretty}
 .put-words b{font-weight:600;color:var(--fg)}
 .strip .put-key{flex:none;margin-left:auto;gap:var(--sp2);border:0;box-shadow:none;background:var(--entry-key)}

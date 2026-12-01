@@ -4,16 +4,8 @@
 .part-card .glance .glance-name { font: var(--f-title); letter-spacing: -0.02em; color: var(--fg); min-width: 0; overflow-wrap: break-word; hyphens: none; }
 .part-card .glance :is(strong, span) { overflow-wrap: break-word; margin: 0; font: inherit; color: inherit; }
 .glance-thumbs { display: flex; gap: var(--sp2); height: 28px; min-width: 0; }
-.part-card .glance .glance-thumb { flex: none; width: 46px; height: 28px; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-radius: var(--r1); color: var(--fg3); }
-.glance-thumb .lit { stroke: var(--bloom-steel); }
-.glance-thumb .edge { stroke: var(--line2); fill: var(--fill); }
-.part-card .glance .glance-thumb img { border-radius: var(--r1); background: var(--fill); outline: 1px solid var(--line2); outline-offset: -1px; }
-.part-card .glance .glance-thumb .face-art { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; display: block; }
-.part-card .glance .glance-thumb .face-art :is(img, iframe, div) { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
-.part-card .glance .glance-thumb [data-sign] { display: none; }
 .part-card .glance .glance-counts, .part-card .glance .glance-live { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp1) var(--sp2); min-width: 0; font: var(--f-small); color: var(--fg2); }
 .part-card .glance .glance-words { display: block; flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; hyphens: none; }
-.glance-counts > .challenge-count { flex: none; margin-left: auto; }
 .part-card .glance .glance-working { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: var(--sp2); }
 .part-card .glance .glance-working > span:last-child { display: block; min-width: 0; overflow-wrap: break-word; hyphens: none; }
 .part-card .glance .glance-marks { flex: none; display: inline-flex; gap: var(--sp1); align-items: center; height: 1lh; }

@@ -71,7 +71,7 @@ async function board(browser, url, width) {
       [S]: { counts: '3 mockups, 1 flow', thumbs: 3, live: '' },
       [C]: { counts: '2 diagrams, 1 proof, 2 rules', thumbs: 3, live: '' },
       [M]: { counts: '3 mockups', thumbs: 3, live: 'Claude Code is working here5 new' },
-      [W]: { counts: '1 mockup, 1 flow', thumbs: 2, live: 'Codex is working here' },
+      [W]: { counts: '1 mockup, 1 flow, 1 open point', thumbs: 2, live: 'Codex is working here' },
       [P]: { counts: '1 flow', thumbs: 1, live: '' },
     };
     const title = { [S]: 'Project surface', [C]: 'Core', [M]: 'Menu bar icon', [W]: 'Workspace window', [P]: 'Speech', [R]: 'Record' };
@@ -83,8 +83,9 @@ async function board(browser, url, width) {
       assert.equal((await c.locator('.glance-live').count() ? await c.locator('.glance-live').evaluate((e) => e.textContent.replace(/\s+/g, ' ').trim()) : ''), w.live.replace('here5', 'here5'), key + ' live line');
       assert.equal(await c.locator('.glance[data-bare]').count(), 0, key + ' is not bare');
     }
-    // The open point of the window stays as a count in the counts line; the working agents have their marks.
-    assert.equal(await card(page, W).locator('.glance-counts .challenge-count').count(), 1, 'the open points stay as a count in the same line');
+    // The open point of the window is a count in plain words in the line of counts, with no dot and no code face; the
+    // working agents have their marks.
+    assert.equal(await card(page, W).locator('.glance-counts .challenge-count, .glance-counts code, .glance-counts [class*=dot]').count(), 0, 'the open points are words in the line of counts');
     assert.equal(await card(page, M).locator('.glance-new').textContent(), '5 new');
     assert.equal(await card(page, M).locator('.glance-working .amark').count(), 1, 'the agent mark stands before the working words');
     assert.equal(await card(page, S).locator('.glance-live').count(), 0, 'no live line without an agent or new entries');
@@ -193,8 +194,13 @@ async function head(browser, url) {
     await page.locator('.part-heading').waitFor();
     await noStages(page, 'part');
     assert.equal(await page.locator('.part-heading .part-marks').count(), 0);
+    // The part's List carries no stage mark either: neither its heading nor its rows.
+    await require('./part-list.cjs')(page);
+    await page.locator('.part-worktable').waitFor();
+    await noStages(page, 'part list');
+    assert.equal(await page.locator('.part-heading .part-marks, .part-heading .part-stage').count(), 0, 'the part\'s List names no stage in its heading');
     assert.deepEqual(page.errors, []);
-    console.log(name, 'head: states what exists, the part header names no stage');
+    console.log(name, 'head: states what exists, the part header and the part\'s List name no stage');
   } finally {
     await page.context().close();
   }

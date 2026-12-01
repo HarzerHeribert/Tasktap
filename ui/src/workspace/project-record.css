@@ -24,6 +24,9 @@
 .record-tool,.record-row time{color:var(--fg2)}
 .record-row time{text-align:right;font:var(--f-num);line-height:inherit;font-variant-numeric:tabular-nums}
 .record-entry,.record-older{margin-top:var(--sp5)}
+/* “Earlier entries” is a key of the house: borderless and tinted. */
+.project-page .btn.record-older{min-height:24px;height:auto;padding:var(--sp1) var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
+.project-page .btn.record-older:hover{background:var(--hover)}
 @container(max-width:680px){.record-line{--record-columns:112px minmax(0,1fr) max-content}.record-when{grid-column:3}.record-row .record-tool{display:none}}
 @container(max-width:400px){.record-when{display:none}.record-run-head .record-chevron-inline{display:inline-block}.record-line{--record-columns:min(112px,38%) minmax(0,1fr);--record-gap:var(--sp2)}.record-row time{display:none}}
 

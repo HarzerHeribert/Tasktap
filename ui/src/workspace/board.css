@@ -707,7 +707,7 @@
 .canvas-proof-sentence { margin: 0; font: var(--f-text); color: var(--fg); }
 .canvas-proof-run { display: flex; align-items: center; gap: var(--sp3); padding: var(--sp2) 0; border-block: 1px solid var(--line2); }
 .board-plane .canvas-proof-run code { flex: 1; min-width: 0; font: var(--f-code); color: var(--fg); overflow-wrap: anywhere; }
-.canvas-board-frame[data-kind=text] { width: 300px; max-height: 200px; display: grid; gap: var(--sp1); align-content: start; overflow: hidden; }
+.canvas-board-frame[data-kind=text] { width: 300px; max-height: 200px; padding-bottom: var(--sp2); display: grid; gap: var(--sp1); align-content: start; overflow: hidden; }
 .canvas-text-file { font: var(--f-code); color: var(--fg2); }
 .canvas-text-words { margin: 0; font: var(--f-small); color: var(--fg); white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
 .canvas-diagram-wait { width: 320px; height: 160px; }

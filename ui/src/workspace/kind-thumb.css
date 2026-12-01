@@ -1,12 +1,11 @@
 /* “Same page”: one small picture per kind of thing (kind-thumb.tsx), the same on a part's card and in the strip under
-   an agent's terminal. A picture has its edge drawn on the picture, a glyph its frame inside the drawing; an entry no
-   board draws stands in the same frame with its tool's drawing. */
-:is(.part-card .glance, .put-strip) .kind-thumb { flex: none; width: 46px; height: 28px; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-radius: var(--r1); color: var(--fg3); }
-.kind-thumb .lit { stroke: var(--bloom-steel); }
-.kind-thumb .edge { stroke: var(--line2); fill: var(--fill); }
+   an agent's terminal. A picture has its edge drawn on the picture; a drawn kind is its marks and short lines with no
+   frame round them; an entry no board draws is its tool's drawing, also without a frame. */
+:is(.part-card .glance, .put-strip) .kind-thumb { flex: none; width: 46px; height: 28px; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-radius: var(--r1); color: var(--fg2); }
+.kind-thumb .lit { stroke: var(--draw-active); }
+.kind-thumb rect.lit, .kind-thumb circle.lit { fill: var(--draw-active-fill); }
 :is(.part-card .glance, .put-strip) .kind-thumb img { border-radius: var(--r1); background: var(--fill); outline: 1px solid var(--line2); outline-offset: -1px; }
 :is(.part-card .glance, .put-strip) .kind-thumb .face-art { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; display: block; }
 :is(.part-card .glance, .put-strip) .kind-thumb .face-art :is(img, iframe, div) { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
 :is(.part-card .glance, .put-strip) .kind-thumb [data-sign] { display: none; }
-:is(.part-card .glance, .put-strip) .kind-thumb[data-kind=entry] { background: var(--fill); box-shadow: inset 0 0 0 1px var(--line2); border-radius: var(--r1); }
 .kind-thumb[data-kind=entry] .tool-drawing { width: 18px; height: 18px; }

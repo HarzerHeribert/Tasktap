@@ -293,8 +293,8 @@ async function main() {
     const choosing = page.waitForEvent('filechooser');
     await card(timer).click();
     await (await choosing).setFiles(path.join(__dirname, 'fixtures/tea-tin.svg'));
-    await page.locator('.board-thing.picture[data-owned-by="' + timer + '"]').waitFor();
-    await page.locator('.board-thing.picture img').evaluate((img) => img.decode());
+    // “Board order”, D2: a picture pinned at a part is a row docked under its card, and keeps showing its picture.
+    await page.locator('[data-dock-key][data-owned-by="' + timer + '"] > .dock-entry img').evaluate((img) => img.decode());
     await fit();
     await button('connection').click();
     await card(picker).click();
@@ -395,8 +395,10 @@ async function main() {
     await action('flow', picker, ['--as', 'codex', 'step', 'Read the steep time', '--at', picker]);
     await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.']);
     await action('connection', picker, ['--as', 'codex', 'join', picker, timer, '--as', 'leads-to', '--says', 'starts']);
+    // “Board order”, D2: an agent's pin docks under its part's card, and the agent's light stands at that card.
     const pinned = cli('--as', 'codex', 'pin', 'Serve hot.', '--at', picker, '--says', 'Serve hot.').trim();
-    await agentPage.locator('[data-board-key="' + pinned + '"] > .tool-place').waitFor();
+    await agentPage.locator('[data-board-key="' + picker + '"] [data-dock-key="' + pinned + '"]').waitFor();
+    await agentPage.locator('[data-board-key="' + picker + '"] > .tool-place').waitFor();
     await agentPage.locator('[data-tool=note] [data-sign=arrived]').waitFor();
     await agentPage.waitForTimeout(1750);
     const picture = cli(
@@ -409,9 +411,9 @@ async function main() {
       '--says',
       'Sencha tea tin.',
     ).trim();
-    await agentPage.locator('[data-board-key="' + picture + '"] > .tool-place').waitFor();
+    await agentPage.locator('[data-board-key="' + timer + '"] > .tool-place').getByText(/pinned a picture/).waitFor();
     await agentPage.locator('[data-tool=picture] [data-sign=arrived]').waitFor();
-    await agentPage.locator('[data-board-key="' + picture + '"] img').evaluate((img) => img.decode());
+    await agentPage.locator('[data-dock-key="' + picture + '"] > .dock-entry img').evaluate((img) => img.decode());
     await agentPage.waitForTimeout(1750);
     // Decision 4: a question is plan content written by a verb that returns at once; nothing waits for an answer.
     cli('--as', 'codex', 'question', '--at', timer, 'When should the timer ring?');

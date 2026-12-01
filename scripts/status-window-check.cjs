@@ -76,8 +76,8 @@ async function check() {
           plan.board.push({key:'pin/unknown-writer',part:null,x:10,y:10,
             pin:{body:{kind:'note',words:'Keep the rehearsal cue.'},says:'',agent:'external'}});
         });
-        const pin=board.locator('[data-board-key="pin/unknown-writer"] .board-author').first();
-        assert.equal(await pin.getAttribute('title'),'Written by Unknown agent');
+        const pin=board.locator('[data-board-key="pin/unknown-writer"] .mark-column .author-mark').first();
+        assert.match(await pin.getAttribute('title'),/^Written by Unknown agent, (seen|new since your last visit)$/);
         assert.equal(await pin.innerText(),'');
         assert.equal(await pin.locator('circle').count(),1);
         await board.context().close();

@@ -150,6 +150,12 @@ pub struct BoardItem {
     pub x: i32,
     pub y: i32,
     pub part: Option<String>,
+    /// “Board order”, D2: the person dragged this entry to its place. A pin or note
+    /// with a part and without this mark is drawn docked under its part's card; only
+    /// a place the person made is drawn free. Writes by agents and helpers clear it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub by_person: Option<bool>,
     pub pin: Option<BoardPin>,
 }
 

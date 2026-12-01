@@ -23,8 +23,11 @@ import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
 import { PartMark } from './part-list.tsx';
-import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
-import { BoardPinView } from './board-pin.tsx';
+import { AuthorMark, TakeBackKey, WhatChanged, authorName, isTakeBackKey, takeBackWrite } from './authored.tsx';
+import { BoardPinView, EntryLine, EntryOpen, docks, entryKinds, entryOf, hasDetail, writerOf } from './board-pin.tsx';
+import { FacePicture } from './picture.tsx';
+import { readingOrder } from './part-order.ts';
+import { routes } from './connection-route.ts';
 import { selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, type XY } from './board-view.ts';
 import { openPad } from './model.ts';
@@ -110,6 +113,8 @@ export function ProjectBoard(props: Props) {
   const pins = (page.board ?? []).filter((i) => i.pin);
   const items = [...cards, ...pins.filter((i) => !isLine(i))],
     lines = pins.filter(isLine);
+  // “Board order”, D2: a pin or note made at a part is drawn as a row under the part's card until the person drags it out.
+  const isDocked = (i: BoardItem) => docks(i) && !!byKey.get(i.part!) && !byKey.get(i.part!)!.pin;
   const [tool, setTool] = useState<ToolName>('select');
   const [targets, askTarget] = useState<PlanTool>();
   const [from, connectFrom] = useState('');
@@ -130,7 +135,7 @@ export function ProjectBoard(props: Props) {
     if (!lastFocus.current || lastFocus.current.isConnected || document.activeElement !== document.body) return;
     lastFocus.current = null;
     const key = selected.length === 1 ? CSS.escape(selected[0]!) : null;
-    const target = key && plane.current?.querySelector<HTMLElement>('[data-edge="' + key + '"], [data-board-key="' + key + '"] .board-card');
+    const target = key && plane.current?.querySelector<HTMLElement>('[data-edge="' + key + '"], [data-board-key="' + key + '"] .board-card, [data-dock-key="' + key + '"] > .dock-entry');
     (target || port.current)?.focus({preventScroll:true});
   }, [selected, page.rev]);
   const onlyItem = selected.length === 1 ? items.find(i => i.key === selected[0]) : undefined;
@@ -194,6 +199,8 @@ export function ProjectBoard(props: Props) {
   const busy = useRef(false);
   const nudges = useRef(Promise.resolve());
   const [sizes, measure] = useState<Record<string, XY>>({});
+  // Where each docked row stands within its part's card, as the dock lays it out.
+  const [offsets, place] = useState<Record<string, XY>>({});
   const center = () => world({ x: port.current!.clientWidth / 2, y: port.current!.clientHeight / 2 });
   const hit = (x: number, y: number, partOnly = false, except = '') =>
     document
@@ -207,10 +214,21 @@ export function ProjectBoard(props: Props) {
     if (!b) return;
     return resizing?.key === i.key && !(resizing.until !== undefined && page.rev >= resizing.until) ? resizing.g : { x: at.x, y: at.y, w: b.w, h: b.h };
   };
-  const pos = (i: BoardItem): XY =>
-    preview?.drag.mode === 'move' && !landed && preview.drag.items.some((x) => x.key === i.key)
-      ? { x: i.x + preview.dx, y: i.y + preview.dy }
-      : i;
+  const dragging = (i: BoardItem) => preview?.drag.mode === 'move' && !landed && preview.drag.items.some((x) => x.key === i.key);
+  /** A docked row dragged off its card is drawn free at the pointer until the board has saved the drop. */
+  const draggedOff = (i: BoardItem) => isDocked(i) && dragging(i) && !preview!.drag.items.some((x) => x.key === i.part);
+  const dockedNow = (i: BoardItem) => isDocked(i) && !draggedOff(i);
+  /** A docked row has no place of its own: it stands under its part's card and moves with it. */
+  const dockPlace = (i: BoardItem): XY => {
+    const card = byKey.get(i.part!)!,
+      at = pos(card),
+      o = offsets[i.key] ?? { x: 0, y: size(card.key).y };
+    return { x: at.x + o.x, y: at.y + o.y };
+  };
+  const pos = (i: BoardItem): XY => {
+    const at = isDocked(i) ? dockPlace(i) : i;
+    return draggedOff(i) || (!isDocked(i) && dragging(i)) ? { x: at.x + preview!.dx, y: at.y + preview!.dy } : at;
+  };
   const write = async (put: BoardItem[], remove: string[] = [], rev = page.rev, plan: PlanEdit[] = [], action?: import('../../../core/proto/protocol.ts').BoardAction) => {
     if (busy.current) throw new CallError('conflict', 'A board edit is saving.');
     busy.current = true;
@@ -248,8 +266,10 @@ export function ProjectBoard(props: Props) {
     const item = newPin({ kind: 'note', words: '' }, '', point, part);
     setEdit({ item, value: '', fresh: true, rev: page.rev });
   };
+  // The field leaves the page once its words are saved; its blur then must not save the same words a second time.
+  const finished = useRef<Editor>(undefined);
   const finishEdit = () => {
-    if (!edit) return;
+    if (!edit || finished.current === edit) return;
     const value = edit.value.trim(),
       i = edit.item;
     // A shape's words may be emptied; a fresh note or text without words is not kept.
@@ -262,21 +282,30 @@ export function ProjectBoard(props: Props) {
       return;
     }
     const body = i.pin!.body;
+    finished.current = edit;
+    // The field holds a note's sentence. Pinned words that say more than the sentence stay as its detail.
+    const words = body.kind === 'note' && !edit.fresh && body.words.trim() !== entryOf(i)?.sentence ? body.words : value;
     attempt(async () => {
-      await write(
-        [
-          {
-            ...i,
-            pin: {
-              ...i.pin!,
-              says: value,
-              body: body.kind === 'note' ? { kind: 'note', words: value } : body,
+      try {
+        await write(
+          [
+            {
+              ...i,
+              pin: {
+                ...i.pin!,
+                says: value,
+                body: body.kind === 'note' ? { kind: 'note', words } : body,
+              },
             },
-          },
-        ],
-        [],
-        edit.rev,
-      );
+          ],
+          [],
+          edit.rev,
+        );
+      } catch (e) {
+        // A refused save leaves the field open to be saved again.
+        finished.current = undefined;
+        throw e;
+      }
       setEdit(undefined);
       select([i.key]);
     });
@@ -314,7 +343,9 @@ export function ProjectBoard(props: Props) {
     attempt(() => write([{ ...i, pin: { ...i.pin!, body: { ...b, ...change } } }]));
   };
   const moving = (keys: string[]) =>
-    items.filter((i) => keys.includes(i.key) || (!!i.part && keys.includes(i.part)));
+    items
+      .filter((i) => keys.includes(i.key) || (!!i.part && keys.includes(i.part)))
+      .map((i) => (isDocked(i) ? { ...i, ...dockPlace(i) } : i));
   const erase = () =>
     attempt(async () => {
       const keys = selection(project);
@@ -338,7 +369,7 @@ export function ProjectBoard(props: Props) {
     else if (i?.pin && i.pin.body.kind !== 'line')
       setEdit({
         item: i,
-        value: i.pin.body.kind === 'note' ? i.pin.body.words : i.pin.says,
+        value: i.pin.body.kind === 'note' ? entryOf(i)!.sentence : i.pin.says,
         rev: page.rev,
         fresh: false,
       });
@@ -350,11 +381,67 @@ export function ProjectBoard(props: Props) {
     const s = size(i.key);
     return { x: p.x, y: p.y, w: s.x, h: s.y };
   };
-  const boxes = useMemo(() => new Map(items.map((i) => [i.key, box(i)])), [page.board, sizes, preview]);
+  // A docked row stands inside its part's box. A connection to it is drawn to its part.
+  const boxes = useMemo(() => new Map(items.filter((i) => !dockedNow(i)).map((i) => [i.key, box(i)])), [page.board, sizes, offsets, preview]);
+  const endOf = (key: string) => {
+    const i = byKey.get(key);
+    return i && dockedNow(i) ? i.part! : key;
+  };
+  const drawn = lines.flatMap((l) => {
+    const b = l.pin!.body;
+    if (b.kind !== 'line') return [l];
+    const from = endOf(b.from), to = endOf(b.to);
+    if (from === to) return [];
+    return from === b.from && to === b.to ? [l] : [{ ...l, pin: { ...l.pin!, body: { ...b, from, to } } }];
+  });
   const paths = useMemo(
-    () => connectionLayout(new Map(boxes), lines, connections, plane.current),
+    () => connectionLayout(new Map(boxes), drawn, connections, plane.current),
     [boxes, connections.drag],
   );
+  // “Board order”, D2: a free entry and its part are joined by a hairline while either of the two is selected.
+  const tied = items.filter((i) => i.by_person && i.part && byKey.has(i.part) && !dockedNow(i) && (selected.includes(i.key) || selected.includes(i.part)));
+  const ties = useMemo(
+    () => routes(boxes, tied.map((i) => ({ key: i.key, from: i.key, to: i.part! }))),
+    [boxes, tied.map((i) => i.key).join('|')],
+  );
+  // A new note stands on the board while its words are written, until the saved one arrives with the page.
+  const boardItems = edit?.fresh && !byKey.has(edit.item.key) ? [...items, edit.item] : items;
+  const free = boardItems.filter((i) => !dockedNow(i));
+  // The room under a part's card down to the next thing below it, so that a dock never covers another card.
+  const roomUnder = (card: BoardItem) => {
+    const at = pos(card), w = size(card.key).x;
+    const top = at.y + (offsets['dock:' + card.key]?.y ?? size(card.key).y);
+    let room = Infinity;
+    for (const t of free) {
+      if (t.key === card.key || isLine(t)) continue;
+      const b = box(t);
+      if (b.x < at.x + w && b.x + b.w > at.x && b.y >= top - 1) room = Math.min(room, b.y - top - 8);
+    }
+    return room;
+  };
+  // The rows docked under each part's card: notes, then pictures and files, then pins of a newer kind, each kind in the
+  // part view's reading order. Up to three show, as many as there is room for under the card, and the rest fold into
+  // one counted row. A selected row always shows.
+  const rowsOf = new Map<string, BoardItem[]>();
+  for (const i of boardItems) if (dockedNow(i)) rowsOf.set(i.part!, [...(rowsOf.get(i.part!) ?? []), i]);
+  const docksOf = new Map([...rowsOf].map(([part, rows]) => {
+    const all = entryKinds.flatMap((kind) => readingOrder(project, part, kind, rows.filter((i) => i.pin!.body.kind === kind)));
+    const room = roomUnder(byKey.get(part)!), counted = 37;
+    // Until a row is measured, its height is told from what it holds: a picture, or a sentence on one or two lines.
+    const guess = (i: BoardItem) => (entryOf(i)?.picture ? 141 : (entryOf(i)?.sentence.length ?? 0) > 26 ? 55 : counted);
+    const shown: BoardItem[] = [];
+    let used = 1;
+    for (const [n, i] of all.slice(0, 3).entries()) {
+      const height = sizes[i.key]?.y ?? guess(i);
+      if (used + height + (all.length > n + 1 ? counted : 0) > room) break;
+      shown.push(i);
+      used += height;
+    }
+    const wanted = all.find((i) => !shown.includes(i) && (selected.includes(i.key) || edit?.item.key === i.key));
+    if (wanted) shown.splice(Math.max(0, shown.length - 1), 1, wanted);
+    return [part, { shown, hidden: all.filter((i) => !shown.includes(i)) }] as const;
+  }));
+  const layout = free.map((i) => i.key).concat([...docksOf.values()].flatMap((d) => d.shown.map((i) => '^' + i.key))).join('|');
   const names = new Map([
     ...ordered.map((e) => [e.key, e.name] as const),
     ...pins.map((i) => [i.key, i.pin!.says] as const),
@@ -477,7 +564,8 @@ export function ProjectBoard(props: Props) {
     if (delta && selected.length) {
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
-      const keys = moving(selected).map((i) => i.key);
+      // A docked row has no place of its own to nudge.
+      const keys = moving(selected).filter((i) => !isDocked(i)).map((i) => i.key);
       nudges.current = nudges.current
         .then(async () => {
           const current = reader.page!;
@@ -546,18 +634,32 @@ export function ProjectBoard(props: Props) {
         resized(all);
         measure((prev) => {
           const next = { ...prev };
-          for (const n of all) next[n.dataset.boardKey!] = { x: n.offsetWidth, y: n.offsetHeight };
+          for (const n of all) next[n.dataset.boardKey ?? n.dataset.dockKey!] = { x: n.offsetWidth, y: n.offsetHeight };
           return next;
         });
+        // A card that changes its size moves its dock and the rows docked in it.
+        const rows = new Set(all.flatMap((n) => (n.dataset.dockKey ? [n] : [...n.querySelectorAll<HTMLElement>('[data-dock-key]')])));
+        const docks = all.flatMap((n) => {
+          const dock = n.dataset.boardKey && n.querySelector<HTMLElement>(':scope > .board-dock');
+          return dock ? [[n.dataset.boardKey!, dock] as const] : [];
+        });
+        if (rows.size || docks.length)
+          place((prev) => {
+            const next = { ...prev };
+            for (const r of rows) next[r.dataset.dockKey!] = { x: r.offsetLeft, y: r.offsetTop };
+            for (const [key, dock] of docks) next['dock:' + key] = { x: 0, y: dock.offsetTop };
+            return next;
+          });
       });
     });
-    plane.current?.querySelectorAll('[data-board-key]').forEach((n) => obs.observe(n));
+    plane.current?.querySelectorAll('[data-board-key],[data-dock-key]').forEach((n) => obs.observe(n));
     return () => (cancelAnimationFrame(frame), obs.disconnect());
-  }, [items.map((i) => i.key).join('|')]);
+  }, [layout]);
   const pointed = reader.boardPoint;
   useLayoutEffect(() => {
     if (pointed && byKey.has(pointed)) {
-      fit(pointed);
+      // A docked row has no place of its own: the camera frames its part's card.
+      fit(endOf(pointed));
       select([pointed]);
       reader.boardPoint = undefined;
     }
@@ -566,13 +668,13 @@ export function ProjectBoard(props: Props) {
     if (
       e.button !== 0 ||
       (e.target as Element).closest(
-        'textarea,input,a,.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback,.board-failure,.board-refusal',
+        'textarea,input,a,.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback,.board-failure,.board-refusal,.entry-detail',
       )
     )
       return;
     dismiss();
-    const key = (e.target as Element).closest<HTMLElement>('[data-board-key],[data-edge]')?.dataset;
-    const id = key?.boardKey ?? key?.edge ?? '';
+    const key = (e.target as Element).closest<HTMLElement>('[data-dock-key],[data-board-key],[data-edge]')?.dataset;
+    const id = key?.dockKey ?? key?.boardKey ?? key?.edge ?? '';
     if (!space.current && useAt(id, world(local(e.clientX, e.clientY)))) {
       e.preventDefault();
       return;
@@ -608,7 +710,7 @@ export function ProjectBoard(props: Props) {
       duplicate: e.altKey && mode === 'move',
       moved: false,
     };
-    if (mode === 'move' || mode === 'resize') (e.target as Element).closest('[data-board-key]')?.querySelector<HTMLElement>('.board-card')?.focus({preventScroll:true});
+    if (mode === 'move' || mode === 'resize') (e.target as Element).closest('[data-dock-key],[data-board-key]')?.querySelector<HTMLElement>(':scope > .dock-entry, .board-card')?.focus({preventScroll:true});
     else port.current!.focus({ preventScroll: true });
     if (mode !== 'move') e.preventDefault();
   };
@@ -683,11 +785,15 @@ export function ProjectBoard(props: Props) {
         return;
       }
       write(
-        d.items.map((i) => {
+        d.items.map((i): BoardItem => {
           const linked = i.part && d.items.some((card) => card.key === i.part);
-          const part = i.pin && !linked ? (owner ?? null) : i.part;
           const p = { x: i.x + delta.x, y: i.y + delta.y };
-          return { ...i, ...(i.pin && part && !linked ? attachedPlace(part, p) : p), part };
+          if (!i.pin || linked) return { ...i, ...p };
+          // Dropped on a part, a pin goes with that part: a pin or note docks under its card.
+          if (owner) return { ...i, ...attachedPlace(owner, p), part: owner, by_person: undefined };
+          // “Board order”, D2: dropped on the board, a pin or note of a part stays with it as a free entry there.
+          if (i.part && docks({ ...i, by_person: undefined })) return { ...i, ...p, by_person: true };
+          return { ...i, ...p, part: null, by_person: undefined };
         }),
         [],
         d.rev,
@@ -743,7 +849,6 @@ export function ProjectBoard(props: Props) {
       select([...(d.shifted ? d.initial : []), ...touched.map((i) => i.key), ...edgesInBox(paths, a, b)]);
     }
   };
-  const boardItems = edit?.fresh ? [...items, edit.item] : items;
   const boardButton = (key: string) => (e: KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -755,6 +860,89 @@ export function ProjectBoard(props: Props) {
       if (useAt(key, byKey.get(key)!)) return;
       select(e.shiftKey ? [...selected, key] : [key]);
     }
+  };
+  const choose = (i: BoardItem) => (event: MouseEvent) => {
+    if (event.detail === 0 && !useAt(i.key, i)) select([i.key]);
+    else if (event.detail === 1 && tool === 'select' && !event.shiftKey && !event.altKey &&
+      !selection(project).includes(i.key)) select([i.key]);
+  };
+  // A thing reached with the keyboard outside the view brings the camera to it; a docked row brings its part's card.
+  const reveal = (key: string) => (event: FocusEvent) => {
+    const el = event.currentTarget as HTMLElement;
+    if (!el.matches(':focus-visible')) return;
+    const r = el.getBoundingClientRect(),
+      v = port.current!.getBoundingClientRect();
+    if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) fit(key);
+  };
+  // “Board order”, D1: the selected entry whose sentence is cut at two lines opens with the whole sentence.
+  const [cut, setCut] = useState<string>();
+  useLayoutEffect(() => {
+    const key = selected.length === 1 ? CSS.escape(selected[0]!) : '';
+    const s = key ? plane.current?.querySelector<HTMLElement>('[data-board-key="' + key + '"] > .board-card .entry-sentence, [data-dock-key="' + key + '"] > .dock-entry .entry-sentence') : null;
+    const next = s && s.scrollHeight > s.clientHeight + 1 ? selected[0] : undefined;
+    if (next !== cut) setCut(next);
+  }, [selected.join('\n'), page.rev, sizes]);
+  /** The selected entry opens in place, with its detail under the sentence, while nothing else is going on. A free
+   *  picture already shows its picture and opens only for a sentence cut short. */
+  const opened = (i: BoardItem) => {
+    const entry = entryOf(i);
+    if (!entry || selected.length !== 1 || selected[0] !== i.key || tool !== 'select' || edit || ink !== null || preview?.drag.mode === 'move') return false;
+    return cut === i.key || (dockedNow(i) ? hasDetail(entry) : hasDetail(entry, false));
+  };
+  const writing = (i: BoardItem) => {
+    const body = i.pin?.body;
+    return (
+      <textarea
+        ref={editing}
+        class={body?.kind === 'shape' ? 'shape-writing' : 'board-writing'}
+        aria-label={body?.kind === 'shape' ? 'Words in the ' + shapeName(body.shape).toLowerCase() : body?.kind === 'note' ? 'Note' : 'Picture caption'}
+        placeholder={body?.kind === 'shape' ? (body.shape === 'text' ? 'Label' : undefined) : body?.kind === 'note' ? 'Note' : 'Picture caption'}
+        value={edit!.value}
+        onInput={(e) => setEdit({ ...edit!, value: e.currentTarget.value })}
+        onBlur={finishEdit}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setEdit(undefined);
+          }
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            finishEdit();
+          }
+        }}
+      />
+    );
+  };
+  /** A row docked under its part's card: mark, kind and sentence between hairlines, and a picture under its sentence. */
+  const row = (r: BoardItem) => {
+    const chosen = selected.includes(r.key),
+      entry = entryOf(r)!,
+      fresh = !!reader.newWrites(r.key).length;
+    return (
+      <div key={r.key} class={'dock-row' + (chosen ? ' selected' : '')} data-dock-key={r.key} data-owned-by={r.part}>
+        {edit?.item.key === r.key ? writing(r) : (
+          <div
+            class="dock-entry"
+            role="button"
+            tabIndex={0}
+            draggable={tool === 'select' && !edit}
+            aria-pressed={chosen}
+            aria-label={entry.sentence}
+            data-refused={failure?.card === r.key || undefined}
+            key={failure?.card === r.key ? 'refused' + failure.n : 'row'}
+            onFocus={reveal(r.part!)}
+            onKeyDown={boardButton(r.key)}
+            onDblClick={() => open(r.key)}
+            onClick={choose(r)}
+          >
+            <EntryLine item={r} entry={entry} fresh={fresh}/>
+            {entry.picture && <FacePicture project={project} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/>}
+            <ChallengeCount count={challenges.get(r.key) ?? 0}/>
+          </div>
+        )}
+        {opened(r) && <EntryOpen item={r} page={page} fresh={fresh}/>}
+        {failure?.card === r.key && <BoardFailure key={failure.n} error={failure.error} place="card" />}
+      </div>
+    );
   };
   return (
     <div class="board-worktable" onFocusIn={e => {lastFocus.current = e.target as Element;}}>
@@ -791,8 +979,9 @@ export function ProjectBoard(props: Props) {
         if (!e.buttons && !nativeDrag.current && !drag.current?.moved) drag.current = null;
       }}
       onDragStart={e => {
-        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true]');
-        const key = source?.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey;
+        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true], .dock-entry[draggable=true]');
+        const holder = source?.closest<HTMLElement>('[data-dock-key],[data-board-key]')?.dataset;
+        const key = holder?.dockKey ?? holder?.boardKey;
         if (!source || !key || !e.dataTransfer) { e.preventDefault(); return; }
         const nodes = selected.includes(key) ? selected : [key];
         // WebKit can start a native drag without delivering pointerdown to the
@@ -811,9 +1000,8 @@ export function ProjectBoard(props: Props) {
         const d = drag.current;
         // WebKit ends a short move over the source card without a drop event.
         // Complete that accepted move here. Escape reports a refused drop.
-        const under = document.elementFromPoint(e.clientX,e.clientY);
-        if (nativeDrag.current && d && e.dataTransfer?.dropEffect !== 'none' &&
-            under?.closest('[data-board-key]')?.getAttribute('data-board-key') === d.key) {
+        const under = document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-dock-key],[data-board-key]')?.dataset;
+        if (nativeDrag.current && d && e.dataTransfer?.dropEffect !== 'none' && (under?.dockKey ?? under?.boardKey) === d.key) {
           d.here = local(e.clientX,e.clientY);
           release(e as unknown as PointerEvent);
         }
@@ -880,13 +1068,18 @@ export function ProjectBoard(props: Props) {
       />
       <div class="board-plane" ref={plane}>
         {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} position={pos(item)}/>)}
-        {boardItems.map((i) => {
+        {free.map((i) => {
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),
             chosen = selected.includes(i.key),
             body = i.pin?.body,
             g = geometry(i, p),
-            r = g && bounds(g);
+            r = g && bounds(g),
+            entry = entryOf(i),
+            fresh = !!reader.newWrites(i.key).length,
+            dock = docksOf.get(i.key);
+          // An agent's pin that docks under this card shows its tool's light at the card.
+          const arrived = arrival && (arrival.at === i.key || (byKey.get(arrival.at)?.part === i.key && isDocked(byKey.get(arrival.at)!)));
           return (
             <div
               key={i.key}
@@ -895,14 +1088,16 @@ export function ProjectBoard(props: Props) {
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
-              class={'board-thing ' + (body?.kind ?? e?.body.kind) + (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '')}
+              class={'board-thing ' + (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '') +
+                (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +
+                (dock?.shown.some((row) => selected.includes(row.key)) ? ' holds-selection' : '')}
               style={r ? { left: r.x + 'px', top: r.y + 'px', width: Math.max(1, r.w) + 'px', height: Math.max(1, r.h) + 'px' } : {
                 left: p.x + 'px',
                 top: p.y + 'px',
                 ...(body?.kind === 'drawing' ? { width: body.width + 'px' } : {}),
               }}
             >
-              {arrival?.at === i.key && agent && <ToolPlace key={arrival.id} agent={agent} action={arrival.action} tool={arrival.tool}/>}
+              {arrived && agent && <ToolPlace key={arrival.id} agent={agent} action={arrival.action} tool={arrival.tool}/>}
               <div
                 data-sign={hands.target === i.key ? 'drop-target' : undefined}
                 data-refused={failure?.card === i.key || undefined}
@@ -913,22 +1108,12 @@ export function ProjectBoard(props: Props) {
                 tabIndex={0}
                 aria-description={e?.text}
                 aria-pressed={e?.body.kind === 'purpose' && chosen ? undefined : chosen}
-                aria-label={e?.name ?? (body?.kind === 'shape' ? shapeName(body.shape) + (i.pin!.says ? ': ' + i.pin!.says : '') : i.pin?.says) ?? 'Drawing'}
-                onFocus={(event) => {
-                  if (!event.currentTarget.matches(':focus-visible')) return;
-                  const r = event.currentTarget.getBoundingClientRect(),
-                    v = port.current!.getBoundingClientRect();
-                  if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom)
-                    fit(i.key);
-                }}
+                aria-label={e?.name ?? (body?.kind === 'shape' ? shapeName(body.shape) + (i.pin!.says ? ': ' + i.pin!.says : '') : entry?.sentence ?? i.pin?.says) ?? 'Drawing'}
+                onFocus={reveal(i.key)}
                 data-part={e?.body.kind === 'part' ? i.key : undefined}
                 onKeyDown={boardButton(i.key)}
                 onDblClick={() => open(i.key)}
-                onClick={(event) => {
-                  if (event.detail === 0 && !useAt(i.key, i)) select([i.key]);
-                  else if (event.detail === 1 && tool === 'select' && !event.shiftKey && !event.altKey &&
-                    !selection(project).includes(i.key)) select([i.key]);
-                }}
+                onClick={choose(i)}
               >
                 {e ? (
                   <>
@@ -940,7 +1125,7 @@ export function ProjectBoard(props: Props) {
                         <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
-                          <strong><AuthorMark author={e.author} fresh={!!reader.newWrites(i.key).length}/>{e.name}</strong>
+                          <strong><AuthorMark author={e.author} fresh={fresh}/>{e.name}</strong>
                           {e.body.kind === 'part' && <PartMark facts={stages?.[e.key]} agreement={page.items.find((item) => item.element.key === e.key)?.agreement} />}
                           <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                           <span>{e.text}</span>
@@ -951,7 +1136,7 @@ export function ProjectBoard(props: Props) {
                   </>
                 ) : body?.kind === 'shape' && r ? (
                   <>
-                    <span class="shape-author"><AuthorMark fresh={!!reader.newWrites(i.key).length} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
+                    <span class="shape-author"><AuthorMark fresh={fresh} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
                     <svg class="shape-art" width={Math.max(1, r.w)} height={Math.max(1, r.h)} overflow="visible" aria-hidden="true">
                       <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={edit?.item.key === i.key ? 'var(--accent)' : shapeColor(body.color)} weight={body.weight} hit />
                     </svg>
@@ -959,10 +1144,33 @@ export function ProjectBoard(props: Props) {
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                   </>
                 ) : (
-                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} fresh={!!reader.newWrites(i.key).length}/>
+                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} fresh={fresh}/>
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/></>
                 )}
               </div>
+              {entry && opened(i) && <EntryOpen item={i} page={page} fresh={fresh} pictureFirst={!!entry.picture}/>}
+              {dock && (
+                <div class="board-dock" role="group" aria-label={'Pins on ' + (e?.name ?? i.key)}>
+                  {dock.shown.map(row)}
+                  {dock.hidden.length > 0 && (
+                    <div class="dock-more" role="button" tabIndex={0} aria-label={dock.hidden.length + ' more on ' + (e?.name ?? i.key)}
+                      onDblClick={() => openPart(i.key)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return;
+                        event.preventDefault();
+                        openPart(i.key);
+                      }}>
+                      <span class="mark-column"/>
+                      <span class="entry-glyph"/>
+                      <span class="entry-sentence">{dock.hidden.length} more</span>
+                      <span class="entry-end">
+                        {[...new Map(dock.hidden.filter((h) => reader.newWrites(h.key).length).map((h) => [authorName(writerOf(h)), writerOf(h)])).entries()]
+                          .map(([name, author]) => <AuthorMark key={name} author={author} fresh/>)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
               {body?.kind === 'shape' && chosen && selected.length === 1 && tool === 'select' && !edit && (
                 (lineShape(body.shape) ? ['start', 'end'] : ['nw', 'ne', 'sw', 'se']).map((grip) => {
                   const at = lineShape(body.shape)
@@ -971,35 +1179,16 @@ export function ProjectBoard(props: Props) {
                   return <span key={grip} class="shape-grip" data-grip={grip} style={{ left: at.x + 'px', top: at.y + 'px' }} aria-hidden="true" />;
                 })
               )}
-              {edit?.item.key === i.key && (
-                <textarea
-                  ref={editing}
-                  class={body?.kind === 'shape' ? 'shape-writing' : 'board-writing'}
-                  aria-label={body?.kind === 'shape' ? 'Words in the ' + shapeName(body.shape).toLowerCase() : edit.item.pin?.body.kind === 'note' ? 'Note' : 'Picture caption'}
-                  placeholder={body?.kind === 'shape' ? (body.shape === 'text' ? 'Label' : undefined) : body?.kind === 'note' ? 'Note' : 'Picture caption'}
-                  value={edit.value}
-                  onInput={(e) => setEdit({ ...edit, value: e.currentTarget.value })}
-                  onBlur={finishEdit}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setEdit(undefined);
-                    }
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      finishEdit();
-                    }
-                  }}
-                />
-              )}
+              {edit?.item.key === i.key && writing(i)}
               {failure?.card === i.key && <BoardFailure key={failure.n} error={failure.error} place="card" />}
-              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && !(body?.kind === 'shape' && lineShape(body.shape)) && (
+              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && !(body?.kind === 'shape' && lineShape(body.shape)) && !(entry && opened(i)) && (
                 <Handles id={i.key} box={box(i)} edit={connections} />
               )}
             </div>
           );
         })}
         <Connections
-          lines={lines}
+          lines={drawn}
           challenges={challenges}
           paths={paths}
           boxes={boxes}
@@ -1008,7 +1197,9 @@ export function ProjectBoard(props: Props) {
           select={select}
           edit={connections}
           moving={preview?.drag.mode === 'move'}
-        />
+        >
+          {[...ties].map(([key, r]) => <path key={'tie-' + key} d={r.d} class="wire board-tie" />)}
+        </Connections>
         {ink && ink.length > 0 && (
           <svg class="board-wires board-ink" aria-hidden="true">
             {ink.map((s, i) => (

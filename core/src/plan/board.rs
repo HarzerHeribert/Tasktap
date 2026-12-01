@@ -16,6 +16,26 @@ fn sketch_color(color: &str) -> bool {
         })
 }
 
+/// “Board order”, D2: a pin or note with a part, not dragged out by the person, is drawn as a row docked under the
+/// part's card. Drawings and shapes keep the place they were drawn at.
+fn docked(item: &BoardItem) -> bool {
+    item.part.is_some()
+        && item.by_person != Some(true)
+        && matches!(
+            item.pin.as_ref().map(|p| &p.body),
+            Some(PinBody::Note { .. } | PinBody::Picture { .. } | PinBody::Other)
+        )
+}
+
+/// The height a part's dock takes under its card: up to three rows and the counted row, each one line high.
+fn dock_height(pins: i32) -> i32 {
+    if pins == 0 {
+        0
+    } else {
+        5 + 37 * (pins.min(3) + i32::from(pins > 3))
+    }
+}
+
 fn position(x: i64, y: i64) -> Option<(i32, i32)> {
     Some((x.try_into().ok()?, y.try_into().ok()?))
 }
@@ -88,6 +108,9 @@ struct Place {
     y: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     part: Option<String>,
+    /// The person dragged the entry here (`BoardItem::by_person`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    by_person: bool,
 }
 
 pub(super) fn pin_file(key: &str) -> Result<String, Error> {
@@ -224,6 +247,7 @@ impl Board {
                 x: p.x,
                 y: p.y,
                 part: p.part,
+                by_person: p.by_person.then_some(true),
                 pin,
             };
             if board.items.insert(p.key, item).is_some() {
@@ -253,6 +277,10 @@ impl Board {
     }
 
     fn size(&self, item: &BoardItem) -> (i32, i32) {
+        // A docked pin stands in its part's dock, which the part's card size includes.
+        if docked(item) {
+            return (0, 0);
+        }
         if let Some(pin) = &item.pin {
             let credit = if pin.agent.is_some() { 24 } else { 0 };
             return match &pin.body {
@@ -353,6 +381,20 @@ impl Board {
                 e.key.clone()
             })
             .collect();
+        let mut pins = BTreeMap::<String, i32>::new();
+        for part in self
+            .items
+            .values()
+            .filter(|i| docked(i))
+            .flat_map(|i| &i.part)
+        {
+            *pins.entry(part.clone()).or_default() += 1;
+        }
+        for (part, n) in pins {
+            if let Some(size) = self.card_sizes.get_mut(&part) {
+                size.1 += dock_height(n);
+            }
+        }
         let current: HashSet<_> = keys.iter().collect();
         let old: BTreeSet<_> = self
             .items
@@ -424,6 +466,7 @@ impl Board {
                 x,
                 y,
                 part: None,
+                by_person: None,
                 pin: None,
             };
             columns.occupy(origin.0, &item, (w, h));
@@ -451,6 +494,7 @@ impl Board {
                     x,
                     y,
                     part: i.part.clone(),
+                    by_person: i.by_person == Some(true),
                 })
                 .map_err(files::write_err)?,
             );
@@ -779,6 +823,7 @@ impl Plan {
                 x,
                 y,
                 part,
+                by_person: None,
                 pin: Some(BoardPin {
                     author: Some(who),
                     placed_by_person: None,
@@ -838,6 +883,10 @@ impl Plan {
         for item in &mut put {
             if let Some(pin) = &mut item.pin {
                 pin.author = Some(author.clone());
+            }
+            // Only the person's own drag frees an entry from its part's card.
+            if *author != PlanAuthor::Person || item.by_person != Some(true) {
+                item.by_person = None;
             }
         }
         for edit in &mut edits {
@@ -1144,7 +1193,12 @@ impl Plan {
             if old != Some(&i) {
                 let verb = match old {
                     None => "added",
-                    Some(old) if (old.x, old.y, &old.part) != (i.x, i.y, &i.part) => "moved",
+                    Some(old)
+                        if (old.x, old.y, &old.part, old.by_person)
+                            != (i.x, i.y, &i.part, i.by_person) =>
+                    {
+                        "moved"
+                    }
                     _ => "changed",
                 };
                 rows.push(describe(&i, verb));
@@ -1301,6 +1355,7 @@ mod tests {
                 x,
                 y,
                 part: None,
+                by_person: None,
                 pin: None,
             };
             board.card_sizes.insert(key.clone(), (w, h));
@@ -1340,5 +1395,56 @@ mod tests {
             Plan::load(&root.0).unwrap().board.items["pin/edge"].x,
             10_000_009
         );
+    }
+    #[test]
+    fn only_the_persons_drag_frees_an_entry_from_its_part() {
+        let root = crate::plan::review_tests::Folder::new();
+        let dir = root.0.join(DIR);
+        fs::write(
+            dir.join("parts.md"),
+            "## Clock\nKey: part/clock\n\nClock.\n",
+        )
+        .unwrap();
+        fs::create_dir_all(dir.join("board/pins")).unwrap();
+        fs::write(dir.join("board/places.jsonl"), "{\"key\":\"part/clock\",\"x\":0,\"y\":0}\n{\"key\":\"pin/note\",\"part\":\"part/clock\",\"x\":0,\"y\":200}\n").unwrap();
+        fs::write(
+            dir.join("board/pins/note.json"),
+            r#"{"says":"Keep the clock in view.","body":{"kind":"note","words":"Keep the clock in view."}}"#,
+        )
+        .unwrap();
+        let places = || fs::read_to_string(dir.join("board/places.jsonl")).unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        assert_eq!(plan.board.items["pin/note"].by_person, None);
+        let mut note = plan.board.items["pin/note"].clone();
+        (note.x, note.by_person) = (400, Some(true));
+        plan.edit_board_plan(None, vec![note], vec![], vec![], &[])
+            .unwrap();
+        assert!(
+            places().contains(
+                r#"{"key":"pin/note","x":400,"y":200,"part":"part/clock","by_person":true}"#
+            ),
+            "{}",
+            places()
+        );
+        let plan = Plan::load(&root.0).unwrap();
+        let free = plan.board.items["pin/note"].clone();
+        assert_eq!((free.x, free.by_person), (400, Some(true)));
+        // An agent's write of the same entry docks it under its part again.
+        plan.board_action(
+            None,
+            vec![free],
+            vec![],
+            vec![],
+            &[],
+            &PlanAuthor::Agent {
+                agent: "codex".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            Plan::load(&root.0).unwrap().board.items["pin/note"].by_person,
+            None
+        );
+        assert!(!places().contains("by_person"), "{}", places());
     }
 }

@@ -474,13 +474,34 @@
 .plan-line:has(.entry-title)>.row-trailing{font:var(--f-small)}
 .section-toggle:has(.delivery-ring){align-content:center;align-items:start}
 .section-toggle>.section-end:has(.delivery-ring){height:1lh}
-.pin-line:has(.board-note-words>a)>.entry-end{height:var(--ctl-h)}
 /* A picture or sketch with words puts its ring beside the caption under the image. */
-.pin-line:has(.delivery-ring)>div:has(:is(.face-art,.board-sketch)+.board-caption){display:contents}
-.pin-line:has(.delivery-ring)>div>:is(.face-art,.board-sketch):has(+.board-caption){grid-area:1/2}
-.pin-line:has(.delivery-ring)>div>:is(.face-art,.board-sketch)+.board-caption{grid-area:2/2}
-.pin-line:has(:is(.face-art,.board-sketch)+.board-caption)>.entry-end:not(:empty){grid-area:2/3}
+.pin-line .face-art+.entry-sentence{display:block}
+.pin-line:has(.delivery-ring)>div:has(:is(.face-art,.board-sketch)+:is(.board-caption,.entry-sentence)){display:contents}
+.pin-line:has(.delivery-ring)>div>:is(.face-art,.board-sketch):has(+:is(.board-caption,.entry-sentence)){grid-area:1/2}
+.pin-line:has(.delivery-ring)>div>:is(.face-art,.board-sketch)+:is(.board-caption,.entry-sentence){grid-area:2/2}
+.pin-line:has(:is(.face-art,.board-sketch)+:is(.board-caption,.entry-sentence))>.entry-end:not(:empty){grid-area:2/3}
 .record-who .mark-column{overflow:visible}
+/* “Board order”: an entry's detail under its sentence (board-pin.tsx, EntryDetail), in the part view, the List and on the
+   board alike: words with their line breaks, at most 440 by 320 px and scrolling inside itself. A path, a file:line
+   reference, code or an address moves to the next line whole; only one longer than the whole line breaks, after its
+   slashes and dashes. */
+.entry-detail{box-sizing:border-box;max-width:min(440px,calc(100% - var(--entry-text-inset)));max-height:320px;overflow:auto;overscroll-behavior:contain;margin:var(--sp1) 0 0 var(--entry-text-inset);font:var(--f-text);color:var(--fg2)}
+.entry-words{white-space:pre-wrap;overflow-wrap:break-word}
+.entry-words>.entry-text{display:block}
+.entry-words>.entry-item{display:grid;grid-template-columns:var(--sp3) minmax(0,1fr)}
+.entry-bullet{color:var(--fg3)}
+.entry-glued{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.entry-glued>.entry-token{display:inline}
+.entry-detail>*+*{margin-top:var(--sp2)}
+.entry-words strong{font:var(--f-label)}
+.entry-detail>.face-art{height:auto;padding:0;background:transparent}
+.entry-detail>.face-art :is(img,video){display:block;width:auto;height:auto;max-width:100%;max-height:296px;border-radius:var(--r1)}
+.entry-detail>.face-art[data-format="html"]{height:240px}
+.entry-token{display:inline-block;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+code.entry-token{font:var(--f-code);color:inherit;background:none;padding:0}
+a.entry-token{color:inherit;text-decoration:underline;text-decoration-color:var(--fg3);text-underline-offset:2px}
+a.entry-token:hover{text-decoration-color:currentColor}
+.pin-line .entry-sentence{overflow-wrap:break-word}
 .entry-title{display:block;color:var(--fg2);font:var(--f-small)}
 /* Returning from the editor puts keyboard focus on the whole selected entry. */
 .plan-row.selected:has(>.plan-line:focus-visible){outline:1.5px solid var(--accent);outline-offset:-1px;border-radius:var(--r1)}

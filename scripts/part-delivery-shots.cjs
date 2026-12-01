@@ -181,13 +181,13 @@ async function photograph(browser, server, width, screen, out) {
         await group.locator('.section-toggle').click();
         await count(group.locator(target+' > .entry-end'),1);
         const marked = group.locator(target+':has(.delivery-ring)');
-        const words = label==='Notes' ? '.board-note-words' :
+        const words = label==='Notes' ? '.entry-sentence' :
           await marked.locator('.challenge-kind').isVisible() ? '.challenge-kind' : '.challenge-words';
         await aligned(marked,words);
       }
       const picturePin = page.locator('[data-board-key="pin/clock"] .pin-line');
       await picturePin.waitFor();
-      await aligned(picturePin,'.board-caption');
+      await aligned(picturePin,'.entry-sentence');
       await section('Questions').locator('.section-toggle').click();
       const question = page.locator('[data-element="open/cue"]');
       assert.equal(await question.locator('input,textarea,kbd,.row-keys').count(),0);

@@ -1,7 +1,8 @@
 import { usePicker } from './picker.ts';
 import { dropReference, referenceOver } from './workspace/board-drag.ts';
 import { Failed as Failure, Loading, Refused } from './signs/index.tsx';
-import { selectBoard, selectionBrief } from './workspace/board-selection.ts';
+import { selectBoard, selection, selectionBrief } from './workspace/board-selection.ts';
+import { entryOf } from './workspace/beside.ts';
 import { planFor } from './workspace/plan-reader.ts';
 import { useSessionHint } from './session-hint.ts';
 import type { Dictation, DictationTarget, Route, Weight } from '../../core/proto/protocol.ts';
@@ -15,7 +16,7 @@ import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from '
 import { WEIGHT_KEY, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
 import { cancel, control, end, follow, mine, needs, place, recoverVoice, setAim, talk, voiced, voiceRecovery } from './speech/record.ts';
 import { I, Key, Level, Mark, madeAt } from './ui.tsx';
-import { call, core, coreIn, fail, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
+import { agentName, call, core, coreIn, fail, openQuestions, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
 import { clock } from './way.ts';
 
 // “Routing”: the field, its project and the agent chosen for this one thought.
@@ -95,7 +96,7 @@ async function addProject(hooks: Hooks): Promise<string | undefined> {
   return folder(cap.dest);
 }
 
-async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;place?:string},session?:string){
+async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;place?:string},session?:string,about?:{project:string;keys:string[]}){
   e.preventDefault();
   const text=cap.draft.trim();
   if(!text) return;
@@ -114,9 +115,11 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;pl
       await call('thought.capture', {
         id, text, strokes:[], source:'typed', agent, weight, ...local,
         board_context:context?.details, work_at:context?.place ? {at:context.place,word:'reading'} : undefined,
+        ...(about?.keys.length ? {about:about.keys} : {}),
         ...(session ? {session_id:session} : to && to!=='later' ? {project_id:to} : {mode:'note'}),
       });
       if(context)selectBoard(context.project,[]);
+      if(about && selection(about.project).length)selectBoard(about.project,[]);
       cap.sent={id,to:to??'later'};
     }
     if (to && to !== 'later' && !session) switchProject(to);
@@ -306,7 +309,10 @@ function Failed({ d }: { d: Dictation }) {
 }
 
 /** `line`: the one line the empty field shows where the Composer is a project's (it does not roll there). */
-export function Capture({ raised = false, asks = false, weights = false, line, part, project, session, visibleProject = project, shortcut, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; session?: string; part?: string; project?: string; visibleProject?: string; shortcut?: string }) {
+/** `beside`: the field addresses the session of the terminal that Project stands paired with (workspace/model.ts
+ *  besideOf): its who-place names the agent and the terminal's `title`, and the words go to that terminal about the
+ *  entries `about` names, one chip each, without the board's selection brief. */
+export function Capture({ raised = false, asks = false, weights = false, line, part, project, session, beside, visibleProject = project, shortcut, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; session?: string; beside?: { title: string; about: string[] }; part?: string; project?: string; visibleProject?: string; shortcut?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -316,13 +322,26 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   });
   const w=session ? records.sessions.get(session)?.project_id ?? where() : where(),later=w==='later';
   const [removed, remove] = useState(false);
-  const board = project === w && !later ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
+  const paired = !!beside && !!session && records.sessions.has(session);
+  // A chip taken out of the field: a selected entry leaves the selection; the part the field stands in, this field.
+  const aboutKeys = beside?.about.join('\n') ?? '', [dropped, drop] = useState({ of: '', keys: [] as string[] });
+  const about = paired ? beside!.about.filter((k) => dropped.of !== aboutKeys || !dropped.keys.includes(k)) : [];
+  const unpick = (key: string) => {
+    const picked = selection(w);
+    if (picked.includes(key)) selectBoard(w, picked.filter((k) => k !== key));
+    else drop({ of: aboutKeys, keys: [...(dropped.of === aboutKeys ? dropped.keys : []), key] });
+  };
+  const who = paired ? agentName(records.sessions.get(session!)?.agent) : '';
+  // While the session waits for an answer to its own question, the field keeps the words and sends nothing.
+  const waits = paired && openQuestions().some((q) => q.session_id === session && q.source === 'agent');
+  const board = !paired && project === w && !later ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
   const context=board?{project:w,details:board.details,place:board.place}:undefined;
   const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
   const related = useSessionHint(w, session ? '' : cap.draft);
-  const does = cap.refused ? 'Send again' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
+  const does = cap.refused ? 'Send again' : paired ? 'Send to terminal' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
+  const topic = paired ? { project: w, keys: about } : undefined;
   // Let layout wrap the draft and size its field in one pass. Older webviews need a measured height.
   const area = useRef<HTMLTextAreaElement>(null), fitted = useRef({ text: '', width: -1, size: '' });
   const fit = (width = fitted.current.width) => {
@@ -350,7 +369,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
     return () => (watch.disconnect(), sized.disconnect(), cancelAnimationFrame(frame));
   }, []);
   return (
-    <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys
+    <form class={`capture${raised ? ' raised' : ''}${cap.draft ? ' has' : ''}`} aria-busy={cap.sending > 0} data-keys data-beside={paired || undefined} data-waits={waits || undefined}
       onDragOver={referenceOver}
       onDrop={e => dropReference(e, (text, source) => {
         // A dragged reference already names the selected thing in the brief.
@@ -367,7 +386,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           field.dispatchEvent(new Event('input', {bubbles:true}));
         }
       })}
-      onSubmit={(e) => void send(e,hooks,context,session)}
+      onSubmit={(e) => waits ? e.preventDefault() : void send(e,hooks,context,session,topic)}
       onKeyDown={(e) => {
         if (hit(AGENT_KEY, e) && !chosen(session).fixed && !hearing) {
           // Who runs it, from anywhere in the Composer (the agent control's key).
@@ -388,7 +407,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
         e.preventDefault();
         (e.currentTarget.querySelector<HTMLTextAreaElement>('textarea') ?? undefined)?.focus();
       }}>
-        {!hearing && <AgentControl session={session} />}
+        {!hearing && <AgentControl session={session} title={paired ? beside!.title : undefined} />}
         {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
         <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} data-work-at={context?.place} placeholder={said ? hears(d) : line ?? 'Task'}
           value={cap.draft}
@@ -406,7 +425,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
             // Return sends, once however long it is held, and Shift-Return starts a new line; or, as the person set it
             // (`return_sends`), Return starts a new line and Command-Return sends (Control-Return off the Mac).
             const sends = e.key === 'Enter' && !e.isComposing && (pref('return_sends') ? !e.shiftKey : e.metaKey || e.ctrlKey);
-            if (sends) e.repeat ? e.preventDefault() : void send(e, hooks, context, session);
+            if (sends) e.repeat || waits ? e.preventDefault() : void send(e, hooks, context, session, topic);
             else if (!session && hit('⌘K', e)) {
               // The list, from the field: where it goes, chosen without the pointer.
               e.preventDefault();
@@ -421,6 +440,11 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           <div key="foot" class="cap-row task-actions">
             {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
+            {about.length > 0 && <span class="about-chips">{about.map((key) => {
+              const name = entryOf(planFor(w).page, key).name;
+              return <button type="button" class="btn about-chip" key={key} data-about={key} title={'Remove ' + name} aria-label={'Remove ' + name}
+                onClick={() => unpick(key)}><span class="about-name">{name}</span><span aria-hidden="true">×</span></button>;
+            })}</span>}
             {!session && (later || w !== visibleProject) && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
               aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={e => choose(!cap.choosing,e.currentTarget)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true,e.currentTarget))}>
@@ -435,10 +459,11 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
               <span><I n="mic" /></span><Key k={keyName(talkKey())} />
             </button>
             {/* The dashboard and project line reveal their key when a thought is ready. */}
+            {waits ? <p class="cap-waits" role="status">{who} waits for an answer in its terminal.</p> :
             <button type="submit" class={`key${raised ? ' lg' : ''}`} disabled={!has} data-empty={!has && !busy || undefined} aria-busy={busy || undefined}>
               <span class="capture-key-face">{busy ? <Loading local label="Sending task" /> : <i class="key-ret">{!pref('return_sends') && spell('⌘↩').replace('↩', '')}<I n="ret" /></i>}
               <span class="capture-action">{does}</span></span>
-            </button>
+            </button>}
           </div>
         )}
       </div>

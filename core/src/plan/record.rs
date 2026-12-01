@@ -421,9 +421,13 @@ pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Er
     let mut latest = BTreeMap::new();
     for name in files::listed(root, "record", "jsonl")? {
         let row = read_line(&name, &files::document(root, &name)?.ok_or_else(conflict)?)?;
+        // The service places a new part's or the purpose's card beside a write: that place alone is no entry the
+        // writer put there. Any other place, a title or a board moved inside a part, is.
+        let card =
+            |key: &str| key == "purpose" || key.starts_with("part/") || key.starts_with("other/");
         let mut content = std::collections::BTreeSet::new();
         for b in row.blocks.iter().flatten() {
-            if b.file != "board/places.jsonl" {
+            if b.file != "board/places.jsonl" || !card(&b.at) {
                 content.insert(b.at.as_str());
             }
         }

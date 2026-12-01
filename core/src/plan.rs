@@ -79,7 +79,7 @@ pub(crate) struct Writer {
 pub(crate) struct Latest {
     pub record: String,
     pub session: Option<SessionId>,
-    /// The write changed the entry itself, not only its place on the board.
+    /// The write put the entry there: it changed the entry, or placed it, but for a card the service placed.
     pub content: bool,
 }
 

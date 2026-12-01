@@ -303,7 +303,7 @@ class WorkflowTest < Minitest::Test
       calls = File.readlines(inventory, chomp: true).map(&:split)
       expected = %w[fixture-core flat-check align-check status-window-check models-check windows-check motion-pages instrument-shots
         settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
-        z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check test-folder-check
+        z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check same-page-service test-folder-check
         value-check motion-check row-check frames-check record-check look-project-check]
       both = %w[tools-check entries-check board-hands-check connection-check challenge-check packages-check countdown-check terminal-controls-check window-join-check outline-check]
       ordinary = calls.reject { |row| %w[state-pictures.cjs states-check.cjs].include?(row.first) }

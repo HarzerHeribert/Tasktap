@@ -53,6 +53,7 @@ lane() {
     behavior)
       check earlier-check
       check project-registry-check
+      check same-page-service
       ;;
     *) echo "Unknown page lane: $1" >&2; return 2 ;;
   esac

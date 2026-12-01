@@ -142,8 +142,9 @@ async function checkRules(browser, url) {
     await row(RULES.line).locator('.ground-link').click();
     await page.getByRole('region', { name: 'Project record' }).waitFor();
     const target = page.locator('[data-line="record-rule"]');
-    await target.waitFor();
-    assert.equal(await target.getAttribute('data-pointed'), 'true', 'The record stands on the grounding line');
+    // The Record stands on the line in the render after the one that read it, so the line may show a frame before.
+    await target.and(page.locator('[data-pointed="true"]')).waitFor({ timeout: 5000 })
+      .catch(async () => assert.equal(await target.getAttribute('data-pointed'), 'true', 'The record stands on the grounding line'));
     assert.ok(await target.locator('.record-row').evaluate((el) => el === document.activeElement), 'and the keyboard is on it');
     assert.ok(await target.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'in view');
     await page.locator('.project-record .path-up').click();

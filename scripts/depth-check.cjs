@@ -1,0 +1,346 @@
+// “Depth by rank” (tapped-work/briefs/sp-style.md, B and D). Every key and surface of the Project views and the task
+// field is held to its rank, read from computed styles (scripts/depth.cjs): the one main key of a surface wears the
+// whole recipe (ring, top highlight, bottom shade, contact and soft shadow, a halo in its colour, a sheen), an ordinary
+// key its ring, top highlight and contact shadow, rows, quiet keys and chips stay flat with a wash under the pointer,
+// panels and the opened entry are a ring and one soft shadow, and pressed the recipe turns over and the key shrinks to
+// about 0.97. Inside a board's zoomable plane: no filter at all, a ring and at most one shadow, none at the far level.
+// A fold opens by its grid row with its lines arriving one after another, an opened entry's parts arrive 80 ms apart,
+// each once and then still, and not at all under reduced motion; detail hung under its row is joined by rounded tree
+// lines; a scrolling detail ends in a soft edge. The leftovers: a writer the plan does not know has no dot and no
+// name; the board's own Undo and Redo and the person's way back name their thing and show their outcome.
+// node scripts/depth-check.cjs [--webkit]
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const engine = require('./check-browser.cjs');
+const { open, serve } = require('./motion-pages.cjs');
+const { fixture, now } = require('./craft-scenes.cjs');
+const { canvasPlan, TIMER, FLOW } = require('./part-canvas-fixture.cjs');
+const { layers, rank, scaleOf, isShadow } = require('./depth.cjs');
+
+const name = engine.name();
+const step = (s) => console.log(name + ': ' + s);
+const claude = { kind: 'agent', agent: 'claude' };
+
+/** The board scene, with a rule and an assumption that name no writer, a note whose detail scrolls, and a run of
+ *  three lines in the record; every write the window makes holds at once and wakes the plan's reader. */
+function boardScene() {
+  const scene = fixture('normal', 'board');
+  const plan = scene.plan;
+  const item = (key, kind, text) => ({ agreement: 'unagreed', element: { key, name: text, text, body: { kind, at: null }, pictures: [] } });
+  plan.items.push(item('decided/old-rule', 'decision', 'An old rule written before writers were recorded.'),
+    item('assumed/old-guess', 'assumption', 'An old assumption with no writer.'));
+  plan.board.push({ key: 'pin/long', x: -360, y: 0, part: null,
+    pin: { says: 'Hall measurements, every row', agent: 'claude', author: claude, body: { kind: 'note', words: Array.from({ length: 60 }, (_, n) => 'Row ' + (n + 1) + ' hears the bell.').join('\n') } } });
+  plan.unseen = [...(plan.unseen ?? []), { at: 'pin/long', record: 'record-long-note', added: true }];
+  const line = (id, minutes, thing) => ({ id, when: now - minutes * 60000, who: 'claude', action: 'added', thing, tool: 'Note', place: 'pin/long', decision: false, replaces: null,
+    blocks: [{ at: 'pin/long', file: 'board/pins/long.json', previous: null, previous_after: null, written_digest: '0'.repeat(64) }] });
+  scene.extra = [line('run-1', 1, 'Row one'), line('run-2', 2, 'Row two'), line('run-3', 3, 'Row three'), line('run-4', 4, 'Row four')];
+  return scene;
+}
+
+async function start(browser, url, scene, viewport = { width: 1440, height: 900 }) {
+  const calls = [];
+  // The motions under test answer the person's action at the full level of effects (the fixtures hold them still).
+  scene.records.prefs = scene.records.prefs.map((p) => (p.id === 'motion_ambient' ? { ...p, value: 'breathing' } : p));
+  let page = scene.plan, serial = 0;
+  const waiting = [];
+  const publish = (next) => {
+    page = { ...next, rev: page.rev + 1 };
+    for (const wake of waiting.splice(0)) wake(page);
+  };
+  const receipt = () => ({ rev: page.rev, at: now, record: 'record-' + ++serial, action_id: 'board-' + serial });
+  const base = scene.fixtureCall;
+  const call = (n, a) => {
+    if (n === 'plan.read') return a.since == null || a.since < page.rev ? page : new Promise((wake) => waiting.push(wake));
+    if (n === 'plan.record' && scene.extra) { const r = base(n, a); return { ...r, lines: [...scene.extra, ...r.lines] }; }
+    if (n === 'plan.write') {
+      calls.push({ name: n, args: a });
+      const e = a.edit;
+      if (e.kind === 'write') {
+        const at = e.element.key, element = { ...e.element, author: { kind: 'person' } };
+        const items = page.items.some((i) => i.element.key === at) ? page.items.map((i) => (i.element.key === at ? { ...i, element } : i)) : [...page.items, { agreement: 'unagreed', element }];
+        publish({ ...page, items, unseen: (page.unseen ?? []).filter((w) => w.at !== at) });
+      }
+      return receipt();
+    }
+    if (n === 'plan.board_write') {
+      calls.push({ name: n, args: a });
+      const put = new Map(a.put.map((i) => [i.key, i]));
+      publish({ ...page, board: [...page.board.filter((i) => !a.remove.includes(i.key) && !put.has(i.key)), ...put.values()] });
+      return receipt();
+    }
+    if (n === 'plan.board_history') { calls.push({ name: n, args: a }); return { action_id: 'board-' + ++serial }; }
+    return base(n, a);
+  };
+  const tab = await open(browser, {
+    label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: call, dpr: 1,
+    fixed: new Date(now), viewport, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')',
+  });
+  tab.setDefaultTimeout(15000);
+  await tab.locator('.project-board').waitFor();
+  return { page: tab, calls };
+}
+
+const style = (l, pseudo) => l.evaluate((e, p) => { const s = getComputedStyle(e, p); return { shadow: s.boxShadow, filter: s.filter, transform: s.transform, background: s.backgroundColor + ' ' + s.backgroundImage, border: s.borderTopWidth }; }, pseudo ?? null);
+const thing = (page, key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
+async function waitFor(fn, what, tries = 150) {
+  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
+  throw new Error('waited in vain: ' + what);
+}
+/** A key at rest, under the pointer and pressed: its rank in each, and its scale pressed. The press is let go away
+ *  from the key, so that it does not act. */
+async function pressable(page, key, expected, where) {
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(150);
+  const rest = await style(key);
+  assert.equal(rank(rest.shadow), expected, where + ' at rest ' + rest.shadow);
+  assert.equal(rest.filter, 'none', where + ' wears a filter');
+  const b = await key.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(150);
+  const hover = await style(key);
+  assert.equal(rank(hover.shadow), expected, where + ' under the pointer ' + hover.shadow);
+  assert.equal(hover.filter, 'none', where + ' wears a filter under the pointer');
+  assert.notEqual(hover.background, rest.background, where + ' does not brighten under the pointer');
+  await page.mouse.down();
+  await page.waitForTimeout(220);
+  const down = await style(key);
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  assert.equal(rank(down.shadow), 'pressed', where + ' pressed ' + down.shadow);
+  assert.ok(Math.abs(scaleOf(down.transform) - 0.97) < 0.005, where + ' pressed is scaled ' + down.transform);
+}
+/** A row, a quiet key or a chip: flat, with a wash under the pointer. */
+async function flat(page, l, where) {
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(120);
+  const rest = await style(l);
+  assert.equal(rank(rest.shadow), 'flat', where + ' is not flat ' + rest.shadow);
+  await l.hover();
+  await page.waitForTimeout(120);
+  const hover = await style(l);
+  assert.equal(rank(hover.shadow), 'flat', where + ' is not flat under the pointer ' + hover.shadow);
+  assert.notEqual(hover.background, rest.background, where + ' has no wash under the pointer');
+}
+/** No box inside the board's plane wears a filter, and none more than one shadow; at the far level no shadow. */
+async function plane(page, far = false) {
+  // A filter on a box (an element, or an svg as a whole) is what WebKit composites into a hole in a scaled plane; a
+  // filter inside an svg's own drawing stays in its picture. What a level steps back paints nothing.
+  const found = await page.evaluate(() => [...document.querySelectorAll('.board-plane, .board-plane *')].filter((e) => (e instanceof HTMLElement || e.localName === 'svg') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((e) => {
+    const s = getComputedStyle(e);
+    return { what: (e.getAttribute('class') ?? e.tagName).slice(0, 60), filter: s.filter, backdrop: s.backdropFilter ?? s.webkitBackdropFilter ?? 'none', shadow: s.boxShadow };
+  }));
+  const filtered = found.filter((f) => f.filter !== 'none' || (f.backdrop && f.backdrop !== 'none'));
+  assert.deepEqual(filtered, [], 'a filter inside the plane');
+  const layered = found.filter((f) => layers(f.shadow).filter(isShadow).length > (far ? 0 : 1));
+  assert.deepEqual(layered, [], (far ? 'a shadow at the far level' : 'more than one shadow') + ' inside the plane');
+}
+/** The motions running inside an element, by name, with their delays; and whether any still runs. */
+const motions = (l) => l.evaluate((e) => e.getAnimations({ subtree: true }).map((a) => ({ name: a.animationName, delay: a.effect.getTiming().delay, state: a.playState,
+  at: a.effect.target === e ? 'self' : [...e.querySelectorAll('*')].indexOf(a.effect.target) })));
+const stillAfter = async (page, l, ms, what) => {
+  await page.waitForTimeout(ms);
+  const running = (await motions(l)).filter((m) => m.state === 'running');
+  assert.deepEqual(running, [], what + ' still moves');
+};
+
+/** Zooms out to the far level the way a pinch does (a wheel with the control key). */
+async function zoomOut(page) {
+  await page.evaluate(() => {
+    const port = document.querySelector('.project-board'), r = port.getBoundingClientRect();
+    port.dispatchEvent(new WheelEvent('wheel', { deltaY: 200, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, cancelable: true, bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector('.project-board')?.dataset.detail === 'far');
+  await page.waitForTimeout(300);
+}
+
+async function board(browser, url) {
+  const scene = boardScene();
+  const { page, calls } = await start(browser, url, scene);
+  await page.waitForTimeout(400);
+
+  // The plane: a part's card is its ring and one tight shadow; nothing wears a filter.
+  assert.equal(rank((await style(thing(page, 'part/timer').locator('.board-card').first())).shadow), 'plane', 'a card in the plane');
+  await plane(page);
+  // The task field is a light typing field; its send key the one main key; the view switch a row of quiet keys.
+  assert.equal(rank((await style(page.locator('.project-composer .cap'))).shadow), 'field', 'the task field');
+  await page.locator('.project-composer textarea').fill('Draw the hall from the stage.');
+  const send = page.locator('.project-composer button.key[type=submit]');
+  await page.waitForTimeout(200);
+  const halo = layers((await style(send)).shadow).find((l) => !l.inset && !l.y && l.blur > 0);
+  assert.ok(halo && halo.color[3] <= 0.2, 'the halo is minuscule ' + JSON.stringify(halo));
+  assert.match((await style(send)).background, /linear-gradient/, 'the main key has its sheen');
+  await pressable(page, send, 'main', 'the send key');
+  await page.locator('.project-composer textarea').fill('');
+  await flat(page, page.locator('nav[aria-label="Plan view"] button:not([aria-pressed=true])').first(), 'a quiet key of the view switch');
+  step('the plane holds a ring and one shadow and no filter; the task field is a light field, its send key the main key, the view switch quiet');
+
+  // A selected note an agent added: the key at it is an ordinary key on a panel; its chip in the task field is flat.
+  await thing(page, 'pin/long').locator('.board-card').first().click();
+  const panel = page.locator('.selection-keys:not([hidden])');
+  await panel.locator('.btn').first().waitFor();
+  assert.equal(rank((await style(panel)).shadow), 'surface', 'the floating keys\' ground');
+  await pressable(page, panel.locator('.btn').first(), 'key', 'a floating key');
+  const chip = page.locator('.project-composer :is(.about-chip, .board-task-chip)').first();
+  if (await chip.count()) await flat(page, chip, 'the chip in the task field');
+  step('the keys at a selection are ordinary keys on a surface; the chip is flat');
+
+  // The board's own Undo and Redo name their thing and show their outcome.
+  await thing(page, 'part/timer').locator('.board-card').first().click();
+  await page.keyboard.press('ArrowRight');
+  const offer = page.locator('.board-foot .board-offer');
+  await waitFor(async () => /^Move Rehearsal timer back/.test((await offer.textContent().catch(() => '')) ?? ''), 'the undo of a move');
+  await offer.hover();
+  assert.equal(await thing(page, 'part/timer').getAttribute('data-outcome'), 'returns', 'the moved card shows where it returns');
+  await offer.click();
+  await waitFor(() => calls.some((c) => c.name === 'plan.board_history' && c.args.direction === 'undo'), 'the undo');
+  await waitFor(async () => /^Move Rehearsal timer again/.test((await offer.textContent().catch(() => '')) ?? ''), 'the redo of a move');
+  await page.mouse.move(2, 2);
+  step('Undo after a move says "Move Rehearsal timer back" and shows the card returning; Redo says "Move Rehearsal timer again"');
+
+  // A scrolling detail inside the opened entry ends in a soft edge.
+  await page.keyboard.press('Escape');
+  await thing(page, 'pin/long').locator('.board-card').first().click();
+  const detail = page.locator('.entry-detail').first();
+  await detail.waitFor();
+  await waitFor(async () => /down/.test((await detail.getAttribute('data-more')) ?? ''), 'the detail says there is more below');
+  assert.match(await detail.evaluate((e) => { const s = getComputedStyle(e); return s.maskImage || s.webkitMaskImage; }), /gradient/, 'the detail ends in a soft edge');
+  await page.keyboard.press('Escape');
+  step('a long detail ends in a soft masked edge');
+
+  // A Vision line of the person's own: its way back names the line and shows the earlier words in place.
+  await thing(page, 'purpose').locator('.board-card').first().click();
+  const line = page.locator('.vision-line[data-vision="vision/for-whom"]').first();
+  const was = scene.plan.items.find((i) => i.element.key === 'vision/for-whom').element.text;
+  await line.locator('button.vision-value').click();
+  await line.locator('textarea').fill('A stage manager and the cast.');
+  await line.locator('textarea').press('Enter');
+  const back = line.getByRole('button', { name: 'Undo your change to For whom' });
+  await back.waitFor();
+  // The key came where the pointer was not: the pointer moves onto it.
+  await page.mouse.move(2, 2);
+  await back.hover();
+  const earlier = line.locator('.foretold[data-outcome=returns] .foretold-was');
+  await earlier.waitFor();
+  assert.equal((await earlier.textContent()).trim(), was.trim(), 'the earlier words');
+  assert.equal(await earlier.evaluate((e) => getComputedStyle(e).visibility), 'visible', 'the earlier words stand in place');
+  await page.mouse.move(2, 2);
+  step('a Vision line\'s way back says "Undo your change to For whom" and shows the earlier words in place');
+
+  // The Rules: a rule and an assumption with no known writer have no dot and no name; a selected rule's keys are
+  // ordinary keys; its rows are flat.
+  await page.keyboard.press('Escape');
+  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Rules' }).click();
+  const old = page.locator('.rule-row[data-key="decided/old-rule"]');
+  await old.waitFor();
+  assert.equal(await old.locator('.author-mark, svg circle').count(), 0, 'a rule with no writer carries a mark');
+  for (const filter of ['All', 'Assumptions']) {
+    const button = page.locator('nav[aria-label="Rules filter"] button', { hasText: filter });
+    if (await button.count()) await button.first().click();
+    assert.ok(!(await page.locator('.project-rules').textContent()).includes('Unknown agent'), 'the Rules name an unknown agent');
+  }
+  await page.locator('nav[aria-label="Rules filter"] button', { hasText: 'All' }).first().click();
+  await flat(page, page.locator('.rule-row:not([data-selected])').first(), 'a rule\'s row');
+  await old.locator('.rule-select').click();
+  await pressable(page, old.locator('.rule-keys .btn').last(), 'key', 'a rule\'s key');
+  step('a rule and an assumption with no known writer show no dot and no name; rule keys are ordinary keys, rows flat');
+
+  // The Record: a run opens by its grid row, its lines arrive one after another and hang under it on tree lines.
+  await page.locator('.path-heading .path-up').first().click();
+  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
+  const head = page.locator('.record-run[data-run="run-1"] .record-run-head .record-row');
+  await head.waitFor();
+  await head.click();
+  const lines = page.locator('.record-run[data-run="run-1"] .record-run-lines');
+  await lines.waitFor();
+  const moving = await motions(lines);
+  assert.ok(moving.some((m) => m.name === 'fold-open' && m.at === 'self'), 'the run opens by its row ' + JSON.stringify(moving));
+  const arriving = moving.filter((m) => m.name === 'line-in').map((m) => m.delay);
+  assert.ok(arriving.length >= 3 && arriving.every((d, i) => !i || d > arriving[i - 1]), 'the lines arrive one after another ' + JSON.stringify(arriving));
+  const tree = await lines.locator('.record-line').first().evaluate((e) => { const s = getComputedStyle(e, '::before'); return { radius: s.borderBottomLeftRadius, left: s.borderLeftWidth, bottom: s.borderBottomWidth }; });
+  assert.deepEqual(tree, { radius: '6px', left: '1px', bottom: '1px' }, 'a line hangs on a rounded tree line');
+  await stillAfter(page, lines, 900, 'the opened run');
+  step('a run opens by its grid row, its lines arrive one after another on rounded tree lines, then it is still');
+
+  // Reduced motion: the same run opens at once, without a motion.
+  await head.click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await head.click();
+  await lines.waitFor();
+  assert.deepEqual((await motions(lines)).filter((m) => m.state === 'running'), [], 'a motion under reduced motion');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  step('under reduced motion the run opens at once');
+
+  // The List: a part opens by its grid row.
+  await page.locator('.path-heading .path-up').first().click();
+  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'List' }).click();
+  await page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click();
+  const fold = page.locator('tr.outline-open .fold').first();
+  await fold.waitFor();
+  assert.ok((await motions(fold)).some((m) => m.name === 'fold-open'), 'a part opens by its row in the List');
+  await stillAfter(page, fold, 900, 'the opened part');
+  step('a part in the List opens by its grid row, then is still');
+
+  // Far: no shadow under anything in the project board's plane.
+  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' }).click();
+  await page.locator('.board-worktable:not([data-scope])').waitFor();
+  await zoomOut(page);
+  await plane(page, true);
+  step('at the far level nothing in the project board\'s plane casts a shadow');
+
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+
+async function canvas(browser, url) {
+  const scene = fixture('normal', 'board');
+  canvasPlan(scene.plan, scene.records, scene.project.folder);
+  // The entries counted on the flow name no writer.
+  for (const i of scene.plan.items) if (i.element.body.kind === 'decision') delete i.element.author;
+  const { page } = await start(browser, url, scene);
+  await thing(page, TIMER).locator('.board-card').dblclick();
+  await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 7);
+  await page.waitForTimeout(600);
+  await plane(page);
+  // The text file under the flow hangs on a rounded tree line.
+  const docked = page.locator('.board-worktable[data-scope] .board-dock .dock-entry').first();
+  await docked.waitFor();
+  const tree = await docked.evaluate((e) => { const s = getComputedStyle(e, '::before'); return { radius: s.borderBottomLeftRadius, left: s.borderLeftWidth, bottom: s.borderBottomWidth }; });
+  assert.deepEqual(tree, { radius: '5px', left: '1px', bottom: '1px' }, 'the text file hangs on a rounded tree line');
+
+  await flat(page, thing(page, FLOW).locator('.canvas-badge').first(), 'a badge');
+  await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
+  const entry = page.locator('.canvas-entry');
+  await entry.waitFor();
+  const parts = (await motions(entry)).filter((m) => m.name === 'part-in');
+  const delays = parts.map((m) => m.delay).sort((a, b) => a - b);
+  assert.deepEqual(delays.slice(0, 4), [0, 80, 160, 240], 'the opened entry\'s parts arrive 80 ms apart ' + JSON.stringify(parts));
+  await stillAfter(page, entry, 900, 'the opened entry');
+  assert.equal(rank((await style(entry)).shadow), 'surface', 'the opened entry is a ring and one soft shadow');
+  await plane(page);
+  assert.equal(await entry.locator('.canvas-entry-by').count(), 0, 'an entry with no writer names one');
+  assert.ok(!(await entry.textContent()).includes('Unknown agent'), 'the opened entry names an unknown agent');
+  await pressable(page, entry.locator('.canvas-key').first(), 'key', 'a key of the opened entry');
+  step('the opened entry is a surface whose parts arrive 80 ms apart and then rest; an entry with no writer names none; its keys are ordinary');
+
+  // Far: no shadow under anything in the plane.
+  await page.keyboard.press('Escape');
+  await zoomOut(page);
+  await plane(page, true);
+  step('at the far level nothing in the plane casts a shadow');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+
+(async () => {
+  const server = await serve(path.join(__dirname, '../ui/dist'));
+  const browser = await engine.launch();
+  try {
+    await board(browser, server.url);
+    await canvas(browser, server.url);
+    console.log(name + ': the depth check passed.');
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

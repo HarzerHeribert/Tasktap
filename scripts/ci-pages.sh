@@ -50,6 +50,7 @@ lane() {
       both beside-check
       both rules-check
       both keys-check
+      both depth-check
       check look-project-check
       ;;
     countdown) both countdown-check ;;

@@ -1,0 +1,41 @@
+/* “Same page”, a whiteboard that reacts (arrivals.ts). Every motion here has a cause: a band of light crosses a place
+   while an agent acts there (for as long as the service reports it, and no longer), once across a part's card when
+   something lands in it; a changed sentence shows its old words struck, then the new ones arriving. Transform and
+   opacity only; with reduced motion or still effects a live place is a quiet tint and an arrival one still emphasis. */
+.board-thing[data-live]:not(.canvas-board) > .board-card,
+.board-thing.canvas-board[data-live] .canvas-board-frame,
+.board-card[data-swept] { position: relative; overflow: hidden; }
+.board-thing[data-live]:not(.canvas-board) > .board-card::after,
+.board-thing.canvas-board[data-live] .canvas-board-frame::after,
+.board-card[data-swept]::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--draw-active) 14%, transparent) 50%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) :is(.board-thing[data-live]:not(.canvas-board) > .board-card, .board-thing.canvas-board[data-live] .canvas-board-frame)::after {
+    animation: arrival-live 2.6s var(--ease-glide) infinite; }
+  :root:not([data-effects=still], [data-effects=off]) .board-card[data-swept]:not(.board-thing[data-live] > *)::after { animation: arrival-sweep 900ms var(--ease-glide) both; }
+  :root:not([data-effects=still], [data-effects=off]) .arrival-now { animation: arrival-now 420ms var(--ease) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.board-thing[data-live]:not(.canvas-board) > .board-card, .board-thing.canvas-board[data-live] .canvas-board-frame)::after { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); }
+}
+:root:is([data-effects=still], [data-effects=off]) :is(.board-thing[data-live]:not(.canvas-board) > .board-card, .board-thing.canvas-board[data-live] .canvas-board-frame)::after {
+  opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); }
+@keyframes arrival-live {
+  0% { opacity: 0; transform: translateX(-100%); }
+  10% { opacity: 1; }
+  50% { opacity: 1; transform: translateX(100%); }
+  56%, 100% { opacity: 0; transform: translateX(100%); }
+}
+@keyframes arrival-sweep {
+  0% { opacity: 0; transform: translateX(-100%); }
+  20%, 80% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(100%); }
+}
+@keyframes arrival-now { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.arrival-was { color: var(--fg2); text-decoration: line-through; text-decoration-color: var(--fg2); }
+.arrival-now { display: inline-block; }
+/* An arrival with reduced motion: its end state, marked for a moment, still. */
+[data-arrived] { outline: 1px solid color-mix(in oklch, var(--draw-active) 70%, transparent); outline-offset: 2px; }
+.arrival-leaving { pointer-events: none; }

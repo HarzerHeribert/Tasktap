@@ -1,6 +1,6 @@
-import { LiveMarks } from './live-work.tsx';
+import { LiveMarks, LivePlaces } from './live-work.tsx';
 import { ChallengeCount } from '../signs/index.tsx';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import type {
   BoardItem,
@@ -16,6 +16,7 @@ import { fail, records, redraw } from '../page.ts';
 import { putBack, sentenceCase, wayBack } from './outcome.tsx';
 import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
+import { useArrivals } from './arrivals.ts';
 import { Lamp, settle, travel } from '../prism/effects.tsx';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { BoardFailure, boardError } from './board-failure.tsx';
@@ -146,6 +147,10 @@ export function ProjectBoard(props: Props) {
   const filePlace = useRef<{ point: XY; part: string | null } | undefined>(undefined);
   const { arrival, dismiss } = useToolArrival(page);
   const agent = arrival?.agent;
+  useArrivals(page, plane, port, scope);
+  // “Same page”: a place where an agent acts is visibly live for as long as the service reports it.
+  const live = useContext(LivePlaces);
+  const scopeName = scope ? page.items.find((x) => x.element.key === scope)?.element.name : undefined;
   useLayoutEffect(() => {
     if (arrival?.tool !== 'challenge') return;
     const label = plane.current?.querySelector('[data-caption="' + CSS.escape(arrival.at) + '"]');
@@ -1401,7 +1406,7 @@ export function ProjectBoard(props: Props) {
         )}
         {laid?.labels.map((l) => <GroupLabelView key={'group:' + l.name} label={l} playing={playing?.group === l.name && playing.on} play={() => play(l.name, l.flows)} />)}
         {blocks.map((b) => <GroupBlock key={'block:' + b.key} name={b.name} count={b.count} box={b.box} room={b.room} />)}
-        {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} position={pos(item)}/>)}
+        {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} name={canvas?.boards.get(item.key)?.name ?? (scope ? scopeName : names.get(item.part ?? item.key) ?? names.get(item.key))} position={pos(item)}/>)}
         {free.map((i) => {
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),
@@ -1423,6 +1428,7 @@ export function ProjectBoard(props: Props) {
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
               data-framed={(framed === i.key && (!selected.length || selected.includes(i.key))) || undefined}
+              data-live={(live.has('board:' + i.key) || !!board?.drawing?.nodes.some((n) => live.has('board:' + n.key))) || undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
               class={'board-thing ' + (board ? 'canvas-board' : i.title ? 'canvas-title' : (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '')) +
                 (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +

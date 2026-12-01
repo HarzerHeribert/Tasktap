@@ -8,6 +8,7 @@ import { Diagram, type Played } from '../draw/diagram.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
 import { foretell } from './outcome.tsx';
+import { arriving } from './arrivals.ts';
 import { entryOf } from './board-pin.tsx';
 import { FacePicture } from './picture.tsx';
 import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
@@ -37,12 +38,33 @@ export function Badges({ entries, open, opened, on }: { entries: CanvasEntry[]; 
           <button key={kind} type="button" class="canvas-badge" data-kind={kind} aria-expanded={!!current}
             aria-label={list.length + ' ' + noun + (list.length === 1 ? '' : 's') + ' on ' + on}
             onClick={(e) => { e.stopPropagation(); open(current && list.length === 1 ? '' : next.key); }}>
-            <EntryGlyph kind={kind} />{list.length}
+            <EntryGlyph kind={kind} /><span class="canvas-badge-count">{list.length}</span>
           </button>
         );
       })}
     </span>
   );
+}
+
+/** “Same page”, a whiteboard that reacts: a sentence an agent changes shows the change for a moment, the old words
+ *  struck, then the new ones arriving, and rests. A change by the person, or on opening, shows at once. */
+export function ChangeText({ text, words = false }: { text: string; words?: boolean }) {
+  const last = useRef(text);
+  const [phase, setPhase] = useState<{ was: string; now: boolean }>();
+  useLayoutEffect(() => {
+    if (last.current === text) return;
+    const was = last.current;
+    last.current = text;
+    if (!arriving()) return setPhase(undefined);
+    setPhase({ was, now: false });
+    const next = window.setTimeout(() => setPhase({ was, now: true }), 1000);
+    const rest = window.setTimeout(() => setPhase(undefined), 1700);
+    return () => (clearTimeout(next), clearTimeout(rest));
+  }, [text]);
+  const split = (t: string) => (words ? t.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i}>{w}</span> : w)) : t);
+  if (phase && !phase.now) return <s class="arrival-was" title={text}>{split(phase.was)}</s>;
+  if (phase?.now) return <span class="arrival-now">{split(text)}</span>;
+  return <>{split(text)}</>;
 }
 
 /** A board's name over it: the writer's mark, the name in two lines at most, the word “new” while it is new to this
@@ -53,7 +75,7 @@ export function BoardName({ name, author, fresh, children }: { name: string; aut
     <div class="canvas-board-name">
       <div class="canvas-name-row">
         <span class="mark-column">{author && <AuthorMark author={author} fresh={fresh} />}</span>
-        <strong>{name}</strong>
+        <strong><ChangeText text={name} /></strong>
         {fresh && <em class="canvas-new">new</em>}
         {children}
       </div>
@@ -211,7 +233,7 @@ export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
         <span class="canvas-entry-by"><AuthorMark author={entry.author} fresh={fresh} />{authorName(entry.author)}</span>
         {fresh && <em class="canvas-new">new</em>}
       </div>
-      <p class="canvas-entry-sentence">{entry.sentence}</p>
+      <p class="canvas-entry-sentence"><ChangeText text={entry.sentence} /></p>
       {entry.detail && <p class="canvas-entry-detail">{entry.detail}</p>}
       {ground && (
         <dl class="canvas-entry-ground">
@@ -236,7 +258,7 @@ export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry
   return (
     <>
       <span class="canvas-title-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}<AuthorMark author={entry.author} fresh={fresh} />{fresh && <em class="canvas-new">new</em>}</span>
-      <span class="canvas-title-sentence">{entry.sentence}</span>
+      <span class="canvas-title-sentence"><ChangeText text={entry.sentence} words /></span>
       <span class="canvas-title-held" aria-hidden="true">{entry.sentence}</span>
       {selected && <button type="button" class="canvas-key" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); back(); }}>Show as badge</button>}

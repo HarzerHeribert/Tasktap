@@ -1,0 +1,230 @@
+// “Same page”, a whiteboard that reacts. What an agent writes shows as it happens, each kind with its own arrival: a
+// board settles into its group while its neighbours make room, a drawing builds itself (its nodes in order, then each
+// line from its start to its end), a tie draws from the giving end to the receiving one, a badge appears or its count
+// ticks, a title writes itself in, a picture appears on a part's card while one sweep crosses it, a removed entry
+// leaves. Nothing moves for the person's own writes, nothing moves off screen (there the entry is marked “new”), and
+// nothing loops: every motion is one arrival, and a burst reads as a sequence, 70 ms apart and done within 1.2 s.
+// Only transform and opacity move; with reduced motion an arrival is its end state with one brief still emphasis.
+//
+// The director compares what the plane showed after the last render with what it shows now, while an agent's write is
+// arriving (the window `ARRIVING` after the page that carried it).
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { PlanPage } from '../../../core/proto/protocol.ts';
+import { motionAllowed } from '../motion/timing.ts';
+import './arrivals.css';
+
+/** How long after an agent's write its arrivals may start. */
+const ARRIVING = 1500;
+/** Between two arrivals of one burst, and the most a whole burst takes. */
+export const STAGGER = 70;
+export const BURST = 1200;
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const SETTLE = 320, APPEAR = 260, DRAW = 380, TICK = 300, LEAVE = 300, STILL = 700;
+
+let until = 0;
+/** Whether an agent's write is arriving: a text that changes now shows its change. */
+export const arriving = () => performance.now() < until;
+
+type Seen = { el: Element; kind: Kind; x: number; y: number; text: string; order: number };
+type Kind = 'board' | 'title' | 'node' | 'line' | 'tie' | 'badge' | 'dock' | 'thumb' | 'count';
+
+/** Whether the step from one page to the next carries an agent's write anywhere in the plan, on any canvas: an entry
+ *  an agent wrote or changed, a board item an agent placed (a tie, a pin, a picture), a new point, or an entry that
+ *  went. */
+export function agentWrote(before: PlanPage, page: PlanPage): boolean {
+  const was = new Map(before.items.map((i) => [i.element.key, JSON.stringify(i.element)]));
+  if (page.items.some((i) => i.element.author?.kind === 'agent' && was.get(i.element.key) !== JSON.stringify(i.element))) return true;
+  const now = new Set(page.items.map((i) => i.element.key));
+  if (before.items.some((i) => !now.has(i.element.key))) return true;
+  const items = new Map((before.board ?? []).map((i) => [i.key, JSON.stringify(i.pin)]));
+  if ((page.board ?? []).some((i) => i.pin?.agent && !i.pin.placed_by_person && items.get(i.key) !== JSON.stringify(i.pin))) return true;
+  const board = new Set((page.board ?? []).map((i) => i.key));
+  if ((before.board ?? []).some((i) => !board.has(i.key))) return true;
+  const points = new Set((before.challenges ?? []).map((p) => p.id));
+  return (page.challenges ?? []).some((p) => !points.has(p.id));
+}
+
+/** Everything on the plane that can arrive, by a key that stays the same from one render to the next. */
+function look(plane: HTMLElement): Map<string, Seen> {
+  const seen = new Map<string, Seen>();
+  let order = 0;
+  const put = (key: string, el: Element, kind: Kind, text = '') => {
+    const s = (el as HTMLElement).style;
+    seen.set(key, { el, kind, x: parseFloat(s?.left) || 0, y: parseFloat(s?.top) || 0, text, order: order++ });
+  };
+  for (const el of plane.querySelectorAll<HTMLElement>(':scope > [data-board-key]')) {
+    const key = el.dataset.boardKey!;
+    put('b:' + key, el, el.classList.contains('canvas-title') ? 'title' : 'board');
+    for (const n of el.querySelectorAll<HTMLElement>('.canvas-diagram [data-node]')) put('n:' + key + '/' + n.dataset.node, n, 'node');
+    for (const l of el.querySelectorAll<SVGPathElement>('.canvas-diagram path[data-line]')) put('l:' + key + '/' + l.dataset.from + '>' + l.dataset.to, l, 'line');
+    for (const b of el.querySelectorAll<HTMLElement>('.canvas-badge')) put('g:' + key + '/' + b.dataset.kind, b, 'badge', b.textContent ?? '');
+    for (const t of el.querySelectorAll<HTMLElement>('.glance-thumb')) put('m:' + key + '/' + (t.title || t.dataset.kind), t, 'thumb');
+    for (const c of el.querySelectorAll<HTMLElement>('.glance-words, .glance-new')) put('c:' + key + '/' + c.className, c, 'count', c.textContent ?? '');
+  }
+  for (const el of plane.querySelectorAll<HTMLElement>('[data-dock-key]')) put('d:' + el.dataset.dockKey, el, 'dock');
+  for (const el of plane.querySelectorAll<SVGPathElement>('.board-wires [data-edge] > .wire')) put('t:' + (el.parentElement as HTMLElement).dataset.edge, el, 'tie');
+  for (const el of plane.querySelectorAll<HTMLElement>('.canvas-caption .canvas-badge')) put('g:caption/' + el.dataset.kind, el, 'badge', el.textContent ?? '');
+  return seen;
+}
+
+/** Whether an element shows in the visible part of the board. */
+function inView(el: Element, port: DOMRect) {
+  const r = el.getBoundingClientRect();
+  return r.width + r.height > 0 && r.right > port.left && r.left < port.right && r.bottom > port.top && r.top < port.bottom;
+}
+
+/** A line draws itself from its start to its end: its path, sampled, is laid over it in short straight pieces, each
+ *  growing from its start in turn (a scale about its first point), and the line shows whole when they are done. */
+function draw(path: SVGGeometryElement, delay: number, duration: number) {
+  const svg = path.ownerSVGElement;
+  if (!svg) return;
+  const total = path.getTotalLength();
+  if (!total) return;
+  const pts: DOMPoint[] = [];
+  for (let d = 0; d < total; d += 6) pts.push(path.getPointAtLength(d));
+  pts.push(path.getPointAtLength(total));
+  const ns = 'http://www.w3.org/2000/svg';
+  const layer = document.createElementNS(ns, 'g');
+  layer.setAttribute('class', 'arrival-draw');
+  layer.setAttribute('aria-hidden', 'true');
+  const style = getComputedStyle(path);
+  const matrix = path.getAttribute('transform');
+  if (matrix) layer.setAttribute('transform', matrix);
+  path.parentElement?.appendChild(layer);
+  const runs: Animation[] = [];
+  let walked = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, len = Math.hypot(b.x - a.x, b.y - a.y);
+    const piece = document.createElementNS(ns, 'line');
+    piece.setAttribute('x1', String(a.x)); piece.setAttribute('y1', String(a.y));
+    piece.setAttribute('x2', String(b.x)); piece.setAttribute('y2', String(b.y));
+    piece.setAttribute('stroke', style.stroke);
+    piece.setAttribute('stroke-width', style.strokeWidth);
+    piece.setAttribute('vector-effect', 'non-scaling-stroke');
+    layer.appendChild(piece);
+    const at = 'translate(' + a.x + 'px,' + a.y + 'px) ';
+    runs.push(piece.animate([{ transform: at + 'scale(0) translate(' + -a.x + 'px,' + -a.y + 'px)' }, { transform: at + 'scale(1) translate(' + -a.x + 'px,' + -a.y + 'px)' }],
+      { delay: delay + (walked / total) * duration, duration: Math.max(1, (len / total) * duration), fill: 'backwards', easing: 'linear' }));
+    walked += len;
+  }
+  // The line itself, its head and its words wait under the pieces and show whole at the end; its port shows from the
+  // start, where the line leaves.
+  for (const el of path.parentElement?.children ?? []) {
+    if (el === layer || el.tagName === 'circle' || el.querySelector('circle')) continue;
+    el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay + duration, fill: 'none' });
+  }
+  void Promise.all(runs.map((r) => r.finished)).catch(() => {}).finally(() => layer.remove());
+}
+
+/** The arrivals of one render, run as a burst: on screen only, in order, 70 ms apart, done within 1.2 s. */
+function play(list: { el: Element; run: (delay: number) => void; length: number }[]) {
+  if (!list.length) return;
+  const longest = Math.max(...list.map((a) => a.length));
+  const step = list.length > 1 ? Math.min(STAGGER, Math.max(0, BURST - longest) / (list.length - 1)) : 0;
+  list.forEach((a, i) => a.run(i * step));
+}
+
+/** Marks an element as arrived for a moment without moving it: the end state with one still emphasis. */
+function still(el: Element) {
+  el.setAttribute('data-arrived', '');
+  window.setTimeout(() => el.removeAttribute('data-arrived'), STILL);
+}
+
+/** The arrivals of agents' writes on the board whose plane is `plane`. `scope` resets the comparison when the person
+ *  goes into a part or out of it, so a new canvas never arrives as a whole. */
+export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null }, port: { current: HTMLElement | null }, scope: string | undefined) {
+  const before = useRef<Map<string, Seen> | undefined>(undefined);
+  const shown = useRef(page);
+  const where = useRef(scope);
+  // Read while the board renders, before what it shows renders, so that a sentence that changes knows it arrives.
+  if (shown.current !== page) {
+    if (agentWrote(shown.current, page)) until = performance.now() + ARRIVING;
+    shown.current = page;
+  }
+  // A removed entry leaves visibly: its last face stays where it stood and fades.
+  useLayoutEffect(() => {
+    const el = plane.current;
+    if (!el) return;
+    const watch = new MutationObserver((records) => {
+      if (!arriving()) return;
+      const view = port.current?.getBoundingClientRect();
+      for (const r of records) for (const gone of r.removedNodes) {
+        if (!(gone instanceof HTMLElement) || !gone.dataset.boardKey || gone.classList.contains('arrival-leaving')) continue;
+        if (!view || !motionAllowed()) continue;
+        gone.classList.add('arrival-leaving');
+        gone.setAttribute('aria-hidden', 'true');
+        gone.inert = true;
+        el.appendChild(gone);
+        if (!inView(gone, view)) { gone.remove(); continue; }
+        const leave = gone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: LEAVE, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+        void leave.finished.catch(() => {}).finally(() => gone.remove());
+      }
+    });
+    watch.observe(el, { childList: true });
+    return () => watch.disconnect();
+  }, [plane.current]);
+  useLayoutEffect(() => {
+    const el = plane.current, view = port.current?.getBoundingClientRect();
+    if (!el || !view) return;
+    const now = look(el);
+    const was = where.current === scope ? before.current : undefined;
+    before.current = now;
+    where.current = scope;
+    if (!was || !arriving()) return;
+    const moving = motionAllowed();
+    const list: { el: Element; run: (delay: number) => void; length: number; rank: number; order: number }[] = [];
+    const add = (s: Seen, rank: number, length: number, run: (delay: number) => void) => {
+      if (!inView(s.el, view)) return;
+      list.push({ el: s.el, rank, order: s.order, length, run: moving ? run : () => still(s.el) });
+    };
+    const newBoards = new Set<string>();
+    for (const [key, s] of now) {
+      const old = was.get(key);
+      if (!old) {
+        if (s.kind === 'board') {
+          newBoards.add(key.slice(2));
+          add(s, 0, SETTLE, (delay) => s.el.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { delay, duration: SETTLE, easing: EASE, fill: 'backwards' }));
+        } else if (s.kind === 'title') {
+          const words = [...s.el.querySelectorAll('.canvas-title-sentence > span')];
+          add(s, 0, SETTLE + words.length * 30, (delay) => words.forEach((w, i) => w.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { delay: delay + Math.min(i * 30, 600), duration: 220, easing: EASE, fill: 'backwards' })));
+        } else if (s.kind === 'node' || s.kind === 'dock' || s.kind === 'thumb') {
+          add(s, s.kind === 'node' ? 1 : 3, APPEAR, (delay) => s.el.animate([{ opacity: 0, transform: s.kind === 'dock' ? 'translateY(-4px)' : 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { delay, duration: APPEAR, easing: EASE, fill: 'backwards' }));
+        } else if (s.kind === 'line' || s.kind === 'tie') {
+          add(s, 2, DRAW, (delay) => draw(s.el as SVGGeometryElement, delay, DRAW));
+        } else if (s.kind === 'badge') {
+          add(s, 3, TICK, (delay) => s.el.animate([{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { delay, duration: TICK, easing: EASE, fill: 'backwards' }));
+        }
+        continue;
+      }
+      if ((s.kind === 'badge' || s.kind === 'count') && old.text !== s.text) {
+        // A count ticks: the new number arrives from below, the badge takes one short emphasis.
+        const number = s.el.querySelector('.canvas-badge-count') ?? s.el;
+        add(s, 3, TICK, (delay) => {
+          number.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { delay, duration: TICK, easing: EASE, fill: 'backwards' });
+          if (s.kind === 'badge') s.el.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { delay, duration: TICK, easing: EASE });
+        });
+      }
+      // A neighbour makes room: it slides from where it stood to its new place.
+      if ((s.kind === 'board' || s.kind === 'title') && (old.x !== s.x || old.y !== s.y) && old.el === s.el) {
+        const dx = old.x - s.x, dy = old.y - s.y;
+        if (moving && inView(s.el, view)) s.el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: SETTLE, easing: EASE });
+      }
+    }
+    // A part's card that something landed in: one sweep crosses it.
+    if (!scope) for (const key of new Set([...now.keys()].filter((k) => !was.has(k) && (k.startsWith('m:') || k.startsWith('c:'))).map((k) => k.slice(2).split('/')[0]!)
+      .concat([...now].filter(([k, s]) => k.startsWith('c:') && was.get(k)?.text !== s.text).map(([k]) => k.slice(2).split('/')[0]!)))) {
+      const card = now.get('b:' + key);
+      if (!card || newBoards.has(key)) continue;
+      const surface = card.el.querySelector('.board-card');
+      if (surface) add(card, 4, 900, (delay) => window.setTimeout(() => sweep(surface), delay));
+    }
+    list.sort((a, b) => a.rank - b.rank || a.order - b.order);
+    play(list);
+  });
+}
+
+/** One directional sweep across a surface: a band of light enters from the left and leaves by the right, once. */
+function sweep(surface: Element) {
+  surface.setAttribute('data-swept', '');
+  window.setTimeout(() => surface.removeAttribute('data-swept'), 950);
+}

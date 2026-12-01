@@ -168,7 +168,9 @@ async function joined(browser,url) {
     await btn(c,'Save reason').click();
     await c.getByRole('button',{name:/Set aside.*Use metres/}).click();
     await btn(c,'Reopen point').click();
-    await c.locator('.challenge-result').filter({hasText:/^Open$/}).first().waitFor();
+    // Open again, the point has no state word and no answer under it.
+    await c.locator('.challenge-point').first().locator('.challenge-reply').waitFor({state:'detached'});
+    assert.equal(await c.locator('.challenge-point').first().locator('.challenge-state').count(),0);
     assert.equal((await read()).challenges[0].resolution.state,'open');
     await c.close();
     const conversation=await openView(key);

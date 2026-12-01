@@ -45,6 +45,21 @@ function resolution(point: ChallengePoint) {
     case 'tried': return (value.holds ? 'Holds: ' : 'Does not hold: ') + value.finding;
   }
 }
+/** A settled point's state, for the row's trailing place; an open point has none. */
+function settledState(point: ChallengePoint) {
+  const value = point.resolution;
+  switch (value.state) {
+    case 'open': return '';
+    case 'answered': return 'Answered';
+    case 'aside': return 'Set aside';
+    case 'tried': return value.holds ? 'Holds' : 'Does not hold';
+  }
+}
+/** What the settler said: the answer, the reason for setting the point aside or the trial's finding. */
+function settledWords(point: ChallengePoint) {
+  const value = point.resolution;
+  return value.state === 'answered' ? value.words : value.state === 'aside' ? value.reason : value.state === 'tried' ? value.finding : '';
+}
 function resolutionWords(value?: ChallengePoint['resolution']) {
   return value?.state === 'answered' ? value.words : value?.state === 'aside' ? value.reason : '';
 }
@@ -98,16 +113,14 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
     .sort((a,b)=>b.updated-a.updated)[0];
   const failed = run && !active && (run.status === 'failed' || (run.status==='done' && !(view?.trial
     ? points.some(p=>p.id===view.trial && p.resolution.state==='tried') : view?.reviewed===run.id)));
-  // The drawer answers open points: the agent credited on the part.
-  const drawer: PlanAuthor | undefined = part.author ?? undefined;
   return <Section tool="challenge" name="Challenges" count={points.length} open={requested || expandedSection}
     toggle={requested ? undefined : () => expandSection(!expandedSection)}
     delivery={<DeliveryRings page={page} at={points.map(p => 'challenge/' + p.id)}/>}
     writers={points.flatMap(p => newWrite?.('challenge/' + p.id) ? [{kind:'agent',agent:p.agent}] : [])}>
     <div class="challenge-section"><LiveMarks at={place}/>
     {challenger && <span class="challenge-who" title={agentName(challenger)}>
-      <Working active={!!active}><span><Glyph agent={challenger} size={14}/></span></Working>
-      {agentName(challenger)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>}
+      <span class="mark-column"><Working active={!!active}><span><Glyph agent={challenger} size={14}/></span></Working></span>
+      <span>{agentName(challenger)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></span>}
     {points.length > 0 && <ol class="challenge-thread" aria-label={'Challenge points on ' + part.name}>{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
       const stale = expanded && !!observed && JSON.stringify(observed)!==JSON.stringify(point.resolution);
@@ -123,19 +136,19 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
         select?.(expanded?'':point.id); edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
         type(resolutionWords(point.resolution));
       };
-      const answerer = point.resolved_by ?? (settled ? undefined : drawer);
-      return <li class="challenge-point" key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
+      const state = settledState(point);
+      return <li class={'challenge-point' + (expanded ? ' selected' : '')} key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
           <Who author={{kind:'agent',agent:point.agent}} fresh={!!newWrite?.('challenge/' + point.id)}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>
-          <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button><span class="entry-end"><DeliveryRings page={page} at={'challenge/' + point.id}/></span>
+          <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button>
+          <span class="entry-end">{state && <span class="challenge-state">{state}</span>}<DeliveryRings page={page} at={'challenge/' + point.id}/></span>
           {expanded && <EntryDetail words={point.detail}/>}
         </div>
-        <div class="challenge-reply" data-open={!settled || undefined}>
-          {answerer && <Who author={answerer}/>}
-          {settled ? <button type="button" class="challenge-result" aria-expanded={expanded} disabled={busy} title={settled} onClick={toggle}>{settled}</button>
-            : <span class="challenge-result">Open</span>}<span class="entry-end"/>
-        </div>
+        {settled && <div class="challenge-reply">
+          {point.resolved_by && <Who author={point.resolved_by}/>}
+          <button type="button" class="challenge-result" aria-expanded={expanded} disabled={busy} aria-label={settled} title={settled} onClick={toggle}>{settledWords(point)}</button><span class="entry-end"/>
+        </div>}
         {expanded && <div class="challenge-detail">
           {compared && !stale && <section class="edit-comparison" aria-label="Current wording">
             <h3>Current wording</h3><p>{settled || 'Open'}</p>
@@ -146,9 +159,9 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
             const next = aside ? {state:'aside' as const,reason:words.trim()} : {state:'answered' as const,words:words.trim()};
             if (observed && observed.state!=='open') return revise(point,next);
             void act(aside ? {do:'aside',point:point.id,reason:words.trim()} : {do:'answer',point:point.id,words:words.trim()});}}>
-            <textarea rows={2} aria-label={aside?'Reason':'Answer'} placeholder={aside?'Reason for setting aside':'Your answer'} value={words}
+            <textarea class="challenge-answer" rows={1} aria-label={aside?'Reason':'Answer'} placeholder={aside?'Reason':'Answer'} value={words}
               onInput={e=>type(e.currentTarget.value)}/>
-            <div class="plan-actions"><button class="btn" disabled={busy||stale||!words.trim()}>{aside?'Save reason':'Save answer'}</button>
+            <div class="row-keys"><button class="btn" disabled={busy||stale||!words.trim()}>{aside?'Save reason':'Save answer'}</button>
               <button type="button" class="btn" onClick={()=>setAside(!aside)}>{aside?'Answer instead':'Set aside'}</button>
               {!settled && point.kind==='assumption' && <button type="button" class="btn" disabled={busy || !!active} onClick={()=>void act({do:'try',point:point.id})}>Test assumption</button>}
               {!settled && !aside && <button type="button" class="btn" onClick={()=>openPad(page.project_id,{...cap,

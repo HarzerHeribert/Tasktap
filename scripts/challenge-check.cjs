@@ -169,9 +169,12 @@ async function check() {
       (await point('gap')).resolution.state==='answered' && (await point('contradiction')).resolution.state==='aside');
     for (const kind of ['gap','contradiction']) assert.deepEqual((await point(kind)).resolved_by,{kind:'agent',agent:roles.draw});
     await until('the trial finding',async()=>(await point('assumption')).resolution.state==='tried');
-    const finding=section.getByText(/Holds: The bell rang/);
+    // A settled point: its state at its row's end, the trial's finding under its sentence.
+    const finding=row('assumption').getByRole('button',{name:/^Holds: The bell rang/});
     await finding.waitFor({state:'attached'});
     await finding.waitFor();
+    assert.equal(await finding.innerText(),'The bell rang after the window closed.');
+    assert.equal(await row('assumption').locator('.challenge-state').innerText(),'Holds');
     assert.equal(await section.locator('[data-sign=needs-you], [data-sign=needsyou]').count(),0,'a challenge count is no amber sign');
     await capture('challenge-open');
     await beat();

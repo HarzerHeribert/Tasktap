@@ -252,8 +252,9 @@ async function main() {
     await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
     assert.equal(await page.locator('[data-element=purpose] [data-sign=arrived]').count(), 0, 'saving a local edit clears its previous arrival');
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
-    await button('Go back').click();
-    await page.getByText('A newer sentence from another editor.', { exact: true }).waitFor();
+    await button('Undo your change to Purpose').click();
+    // The earlier words wait unseen under the line while its way back stands, so the line read is the one shown.
+    await page.getByText('A newer sentence from another editor.', { exact: true }).filter({ visible: true }).waitFor();
     // One system (lead's decision 9): a selected purpose offers Project details and no word keys.
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Project details').waitFor();

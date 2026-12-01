@@ -350,18 +350,21 @@ async function terminalAndBeside(browser, url, ctx) {
     await strip.waitFor();
     await settle(page);
     assert.equal(await text(strip.locator('p.put-words')), ctx.words.A, 'the strip says what the page says Claude Code put there');
-    assert.match(ctx.words.A, /^Claude Code put \d+ things, set 1 rule and made 1 assumption in Menu bar icon$/);
+    // Four pictures shown in groups, four steps and the tie between two pictures: nine things, each counted once. The
+    // part the pictures were shown on is written by each of those writes too, and is not a tenth (core/src/plan/record.rs).
+    assert.match(ctx.words.A, /^Claude Code put 9 things, set 1 rule and made 1 assumption in Menu bar icon$/);
     assert.equal(await text(page.locator(`[data-puts="${B_t}"] p.put-words`)), ctx.words.B);
     assert.match(ctx.words.B, /^Codex put 3 things in Workspace window$/);
-    // Small pictures of the newest entries: the newest step its flow, the part and the mock shown on it that picture once.
+    // Small pictures of the newest entries: the newest step its flow, then the two pictures shown before it in a group,
+    // each its mock; the part those pictures were shown on is no entry of its own (it is counted once, as its pictures).
     const tiles = await strip.locator(':scope > .put-thumbs .put-thumb').evaluateAll((els) => els.map((e) => ({
       kind: e.dataset.kind, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height,
       svg: e.querySelector(':scope > svg')?.outerHTML ?? null, img: !!e.querySelector('img') })));
-    assert.deepEqual(tiles.map((t) => [t.kind, t.img]), [['flow', false], ['mock', true]], 'the strip\'s pictures ' + JSON.stringify(tiles));
+    assert.deepEqual(tiles.map((t) => [t.kind, t.img]), [['flow', false], ['mock', true], ['mock', true]], 'the strip\'s pictures ' + JSON.stringify(tiles));
     // Codex's two steps of one flow are that flow once; the part its picture was shown on, that picture.
     assert.deepEqual(await page.locator(`[data-puts="${B_t}"] > .put-thumbs .put-thumb`).evaluateAll((els) => els.map((e) => [e.dataset.kind, !!e.querySelector('img')])),
       [['flow', false], ['mock', true]], 'Codex\'s strip shows its flow and its mock once each');
-    step('the strip under Claude Code\'s terminal says "' + ctx.words.A + '" with the pictures of a flow and a mock; Codex\'s says "' + ctx.words.B + '"');
+    step('the strip under Claude Code\'s terminal says "' + ctx.words.A + '" with the pictures of a flow and two mocks; Codex\'s says "' + ctx.words.B + '"');
     await photograph(page, 'target-1');
 
     // Open beside: Project at the terminal's right, paired; the part opens as its canvas, drawn from the service's

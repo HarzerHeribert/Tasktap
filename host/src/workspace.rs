@@ -771,6 +771,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &sep()?,
                     &item("session")?,
                     &item("project-tab")?,
+                    &item("open-beside")?,
                     &item("preview")?,
                     &item("reload-preview")?,
                     &sep()?,

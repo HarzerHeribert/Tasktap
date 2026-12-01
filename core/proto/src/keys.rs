@@ -46,6 +46,8 @@ pub const APP_KEYS: &[AppKey] = &[
         "Switch between Project and terminal",
         true,
     ),
+    // “Same page”: the plan opens in a pane at the right of the terminal in front.
+    app("open-beside", "⇧⌘U", "Open the plan beside the terminal", true),
     app("preview", "⌘P", "Switch between terminal and preview", true),
     app("reload-preview", "⌘R", "Reload preview", true),
     app("bigger", "⌘=", "Increase terminal text size", true),
@@ -108,6 +110,9 @@ pub const WINDOWS_KEYS: &[(&str, &str)] = &[
     ("⇧⌘D", "⌃⇧E"),
     // ⌘N is Ctrl+Shift+N already: opening a workspace in a window takes the key beside it.
     ("⇧⌘N", "⌃⇧M"),
+    // ⌘U is Ctrl+Shift+U already: the plan beside the terminal takes Y, beside U. No command, no text field and no
+    // key a person records has Ctrl+Shift+Y, and a terminal's program never receives Control and Shift with a letter.
+    ("⇧⌘U", "⌃⇧Y"),
     // Back, as Windows has it; Ctrl+[ is Escape to a terminal.
     ("⌘[", "⌥←"),
     // To the end, as Windows has it.

@@ -155,6 +155,11 @@ test('the table of Tasktap\'s own keys says what this file says, on both systems
     }
   }
   // The menu's commands are the table's.
-  assert.deepEqual(Object.keys(COMMANDS), ['new-task', 'new-terminal', 'open-workspace', 'pop-out', 'close-tab', 'find', 'sidebar', 'split-right', 'split-down', 'project-tab', 'preview', 'reload-preview', 'bigger', 'smaller', 'reset', 'settings', 'session']);
+  assert.deepEqual(Object.keys(COMMANDS), ['new-task', 'new-terminal', 'open-workspace', 'pop-out', 'close-tab', 'find', 'sidebar', 'split-right', 'split-down', 'project-tab', 'open-beside', 'preview', 'reload-preview', 'bigger', 'smaller', 'reset', 'settings', 'session']);
   assert.equal(COMMANDS['split-down'], '⇧⌘D');
+  // “Same page”: the plan beside the terminal: ⇧⌘U on a Mac, and on Windows Ctrl+Shift+Y, since ⌘U is Ctrl+Shift+U.
+  assert.equal(spell(COMMANDS['open-beside']!, true), '⇧⌘U');
+  assert.equal(spell(COMMANDS['open-beside']!, false), 'Ctrl+Shift+Y');
+  assert.ok(spell(COMMANDS['open-beside']!, false) !== spell(COMMANDS['project-tab']!, false));
+  assert.equal(accelerator(COMMANDS['open-beside']!, false), 'Ctrl+Shift+Y');
 });

@@ -235,9 +235,17 @@ pub struct DrawnNode {
     pub group: Option<String>,
 }
 
-words! {
-    /// “Same page”: an edge of a drawing: the step that follows in a flow's order, or a tie of its kind.
-    pub enum EdgeKind { Next, LeadsTo, Joins, RefersTo, KindOf }
+/// “Same page”: an edge of a drawing: the step that follows in a flow's order, or a tie of its kind, written as a
+/// tie's kind is (`leads-to`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum EdgeKind {
+    Next,
+    LeadsTo,
+    Joins,
+    RefersTo,
+    KindOf,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

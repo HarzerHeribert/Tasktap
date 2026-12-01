@@ -741,7 +741,6 @@
 .project-board[data-detail=middle] .canvas-board :is(.canvas-diagram text, .flow-node > *, .canvas-proof-sentence, .canvas-proof-run > *, .canvas-board-frame[data-kind=text] > *, .board-dock .dock-row > *),
 .project-board[data-detail=middle] .canvas-title .board-card > :not(.canvas-title-held),
 .board-worktable[data-scope] > .project-board:is([data-detail=middle], [data-detail=far]) .board-wires [data-caption],
-.project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .canvas-entry,
 .project-board[data-detail=far] .board-plane > :is(.canvas-board, .canvas-title, .canvas-group-label),
 .board-worktable[data-scope] > .project-board[data-detail=far] .board-wires { visibility: hidden; opacity: 0; }
 .project-board[data-detail=far] .board-plane > :is(.canvas-group-block, .canvas-block-label) { visibility: visible; opacity: 1; }
@@ -763,7 +762,7 @@
 .board-worktable:not([data-scope]) > .project-board .part-card .glance .glance-name[data-crowded] { visibility: hidden; }
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing > .part-card { overflow: visible; }
 /* An entry opened from its badge: kind, writer, sentence, detail, ground and keys, in the free room beside its board. */
-.canvas-entry { position: absolute; z-index: var(--layer-bar); box-sizing: border-box; width: 340px; display: grid; gap: var(--sp2);
+.canvas-entry { position: absolute; z-index: var(--layer-bar); box-sizing: border-box; width: 340px; display: grid; gap: var(--sp2); transform: scale(var(--hold, 1)); transform-origin: 0 0;
   padding: var(--sp3) var(--sp4); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r3); cursor: default; user-select: text; -webkit-user-select: text; }
 .canvas-entry-head { display: flex; align-items: center; gap: var(--sp3); font: var(--f-small); color: var(--fg2); }
 .canvas-entry-kind, .canvas-entry-by { display: inline-flex; align-items: center; gap: var(--sp1); }

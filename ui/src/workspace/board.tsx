@@ -784,11 +784,25 @@ export function ProjectBoard(props: Props) {
   const [panelSize, setPanelSize] = useState<XY>({ x: 340, y: 180 });
   const openEntry = (key: string) => setOpened(key || undefined);
   const openedEntry = openKey ? entries.find((e) => e.key === openKey) : undefined;
+  // “Readable at every zoom”: below 100 % the caption, the group labels and an opened entry hold their size on the
+  // screen (board-view.ts), so an opened entry finds its room with the sizes they take at this zoom.
+  const [heldBy, setHeldBy] = useState(1);
+  useLayoutEffect(() => {
+    const el = plane.current;
+    if (!scope || !el || !openKey) return;
+    const read = () => setHeldBy(Number(el.style.getPropertyValue('--hold')) || 1);
+    read();
+    el.addEventListener('boardzoom', read);
+    return () => (el.removeEventListener('boardzoom', read), setHeldBy(1));
+  }, [scope, openKey]);
+  /** A box held from its foot at the left, as the caption and the group labels are. */
+  const heldBox = (b: CanvasBox): CanvasBox => ({ x: b.x, y: b.y + b.h - b.h * heldBy, w: b.w * heldBy, h: b.h * heldBy });
+  const captionBox = (): CanvasBox => heldBox({ x: 0, y: 0, w: sizes[scope ?? '']?.x ?? 600, h: sizes[scope ?? '']?.y ?? 40 });
   /** What a free place on this canvas must keep clear of: the caption, the boards, the group labels and the titles. */
   const taken = (except: Set<string>): CanvasBox[] => [
-    ...(scope && sizes[scope] ? [{ x: 0, y: 0, w: sizes[scope]!.x, h: sizes[scope]!.y }] : []),
+    ...(scope && sizes[scope] ? [captionBox()] : []),
     ...items.filter((i) => !except.has(i.key) && !dockedNow(i)).map((i) => box(i)),
-    ...(laid?.labels.map(labelBox) ?? []),
+    ...(laid?.labels.map((l) => heldBox(labelBox(l))) ?? []),
   ];
   /** The points along every tie, so that nothing the canvas adds lies over a tie's arrow or its words. */
   const tieLines = () => {
@@ -802,9 +816,8 @@ export function ProjectBoard(props: Props) {
     }
     return out;
   };
-  const holderBox = (holder: string): CanvasBox =>
-    holder && byKey.get(holder) ? box(byKey.get(holder)!) : { x: 0, y: 0, w: sizes[scope ?? '']?.x ?? 600, h: sizes[scope ?? '']?.y ?? 40 };
-  const panelAt = openedEntry && besideSpot(holderBox(openedEntry.holder), panelSize, taken(new Set([openedEntry.holder])), tieLines());
+  const holderBox = (holder: string): CanvasBox => (holder && byKey.get(holder) ? box(byKey.get(holder)!) : captionBox());
+  const panelAt = openedEntry && besideSpot(holderBox(openedEntry.holder), { x: panelSize.x * heldBy, y: panelSize.y * heldBy }, taken(new Set([openedEntry.holder])), tieLines());
   // An entry opened outside the view brings the camera along by as much as it needs, at the same zoom.
   useLayoutEffect(() => {
     const el = plane.current?.querySelector<HTMLElement>(':scope > .canvas-entry');

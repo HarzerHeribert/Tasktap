@@ -689,6 +689,19 @@ async function readable(browser, url) {
     }
     step('at ' + z + ' (' + level + ') names, labels and the caption read at ' + Math.min(...['caption', 'name', 'label', 'block'].flatMap(shownRoles).map((t) => t.px)) + ' px or more and nothing lies over anything');
     if (z === 0.6) await shot(page, '11-readable-middle');
+    if (level !== 'near') {
+      // An entry opened from the caption's badge reads at its size on the screen, clear of everything that shows.
+      await page.locator('.canvas-caption .canvas-badge[data-kind=decision]').click();
+      const panel = page.locator('.canvas-entry');
+      await panel.waitFor();
+      await settle(page);
+      const sentence = (await reading(page)).find((t) => t.role === 'entry');
+      assert.ok(sentence.shown && sentence.px >= 12 - 0.01 && sentence.contrast >= 7, 'at ' + z + ' the opened entry does not read: ' + JSON.stringify(sentence));
+      const opened = await rect(panel);
+      for (const b of await standing(page)) assert.ok(!overlap(opened, b, -0.5), 'at ' + z + ' the opened entry lies over ' + b.what);
+      await page.keyboard.press('Escape');
+      await waitFor(async () => (await panel.count()) === 0, 'the entry closed');
+    }
     if (z === 0.3) await shot(page, '12-readable-far');
   }
 

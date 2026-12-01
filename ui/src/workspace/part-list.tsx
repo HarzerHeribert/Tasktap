@@ -122,9 +122,9 @@ export function boardTarget(page: PlanPage, key: string): string | undefined {
   return placed(element.body.kind === 'part' ? key : partOf(element, parts, get));
 }
 
-/** What the outline keeps per project while the board stands in its place: opened rows, the selection, and the
- *  board item a Show on board selected there. */
-type Outline = { parts: Set<string>; kinds: Set<string>; points: boolean; selected: string; shown?: string };
+/** What the outline keeps per project while the board stands in its place: opened rows, the selection, the board
+ *  item a Show on board selected there and the board's selection as the List was left. */
+type Outline = { parts: Set<string>; kinds: Set<string>; points: boolean; selected: string; shown?: string; left?: string };
 const outlines = new Map<string, Outline>();
 function outlineOf(project: string) {
   let outline = outlines.get(project);
@@ -250,12 +250,13 @@ export function PartList({
       );
     });
 
-  // Arriving at the List: a single part or pin selected on the board opens its row and becomes the selection; coming
-  // back from a Show on board, whose target the board still holds, finds the outline as it was left.
+  // Arriving at the List: a single part or pin the person selected on the board opens its row and becomes the
+  // selection. A board selection left untouched since the List, or the target of a Show on board, finds the outline
+  // as it was left.
   const [arrival] = useState(() => {
     const chosen = selection(project);
     const one = chosen.length === 1 ? chosen[0]! : undefined;
-    if (one && one !== outline.shown) {
+    if (one && one !== outline.shown && chosen.join('\n') !== outline.left) {
       const place = placeOf(page, one, parts, get);
       if (place) {
         outline.parts.add(place.part);
@@ -280,6 +281,7 @@ export function PartList({
   useLayoutEffect(() => {
     if (arrived.current) outline.selected = selected;
   }, [selected]);
+  useLayoutEffect(() => () => { outline.left = selection(project).join('\n'); }, []);
   useLayoutEffect(() => {
     const find = refocus.current;
     refocus.current = null;
@@ -306,16 +308,19 @@ export function PartList({
     if (inside?.contains(document.activeElement)) refocus.current = row;
   };
   const contentOf = (key: string) => root.current?.querySelector('[data-outline-content="' + CSS.escape(key) + '"]');
+  // A selection hidden by a closing row lets go, unless the same point still shows in the other place it stands.
+  const inBacklog = (key: string) => outline.points && points.some((p) => pointKey(p) === key);
+  const inPart = (key: string) => points.some((p) => pointKey(p) === key && outline.parts.has(p.part) && outline.kinds.has(p.part + '\nchallenge'));
   const setPart = (key: string, opened: boolean) => change((o) => {
     if (opened) return void o.parts.add(key);
     keep(contentOf(key), () => rowFor(key));
     o.parts.delete(key);
-    if (selected && selected !== key && placeOf(page, selected, parts, get)?.part === key) select('');
+    if (selected && selected !== key && !inBacklog(selected) && placeOf(page, selected, parts, get)?.part === key) select('');
   });
   const setPoints = (opened: boolean) => change((o) => {
     if (!opened) {
       keep(contentOf('open-points'), () => rowFor('open-points'));
-      if (points.some((p) => pointKey(p) === selected)) select('');
+      if (points.some((p) => pointKey(p) === selected) && !inPart(selected)) select('');
     }
     o.points = opened;
   });
@@ -325,7 +330,7 @@ export function PartList({
     const section = () => contentOf(part)?.querySelector<HTMLElement>('.part-section[aria-label="' + CSS.escape(group.name) + '"]');
     keep(section(), () => section()?.querySelector<HTMLElement>('.section-toggle'));
     o.kinds.delete(id);
-    if (group.entries.some((e) => e.key === selected)) select('');
+    if (group.entries.some((e) => e.key === selected) && !inBacklog(selected)) select('');
   });
 
   const entryRow = (entry: Entry, glyph = false): ComponentChildren => {
@@ -446,7 +451,7 @@ export function PartList({
   /** A press selects the part's row and keeps the keyboard on it; the chevron opens or closes it in place. */
   const press = (event: MouseEvent, key: string, opened: boolean) => {
     const button = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-outline]');
-    if ((event.target as Element).closest('.outline-chevron')) { if (filled.has(key)) setPart(key, !opened); }
+    if ((event.target as Element).closest('.outline-chevron') && filled.has(key)) setPart(key, !opened);
     else select(selected === key ? '' : key);
     button?.focus({ preventScroll: true });
   };

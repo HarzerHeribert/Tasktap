@@ -522,10 +522,18 @@
 .card-lines .vision-label { padding-block-start: 0; }
 
 /* Outline: the momentary mark */
-.project-board[data-travel] { transition: background-position var(--t-card) var(--ease), background-size var(--t-card) var(--ease); }
+/* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
 .project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
-.board-thing.board-marked > .board-card { outline: 1px solid var(--accent); outline-offset: 4px; }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked > .board-card { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
+/* The card clips its own content, so the ring stands on the card's holder; an agent's arrival there draws its own. */
+.board-thing.board-marked:not(:has(> .tool-place))::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--sp1));
+  border: 1px solid var(--accent);
+  border-radius: calc(var(--r3) + var(--sp1));
+  pointer-events: none;
 }
-@keyframes board-marked { 0%, 45% { outline-color: var(--accent); } to { outline-color: transparent; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked:not(:has(> .tool-place))::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
+}
+@keyframes board-marked { 0%, 45% { opacity: 1; } to { opacity: 0; } }

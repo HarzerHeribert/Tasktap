@@ -186,8 +186,8 @@ export function useBoardView(project: string) {
 }
 
 /** “Outline”, Show on board: the List has handed its pane to the board. Once that board stands at its opening framing,
- *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane and
- *  its ground glide there, then the card wears a hairline ring for a moment (`board-marked`). With reduced motion the
+ *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane glides
+ *  there, then the card wears a hairline ring for a moment (`board-marked`). With reduced motion the
  *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is. */
 export function showOnBoard(project: string, key: string) {
   const reader = planFor(project);

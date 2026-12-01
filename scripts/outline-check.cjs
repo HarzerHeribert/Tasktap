@@ -171,7 +171,11 @@ async function check(browser, url, width) {
     const port = await page.locator('.project-board').boundingBox(), card = await ring.locator('.board-card').boundingBox();
     assert.ok(card.x >= port.x && card.y >= port.y && card.x + card.width <= port.x + port.width && card.y + card.height <= port.y + port.height, 'The marked card is in view');
     assert.ok(Number(await page.locator('.board-plane').getAttribute('data-zoom')) >= 0.75, 'The camera stands at a zoom where the card is readable');
-    assert.equal(await ring.locator('.board-card').evaluate((e) => getComputedStyle(e).outlineStyle), 'solid');
+    // The ring stands outside the card, unclipped by it.
+    assert.deepEqual(await ring.evaluate((e) => {
+      const s = getComputedStyle(e, '::after'), card = e.querySelector('.board-card').getBoundingClientRect(), box = e.getBoundingClientRect();
+      return [s.borderTopStyle, s.borderTopWidth, parseFloat(s.top) < 0 && box.width >= card.width - 0.5 && getComputedStyle(e).overflow === 'visible'];
+    }), ['solid', '1px', true], 'A hairline ring marks the card');
     await shot('board');
     await page.waitForFunction(() => !document.querySelector('.board-marked'), null, { timeout: 4000 });
 
@@ -202,6 +206,12 @@ async function check(browser, url, width) {
     const seen = await note.boundingBox(), pane = await page.locator('.project-page').boundingBox();
     assert.ok(seen.y >= pane.y && seen.y + seen.height <= pane.y + pane.height, 'The selected entry is scrolled into view');
     await whole(note.locator('.outline-detail'), 'https://example.com/lighting-desk/manual/cue-import-format-version-4');
+    // A board selection left untouched since the List does not take the selection over again.
+    await page.locator('tr.outline-row').filter({ has: part('part/export') }).locator('td[data-column=Part]').click();
+    await page.getByRole('button', { name: 'Board', exact: true }).click();
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    assert.equal(await focused(page), 'part/export');
+    assert.match(await page.locator('tr.outline-row').filter({ has: part('part/export') }).getAttribute('class'), /\bselected\b/);
 
     // A part's row: a press selects it and its key stands over the row's end without moving the row.
     const clock = page.locator('tr.outline-row').filter({ has: part('part/clock') });

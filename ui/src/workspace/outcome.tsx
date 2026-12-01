@@ -89,27 +89,96 @@ const places = (key: string) => {
   const k = CSS.escape(key);
   return `[data-board-key="${k}"],[data-element="${k}"],[data-dock-key="${k}"],.rule-row[data-key="${k}"],.canvas-entry[data-entry="${k}"],[data-foretold="${k}"],[data-point="${k}"]`;
 };
-/** Handlers for a key: while the pointer or the keyboard is on it, the places of what it changes show the outcome. */
+/** Handlers for a key: while the pointer or the keyboard is on it, the places of what it changes show the outcome.
+ *  The preview is state, not a marking made once: which key has the pointer or the keyboard, and what that key, as last
+ *  drawn, would change. Every change of the page marks those places again, so a place drawn after the key (an earlier
+ *  sentence that arrives a render later) or drawn anew carries the preview, and a key drawn anew under the pointer keeps
+ *  it. A key that appears under a resting pointer has the pointer. The preview ends when the pointer and the keyboard
+ *  have left the key, or when the key is gone and no key holds the keyboard or stands under the pointer. */
 export function foretell(what: () => Foretelling | undefined, also?: (key: Element) => Element[]) {
-  const show = (e: Event) => {
-    const key = e.currentTarget as Element, marked: Element[] = [];
-    clearForetold();
-    for (const [at, outcome] of what() ?? []) for (const el of document.querySelectorAll(places(at))) { el.setAttribute('data-outcome', outcome); marked.push(el); }
-    for (const el of also?.(key) ?? []) { el.setAttribute('data-outcome', 'leaves'); marked.push(el); }
-    // A key that goes while it has the keyboard sends no blur: the preview ends with the key.
-    const gone = new MutationObserver(() => { if (!key.isConnected) clearForetold(); });
-    gone.observe(document.body, { childList: true, subtree: true });
-    shown = { marked, gone };
+  const telling: Telling = { what, also };
+  return {
+    ref: (key: Element | null) => {
+      if (!key) return;
+      const first = !tellings.has(key);
+      tellings.set(key, telling);
+      if (first && pointer && !(active?.key === key)) requestAnimationFrame(() => { if (key.isConnected && under(key)) begin(key, 'pointer'); });
+      else if (active?.key === key) refresh();
+    },
+    onPointerEnter: (e: Event) => begin(e.currentTarget as Element, 'pointer'),
+    onPointerLeave: (e: Event) => end(e.currentTarget as Element, 'pointer'),
+    onFocus: (e: Event) => begin(e.currentTarget as Element, 'keyboard'),
+    onBlur: (e: Event) => end(e.currentTarget as Element, 'keyboard'),
   };
-  return { onPointerEnter: show, onPointerLeave: clearForetold, onFocus: show, onBlur: clearForetold };
 }
-/** One preview at a time: the key with the pointer or the keyboard. */
-let shown: { marked: Element[]; gone: MutationObserver } | undefined;
+type Telling = { what: () => Foretelling | undefined; also?: (key: Element) => Element[] };
+/** What each key on the page would change, as it was last drawn. */
+const tellings = new WeakMap<Element, Telling>();
+/** One preview at a time: the key with the pointer or the keyboard, by which, and the places it marks. */
+let active: { key: Element; by: Set<'pointer' | 'keyboard'>; marked: Map<Element, string>; watch: MutationObserver } | undefined;
+/** Where the pointer rests, so a key drawn under it knows it has the pointer though no pointer event comes. */
+let pointer: { x: number; y: number } | undefined;
+if (typeof window !== 'undefined') {
+  // A key that came under a resting pointer may never be told the pointer entered, and then is not told it left: the
+  // pointer's own moves end its preview.
+  const moved = (e: PointerEvent) => {
+    pointer = { x: e.clientX, y: e.clientY };
+    if (active?.by.has('pointer') && !active.key.contains(e.target as Node)) end(active.key, 'pointer');
+  };
+  window.addEventListener('pointermove', moved, { capture: true, passive: true });
+  window.addEventListener('pointerdown', moved, { capture: true, passive: true });
+  window.addEventListener('pointerout', (e) => {
+    if (e.relatedTarget) return;
+    pointer = undefined;
+    if (active?.by.has('pointer')) end(active.key, 'pointer');
+  }, { capture: true, passive: true });
+}
+const under = (key: Element) => {
+  const hit = pointer && document.elementFromPoint(pointer.x, pointer.y);
+  return !!hit && key.contains(hit);
+};
+function begin(key: Element, by: 'pointer' | 'keyboard') {
+  if (active?.key !== key) {
+    clearForetold();
+    const watch = new MutationObserver(refresh);
+    watch.observe(document.body, { childList: true, subtree: true });
+    active = { key, by: new Set(), marked: new Map(), watch };
+  }
+  active.by.add(by);
+  refresh();
+}
+function end(key: Element, by: 'pointer' | 'keyboard') {
+  if (active?.key !== key) return;
+  active.by.delete(by);
+  if (!active.by.size) clearForetold();
+}
+/** Marks again what the key with the pointer or the keyboard would change. A key drawn anew passes the preview on to the
+ *  key that now holds the keyboard or stands under the pointer. */
+function refresh() {
+  if (!active) return;
+  if (!active.key.isConnected) {
+    const focused = document.activeElement, hit = pointer && document.elementFromPoint(pointer.x, pointer.y);
+    const next = focused && tellings.has(focused) ? focused : active.by.has('pointer') ? keyAt(hit) : undefined;
+    if (!next) return clearForetold();
+    active.key = next;
+    active.by = new Set([next === focused ? 'keyboard' : 'pointer']);
+  }
+  const telling = tellings.get(active.key), want = new Map<Element, string>();
+  for (const [at, outcome] of telling?.what() ?? []) for (const el of document.querySelectorAll(places(at))) want.set(el, outcome);
+  for (const el of telling?.also?.(active.key) ?? []) want.set(el, 'leaves');
+  for (const el of active.marked.keys()) if (!want.has(el)) el.removeAttribute('data-outcome');
+  for (const [el, outcome] of want) if (el.getAttribute('data-outcome') !== outcome) el.setAttribute('data-outcome', outcome);
+  active.marked = want;
+}
+/** The key that foretells, if a point of the page lies in one. */
+function keyAt(el: Element | null | undefined) {
+  for (let at = el; at; at = at.parentElement) if (tellings.has(at)) return at;
+}
 function clearForetold() {
-  if (!shown) return;
-  for (const el of shown.marked) el.removeAttribute('data-outcome');
-  shown.gone.disconnect();
-  shown = undefined;
+  if (!active) return;
+  for (const el of active.marked.keys()) el.removeAttribute('data-outcome');
+  active.watch.disconnect();
+  active = undefined;
 }
 
 /** After a removal or an undo: what happened, and the key that puts it back, with ⌘Z, for a moment. */

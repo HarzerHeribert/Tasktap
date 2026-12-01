@@ -78,7 +78,10 @@ impl Paths {
         self.installed.clear();
         self.release();
         if !self.warned {
-            eprintln!("{} changes will be read on demand: {error}", self.label);
+            crate::serve::say(format_args!(
+                "{} changes will be read on demand: {error}",
+                self.label
+            ));
             self.warned = true;
         }
         self.retry = Some(std::time::Instant::now() + std::time::Duration::from_secs(1));

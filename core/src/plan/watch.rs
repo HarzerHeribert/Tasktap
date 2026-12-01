@@ -265,7 +265,10 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
             let result = tokio::task::spawn_blocking(move || {
                 checkout_read(&root, &data, |p, observed| {
                     if let Err(e) = observed {
-                        eprintln!("Could not observe the project record: {}", e.message);
+                        crate::serve::say(format_args!(
+                            "Could not observe the project record: {}",
+                            e.message
+                        ));
                     }
                     let sync = if pending_settings || previous.is_some_and(|rev| rev != p.rev) {
                         p.sync_settings(&options.borrow())
@@ -324,7 +327,10 @@ pub(super) fn open(core: &mut Core, id: ProjectId, root: &Path) -> Result<(), Er
                     entry.source_paths = paths;
                     pending_settings = sync.is_err();
                     if let Err(e) = sync {
-                        eprintln!("Project settings need attention: {}", e.message);
+                        crate::serve::say(format_args!(
+                            "Project settings need attention: {}",
+                            e.message
+                        ));
                     }
                     previous = Some(plan.rev);
                     written(&mut core, id);

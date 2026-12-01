@@ -222,7 +222,9 @@ async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> 
     ready();
 
     if let Some(error) = limit_error {
-        eprintln!("Using the inherited service file limit: {error}");
+        say(format_args!(
+            "Using the inherited service file limit: {error}"
+        ));
     }
     let events = Rc::new(Notify::new());
     let core = Rc::new_cyclic(|me| {
@@ -337,6 +339,14 @@ async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> 
 /// other process could delay.
 fn ready() {
     let _ = writeln!(io::stdout(), "ready");
+}
+
+/// A diagnostic line of the service. The app that started the service reads
+/// `ready` and then closes its end of the pipe, and the service outlives the
+/// app. A line that no one can receive must never end the service, which
+/// `eprintln!` does by panicking on the closed pipe.
+pub(crate) fn say(line: std::fmt::Arguments) {
+    let _ = writeln!(io::stderr(), "{line}");
 }
 
 /// Completes when the armed timer fires, never while none is armed.

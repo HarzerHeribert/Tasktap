@@ -659,7 +659,10 @@ fn end(core: &mut Core, id: TerminalId, exit: Option<u32>) {
     // A history that cannot be written is lost; the terminal still ends.
     let write = move || {
         if let Err(e) = ring::write(&path, &history) {
-            eprintln!("tasktap: cannot save scrollback to {}: {e}", path.display());
+            crate::serve::say(format_args!(
+                "tasktap: cannot save scrollback to {}: {e}",
+                path.display()
+            ));
         }
     };
     crate::calls::aside(core, write, move |core, _| {

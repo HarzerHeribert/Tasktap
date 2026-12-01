@@ -343,7 +343,7 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
     let pending = match result {
         Ok(rows) => rows,
         Err(e) => {
-            eprintln!("{}", e.message);
+            crate::serve::say(format_args!("{}", e.message));
             return;
         }
     };
@@ -386,7 +386,10 @@ pub(crate) fn flush_runs(core: &mut crate::serve::Core) {
             })
         });
         if let Err(e) = result {
-            eprintln!("Could not save the project run: {}", e.message);
+            crate::serve::say(format_args!(
+                "Could not save the project run: {}",
+                e.message
+            ));
         } else {
             core.plans.signal(pending.project);
         }

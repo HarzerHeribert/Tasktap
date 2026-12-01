@@ -261,7 +261,7 @@ async function main() {
     await page.keyboard.press('Escape');
 
     // Package 28 and lead's decisions 2 and 11. An agent outside a Tasktap terminal writes a decision: the decision
-    // holds at once, is credited to the named agent, stands under Record's Decisions, and its line takes it back.
+    // holds at once, is credited to the named agent, stands under Record's Rules, and its line takes it back.
     const { execFileSync } = require('node:child_process');
     const outside = { HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home'), PATH: process.env.PATH };
     for (const name of ['TASKTAP_SOCKET', 'TASKTAP_TOKEN', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE']) delete outside[name];
@@ -272,7 +272,7 @@ async function main() {
     assert.match(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /By: codex/);
     await button('Record').click();
     await page.getByRole('tab', {name:'Record', exact:true}).waitFor();
-    await button('Decisions').click();
+    await button('Rules').click();
     const recorded = page.locator('.record-row').filter({hasText:'Decide from an agent.'});
     await recorded.waitFor();
     assert.match(await recorded.innerText(), /codex|Codex/);

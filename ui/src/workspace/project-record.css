@@ -9,7 +9,7 @@
   display:grid;grid-template-columns:var(--record-columns) [content-end] var(--record-ring,);column-gap:var(--record-gap);
   grid-template-rows:minmax(var(--sp1),1fr) auto minmax(var(--sp1),1fr);
   position:relative;min-height:var(--ctl-l);border-top:1px solid var(--line);padding-inline:var(--sp1)}
-.record-line:last-child{border-bottom:1px solid var(--line)}
+.record-day>:is(.record-line,.record-run):last-child{border-bottom:1px solid var(--line)}
 .record-row{display:grid;grid-column:1/-1;grid-row:1/4;grid-template:subgrid / subgrid;align-items:start;
   width:100%;text-align:left;font:var(--f-text)}
 .record-row>*{grid-row:2}
@@ -24,8 +24,8 @@
 .record-tool,.record-row time{color:var(--fg2)}
 .record-row time{text-align:right;font:var(--f-num);line-height:inherit;font-variant-numeric:tabular-nums}
 .record-entry,.record-older{margin-top:var(--sp5)}
-@container(max-width:680px){.record-line{--record-columns:112px minmax(0,1fr) max-content}.record-row .record-tool{display:none}}
-@container(max-width:400px){.record-line{--record-columns:min(112px,38%) minmax(0,1fr);--record-gap:var(--sp2)}.record-row time{display:none}}
+@container(max-width:680px){.record-line{--record-columns:112px minmax(0,1fr) max-content}.record-when{grid-column:3}.record-row .record-tool{display:none}}
+@container(max-width:400px){.record-when{display:none}.record-run-head .record-chevron-inline{display:inline-block}.record-line{--record-columns:min(112px,38%) minmax(0,1fr);--record-gap:var(--sp2)}.record-row time{display:none}}
 
 .record-tool svg {width:16px;height:16px;display:inline-block;vertical-align:middle;margin-inline-end:var(--sp2)}
 
@@ -37,3 +37,14 @@
 .project-page .record-line>.btn.take-back:hover{--record-tint:var(--flow-edge)}
 .record-line:not(:hover,:focus-within)>.take-back{visibility:hidden}
 .record-line>[role=alert]{grid-column:1/-1;margin:var(--sp1) 0 var(--sp2)}
+
+/* “Same page”: a run of lines by one writer with one action is one row that says how many, with the time of the newest
+   and a chevron. Opened, its first lines stand indented under it, each with its own key. */
+.record-when{grid-column:3/span 2;display:inline-flex;align-items:center;justify-content:flex-start;gap:var(--sp2);min-width:0;white-space:nowrap}
+.record-when time{min-width:0}
+.record-chevron{display:inline-block;flex:none;width:6px;height:6px;margin-inline:var(--sp1);border-right:1.5px solid var(--fg2);border-bottom:1.5px solid var(--fg2);transform:rotate(-45deg);transition:transform var(--t-switch) var(--ease)}
+.record-run-head [aria-expanded=true] .record-chevron{transform:rotate(45deg) translate(-1px,-1px)}
+.record-run-lines{margin-inline-start:var(--sp5)}
+.record-more .record-action{grid-column:2;color:var(--fg2)}
+.record-line[data-pointed]{background:var(--sel)}
+.record-chevron-inline{display:none;margin-inline-start:var(--sp2)}

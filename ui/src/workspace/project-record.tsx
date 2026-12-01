@@ -1,9 +1,9 @@
 // “Package 28. Record”. Keep days in local time. The cursor belongs to the
 // chosen filter so a page of ordinary work cannot hide an older decision. “Realignment”, decision 2: a line that
 // kept the previous blocks offers Take back while the pointer or the keyboard is on it.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
-import { agentName, call } from '../page.ts';
+import { agentName, call, redraw } from '../page.ts';
 import { DeliveryRings } from './delivery.tsx';
 import { spell } from '../keys.ts';
 import { planFor, takeBack } from './plan-reader.ts';
@@ -24,6 +24,41 @@ function RecordTool({ name }: { name: string }) {
   return <Drawing name={drawing}/>;
 }
 const speaker = (id: string) => actors[id] ?? agentName(id);
+/** A line in words: who did what to which thing. */
+export const recordWords = (line: ProjectRecord) => speaker(line.who) + ' ' + actionText(line);
+
+// “Same page”: where the Rules view sends the person, to the line that grounds a rule. The Record reads on until it has
+// that line, opens the run that holds it and stands on it.
+const points = new Map<string, string>();
+export function openRecordAt(project: string, id: string) {
+  points.set(project, id.replace(/^record\//, ''));
+  const reader = planFor(project);
+  reader.review = 'record';
+  reader.boardPoint = undefined;
+  redraw();
+}
+
+// “Same page”: within a day, consecutive lines of one writer and session with one action are one run. Runs of two or
+// more stand as one row that says how many; a single line stays a row.
+const nouns: Record<string, string> = { Challenge: 'points', Decision: 'rules', Question: 'questions', Part: 'parts', Flow: 'steps',
+  States: 'states', Architecture: 'components', Proof: 'proofs', Assumption: 'assumptions', Group: 'groups', Look: 'looks',
+  Package: 'packages', Vision: 'vision lines', Document: 'documents', Registry: 'files', Pen: 'drawings', Agreement: 'agreements' };
+type Run = { id: string; lines: ProjectRecord[] };
+const FIRST = 3;
+export function runsOf(lines: ProjectRecord[]): Run[] {
+  const runs: Run[] = [];
+  for (const line of lines) {
+    const run = runs.at(-1), last = run?.lines.at(-1);
+    if (run && last && last.who === line.who && last.session === line.session && last.action === line.action) run.lines.push(line);
+    else runs.push({ id: line.id, lines: [line] });
+  }
+  return runs;
+}
+const runWords = (run: Run) => {
+  const tools = new Set(run.lines.map(l => l.tool));
+  const noun = tools.size === 1 ? nouns[[...tools][0]!] ?? 'things' : 'things';
+  return speaker(run.lines[0]!.who) + ' ' + run.lines[0]!.action + ' ' + run.lines.length + ' ' + noun;
+};
 
 export function ProjectRecordView({ project, name, version, back, visit, historical }: {
   project: string; name: string; version?: string; back: () => void;
@@ -38,6 +73,17 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   const [usedFilter, setUsedFilter] = useState(false);
   const [taking, setTaking] = useState('');
   const [refusal, refuse] = useState<{ line: string; words: string }>();
+  // Runs the person opened, runs that show every line, and the line the Rules view pointed at.
+  const [opened, open] = useState<Set<string>>(() => new Set());
+  const [whole, showWhole] = useState<Set<string>>(() => new Set());
+  const [point, setPoint] = useState(() => { const id = points.get(project); points.delete(project); return id; });
+  const [stood, stand] = useState<string>();
+  const hops = useRef(0);
+  const toggle = (set: Set<string>, id: string, change: (s: Set<string>) => void) => {
+    const next = new Set(set);
+    if (!next.delete(id)) next.add(id);
+    change(next);
+  };
   const takeLineBack = async (line: ProjectRecord) => {
     const page = planFor(project).page;
     if (!page || taking) return;
@@ -76,11 +122,79 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     group.push(line);
     days.set(key, group);
   }
-  return <section class="project-record" aria-label="Project record">
+  // The pointed line: read on until the record holds it, open its run, then stand on it.
+  useEffect(() => {
+    if (!point || !page || reading || error) return;
+    const day = [...days.values()].flatMap(runsOf).find(run => run.lines.some(l => l.id === point));
+    if (day) {
+      const at = day.lines.findIndex(l => l.id === point);
+      if (day.lines.length > 1) open(set => new Set(set).add(day.id));
+      if (at >= FIRST) showWhole(set => new Set(set).add(day.id));
+      stand(point);
+      setPoint(undefined);
+    } else if (page.next && hops.current++ < 40) void read(page.next);
+    else setPoint(undefined);
+  }, [page, point, reading]);
+  const scroller = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!stood) return;
+    const row = scroller.current?.querySelector<HTMLElement>('[data-line="' + CSS.escape(stood) + '"] .record-row');
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.focus({ preventScroll: true });
+  }, [stood, opened, whole]);
+  const row = (line: ProjectRecord) => {
+    const who = speaker(line.who);
+    const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
+    const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
+    const author = line.who === 'helper' ? {kind:'helper' as const}
+      : line.who === 'you' || line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
+    const undoable = !!line.blocks?.length;
+    return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined}>
+      <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
+        aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
+        onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
+        <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span><span>{who}</span></span>
+        <span class="record-action">{actionText(line)}</span>
+        <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
+        {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
+        <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
+      </button>
+      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
+        onClick={() => void takeLineBack(line)}>
+        <span>Take back</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
+      </button>}
+      {refusal?.line === line.id && <Failed>{refusal.words}</Failed>}
+    </div>;
+  };
+  const group = (run: Run) => {
+    if (run.lines.length === 1) return row(run.lines[0]!);
+    const words = runWords(run), newest = run.lines[0]!, shown = opened.has(run.id), every = whole.has(run.id);
+    const unseen = planFor(project).page?.unseen;
+    const sign = newest.who === 'helper' ? {kind:'helper' as const}
+      : newest.who === 'you' || newest.who === 'outside' ? undefined : {kind:'agent' as const,agent:newest.who};
+    const lines = every ? run.lines : run.lines.slice(0, FIRST);
+    return <div class="record-run" key={run.id} data-run={run.id} data-count={run.lines.length}>
+      <div class="record-line record-run-head">
+        <button type="button" class="record-row" aria-expanded={shown} onClick={() => toggle(opened, run.id, open)}
+          title={words} aria-label={words + ', newest at ' + clock.format(newest.when)}>
+          <span class="record-who"><span class="mark-column"><AuthorMark author={sign} fresh={!!unseen?.some(w => run.lines.some(l => l.id === w.record))}/></span><span>{speaker(newest.who)}</span></span>
+          <span class="record-action">{words.slice(speaker(newest.who).length + 1)}<span class="record-chevron record-chevron-inline" aria-hidden="true"/></span>
+          <span class="record-when"><time dateTime={new Date(newest.when).toISOString()}>at {clock.format(newest.when)}</time><span class="record-chevron" aria-hidden="true"/></span>
+        </button>
+      </div>
+      {shown && <div class="record-run-lines" role="group" aria-label={words}>
+        {lines.map(l => row(l))}
+        {!every && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
+          <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
+      </div>}
+    </div>;
+  };
+  return <section class="project-record" aria-label="Project record" ref={scroller}>
     <header class="part-heading path-heading">
       <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Record</h1>
       {!historical && (usedFilter || !!page?.lines.length) && <nav class="plan-view-switch" aria-label="Record filter">
-        {['All', 'Decisions'].map((label, i) => <button key={label} type="button" aria-pressed={decisions === !!i}
+        {['All', 'Rules'].map((label, i) => <button key={label} type="button" aria-pressed={decisions === !!i}
           onClick={() => { if (decisions !== !!i) { setUsedFilter(true); setPage(undefined); filter(!!i); } }}>{label}</button>)}
       </nav>}
       <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
@@ -95,30 +209,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       {reading && !page && <Loading label="Reading project record"/>}
       {[...days].map(([day, lines]) => <section key={day} class="record-day" aria-label={day}>
         <h2>{day}</h2>
-        {lines.map(line => {
-          const who = speaker(line.who);
-          const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
-          const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
-          const author = line.who === 'helper' ? {kind:'helper' as const}
-            : line.who === 'you' || line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
-          const undoable = !!line.blocks?.length;
-          return <div class="record-line" key={line.id}>
-            <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
-              aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
-              onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
-              <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span><span>{who}</span></span>
-              <span class="record-action">{actionText(line)}</span>
-              <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
-              {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
-              <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
-            </button>
-            {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
-              onClick={() => void takeLineBack(line)}>
-              <span>Take back</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
-            </button>}
-            {refusal?.line === line.id && <Failed>{refusal.words}</Failed>}
-          </div>;
-        })}
+        {runsOf(lines).map(group)}
       </section>)}
       {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries{reading && <Loading local label="Reading project record"/>}</button>}
     </>}

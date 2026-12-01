@@ -79,7 +79,7 @@ async function run() {
         await rpc('put',{c:'projects',id:project,patch:{isolate:'never'}});
         await rpc('thought.capture',{...args,id:await ask('__ws.uuid7()'),agent:'fixture',source:'generated',strokes:[],text:'Write a decision for the tide clock.'});
         await ask(args=>__ws.call('host.show',args),{surface:'workspace',at:'review:'+project+'/record'});
-        await click('Decisions');
+        await click('Rules');
         const row="[...document.querySelectorAll('.record-row')].find(b=>b.textContent.includes('Keep the last tide.'))";
         await wait('!!('+row+')');
         await ask('('+row+').click()');
@@ -87,7 +87,7 @@ async function run() {
         for(let n=0;n<60 && !fs.existsSync(path.join(folder,'decision-observed'));n++)
           await new Promise(resolve=>setTimeout(resolve,100));
         assert.equal(fs.readFileSync(path.join(folder,'decision-observed'),'utf8'),'Keep the last tide.');
-        console.log('The native session wrote a decision, Decisions opened its plan entry, and the agent read it through the CLI.');
+        console.log('The native session wrote a decision, Rules opened its plan entry, and the agent read it through the CLI.');
       }
     }
     const part='part/steep-timer';

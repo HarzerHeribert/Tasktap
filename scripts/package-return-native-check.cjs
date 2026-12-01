@@ -106,10 +106,10 @@ async function check() {
     await ask("([...document.querySelectorAll('.project-page button')].find(b=>b.textContent.trim()==='Record').click(),true)");
     await wait("!!document.querySelector('.record-row')");
     await wait("document.querySelector('.project-record')?.textContent.includes('Vision') === true");
-    await ask("([...document.querySelectorAll('.project-record button')].find(b=>b.textContent==='Decisions').click(),true)");
+    await ask("([...document.querySelectorAll('.project-record button')].find(b=>b.textContent==='Rules').click(),true)");
     const decisions=await core.rpc('plan.record',{project_id:project,decisions:true});
     assert(decisions.lines.every(l=>l.decision));
-    console.log('The native Record view opened its day and Decisions filter.');
+    console.log('The native Record view opened its day and Rules filter.');
     console.log('The board saved its vision line. Build showed the worker and 180k tokens, opened its result and kept its SVG.');
   } finally {
     if (finishFilm) await finishFilm(false);

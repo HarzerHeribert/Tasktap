@@ -1,0 +1,46 @@
+/* “Same page”, 3.4: the Rules view. A mark column, the rule's sentence and its ground in a column of its own, one row to
+   a rule between hairlines. A rule that binds no one stands quieter. Under 680 pixels the ground goes under the sentence. */
+.project-rules .path-heading{display:flex;align-items:center;justify-content:space-between}
+.project-rules .path-heading h1{margin:0}
+.project-rules .plan-view-switch{padding:0;flex:none}
+.project-rules .plan-view-switch .filter-count{font:var(--f-num);color:var(--fg3)}
+.project-rules .plan-view-switch [aria-pressed=true] .filter-count{color:var(--fg2)}
+.project-rules{--rule-columns:16px minmax(0,1.15fr) minmax(0,1fr);--rule-gap:var(--sp3)}
+.rules-head{display:grid;grid-template-columns:var(--rule-columns);column-gap:var(--rule-gap);margin-top:var(--sp5);padding-inline:var(--sp1);font:var(--f-section);color:var(--fg3)}
+.rule-group{margin-top:var(--sp4)}
+.rules-head+.rule-group{margin-top:var(--sp2)}
+.project-rules .rule-group>header{display:flex;align-items:baseline;gap:var(--sp2);min-height:var(--ctl-h);margin:0 0 var(--sp1);padding-inline:var(--sp1)}
+.project-rules .rule-group>header h2{font:var(--f-title);color:var(--fg);margin:0}
+.rule-group>header>span{font:var(--f-num);color:var(--fg3)}
+.rule-group ul{list-style:none;margin:0;padding:0}
+.rule-row{display:grid;grid-template-columns:var(--rule-columns);column-gap:var(--rule-gap);align-items:start;position:relative;
+  padding:var(--sp2) var(--sp1);border-top:1px solid var(--line);font:var(--f-text)}
+.rule-row:last-child{border-bottom:1px solid var(--line)}
+.rule-row>.mark-column{grid-row:1;grid-column:1}
+.rule-select{grid-row:1;grid-column:2;text-align:left;min-width:0;overflow-wrap:anywhere;font:var(--f-text);color:var(--fg);border-radius:var(--r1)}
+.rule-select:focus-visible{outline:1px solid var(--fg3);outline-offset:var(--sp1)}
+.rule-row:hover{background:var(--hover)}
+.rule-row[data-selected]{background:var(--sel);border-radius:var(--r2)}
+.rule-row[data-ground=none] .rule-select{color:var(--fg3)}
+.rule-row[data-ground=none] .rule-ground{color:var(--fg3)}
+.rule-ground{grid-row:1;grid-column:3;display:flex;flex-direction:column;gap:var(--sp1);align-items:flex-start;min-width:0;font:var(--f-small);color:var(--fg2)}
+.rule-ground:empty{display:none}
+.ground-who{font:var(--f-label);color:var(--fg)}
+.rule-row[data-ground=none] .ground-who{color:var(--fg3)}
+.rule-quote{display:block;text-align:left;font:var(--f-small);color:var(--fg2);max-width:100%;border-radius:var(--r1)}
+.quote-words{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.quote-words[data-open]{display:block;overflow:visible}
+.rule-quote[data-clipped],.rule-quote[data-open]{cursor:pointer}
+.rule-quote[data-clipped]:hover{color:var(--fg)}
+.ground-link{text-align:left;font:var(--f-small);color:var(--fg2);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;overflow-wrap:anywhere;border-radius:var(--r1)}
+.ground-link:hover{color:var(--fg);text-decoration-color:currentColor}
+.ground-code{font:var(--f-num);color:var(--fg2);overflow-wrap:anywhere}
+.ground-text{overflow-wrap:anywhere}
+.project-page .project-rules .rule-keys{grid-column:2/-1;grid-row:2;margin:0;padding:var(--sp2) 0 var(--sp1)}
+.rule-row>[role=alert]{grid-column:2/-1;margin:var(--sp1) 0}
+@container(max-width:680px){
+  .project-rules{--rule-columns:16px minmax(0,1fr);--rule-gap:var(--sp2)}
+  .rules-head span:last-child{display:none}
+  .rule-ground{grid-row:2;grid-column:2;margin-top:var(--sp1)}
+  .project-page .project-rules .rule-keys{grid-row:3}
+}

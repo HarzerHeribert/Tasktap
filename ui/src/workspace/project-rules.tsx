@@ -1,0 +1,238 @@
+// “Same page”, 3.4: the project's rules, few, grounded and visible. One sentence to a row between hairlines, grouped by
+// what the rule binds, with its ground in a column of its own: the person's words as they typed them, or the proof it
+// stands on. A rule without a ground binds no one and stands last, quieter. The agents' assumptions are their own
+// filter and are never mixed into the rules. A selected row offers two keys in place and asks nothing.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { PlanElement, PlanPage, ProjectRecord } from '../../../core/proto/protocol.ts';
+import { call, redraw } from '../page.ts';
+import { nextFrame } from '../frame.ts';
+import { spell } from '../keys.ts';
+import { Failed } from '../signs/index.tsx';
+import { AuthorMark, TAKE_BACK_KEY, authorName, isTakeBackKey } from './authored.tsx';
+import { selectBoard } from './board-selection.ts';
+import { showOnBoard } from './board-view.ts';
+import { planFor, takeBack, writePlan } from './plan-reader.ts';
+import { openRecordAt, recordWords } from './project-record.tsx';
+import './project-rules.css';
+
+export type Ground =
+  | { kind: 'none' }
+  | { kind: 'you' }
+  | { kind: 'said'; words: string }
+  | { kind: 'proof'; key: string; words: string }
+  | { kind: 'record'; id: string }
+  | { kind: 'code'; ref: string }
+  | { kind: 'text'; words: string };
+type Filter = 'All' | 'Yours' | 'Proven' | 'Assumptions';
+const FILTERS: Filter[] = ['All', 'Yours', 'Proven', 'Assumptions'];
+const PATH_LINE = /^[^\s:]+:\d+$/;
+
+/** The part an entry stands on, walking up through what it is about. Null: the whole project. */
+export function partOf(element: PlanElement, page: PlanPage): string | null {
+  const parts = new Set(page.items.filter(i => i.element.body.kind === 'part').map(i => i.element.key));
+  const seen = new Set<string>();
+  let at: string | null = parentOf(element);
+  while (at && !seen.has(at)) {
+    if (parts.has(at)) return at;
+    seen.add(at);
+    const parent = page.items.find(i => i.element.key === at)?.element;
+    at = parent ? parentOf(parent) : null;
+  }
+  return null;
+}
+const parentOf = (e: PlanElement) => 'part' in e.body ? e.body.part : 'at' in e.body ? e.body.at : null;
+
+/** What a rule stands on. A person's own rule needs none; an agent's rule without a ground binds no one. */
+export function groundOf(element: PlanElement, page: PlanPage): Ground {
+  if (element.author?.kind === 'person') return { kind: 'you' };
+  const ground = element.body.kind === 'decision' ? element.body.ground : undefined;
+  if (!ground) return { kind: 'none' };
+  if (ground.kind === 'said') return { kind: 'said', words: ground.words };
+  const evidence = ground.evidence.trim();
+  const bare = evidence.replace(/^proofs?\//, '');
+  const proof = page.items.find(i => i.element.body.kind === 'proof' && (i.element.key === evidence || i.element.key.replace(/^proof\//, '') === bare))?.element;
+  if (proof) return { kind: 'proof', key: proof.key, words: proof.text || proof.name };
+  if (PATH_LINE.test(evidence)) return { kind: 'code', ref: evidence };
+  const id = evidence.replace(/^record\//, '');
+  if (/^[\w.-]+$/.test(id)) return { kind: 'record', id };
+  return { kind: 'text', words: evidence };
+}
+
+type Row = { element: PlanElement; part: string | null; ground: Ground; binds: boolean; yours: boolean; assumed: boolean };
+type Group = { key: string; name: string; rows: Row[] };
+
+function rowsOf(page: PlanPage): Row[] {
+  return page.items.flatMap(({ element }): Row[] => {
+    if (element.body.kind !== 'decision' && element.body.kind !== 'assumption') return [];
+    const ground = element.body.kind === 'decision' ? groundOf(element, page) : { kind: 'none' as const };
+    return [{ element, part: partOf(element, page), ground, assumed: element.body.kind === 'assumption',
+      binds: ground.kind !== 'none', yours: ground.kind === 'you' || ground.kind === 'said' }];
+  });
+}
+
+/** The rows of one filter in groups: the whole project first, then each part in the board's order, then the rules
+ *  that bind no one. Groups without a row are left out. */
+export function groupsOf(rows: Row[], filter: Filter, page: PlanPage): Group[] {
+  const chosen = rows.filter(r => filter === 'Assumptions' ? r.assumed : !r.assumed && (filter === 'All' || (filter === 'Yours' ? r.yours : r.ground.kind !== 'you' && r.ground.kind !== 'said' && r.binds)));
+  const parts = page.items.filter(i => i.element.body.kind === 'part').map(i => i.element);
+  const groups: Group[] = [{ key: '', name: 'Whole project', rows: chosen.filter(r => r.binds && !r.part) }];
+  for (const part of parts) groups.push({ key: part.key, name: part.name, rows: chosen.filter(r => r.binds && r.part === part.key) });
+  if (filter === 'Assumptions') for (const g of groups) g.rows = chosen.filter(r => (r.part ?? '') === g.key);
+  else groups.push({ key: 'none', name: 'No ground', rows: chosen.filter(r => !r.binds) });
+  return groups.filter(g => g.rows.length);
+}
+
+const counts = (rows: Row[]): Record<Filter, number> => ({
+  All: rows.filter(r => !r.assumed).length,
+  Yours: rows.filter(r => !r.assumed && r.yours).length,
+  Proven: rows.filter(r => !r.assumed && r.ground.kind !== 'you' && r.ground.kind !== 'said' && r.binds).length,
+  Assumptions: rows.filter(r => r.assumed).length,
+});
+
+/** The record lines that ground rules, read page by page until each is found. */
+function useRecordLines(project: string, ids: string[], version?: string) {
+  const [found, setFound] = useState<Map<string, ProjectRecord>>(() => new Map());
+  const wanted = ids.join('\n');
+  useEffect(() => {
+    const missing = new Set(ids.filter(id => !found.has(id)));
+    if (!missing.size) return;
+    let here = true;
+    (async () => {
+      const next = new Map(found);
+      let before: string | undefined;
+      for (let hop = 0; hop < 20 && missing.size; hop++) {
+        const read = await call('plan.record', { project_id: project, before, decisions: false });
+        for (const line of read.lines) if (missing.delete(line.id)) next.set(line.id, line);
+        if (!read.next) break;
+        before = read.next;
+      }
+      if (here) setFound(next);
+    })().catch(() => {});
+    return () => { here = false; };
+  }, [project, version, wanted]);
+  return found;
+}
+
+/** The person's original words: three lines, and the rest where they stand once opened. */
+function Quote({ words }: { words: string }) {
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const el = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = el.current;
+    if (!node) return;
+    const measure = () => { if (!node.hasAttribute('data-open')) setClipped(node.scrollHeight > node.clientHeight + 1); };
+    const later = nextFrame(measure), watch = new ResizeObserver(later);
+    measure();
+    watch.observe(node);
+    return () => { later.cancel(); watch.disconnect(); };
+  }, [words]);
+  const live = clipped || open;
+  return <button type="button" class="rule-quote" data-clipped={clipped || undefined} data-open={open || undefined}
+    aria-expanded={live ? open : undefined} tabIndex={live ? 0 : -1} onClick={() => { if (live) setOpen(!open); }}>
+    <span ref={el} class="quote-words" data-open={open || undefined}>{'“' + words + '”'}</span></button>;
+}
+
+export function RulesView({ project, name, page, back }: { project: string; name: string; page: PlanPage; back: () => void }) {
+  const [filter, setFilter] = useState<Filter>('All');
+  const [selected, select] = useState('');
+  const [taking, setTaking] = useState('');
+  const [refusal, refuse] = useState<{ key: string; words: string }>();
+  const list = useRef<HTMLElement>(null);
+  const rows = rowsOf(page), total = counts(rows);
+  const lines = useRecordLines(project, rows.flatMap(r => r.ground.kind === 'record' ? [r.ground.id] : []), page.record_version);
+  const groups = groupsOf(rows, filter, page);
+  useEffect(() => { if (selected && !rows.some(r => r.element.key === selected)) select(''); });
+  const unseen = (key: string) => !!page.unseen?.some(w => w.at === key);
+
+  const takeRuleBack = async (row: Row) => {
+    const key = row.element.key;
+    if (taking) return;
+    setTaking(key); refuse(undefined);
+    try {
+      // The person's own rule is removed; an agent's is taken back through the write that made it.
+      let record: string | undefined;
+      if (row.element.author?.kind !== 'person') {
+        let before: string | undefined;
+        for (let hop = 0; hop < 20 && !record; hop++) {
+          const read = await call('plan.record', { project_id: project, before, decisions: false });
+          record = read.lines.find(l => l.place === key && l.blocks?.length)?.id;
+          if (!read.next) break;
+          before = read.next;
+        }
+      }
+      if (record) await takeBack(project, record);
+      else await writePlan(project, { kind: 'remove', at: key }, planFor(project).page?.rev);
+    } catch (e) {
+      refuse({ key, words: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setTaking('');
+      redraw();
+    }
+  };
+  const tell = (row: Row) => {
+    selectBoard(project, [row.element.key]);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.project-composer textarea')?.focus());
+  };
+  const move = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    const all = [...(list.current?.querySelectorAll<HTMLElement>('.rule-select') ?? [])];
+    const to = all[all.indexOf(e.currentTarget as HTMLElement) + step];
+    if (to) { e.preventDefault(); to.focus(); }
+  };
+  const ground = (row: Row) => {
+    const g = row.ground;
+    switch (g.kind) {
+      case 'you': return <><span class="ground-who">You</span></>;
+      case 'said': return <><span class="ground-who">You said</span><Quote words={g.words}/></>;
+      case 'proof': return <><span class="ground-who">Proven</span>
+        <button type="button" class="ground-link" onClick={() => showOnBoard(project, g.key)}>{g.words}</button></>;
+      case 'record': {
+        const line = lines.get(g.id);
+        return <><span class="ground-who">Proven</span>
+          <button type="button" class="ground-link" onClick={() => openRecordAt(project, g.id)}>{line ? recordWords(line) : 'A line of the record'}</button></>;
+      }
+      case 'code': return <><span class="ground-who">Proven</span><code class="ground-code">{g.ref}</code></>;
+      case 'text': return <><span class="ground-who">Proven</span><span class="ground-text">{g.words}</span></>;
+      default: return row.assumed ? <span class="ground-who">{authorName(row.element.author)}</span>
+        : <span class="ground-who">{page.items.find(i => i.element.key === row.part)?.element.name ?? 'Whole project'}</span>;
+    }
+  };
+  const item = (row: Row) => {
+    const e = row.element, key = e.key, on = selected === key;
+    const mine = e.author?.kind === 'person';
+    const sentence = e.text || e.name;
+    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-selected={on || undefined}>
+      <span class="mark-column"><AuthorMark author={e.author} fresh={unseen(key)}/></span>
+      <button type="button" class="rule-select" aria-pressed={on} onClick={() => { refuse(undefined); select(on ? '' : key); }}
+        onKeyDown={ev => {
+          move(ev);
+          if (ev.key === 'Escape' && on) { ev.preventDefault(); select(''); }
+          if (on && isTakeBackKey(ev)) { ev.preventDefault(); void takeRuleBack(row); }
+        }}>{sentence}</button>
+      <div class="rule-ground">{ground(row)}</div>
+      {on && <div class="row-keys rule-keys">
+        <button type="button" class="btn" disabled={!!taking} aria-keyshortcuts={mine ? undefined : 'Alt+Meta+Z'}
+          onClick={() => void takeRuleBack(row)}><span>Take back</span>{!mine && <kbd>{spell(TAKE_BACK_KEY)}</kbd>}</button>
+        <button type="button" class="btn" onClick={() => tell(row)}>Tell an agent</button>
+      </div>}
+      {refusal?.key === key && <Failed>{refusal.words}</Failed>}
+    </li>;
+  };
+  return <section class="project-rules" aria-label="Rules" ref={list}>
+    <header class="part-heading path-heading">
+      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Rules</h1>
+      <nav class="plan-view-switch" aria-label="Rules filter">
+        {FILTERS.map(label => <button key={label} type="button" aria-pressed={filter === label}
+          onClick={() => { setFilter(label); select(''); refuse(undefined); }}>{label}{' '}<span class="filter-count">{total[label]}</span></button>)}
+      </nav>
+      <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
+    </header>
+    <div class="rules-head" aria-hidden="true"><span/><span>{filter === 'Assumptions' ? 'Assumption' : 'Rule'}</span><span>{filter === 'Assumptions' ? 'Writer' : 'Ground'}</span></div>
+    {groups.map(group => <section key={group.key} class="rule-group" aria-label={group.name} data-group={group.key || 'whole'}>
+      <header><h2>{group.name}</h2><span>{group.rows.length}</span></header>
+      <ul>{group.rows.map(item)}</ul>
+    </section>)}
+  </section>;
+}

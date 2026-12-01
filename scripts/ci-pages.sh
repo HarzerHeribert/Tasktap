@@ -48,6 +48,7 @@ lane() {
       both glance-check
       both part-canvas-check
       both beside-check
+      both rules-check
       check look-project-check
       ;;
     countdown) both countdown-check ;;

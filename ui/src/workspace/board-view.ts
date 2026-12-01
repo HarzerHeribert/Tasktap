@@ -50,6 +50,15 @@ export function zoomFocusedBoard(step: 1 | -1 | 0) {
 const cameras = new Map<string, { x: number; y: number; z: number }>();
 /** The entry `showOnBoard` frames at reading size, per project, until the board has framed it. */
 const reading = new Map<string, string>();
+/** A place shown without a glide wears its ring from the moment its board selects it: the board calls this as it
+ *  selects the place, and whichever comes first, the board or the wait for it, puts the ring on. */
+const ringOnSelect = new Map<string, { key: string; mark: (port: HTMLElement) => void }>();
+export function ringSelected(project: string, key: string, port: HTMLElement | null) {
+  const ring = ringOnSelect.get(project);
+  if (!port || ring?.key !== key) return;
+  ringOnSelect.delete(project);
+  ring.mark(port);
+}
 export const readsAt = (project: string, key: string) => {
   if (reading.get(project) !== key) return false;
   reading.delete(project);
@@ -304,7 +313,10 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
   // Another canvas than the one shown (or about to be shown: the List hands its pane to its board) opens at once; the
   // camera then frames the place there.
   const here = scope ? reader.review === scope && partMode(project, reader.page, scope) === 'canvas' : !reader.review;
-  if (!glide || !here) point();
+  if (!glide || !here) {
+    ringOnSelect.set(project, { key, mark: (port) => mark(port, false) });
+    point();
+  }
   let frames = 0;
   const wait = () => {
     const port = find();
@@ -312,7 +324,7 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
       if (++frames < 60) requestAnimationFrame(wait);
       return;
     }
-    if (!glide || !here) return mark(port, false);
+    if (!glide || !here) return ringSelected(project, key, port);
     // The first frame shows where the board opens; the glide starts from there.
     requestAnimationFrame(() => {
       const stop = () => {

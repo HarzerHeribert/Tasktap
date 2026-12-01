@@ -29,7 +29,7 @@ import { FacePicture } from './picture.tsx';
 import { readingOrder } from './part-order.ts';
 import { routes } from './connection-route.ts';
 import { selection, selectBoard, isLine } from './board-selection.ts';
-import { useBoardView, freeRoom, OPEN_ZOOM, readsAt, type XY } from './board-view.ts';
+import { useBoardView, freeRoom, OPEN_ZOOM, readsAt, ringSelected, type XY } from './board-view.ts';
 import { layout as layoutOf, newTerminal, openPad } from './model.ts';
 import { PROJECT, paneOf } from './layout.ts';
 import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGroups, overlaps, pointHolder, policyOf, titleEntry, titleSpot, type Box as CanvasBox, type CanvasEntry } from './part-canvas.ts';
@@ -850,6 +850,7 @@ export function ProjectBoard(props: Props) {
     // A docked row has no place of its own: the camera frames its part's card.
     fit(at === scope ? scope : endOf(at), false, readsAt(project, pointed));
     select([pointed]);
+    ringSelected(project, pointed, port.current);
     if (entries.some((e) => e.key === pointed)) openEntry(pointed);
     reader.boardPoint = undefined;
   }, [pointed, page.rev, laid]);

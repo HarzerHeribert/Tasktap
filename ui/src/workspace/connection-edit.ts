@@ -12,7 +12,7 @@ import { inkColors } from './scratch-canvas.tsx';
 import type { XY } from './board-view.ts';
 import type { Side } from './connection-route.ts';
 import { call } from './model.ts';
-import { planFor } from './plan-reader.ts';
+import { planFor, boardOf } from './plan-reader.ts';
 import { offer } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 
@@ -164,7 +164,7 @@ export function useConnectionEdit(
     if (
       last &&
       Object.hasOwn(kinds, last) &&
-      page.board?.some((i) => i.pin?.body.kind === 'line' && [i.pin.body.from, i.pin.body.to].includes(key))
+      boardOf(page).some((i) => i.pin?.body.kind === 'line' && [i.pin.body.from, i.pin.body.to].includes(key))
     )
       return last as ConnectionKind;
     return 'joins';
@@ -210,7 +210,7 @@ export function useConnectionEdit(
   ) {
     save(async () => {
       const now = reader.page,
-        item = now?.board?.find((i) => i.key === key),
+        item = boardOf(now).find((i) => i.key === key),
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
@@ -224,7 +224,7 @@ export function useConnectionEdit(
   function erase(key: string) {
     save(async () => {
       const now = reader.page,
-        item = now?.board?.find((i) => i.key === key);
+        item = boardOf(now).find((i) => i.key === key);
       if (!now || item?.pin?.body.kind !== 'line') return;
       history.remember((await reader.editBoard([], [key], now.rev)).action_id, [key], []);
       select([]);
@@ -240,7 +240,7 @@ export function useConnectionEdit(
   useLayoutEffect(() => {
     if (!drag || !held || held.landed === undefined) return;
     // A moved end is on the page with the revision its write produced; a new wire as soon as the page has it.
-    if (page.rev >= held.landed || (!drag.key && page.board?.some((i) => i.key === held.key))) show(undefined);
+    if (page.rev >= held.landed || (!drag.key && boardOf(page).some((i) => i.key === held.key))) show(undefined);
   }, [drag, page]);
   function begin(e: PointerEvent, value: Omit<LooseEnd, 'rev' | 'pointer'>) {
     if (e.button !== 0) return;

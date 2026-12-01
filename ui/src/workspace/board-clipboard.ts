@@ -5,6 +5,7 @@ import { CallError, uuid7 } from '../client.ts';
 import { filename } from './picture-data.ts';
 import { boardFileBytes, uploadBoardFile } from './board-file.ts';
 import type { XY } from './board-view.ts';
+import { boardOf } from './plan-reader.ts';
 
 export interface BoardGroup {
   project: string;
@@ -31,7 +32,7 @@ export function groupOf(page: PlanPage, keys: string[]): BoardGroup {
     }
     if (remaining.size === before) break;
   }
-  const board = page.board ?? [];
+  const board = boardOf(page);
   for (const i of board) if (i.part && picked.has(i.part)) picked.add(i.key);
   const items = board.filter((i) => {
     const b = i.pin?.body;
@@ -42,7 +43,7 @@ export function groupOf(page: PlanPage, keys: string[]): BoardGroup {
 
 export function boundaries(page: PlanPage, group: BoardGroup) {
   const keys = new Set(group.items.map((i) => i.key));
-  return (page.board ?? []).filter((i) => {
+  return boardOf(page).filter((i) => {
     const b = i.pin?.body;
     return !keys.has(i.key) && b?.kind === 'line' && (keys.has(b.from) || keys.has(b.to));
   });
@@ -98,7 +99,7 @@ export function placeGroup(
     }
     if (b?.kind === 'line') {
       const end = (key: string) =>
-        keys.get(key) ?? (same && page.board?.some((i) => i.key === key) ? key : null);
+        keys.get(key) ?? (same && boardOf(page).some((i) => i.key === key) ? key : null);
       const a = end(b.from),
         z = end(b.to);
       if (!a || !z) throw new CallError('invalid', 'Copy both ends of this connection to paste it in this project.');

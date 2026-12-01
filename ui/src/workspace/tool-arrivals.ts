@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ElementBody, PlanPage } from '../../../core/proto/protocol.ts';
 import type { ToolName } from '../drawings/index.tsx';
 import { duration } from '../motion/timing.ts';
+import { boardOf } from './board-scope.ts';
 
 export type ToolArrival = {
   id: string;
@@ -31,8 +32,8 @@ const changes: Record<ElementBody['kind'], [ToolName, string]> = {
 };
 export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   const result: ToolArrival[] = [];
-  const board = new Map(page.board?.map((i) => [i.key, i]));
-  const exists = new Set(before.board?.map((i) => i.key));
+  const board = new Map(boardOf(page).map((i) => [i.key, i]));
+  const exists = new Set(boardOf(before).map((i) => i.key));
   const elements = new Map(page.items.map((i) => [i.element.key, i.element]));
   const anchor = (key: string) => {
     const seen = new Set<string>();
@@ -41,7 +42,7 @@ export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
       const body = elements.get(key)?.body;
       key = (body && ('part' in body ? body.part : 'at' in body ? body.at : null)) || '';
     }
-    return board.has(key) ? key : board.has('purpose') ? 'purpose' : page.board?.[0]?.key;
+    return board.has(key) ? key : board.has('purpose') ? 'purpose' : boardOf(page)[0]?.key;
   };
   const was = new Map(before.items.map((i) => [i.element.key, i.element]));
   for (const { element } of page.items) {
@@ -82,7 +83,7 @@ export function useToolArrival(page: PlanPage) {
     () =>
       new Set([
         ...page.items.map((i) => i.element.key + '@' + page.rev),
-        ...(page.board ?? []).map((i) => i.key),
+        ...boardOf(page).map((i) => i.key),
       ]),
   );
   const [pending, queue] = useState<ToolArrival[]>([]);

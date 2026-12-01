@@ -34,7 +34,7 @@ import { openPad } from './model.ts';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
 import { facesFor, PartFace } from './part-face.tsx';
-import { planFor } from './plan-reader.ts';
+import { planFor, boardOf } from './plan-reader.ts';
 import { useBoardHands } from './board-hands.tsx';
 import { groupOf, origin } from './board-clipboard.ts';
 import { references, startReference } from './board-drag.ts';
@@ -102,7 +102,7 @@ export function ProjectBoard(props: Props) {
   const ordered = page.items
     .map((i) => i.element)
     .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part' || e.body.kind === 'other');
-  const byKey = new Map((page.board ?? []).map((i) => [i.key, i]));
+  const byKey = new Map(boardOf(page).map((i) => [i.key, i]));
   const challenges = new Map<string,number>();
   for (const point of page.challenges ?? []) {
     if (point.resolution.state !== 'open') continue;
@@ -110,7 +110,7 @@ export function ProjectBoard(props: Props) {
     if (point.part !== point.at) challenges.set(point.part, (challenges.get(point.part) ?? 0) + 1);
   }
   const cards = ordered.flatMap((e) => byKey.get(e.key) ?? []);
-  const pins = (page.board ?? []).filter((i) => i.pin);
+  const pins = boardOf(page).filter((i) => i.pin);
   const items = [...cards, ...pins.filter((i) => !isLine(i))],
     lines = pins.filter(isLine);
   // “Board order”, D2: a pin or note made at a part is drawn as a row under the part's card until the person drags it out.
@@ -570,8 +570,8 @@ export function ProjectBoard(props: Props) {
         .then(async () => {
           const current = reader.page!;
           const batch =
-            current.board
-              ?.filter((i) => keys.includes(i.key))
+            boardOf(current)
+              .filter((i) => keys.includes(i.key))
               .map((i) => ({ ...i, x: i.x + delta.x * step, y: i.y + delta.y * step })) ?? [];
           if (batch.length) await write(batch, [], current.rev);
         })

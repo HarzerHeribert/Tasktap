@@ -1,6 +1,7 @@
 // “Vision and Build”. Walk the board backwards to the preceding packages.
 // A pin or a part without a package can carry the connection on to another part.
 import type { PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { boardOf } from './plan-reader.ts';
 
 export function buildOrder(page: PlanPage) {
   const names = new Map(page.items.map(({element}) => [element.key, element.name]));
@@ -14,8 +15,8 @@ export function buildOrder(page: PlanPage) {
     list.push(element.key);
     onPart.set(element.body.part, list);
   }
-  const attached = new Map(page.board?.filter(item => item.part).map(item => [item.key, item.part!]));
-  for (const item of page.board ?? []) {
+  const attached = new Map(boardOf(page).filter(item => item.part).map(item => [item.key, item.part!]));
+  for (const item of boardOf(page)) {
     const edge = item.pin?.body;
     if (edge?.kind !== 'line' || edge.relation !== 'leads-to') continue;
     // A connection to a pin on a part belongs to that part, as in project read.

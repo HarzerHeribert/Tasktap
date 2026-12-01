@@ -6,6 +6,10 @@ import { checkPictures } from './picture-marks.ts';
 import { type Args, type Result, CallError } from '../client.ts';
 import { call, redraw, serves } from '../page.ts';
 
+// “Same page”: the one scope-aware selector of the board's items. It lives in a module of its own so that the
+// window's pure modules and their tests can read it without a page.
+export { boardOf } from './board-scope.ts';
+
 export const editKey = (edit: PlanEdit) => edit.kind === 'write' ? edit.element.key : edit.at;
 export const write = (element: PlanElement): PlanEdit => ({ kind: 'write', element, after: null });
 

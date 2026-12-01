@@ -8,6 +8,7 @@ import { Glyph } from '../ui.tsx';
 import { focusSession, planWindow, windowLabel } from './model.ts';
 import type { XY } from './board-view.ts';
 import './live-work.css';
+import { boardOf } from './plan-reader.ts';
 
 type Places = Map<string, LiveMark[]>;
 const empty: Places = new Map();
@@ -35,7 +36,7 @@ function index(page: PlanPage, marks: LiveMark[]): Places {
     if (parent) parents.set(key, parent);
     for (const picture of element.pictures) parents.set(picture.file, key);
   }
-  for (const item of page.board ?? []) if (item.part) parents.set(item.key, item.part);
+  for (const item of boardOf(page)) if (item.part) parents.set(item.key, item.part);
   for (const point of page.challenges ?? []) parents.set(point.id, point.at === point.id ? point.part : point.at);
 
   // Keep a brief refusal legible when the same agent has a longer-running job here.

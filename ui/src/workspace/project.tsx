@@ -29,7 +29,7 @@ import { onPart, parentOf } from './part-face.tsx';
 import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
 import { rememberPosition } from './part-order.ts';
-import { editKey, newKey, planFor, takeBack, write, writePlan } from './plan-reader.ts';
+import { editKey, newKey, planFor, takeBack, write, writePlan, boardOf } from './plan-reader.ts';
 import { offer } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
@@ -202,7 +202,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   if (!viewPart && keys.length === 1) {
     const key = keys[0]!;
     const item = picture ? elements.find(e => e.pictures.some(p => p.file === picture)) : get(key);
-    viewPart = item?.body.kind === 'part' ? item.key : page?.board?.find(i => i.key === key)?.part ??
+    viewPart = item?.body.kind === 'part' ? item.key : boardOf(page).find(i => i.key === key)?.part ??
       page?.challenges?.find(p => 'challenge/' + p.id === key)?.part ?? null;
     if (!viewPart && item && page) viewPart = elements.find(e => e.body.kind === 'part' && onPart(item, e.key, page.items))?.key ?? null;
   }
@@ -218,7 +218,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const keys = !visitPlace ? [] : visitPlace === 'vision' ? ['purpose', 'vision/for-whom', 'vision/done-when', 'vision/left-out'] : [
       part!.key, ...elements.filter((e) => onPart(e, part!.key, page.items)).map((e) => e.key),
       ...(page.challenges ?? []).filter(p => p.part === part!.key).map(p => 'challenge/' + p.id),
-      ...(page.board ?? []).filter((i) => i.part === part!.key).map((i) => i.key),
+      ...boardOf(page).filter((i) => i.part === part!.key).map((i) => i.key),
     ];
     const writes = reader.acknowledge(keys);
     setVisit((was) => {
@@ -232,7 +232,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const newWrite = (key: string) => {
     const write = reader.newWrites(key).at(-1) ?? visit.writes.get(key);
     if (!write) return;
-    if ((get(key)?.author ?? page?.board?.find(i => i.key === key)?.pin?.author)?.kind === 'person') return undefined;
+    if ((get(key)?.author ?? boardOf(page).find(i => i.key === key)?.pin?.author)?.kind === 'person') return undefined;
     return write;
   };
   const select = (key: string) => {
@@ -345,12 +345,12 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       await reader.editBoard([{...form.pin,pin:{...pin,says:words,body}}],[],form.rev);
       edit(null); return;
     }
-    const card = page!.board?.find((i) => i.key === at);
-    const near = (page!.board ?? []).filter((i) => i.part === at).length;
+    const card = boardOf(page).find((i) => i.key === at);
+    const near = boardOf(page).filter((i) => i.part === at).length;
     const pin: BoardItem = { key: 'pin/' + uuid7(), x: (card?.x ?? 0) + near * 24, y: (card?.y ?? 0) + 260 + near * 24, part: at,
       pin: { agent: null, says: words, body: { kind: 'note', words } } };
     await reader.editBoard([pin], [], form.rev);
-    if (form.after !== undefined) rememberPosition(project,at,'note',pin.key,form.after,(page!.board ?? []).filter(i => i.part === at && i.pin?.body.kind === 'note'));
+    if (form.after !== undefined) rememberPosition(project,at,'note',pin.key,form.after,boardOf(page).filter(i => i.part === at && i.pin?.body.kind === 'note'));
     select(pin.key); edit(null);
   }
   const remove = (e: PlanElement) => run(e.key, async () => {
@@ -366,7 +366,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const named = !form.pin && !note && !inFlow && !['purpose', 'question', 'vision', 'decision'].includes(kind) && !(part?.key && kind === 'part' && form.field === 'text');
     const field = form.pin ? 'Sentence' : note ? 'Note' : kind === 'step' || kind === 'part' || kind === 'look' ? 'Description' : names[kind][0]!.toUpperCase() + names[kind].slice(1);
     const current = form.key ? get(form.key) : undefined;
-    const currentPin = form.pin && page.board?.find(i => i.key === form.key);
+    const currentPin = form.pin && boardOf(page).find(i => i.key === form.key);
     return <form class="entry-editor" data-element={form.key || undefined} data-adding={form.key ? undefined : note ? 'note' : kind}
       aria-label={form.key ? 'Edit ' + (form.name || names[kind]) : 'New ' + (note ? 'note' : names[kind])}
       onSubmit={(e) => { e.preventDefault(); if (!stale || !form.key) void save(form); }}
@@ -487,7 +487,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const looks = of('look').filter((e) => !parentOf(e));
   const purpose = of('purpose')[0];
   const parts = of('part');
-  const onBoard = !part && !showLook && !reader.review && (!!purpose || parts.length > 0 || !!page.board?.length);
+  const onBoard = !part && !showLook && !reader.review && (!!purpose || parts.length > 0 || !!boardOf(page).length);
   const back = () => to();
   const projectName = records.projects.get(project)?.name ?? 'Project';
   const path = (name:string, parent='Board', leave=back) => <header class="part-heading path-heading">
@@ -512,7 +512,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     if (line.tool === 'Vision' && get(line.place)) return to('vision');
     if (line.place.startsWith('picture/') && elements.some(e => e.pictures.some(pic => 'picture/' + pic.file === line.place))) return to(line.place);
     if (line.place === 'pad') return openPad(project);
-    if (line.place.startsWith('pin/') && page.board?.some(i => i.key === line.place)) {
+    if (line.place.startsWith('pin/') && boardOf(page).some(i => i.key === line.place)) {
       to(); reader.boardPoint = line.place; showList(false); redraw(); return;
     }
     if (get(line.place) || line.place === 'registry') return to(line.place);

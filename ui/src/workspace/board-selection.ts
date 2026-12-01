@@ -1,5 +1,6 @@
 import type { BoardItem, PlanPage } from '../../../core/proto/protocol.ts';
 import { redraw } from '../page.ts';
+import { boardOf } from './plan-reader.ts';
 
 const choices = new Map<string, string[]>();
 export const selection = (project: string) => choices.get(project) ?? [];
@@ -30,7 +31,7 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
       for (const picture of element.pictures) details.push(picture.sentence + ' (' + picture.file + ')');
       continue;
     }
-    const pin = page.board?.find((i) => i.key === key)?.pin;
+    const pin = boardOf(page).find((i) => i.key === key)?.pin;
     if (!pin) continue;
     const body = pin.body;
     if (body.kind === 'line') connections++;

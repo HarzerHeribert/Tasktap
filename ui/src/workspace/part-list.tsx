@@ -22,6 +22,7 @@ import { readingOrder } from './part-order.ts';
 import { selection } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import './part-list.css';
+import { boardOf } from './plan-reader.ts';
 
 const steps = stageSteps;
 const columns = ['Part', 'Stage', 'Open', 'Package', 'Changed'] as const;
@@ -96,7 +97,7 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
   groups.push({ id: 'challenge', tool: 'challenge', name: 'Open points',
     entries: openPoints(page).filter((p) => p.part === part).map((point) => ({ kind: 'point', key: pointKey(point), point })) });
   groups.push({ id: 'questions', tool: 'note', name: 'Questions', entries: scoped.filter((e) => e.body.kind === 'question').map(element) });
-  const pins = (page.board ?? []).filter((i) => i.part === part && i.pin && i.pin.body.kind !== 'line');
+  const pins = boardOf(page).filter((i) => i.part === part && i.pin && i.pin.body.kind !== 'line');
   for (const [tool, kind, name] of pinKinds) {
     const kept = pins.filter((i) => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape'));
     groups.push({ id: kind, tool, name, entries: readingOrder(page.project_id, part, kind, kept).map((item) => ({ kind: 'pin', key: item.key, item })) });
@@ -108,8 +109,8 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
  *  target (a docked pin's row under its part's card, while that card is on the board); a point and a plan entry go
  *  to their part's card; an entry whose part has no card has no target. */
 export function boardTarget(page: PlanPage, key: string): string | undefined {
-  const placed = (at: string | null | undefined) => (at && page.board?.some((i) => i.key === at) ? at : undefined);
-  const pin = page.board?.find((i) => i.key === key && i.pin);
+  const placed = (at: string | null | undefined) => (at && boardOf(page).some((i) => i.key === at) ? at : undefined);
+  const pin = boardOf(page).find((i) => i.key === key && i.pin);
   if (pin) return !docks(pin) || placed(pin.part) ? key : undefined;
   const point = page.challenges?.find((p) => pointKey(p) === key);
   if (point) return placed(point.part);
@@ -132,7 +133,7 @@ function outlineOf(project: string) {
 function placeOf(page: PlanPage, key: string, parts: Set<string>, get: Lookup) {
   if (parts.has(key)) return { part: key };
   const element = get(key);
-  const part = page.board?.find((i) => i.key === key)?.part ?? page.challenges?.find((p) => pointKey(p) === key)?.part ??
+  const part = boardOf(page).find((i) => i.key === key)?.part ?? page.challenges?.find((p) => pointKey(p) === key)?.part ??
     (element ? partOf(element, parts, get) : null);
   if (!part || !parts.has(part)) return;
   const group = groupsOf(page, part, parts, get).find((g) => g.entries.some((e) => e.key === key));
@@ -211,10 +212,10 @@ export function PartList({
   // One pass finds the parts with entries; a part without any has no disclosure.
   const filled = new Set<string>();
   for (const e of elements) if (e.body.kind !== 'part') { const at = partOf(e, parts, get); if (at) filled.add(at); }
-  for (const i of page.board ?? []) if (i.part && i.pin && i.pin.body.kind !== 'line') filled.add(i.part);
+  for (const i of boardOf(page)) if (i.part && i.pin && i.pin.body.kind !== 'line') filled.add(i.part);
   const points = openPoints(page).filter((p) => parts.has(p.part));
   for (const p of points) filled.add(p.part);
-  const known = (key: string) => parts.has(key) || !!get(key) || !!page.board?.some((i) => i.key === key) || points.some((p) => pointKey(p) === key);
+  const known = (key: string) => parts.has(key) || !!get(key) || !!boardOf(page).some((i) => i.key === key) || points.some((p) => pointKey(p) === key);
   const rows = elements
     .filter((e) => e.body.kind === 'part')
     .map((e) => {

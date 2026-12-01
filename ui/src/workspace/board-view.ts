@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { nextFrame } from '../frame.ts';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
-import { planFor } from './plan-reader.ts';
+import { planFor, boardOf } from './plan-reader.ts';
 import { docks } from './board-pin.tsx';
 
 export type XY = { x: number; y: number };
@@ -233,7 +233,7 @@ export function useBoardView(project: string) {
 export function showOnBoard(project: string, key: string) {
   const reader = planFor(project);
   const glide = motionAllowed();
-  const item = reader.page?.board?.find((i) => i.key === key);
+  const item = boardOf(reader.page).find((i) => i.key === key);
   const holder = item && docks(item) && item.part ? item.part : key;
   const card = (port: HTMLElement) => port.querySelector<HTMLElement>('.board-plane > [data-board-key="' + CSS.escape(holder) + '"]');
   const target = (port: HTMLElement) =>

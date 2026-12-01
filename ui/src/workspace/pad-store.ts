@@ -2,7 +2,7 @@
 // Keep one write in flight per project and send later edits against its reply.
 import type { ScratchPad } from '../../../core/proto/protocol.ts';
 import { call, redraw } from '../page.ts';
-import { planFor } from './plan-reader.ts';
+import { planFor, boardOf } from './plan-reader.ts';
 import { uuid7 } from '../client.ts';
 
 export const blankPad = (caption = '', version = 0): ScratchPad => ({
@@ -45,7 +45,7 @@ class PadStore {
       await this.flush();
       let pad;
       if(this.pin){
-        const item=planFor(this.project).page?.board?.find(i=>i.key===this.pin);
+        const item=boardOf(planFor(this.project).page).find(i=>i.key===this.pin);
         if(item?.pin?.body.kind!=='drawing')return;
         pad={...item.pin.body.pad,part:item.part??''};
       }else pad=await call('picture.pad', { project_id: this.project });
@@ -94,7 +94,7 @@ class PadStore {
         let result;
         if(this.pin){
           const page=planFor(this.project).page;
-          const item=page?.board?.find(i=>i.key===this.pin);
+          const item=boardOf(page).find(i=>i.key===this.pin);
           if (!page||item?.pin?.body.kind!=='drawing'||item.pin.body.pad.version!==this.saved?.version)
             throw Error('The board drawing changed. Read the saved scratch.');
           result={...next,version:item.pin.body.pad.version+1};

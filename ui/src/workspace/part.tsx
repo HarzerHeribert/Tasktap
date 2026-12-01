@@ -17,7 +17,7 @@ import { scratchPicture } from './picture-data.ts';
 import { ToolTray } from './tool-tray.tsx';
 import { planTools, shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import type { Adding, Entry } from './project.tsx';
-import { planFor } from './plan-reader.ts';
+import { planFor, boardOf } from './plan-reader.ts';
 import { uploadBoardFile } from './board-file.ts';
 import { OfferKey } from './board-keys.tsx';
 import { readingOrder } from './part-order.ts';
@@ -128,8 +128,8 @@ export function Part({
     return () => window.removeEventListener('keydown', handle);
   });
   // Pins on the part: a picture the person drops in through the rail lands under the part's card on the board too.
-  const card = page.board?.find((i) => i.key === part.key);
-  const near = () => (page.board ?? []).filter((i) => i.part === part.key).length;
+  const card = boardOf(page).find((i) => i.key === part.key);
+  const near = () => boardOf(page).filter((i) => i.part === part.key).length;
   const placePictures = async (files: FileList) => {
     try {
       const pins: BoardItem[] = [];
@@ -150,10 +150,10 @@ export function Part({
     } catch (e) { fail(e instanceof Error ? e.message : String(e)); }
   };
   const faces = new Set(facesFor(part, page).map((f) => f.picture.file));
-  const pins = page.board?.filter((i) => i.part === part.key && i.pin && i.pin.body.kind !== 'line') ?? [];
+  const pins = boardOf(page).filter((i) => i.part === part.key && i.pin && i.pin.body.kind !== 'line') ?? [];
   const questions = (at: string) => scoped.filter((e) => e.body.kind === 'question' && e.body.at === at);
   const packageName = packages.find(e => e.key === initialPackage)?.name;
-  const targets = elements.filter((e) => (e.body.kind === 'part' || e.body.kind === 'purpose') && e.key !== part.key && page.board?.some((i) => i.key === e.key));
+  const targets = elements.filter((e) => (e.body.kind === 'part' || e.body.kind === 'purpose') && e.key !== part.key && boardOf(page).some((i) => i.key === e.key));
   return (
     <>
       <header class="part-heading path-heading">

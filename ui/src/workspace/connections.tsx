@@ -9,6 +9,7 @@ import { along, normals, routeBounds, routes, sides, type Link, type Route } fro
 import { kinds, type useConnectionEdit } from './connection-edit.ts';
 import type { Box, XY } from './board-view.ts';
 import { touchesBox } from './board-selection.ts';
+import '../draw/draw.css';
 import './connections.css';
 
 type Editor = ReturnType<typeof useConnectionEdit>;
@@ -45,23 +46,33 @@ function Head({ kind }: { kind: ConnectionKind }) {
       class={'connection-head ' + kind}
       d={
         kind === 'refers-to'
-          ? 'M-9 -4.5 L0 0 L-9 4.5'
+          ? 'M-8 -3.5 L0 0 L-8 3.5'
           : kind === 'kind-of'
-            ? 'M0 0 L-12 -6 L-12 6 Z'
-            : 'M0 0 L-9 -4 L-9 4 Z'
+            ? 'M0 0 L-10 -5 L-10 5 Z'
+            : 'M0 0 L-8 -3.5 L-8 3.5 Z'
       }
     />
   );
 }
-function Shape({ r, kind, mask }: { r: Route; kind: ConnectionKind; mask?: string }) {
+/** A port: the small ring where a tie leaves its card (and, for a tie that joins two cards, where it enters). */
+function Port({ at }: { at: XY }) {
+  return (
+    <g transform={'translate(' + at.x + ' ' + at.y + ')'}>
+      <g class="connection-scale"><circle class="connection-port" r="3.25" /></g>
+    </g>
+  );
+}
+function Shape({ r, kind }: { r: Route; kind: ConnectionKind }) {
   return (
     <>
-      <path d={r.d} class="wire" mask={mask} stroke-dasharray={kind === 'refers-to' ? '6 5' : undefined} />
+      <path d={r.d} class="wire" stroke-dasharray={kind === 'refers-to' ? '6 5' : undefined} />
       <g transform={'translate(' + r.to.x + ' ' + r.to.y + ') rotate(' + r.arrivalAngle + ')'}>
         <g class="connection-scale">
           <Head kind={kind} />
         </g>
       </g>
+      <Port at={r.from} />
+      {kind === 'joins' && <Port at={r.to} />}
     </>
   );
 }
@@ -72,7 +83,7 @@ export function connectionLayout(
   plane: HTMLElement | null,
 ) {
   const links: Link[] = lines.flatMap((i) =>
-    i.pin?.body.kind === 'line' ? [{ ...i.pin.body, key: i.key }] : [],
+    i.pin?.body.kind === 'line' ? [{ ...i.pin.body, key: i.key, head: (i.pin.body.relation ?? 'joins') !== 'joins' }] : [],
   );
   const d = edit.drag;
   if (d && !(d.saving && !d.key && links.some((l) => l.key === d.saving!.key))) {
@@ -231,7 +242,6 @@ export function Connections({
 }) {
   const labels = useRef<SVGSVGElement>(null);
   const previous = useRef(paths);
-  const masks = 'cut' + useId().replace(/\W/g, '');
   useLayoutEffect(() => {
     const old = previous.current;
     previous.current = paths;
@@ -267,13 +277,6 @@ export function Connections({
     const captions = [...layer.querySelectorAll<SVGGElement>('[data-caption]')].map((el) => {
       const route = paths.get(el.dataset.caption!)!,
         bounds = el.querySelector('g')!.getBBox();
-      // “A connection says what it means”: the caption breaks its own wire through the wire's mask,
-      // and paints nothing of its own, so the paper and the pointer's lamp show around its words.
-      const cut = layer.querySelector<SVGRectElement>('#' + CSS.escape(el.dataset.cut!) + ' .caption-cut');
-      cut?.setAttribute('x', String(bounds.x - 4));
-      cut?.setAttribute('y', String(bounds.y - 2));
-      cut?.setAttribute('width', String(bounds.width + 8));
-      cut?.setAttribute('height', String(bounds.height + 4));
       const length = route.points
         .slice(1)
         .reduce((sum, p, i) => sum + Math.hypot(p.x - route.points[i]!.x, p.y - route.points[i]!.y), 0);
@@ -283,11 +286,11 @@ export function Connections({
       const head = kind && kind !== 'joins' ? { tip: route.to, dx: Math.cos(angle), dy: Math.sin(angle) } : undefined;
       return {
         el,
-        cut,
         head,
         width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 8,
         height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 6,
-        others: strokes.filter((s) => s.route !== route),
+        // “Same page”, the drawings: words stand beside their wire, never on it, so their own wire is in the way too.
+        others: strokes,
         // From the middle outwards, alternately towards the arrow and towards the start.
         spots: Array.from({ length: 39 }, (_, i) => {
           const t = 0.5 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2)) / 40;
@@ -319,8 +322,8 @@ export function Connections({
       // “Same page”, readable at every zoom: below 100 % a connection's words hold their size on the screen, as names
       // do; above it they scale with the board as the cards' words do.
       const hold = Math.max(1, scale);
-      for (const { el, cut, head, width, height, spots, others } of captions) {
-        const w = width * hold, h = height * hold;
+      for (const { el, head, width, height, spots, others } of captions) {
+        const w = (width + 8) * hold, h = (height + 8) * hold;
         const blocked = head
           ? [...occupied, { x: head.tip.x - head.dx * 6 * scale - 8 * scale, y: head.tip.y - head.dy * 6 * scale - 8 * scale, w: 16 * scale, h: 16 * scale }]
           : occupied;
@@ -349,7 +352,6 @@ export function Connections({
         }
         const transform = 'translate(' + found.x + ' ' + found.y + ')' + (hold > 1 ? ' scale(' + hold + ')' : '');
         if (el.getAttribute('transform') !== transform) el.setAttribute('transform', transform);
-        if (cut && cut.getAttribute('transform') !== transform) cut.setAttribute('transform', transform);
         occupied.push({ x: found.x - w / 2, y: found.y - h / 2, w, h });
       }
     };
@@ -364,12 +366,10 @@ export function Connections({
   }, [paths, boxes, challenges]);
   const preview = paths.get('preview');
   const drawLine = (i: BoardItem) => {
-    const n = lines.indexOf(i),
-      pin = i.pin!,
+    const pin = i.pin!,
       b = pin.body,
       r = paths.get(i.key);
     if (!r || b.kind !== 'line') return null;
-    const bounds = routeBounds(r);
     const relation = b.relation ?? 'joins',
       words = wrapped(pin.says);
     const count=challenges.get(i.key);
@@ -405,17 +405,10 @@ export function Connections({
           }
         }}
       >
-        {words.length > 0 && (
-          // The wire is whole outside the caption's box. The region covers the wire with room for its head.
-          <mask id={masks + n} maskUnits="userSpaceOnUse" x={bounds.x - 40} y={bounds.y - 40} width={bounds.w + 80} height={bounds.h + 80}>
-            <rect fill="white" x={bounds.x - 40} y={bounds.y - 40} width={bounds.w + 80} height={bounds.h + 80} />
-            <rect class="caption-cut" fill="black" visibility={hidden} />
-          </mask>
-        )}
-        <Shape r={r} kind={relation} mask={words.length > 0 ? 'url(#' + masks + n + ')' : undefined} />
+        <Shape r={r} kind={relation} />
         <path d={r.d} class="wire-hit" />
         {words.length > 0 && (
-          <g data-caption={i.key} data-cut={masks + n} visibility={hidden}>
+          <g data-caption={i.key} visibility={hidden}>
             <g>
               {words.map((s, n) => (
                 <text y={(n - (words.length - 1) / 2) * 15}>{s}</text>

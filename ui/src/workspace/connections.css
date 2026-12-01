@@ -10,7 +10,7 @@
   z-index:var(--layer-bar);
 }
 .board-wires [data-edge] {
-  color: var(--fg2);
+  color: var(--draw-tie);
   pointer-events: stroke;
   cursor: pointer;
   outline: none;
@@ -44,15 +44,21 @@
 .connection-head.kind-of {
   fill: var(--bg);
 }
+/* The ring where a tie leaves its card, filled with the ground it stands on. */
+.connection-port {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
 .wire-hit {
   fill: none;
   stroke: transparent;
   stroke-width: var(--ctl-h);
   vector-effect: non-scaling-stroke;
 }
-/* A caption paints only its words. Its own wire is cut beneath them by the wire's mask. */
+/* “Same page”, the drawings: a caption paints only its words, beside its wire, never on it. */
 .board-wires text {
-  fill: var(--fg);
+  fill: var(--fg2);
   font: var(--f-small);
   text-anchor: middle;
   dominant-baseline: central;

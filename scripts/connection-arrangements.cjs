@@ -185,8 +185,8 @@ scenarios.push(agentBoard, keysBoard, nineBoard, [
   ['part/tea-picker', 'part/tea-list', 'purpose'],
 ]);
 
-// Read the painted path independently of the router. Derivatives measure the radius
-// in board units, including at a join where positional samples can smooth over a kink.
+// Read the painted path independently of the router: “Same page”, the drawings: a tie is orthogonal, its elbows
+// rounded with a radius of 8 to 12 board units, its words beside it and never on it.
 function measure(lines) {
   const boxes = new Map(
     [...document.querySelectorAll('[data-board-key]')].map((el) => [
@@ -213,23 +213,18 @@ function measure(lines) {
     h: r.height / z,
   });
   const captions = [...document.querySelectorAll('[data-caption]')].map((el) => {
-    // A caption breaks its own wire through the wire's mask and paints no box of its own.
+    // A caption paints only its words, beside its wire: no point of its own wire lies under them, and nothing cuts it.
     const label = world(el.querySelector('g').getBoundingClientRect()),
-      wire = el.parentElement.querySelector(':scope > .wire'),
-      cut = document.querySelector('#' + CSS.escape(el.dataset.cut) + ' .caption-cut');
-    // Mask content is not laid out on screen: read the cut from its own geometry, translation and scale (below 100 %
-    // a caption holds its size on the screen, “Readable at every zoom”).
-    const shift = (cut?.getAttribute('transform') ?? '').match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
-    const k = +((cut?.getAttribute('transform') ?? '').match(/scale\(([-\d.e]+)\)/)?.[1] ?? 1);
-    const own = cut?.getBBox();
-    const rect = own && shift && { x: own.x * k + +shift[1], y: own.y * k + +shift[2], w: own.width * k, h: own.height * k };
-    if (
-      !rect ||
-      !contains(rect, label) ||
-      wire?.getAttribute('mask') !== 'url(#' + el.dataset.cut + ')' ||
-      el.querySelector('rect')
-    )
-      errors.push([el.dataset.caption, 'caption cut']);
+      wire = el.parentElement.querySelector(':scope > .wire');
+    const length = wire.getTotalLength();
+    for (let t = 0; t <= length; t += 1) {
+      const p = wire.getPointAtLength(t);
+      if (p.x > label.x + 0.5 && p.x < label.x + label.w - 0.5 && p.y > label.y + 0.5 && p.y < label.y + label.h - 0.5) {
+        errors.push([el.dataset.caption, 'caption on its wire']);
+        break;
+      }
+    }
+    if (wire.getAttribute('mask') || el.querySelector('rect')) errors.push([el.dataset.caption, 'caption cut']);
     return { key: el.dataset.caption, box: label };
   });
   const words = [];
@@ -254,7 +249,10 @@ function measure(lines) {
     const a = boxes.get(from),
       b = boxes.get(to),
       nested = contains(a, b) || contains(b, a);
-    const ends = [wire.getPointAtLength(0), wire.getPointAtLength(length)];
+    // A tie with a head ends at the head's tip; its line stops a little short of it, under the head.
+    const tipAt = (wire.parentElement.querySelector(':scope > g[transform]')?.getAttribute('transform') ?? '').match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+    const headed = !!wire.parentElement.querySelector('.connection-head');
+    const ends = [wire.getPointAtLength(0), headed && tipAt ? { x: +tipAt[1], y: +tipAt[2] } : wire.getPointAtLength(length)];
     const sides = ends.map((p, i) => {
       const box = i ? b : a,
         dest = i ? a : b;
@@ -321,46 +319,41 @@ function measure(lines) {
         if (lo < hi) errors.push([key, 'caption behind card', k]);
       }
     }
-    const chord = Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y);
+    // Orthogonal: its length is close to the way along the axes between its ends, plus the two short stubs (18 units
+    // each) that leave and enter its cards at a right angle, plus the way round each card that stands between its ends
+    // (its narrower side and 16 units of room each way).
+    const chord = Math.abs(ends[0].x - ends[1].x) + Math.abs(ends[0].y - ends[1].y);
     const ratio = length / chord;
-    if (!(ratio <= 1.35)) errors.push([key, 'length', ratio]);
-    let radius = Infinity,
-      last,
-      v;
-    for (const [, op, args] of wire.getAttribute('d').matchAll(/([MLQC])([^MLQC]*)/g)) {
-      const numbers = args.trim().split(/[ ,]+/).map(Number);
-      const pts = Array.from({ length: numbers.length / 2 }, (_, i) => numbers.slice(i * 2, i * 2 + 2));
-      if (op === 'M') {
-        last = pts[0];
-        continue;
-      }
-      pts.unshift(last);
-      const deg = pts.length - 1;
-      const d = pts.slice(1).map((p, i) => sub(p, pts[i]).map((x) => x * deg));
-      const dd = d.slice(1).map((p, i) => sub(p, d[i]).map((x) => x * (deg - 1)));
-      const at = (p, t) =>
-        p.length < 2
-          ? (p[0] ?? [0, 0])
-          : at(
-              p.slice(1).map((b, i) => b.map((n, k) => p[i][k] * (1 - t) + n * t)),
-              t,
-            );
-      if (
-        v &&
-        Math.hypot(...d[0]) &&
-        Math.hypot(...v) &&
-        Math.abs(Math.atan2(cross(v, d[0]), dot(v, d[0]))) > 0.02
-      )
-        radius = 0;
-      for (let k = 0; k <= 96; k++) {
-        const speed = at(d, k / 96),
-          turn = Math.abs(cross(speed, at(dd, k / 96)));
-        if (turn > 1e-9) radius = Math.min(radius, Math.hypot(...speed) ** 3 / turn);
-      }
-      v = d.at(-1);
-      last = pts.at(-1);
+    let round = 0;
+    for (const [k, box] of boxes) {
+      if (k === from || k === to || contains(box, a) || contains(box, b)) continue;
+      let hit = false;
+      for (let t = 0; t <= 1 && !hit; t += 0.01) hit = inside({ x: ends[0].x + (ends[1].x - ends[0].x) * t, y: ends[0].y + (ends[1].y - ends[0].y) * t }, box);
+      if (hit) round += Math.min(box.w, box.h) + 32;
     }
-    if (radius < 16) errors.push([key, 'bend radius', radius]);
+    if (!(length <= 1.6 * chord + 36 + round)) errors.push([key, 'length', ratio]);
+    // Straight runs along the axes and rounded elbows of 8 to 12 units between them, nothing else; only the two elbows
+    // of a jog shorter than 16 units, which meet, are half the jog.
+    let radius = Infinity,
+      last;
+    const ops = [...wire.getAttribute('d').matchAll(/([MLQC])([^MLQC]*)/g)].map(([, op, args]) => {
+      const numbers = args.trim().split(/[ ,]+/).map(Number);
+      return [op, Array.from({ length: numbers.length / 2 }, (_, i) => numbers.slice(i * 2, i * 2 + 2))];
+    });
+    ops.forEach(([op, pts], i) => {
+      if (op === 'C') errors.push([key, 'curve']);
+      if (op === 'L' && last && Math.abs(pts[0][0] - last[0]) > 0.02 && Math.abs(pts[0][1] - last[1]) > 0.02) errors.push([key, 'oblique run']);
+      if (op === 'Q') {
+        const r = Math.hypot(...sub(pts[1], pts[0]));
+        if (Math.abs(r - Math.hypot(...sub(pts[0], last))) > 0.05) errors.push([key, 'elbow not round']);
+        const meets = (j) => ops[j]?.[0] === 'L' && ops[j - 1] && Math.hypot(...sub(ops[j][1][0], ops[j - 1][1].at(-1))) < 0.5 && ops[j + 1]?.[0] === 'Q';
+        const jog = meets(i + 1) || (ops[i - 1]?.[0] === 'L' && meets(i - 1));
+        if (!jog) radius = Math.min(radius, r);
+        if (r > 12.01) errors.push([key, 'elbow radius', r]);
+      }
+      last = pts.at(-1);
+    });
+    if (radius < 7.99) errors.push([key, 'elbow radius', radius]);
     const behind = +getComputedStyle(wire.closest('svg')).zIndex < 0;
     const covered = new Set();
     for (let t = 1; t < length; t += 2) {
@@ -390,7 +383,8 @@ function measure(lines) {
       says,
       sides,
       ratio: +ratio.toFixed(5),
-      minRadius: Number.isFinite(radius) ? +radius.toFixed(2) : null,
+      minElbow: Number.isFinite(radius) ? +radius.toFixed(2) : null,
+      round: round > 0,
       under: [...covered],
       d: wire.getAttribute('d'),
     });
@@ -429,30 +423,28 @@ module.exports = { measure, scenarios, arrangement, teaArrangement, teaWords, te
 
 function assertSpacing(before, withNeighbours) {
   const assert = require('node:assert/strict');
+  // A neighbour that shares a side moves the shared end along that side (and the tie may take a jog round to it); the
+  // tie keeps its sides. An
+  // end nobody shares stays where it was, or moves along its side onto the other end's line so the tie stays straight
+  // across.
   for (const [i, old] of before.entries()) {
     const next = withNeighbours[i];
     assert.deepEqual(old.sides, next.sides, 'adding changed sides');
-    assert.deepEqual(old.d.match(/[A-Z]/g), next.d.match(/[A-Z]/g), 'adding changed the bends');
     const coords = (s) => s.d.match(/-?[\d.]+/g).map(Number);
     const p = coords(old),
       q = coords(next);
-    const deltas = [0, p.length - 2].map((k, j) => {
+    for (const [k, n, j] of [[0, 0, 0], [p.length - 2, q.length - 2, 1]]) {
       const key = j ? old.to : old.from,
         side = old.sides[j];
       const shared = withNeighbours
         .slice(before.length)
         .some((s) => (s.from === key && s.sides[0] === side) || (s.to === key && s.sides[1] === side));
-      if (!shared) assert.deepEqual(q.slice(k, k + 2), p.slice(k, k + 2), 'unshared end moved');
       const axis = ['top', 'bottom'].includes(side) ? 1 : 0;
-      assert.equal(q[k + axis], p[k + axis], 'end moved off its side');
-      return [q[k] - p[k], q[k + 1] - p[k + 1]];
-    });
-    for (let j = 0; j < p.length; j++) {
-      const expected = j < 4 ? deltas[0][j % 2] : j >= p.length - 4 ? deltas[1][j % 2] : 0;
-      assert.ok(
-        Math.abs(q[j] - p[j] - expected) < 0.025,
-        'shoulders stay fixed and handles move with their own port',
-      );
+      const along = 1 - axis;
+      // An end nobody shares moves only to keep its tie straight across, or back from there to its own port: never
+      // further than the jog a tie straightens (40 units).
+      if (!shared) assert.ok(Math.abs(q[n + along] - p[k + along]) <= 40.01, 'unshared end moved ' + (q[n + along] - p[k + along]));
+      assert.ok(Math.abs(q[n + axis] - p[k + axis]) < (j ? 3.5 : 0.025), 'end moved off its side');
     }
   }
 }
@@ -478,7 +470,8 @@ async function checkArrangements({ original, edit, ask, picture, stage = 'after'
         assert.ok(report.strokes[0].ratio > 1, 'a short clear way around the obstacle');
       } else {
         for (const s of report.strokes)
-          assert.deepEqual(s.d.match(/[A-Z]/g), ['M', 'C'], name + ' takes one curve');
+          // Two elbows at most; four where a card stands between its ends or the two cards overlap, so it goes round.
+          assert.ok((s.d.match(/Q/g)?.length ?? 0) <= (name === 'Overlapping' || s.round ? 4 : 2), name + ' takes two elbows at most: ' + s.d);
       }
       if (name === 'Wide barrier') assert.deepEqual(report.strokes[0].under, ['purpose']);
     }
@@ -519,9 +512,11 @@ async function checkArrangements({ original, edit, ask, picture, stage = 'after'
         afterRemoval: removed.map((s) => s.d),
       };
       if (stage === 'after') {
+        // A tie's kind decides only its head, and whether its line stops short under one: its way stays.
+        const way = (d) => d.replace(/ L[-\d.]+ [-\d.]+$/, '');
         assert.deepEqual(
-          added.map((s) => s.d),
-          retyped.map((s) => s.d),
+          added.map((s) => way(s.d)),
+          retyped.map((s) => way(s.d)),
           'retyping moved a stroke',
         );
         assert.deepEqual(removed, hand, 'removal did not restore the hand strokes');

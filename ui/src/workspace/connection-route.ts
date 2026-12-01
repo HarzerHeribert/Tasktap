@@ -7,7 +7,8 @@ export const normals: Record<Side, XY> = {
   left: { x: -1, y: 0 },
 };
 export const sides = Object.keys(normals) as Side[];
-export type Link = { key: string; from: string; to: string; startSide?: Side; endSide?: Side };
+/** `head`: the tie ends in a head, so its line stops a little short of the tip. */
+export type Link = { key: string; from: string; to: string; startSide?: Side; endSide?: Side; head?: boolean };
 export type Route = {
   above?: boolean;
   arrivalAngle: number;
@@ -54,218 +55,111 @@ function crosses(a: XY, b: XY, box: Box) {
   }
   return true;
 }
-// Subdivide the control hull until it clears the rectangle. This also catches a
-// small obstacle on a very long curve between two successive display samples.
-function cubicCrosses(a: XY, b: XY, c: XY, d: XY, box: Box): boolean {
-  const left = Math.min(a.x, b.x, c.x, d.x),
-    right = Math.max(a.x, b.x, c.x, d.x);
-  const top = Math.min(a.y, b.y, c.y, d.y),
-    bottom = Math.max(a.y, b.y, c.y, d.y);
-  if (
-    right <= box.x + 0.001 ||
-    left >= box.x + box.w - 0.001 ||
-    bottom <= box.y + 0.001 ||
-    top >= box.y + box.h - 0.001
-  )
+// “Same page”, the drawings: a tie is the drawings' one line, orthogonal with rounded elbows. It leaves its card at a
+// right angle through a short stub, runs through free paper with as few elbows as it can, and enters the other card
+// at a right angle; a card in the way is gone round.
+const STUB = 18;
+const ELBOW = 10;
+const GAP = 16;
+type Stroke = { ends: [End, End]; walls: Box[]; endpoints: Box[]; above: boolean };
+const manhattan = (pts: XY[]) => pts.slice(1).reduce((n, p, i) => n + Math.abs(p.x - pts[i]!.x) + Math.abs(p.y - pts[i]!.y), 0);
+function simplify(pts: XY[]) {
+  const clean: XY[] = [];
+  for (const p of pts) {
+    const last = clean.at(-1);
+    if (last && Math.abs(last.x - p.x) < 0.01 && Math.abs(last.y - p.y) < 0.01) continue;
+    clean.push(p);
+  }
+  return clean.filter((b, i) => {
+    const a = clean[i - 1], c = clean[i + 1];
+    return !a || !c || Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) > 0.01;
+  });
+}
+const bends = (pts: XY[]) => Math.max(0, pts.length - 2);
+/** Runs between two elbows too short for both to be round at the elbow's radius (8 at least). */
+const cramped = (pts: XY[]) => pts.slice(1).filter((p, i) => {
+  const ends = (i === 0 ? 1 : 2) - (i === pts.length - 2 ? 1 : 0);
+  return ends > 0 && distance(pts[i]!, p) < 8 * ends;
+}).length;
+/** The orthogonal way from p, leaving through side s, to q, entering through side t, clear of the walls. */
+function orthogonal(p: XY, s: Side, q: XY, t: Side, walls: Box[], endpoints: Box[]): XY[] {
+  // Close cards that face each other share the room between them.
+  const gap = opposite[s] === t ? normals[s].x * (q.x - p.x) + normals[s].y * (q.y - p.y) : Infinity;
+  const stub = gap > 0 ? Math.min(STUB, gap / 2) : STUB;
+  const a = out(p, s, stub), b = out(q, t, stub);
+  const blocks = (pts: XY[]) => {
+    for (let i = 1; i < pts.length; i++) {
+      const u = pts[i - 1]!, v = pts[i]!;
+      if (walls.some((w) => crosses(u, v, expand(w, 4)))) return true;
+      // Past the stubs the line keeps off its own two cards.
+      if (i > 1 && i < pts.length - 1 && endpoints.some((w) => crosses(u, v, expand(w, 2)))) return true;
+    }
     return false;
-  if (inside(a, box) || inside(d, box)) return true;
-  if (Math.max(right - left, bottom - top) < 0.25) return crosses(a, d, box);
-  const ab = mix(a, b, 0.5),
-    bc = mix(b, c, 0.5),
-    cd = mix(c, d, 0.5);
-  const leftControl = mix(ab, bc, 0.5),
-    rightControl = mix(bc, cd, 0.5),
-    mid = mix(leftControl, rightControl, 0.5);
-  return cubicCrosses(a, ab, leftControl, mid, box) || cubicCrosses(mid, rightControl, cd, d, box);
-}
-function pathAround(a: XY, b: XY, obstacles: Box[]): XY[] | undefined {
-  const known = new Set<Box>();
-  let path = [a, b];
-  for (;;) {
-    const old = known.size;
-    for (let i = 1; i < path.length; i++)
-      for (const box of obstacles) if (crosses(path[i - 1]!, path[i]!, box)) known.add(box);
-    if (known.size === old) return path;
-    const walls = [...known],
-      nodes = [a, b];
-    for (const { x, y, w, h } of walls)
-      for (const p of [
-        { x, y },
-        { x: x + w, y },
-        { x, y: y + h },
-        { x: x + w, y: y + h },
-      ])
-        if (!walls.some((wall) => inside(p, wall))) nodes.push(p);
-    const costs = nodes.map(() => Infinity),
-      parent = nodes.map(() => -1),
-      used = new Set<number>();
-    costs[0] = 0;
-    for (;;) {
-      let near = -1,
-        min = Infinity;
-      for (let i = 0; i < nodes.length; i++)
-        if (!used.has(i) && costs[i]! < min) {
-          near = i;
-          min = costs[i]!;
-        }
-      if (near === -1) return;
-      if (near === 1) break;
-      used.add(near);
-      for (let i = 1; i < nodes.length; i++) {
-        const cost = min + distance(nodes[near]!, nodes[i]!);
-        if (cost >= costs[i]! || walls.some((w) => crosses(nodes[near]!, nodes[i]!, w))) continue;
-        costs[i] = cost;
-        parent[i] = near;
-      }
-    }
-    path = [];
-    for (let i = 1; i !== -1; i = parent[i]!) path.unshift(nodes[i]!);
-  }
-}
-type Cubic = [XY, XY, XY, XY];
-const delta = (a: XY, b: XY) => ({ x: b.x - a.x, y: b.y - a.y });
-const unit = (v: XY) => {
-  const length = Math.hypot(v.x, v.y) || 1;
-  return { x: v.x / length, y: v.y / length };
-};
-const offset = (p: XY, dir: XY, n: number) => ({ x: p.x + dir.x * n, y: p.y + dir.y * n });
-const radiusFloor = 16;
-const ratioLimit = 1.35;
-
-// The control polygons of the subdivided cubic bound its arc length from above.
-function lengthBound([a, b, c, d]: Cubic, depth = 3): number {
-  if (!depth) return distance(a, b) + distance(b, c) + distance(c, d);
-  const ab = mix(a, b, 0.5),
-    bc = mix(b, c, 0.5),
-    cd = mix(c, d, 0.5);
-  const l = mix(ab, bc, 0.5),
-    r = mix(bc, cd, 0.5),
-    mid = mix(l, r, 0.5);
-  return lengthBound([a, ab, l, mid], depth - 1) + lengthBound([mid, r, cd, d], depth - 1);
-}
-// For a cubic B, radius = |B′|³ / |B′ × B″|. The margin covers rounding
-// to SVG coordinates; the check reads the rounded path independently.
-function hasWideBends([a, b, c, d]: Cubic) {
-  const ab = delta(a, b),
-    bc = delta(b, c),
-    cd = delta(c, d);
-  for (let i = 0; i <= 48; i++) {
-    const t = i / 48,
-      l = mix(ab, bc, t),
-      r = mix(bc, cd, t),
-      v = mix(l, r, t);
-    const turn = Math.abs(v.x * (r.y - l.y) - v.y * (r.x - l.x));
-    if (turn && 1.5 * Math.hypot(v.x, v.y) ** 3 < (radiusFloor + 0.5) * turn) return false;
-  }
-  return true;
-}
-function shape(curves: Cubic[], s: Side, t: Side): Route {
-  const first = curves[0]![0],
-    last = curves.at(-1)!;
-  const points = [first];
-  let d = 'M' + at(first);
-  for (const [a, b, c, end] of curves) {
-    d += ' C' + at(b) + ' ' + at(c) + ' ' + at(end);
-    // Hit testing and lettering only need the two ends of an axial stroke.
-    const steps =
-      (a.x === b.x && b.x === c.x && c.x === end.x) || (a.y === b.y && b.y === c.y && c.y === end.y) ? 1 : 32;
-    for (let i = 1; i <= steps; i++) {
-      const u = i / steps,
-        bc = mix(b, c, u);
-      points.push(mix(mix(mix(a, b, u), bc, u), mix(bc, mix(c, end, u), u), u));
-    }
-  }
-  const tangent = delta(last[2], last[3]);
-  return {
-    from: first,
-    to: last[3],
-    startSide: s,
-    endSide: t,
-    points,
-    d,
-    arrivalAngle: (Math.atan2(tangent.y, tangent.x) * 180) / Math.PI,
   };
-}
-function directCurve(p: XY, q: XY, s: Side, t: Side): Cubic {
-  const chord = distance(p, q);
-  const reach = (side: Side) =>
-    Math.min(chord * 0.55, Math.max(30, Math.abs(horizontal(side) ? q.x - p.x : q.y - p.y) * 0.48));
-  const a = out(p, s, reach(s)),
-    b = out(q, t, reach(t));
-  // Close or very oblique ports have little room for a perpendicular approach.
-  // Ease the tangents toward the chord until the whole stroke fits.
-  for (const soften of [0, 0.25, 0.5, 0.75]) {
-    const c: Cubic = [p, mix(a, mix(p, q, 1 / 3), soften), mix(b, mix(p, q, 2 / 3), soften), q];
-    if (hasWideBends(c) && lengthBound(c) <= chord * ratioLimit) return c;
-  }
-  return [p, mix(p, q, 1 / 3), mix(p, q, 2 / 3), q];
-}
-function spline(stops: XY[], s: Side, t: Side): Cubic[] {
-  const tangents = stops.map((v, i) => {
-    if (i === 0) return normals[s];
-    if (i === stops.length - 1) return normals[opposite[t]];
-    return unit(mix(unit(delta(stops[i - 1]!, v)), unit(delta(v, stops[i + 1]!)), 0.5));
-  });
-  return stops.slice(1).map((q, i) => {
-    const p = stops[i]!,
-      reach = distance(p, q) / 3;
-    return [p, offset(p, tangents[i]!, reach), offset(q, tangents[i + 1]!, -reach), q];
-  });
-}
-function wire(p: XY, q: XY, s: Side, t: Side, boxes: Box[], endpoints: Box[] = []): Cubic[] {
-  const direct = directCurve(p, q, s, t);
-  const blocked = boxes.filter((b) => cubicCrosses(...direct, b));
-  if (!blocked.length) return [direct];
-  let best = distance(p, q) * ratioLimit,
-    chosen = [direct];
-  const walls = [...boxes, ...endpoints];
-  const consider = (path: XY[]) => {
-    if (path.length < 3) return;
-    const curves = spline(path, s, t);
-    const length = curves.reduce((n, c) => n + lengthBound(c), 0);
-    if (
-      length > best ||
-      !curves.every(hasWideBends) ||
-      curves.some((c) => walls.some((b) => cubicCrosses(...c, b)))
-    )
-      return;
-    best = length;
-    chosen = curves;
+  // The line never turns straight back into the card it leaves or the card it enters.
+  const turnsBack = (pts: XY[]) => {
+    const first = pts[2], last = pts[pts.length - 3];
+    const back = (from: XY, to: XY | undefined, side: Side) =>
+      !!to && normals[side].x * (to.x - from.x) + normals[side].y * (to.y - from.y) < -0.01;
+    return back(a, first, s) || back(b, last, t);
   };
-  // A visibility path supplies shoulders, never painted straight segments. The
-  // two shoulders on the other side are also tried if the nearest corridor is tight.
-  const x = Math.min(...blocked.map((b) => b.x)),
-    y = Math.min(...blocked.map((b) => b.y));
-  const right = Math.max(...blocked.map((b) => b.x + b.w)),
-    bottom = Math.max(...blocked.map((b) => b.y + b.h));
-  for (const gap of [8, 20, 36]) {
-    const envelope = boxes.map((b) => expand(b, gap));
-    const path = pathAround(p, q, envelope);
-    if (path) consider(path);
-    for (const [a, b] of [
-      [
-        { x: x - gap, y: y - gap },
-        { x: right + gap, y: y - gap },
-      ],
-      [
-        { x: x - gap, y: bottom + gap },
-        { x: right + gap, y: bottom + gap },
-      ],
-      [
-        { x: x - gap, y: y - gap },
-        { x: x - gap, y: bottom + gap },
-      ],
-      [
-        { x: right + gap, y: y - gap },
-        { x: right + gap, y: bottom + gap },
-      ],
-    ] as [XY, XY][]) {
-      const order = distance(p, a) + distance(b, q) < distance(p, b) + distance(a, q) ? [a, b] : [b, a];
-      consider([p, ...order, q]);
-      consider([p, mix(a, b, 0.5), q]);
+  const ways = (xs: number[], ys: number[]) => {
+    const list: XY[][] = [
+      [a, { x: b.x, y: a.y }, b],
+      [a, { x: a.x, y: b.y }, b],
+    ];
+    for (const x of xs) list.push([a, { x, y: a.y }, { x, y: b.y }, b]);
+    for (const y of ys) list.push([a, { x: a.x, y }, { x: b.x, y }, b]);
+    for (const x of xs) for (const y of ys) {
+      list.push([a, { x: a.x, y }, { x, y }, { x, y: b.y }, b]);
+      list.push([a, { x, y: a.y }, { x, y }, { x: b.x, y }, b]);
+    }
+    return list;
+  };
+  let best: XY[] | undefined, cost = Infinity;
+  const consider = (list: XY[][]) => {
+    for (const mid of list) {
+      const pts = simplify([p, ...mid, q]);
+      if (turnsBack([p, ...mid, q]) || blocks(pts)) continue;
+      const c = manhattan(pts) + 24 * bends(pts) + 30 * cramped(pts);
+      if (c < cost) { cost = c; best = pts; }
+    }
+  };
+  consider(ways([(a.x + b.x) / 2], [(a.y + b.y) / 2]));
+  if (!best || cramped(best)) {
+    // Round the cards in the way: lines along their sides, a little apart.
+    const near = [...walls, ...endpoints].filter((w) => {
+      const lo = { x: Math.min(a.x, b.x) - 200, y: Math.min(a.y, b.y) - 200 }, hi = { x: Math.max(a.x, b.x) + 200, y: Math.max(a.y, b.y) + 200 };
+      return w.x < hi.x && w.x + w.w > lo.x && w.y < hi.y && w.y + w.h > lo.y;
+    });
+    const xs = [...new Set(near.flatMap((w) => [w.x - GAP, w.x + w.w + GAP]))];
+    const ys = [...new Set(near.flatMap((w) => [w.y - GAP, w.y + w.h + GAP]))];
+    consider(ways(xs, ys));
+  }
+  return best ?? simplify([p, a, { x: b.x, y: a.y }, b, q]);
+}
+/** The path's words for SVG: straight runs and a rounded elbow at every corner. */
+function rounded(pts: XY[], trim: number) {
+  const last = pts.length - 1;
+  const end = pts[last]!, before = pts[last - 1]!;
+  const len = distance(before, end);
+  const stop = trim && len > trim * 2 ? mix(end, before, trim / len) : end;
+  let d = 'M' + at(pts[0]!);
+  const points: XY[] = [pts[0]!];
+  for (let i = 1; i < last; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, c = pts[i + 1]!;
+    const r = Math.min(ELBOW, distance(a, b) / 2, distance(b, c) / 2);
+    const p1 = mix(b, a, r / (distance(a, b) || 1)), p2 = mix(b, c, r / (distance(b, c) || 1));
+    d += ' L' + at(p1) + ' Q' + at(b) + ' ' + at(p2);
+    points.push(p1);
+    for (let k = 1; k <= 6; k++) {
+      const u = k / 6;
+      points.push(mix(mix(p1, b, u), mix(b, c === b ? b : p2, u), u));
     }
   }
-  return chosen;
+  d += ' L' + at(stop);
+  points.push(end);
+  return { d, points };
 }
 type End = {
   key: string;
@@ -343,11 +237,11 @@ function facingEnds(l: Link, a: Box, b: Box): [End, End] {
     for (const end of ends) {
       const p = port(a, start.side, start.fraction),
         q = port(b, end.side, end.fraction);
-      const chord = delta(p, q),
+      const chord = { x: q.x - p.x, y: q.y - p.y },
         sn = normals[start.side],
         tn = normals[end.side];
       if (sn.x * chord.x + sn.y * chord.y < 0 || tn.x * chord.x + tn.y * chord.y > 0) continue;
-      const length = lengthBound(directCurve(p, q, start.side, end.side));
+      const length = manhattan([p, out(p, start.side, STUB), out(q, end.side, STUB), q]);
       if (length < shortest) {
         shortest = length;
         pair = [start, end];
@@ -359,86 +253,25 @@ const contains = (a: Box, b: Box) =>
   b.w > 0 && b.h > 0 && b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
 const opposite: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 
-type Stroke = { ends: [End, End]; curves: Cubic[]; start: Side; finish: Side; walls: Box[]; above: boolean };
-function plan(
-  l: Link,
-  source: Box,
-  target: Box,
-  boxes: Box[],
-  words: (key: string, box: Box) => Box[],
-): Stroke {
+function plan(l: Link, source: Box, target: Box, boxes: Box[], words: (key: string, box: Box) => Box[]): Stroke {
   const walls = boxes.filter((b) => b !== source && b !== target);
   const forward = contains(source, target);
-  if (!forward && !contains(target, source)) {
-    const ends = facingEnds(l, source, target),
-      [a, b] = ends;
-    const curves = wire(
-      port(source, a.side, a.fraction),
-      port(target, b.side, b.fraction),
-      a.side,
-      b.side,
-      walls,
-      [source, target],
-    );
-    return { ends, curves, start: a.side, finish: b.side, walls: [source, target, ...walls], above: false };
-  }
-  // Inside a containing card the outer port faces inward on the same border.
-  const outer = forward ? source : target,
-    inner = forward ? target : source;
+  if (!forward && !contains(target, source)) return { ends: facingEnds(l, source, target), walls, endpoints: [source, target], above: false };
+  // Inside a containing card the outer port faces inward on the same border, across from the inner card.
+  const outer = forward ? source : target, inner = forward ? target : source;
   walls.push(...words(forward ? l.from : l.to, outer));
-  const candidates = sides.map((side) => {
-    const q = port(inner, side),
-      axis = horizontal(side) ? 'y' : 'x';
-    const lo = port(outer, side, 0)[axis],
-      hi = port(outer, side, 1)[axis];
+  const best = sides.map((side) => {
+    const q = port(inner, side), axis = horizontal(side) ? 'y' : 'x';
+    const lo = port(outer, side, 0)[axis], hi = port(outer, side, 1)[axis];
     const aligned = Math.max(0, Math.min(1, (q[axis] - lo) / Math.max(1, hi - lo)));
-    const p = port(outer, side, aligned);
-    const ends: [End, End] = [
-      end(l.key, l.from, source, target, side),
-      end(l.key, l.to, target, source, side),
-    ];
+    const ends: [End, End] = [end(l.key, l.from, source, target, side), end(l.key, l.to, target, source, side)];
     ends[forward ? 0 : 1].fraction = aligned;
     ends[forward ? 1 : 0].fraction = 0.5;
-    const start = forward ? opposite[side] : side,
-      finish = forward ? side : opposite[side];
-    const curves = wire(forward ? p : q, forward ? q : p, start, finish, walls, [inner]);
-    const clear = curves.every((c) => walls.every((b) => !cubicCrosses(...c, b)));
-    return {
-      stroke: { ends, curves, start, finish, walls: [...walls, inner], above: clear },
-      clear,
-      length: curves.reduce((n, c) => n + lengthBound(c), 0),
-    };
+    const p = port(outer, side, aligned);
+    const clear = walls.every((b) => !crosses(p, q, b));
+    return { stroke: { ends, walls, endpoints: [inner], above: clear }, clear, length: distance(p, q) };
   });
-  return candidates.sort((a, b) => Number(b.clear) - Number(a.clear) || a.length - b.length)[0]!.stroke;
-}
-
-// Fan the ports after choosing the path. Only an endpoint and its own handle
-// translate. Keep the shoulders and the tangents at every interior join fixed.
-function spacePorts(stroke: Stroke, p: XY, q: XY) {
-  const { curves } = stroke,
-    first = curves[0]!,
-    last = curves.at(-1)!;
-  const from = delta(first[0], p),
-    to = delta(last[3], q);
-  if (!from.x && !from.y && !to.x && !to.y) return curves;
-  const stop = curves.length - 1;
-  const clear = stroke.walls.filter((b) => curves.every((c) => !cubicCrosses(...c, b)));
-  for (const spread of [1, 0.75, 0.5, 0.25, 0.125]) {
-    const moved = curves.map((c, i): Cubic => [
-      i === 0 ? offset(c[0], from, spread) : c[0],
-      i === 0 ? offset(c[1], from, spread) : c[1],
-      i === stop ? offset(c[2], to, spread) : c[2],
-      i === stop ? offset(c[3], to, spread) : c[3],
-    ]);
-    const length = moved.reduce((n, c) => n + lengthBound(c), 0);
-    if (
-      length <= ratioLimit * distance(moved[0]![0], moved[stop]![3]) &&
-      moved.every(hasWideBends) &&
-      moved.every((c) => clear.every((b) => !cubicCrosses(...c, b)))
-    )
-      return moved;
-  }
-  return curves;
+  return best.sort((a, b) => Number(b.clear) - Number(a.clear) || a.length - b.length)[0]!.stroke;
 }
 export function routeBounds(route: Route): Box {
   const xs = route.points.map((p) => p.x),
@@ -475,12 +308,61 @@ export function routes(
         e.fraction = e.low + ((e.high - e.low) * (i + 1)) / (group.length + 1);
       });
     }
-  const result = new Map<string, Route>();
-  for (const [id, stroke] of edges) {
+  // Where each tie leaves and enters.
+  const placed = [...edges].map(([id, stroke]) => {
     const [a, b] = stroke.ends;
-    const p = port(things.get(a.key)!, a.side, a.fraction),
-      q = port(things.get(b.key)!, b.side, b.fraction);
-    result.set(id, { ...shape(spacePorts(stroke, p, q), stroke.start, stroke.finish), above: stroke.above });
+    const A = things.get(a.key)!, B = things.get(b.key)!;
+    let p = port(A, a.side, a.fraction),
+      q = port(B, b.side, b.fraction);
+    const inward = stroke.endpoints.length === 1;
+    // Two cards that face each other with overlapping sides are joined by straight lines, when the ties on those two
+    // sides are the same ties: one line through the middle of the overlap, several side by side across it.
+    const on = (e: End) => (groups.get(e.key + ' ' + e.side) ?? [e]).map((x) => x.id).sort().join(' ');
+    if (!inward && opposite[a.side] === b.side && on(a) === on(b)) {
+      const axis = horizontal(a.side) ? 'y' : 'x', size = axis === 'y' ? 'h' : 'w';
+      const lo = Math.max(A[axis], B[axis]) + 8, hi = Math.min(A[axis] + A[size], B[axis] + B[size]) - 8;
+      const bundle = groups.get(a.key + ' ' + a.side) ?? [a], i = bundle.indexOf(a), n = bundle.length;
+      if (lo <= hi) {
+        const v = n === 1 ? Math.min(hi, Math.max(lo, (p[axis] + q[axis]) / 2)) : lo + ((hi - lo) * (i + 1)) / (n + 1);
+        p = { ...p, [axis]: v };
+        q = { ...q, [axis]: v };
+      }
+    }
+    return { id, stroke, a, b, A, B, p, q, inward };
+  });
+  // A jog too small for two round elbows becomes a straight line: one end moves along its side onto the other's line
+  // (first the end on the side with fewer ties), when that keeps it on its side and 8 units from the other ports there.
+  const portsOn = (key: string, side: Side, axis: 'x' | 'y', not: End) => placed.flatMap((o) => [
+    ...(o.a !== not && o.a.key === key && o.a.side === side ? [o.p[axis]] : []),
+    ...(o.b !== not && o.b.key === key && o.b.side === side ? [o.q[axis]] : [])]);
+  for (const t of placed) {
+    if (t.inward || opposite[t.a.side] !== t.b.side) continue;
+    const axis = horizontal(t.a.side) ? 'y' : 'x', size = axis === 'y' ? 'h' : 'w';
+    const jog = Math.abs(t.p[axis] - t.q[axis]);
+    if (jog < 0.01 || jog >= 4 * ELBOW) continue;
+    const count = (e: End) => groups.get(e.key + ' ' + e.side)?.length ?? 1;
+    const tries = count(t.b) <= count(t.a) ? ['q', 'p'] : ['p', 'q'];
+    // Failing that, a jog under 16 units grows to 16, so that its two elbows can be round at 8.
+    const steps = [...tries.map((end) => [end, 0]), ...(jog < 2 * 8 ? tries.map((end) => [end, 16]) : [])] as ['p' | 'q', number][];
+    for (const [end, keep] of steps) {
+      const [mover, box, from, other] = end === 'q' ? [t.b, t.B, t.q[axis], t.p[axis]] : [t.a, t.A, t.p[axis], t.q[axis]];
+      const to = keep ? other + Math.sign(from - other || 1) * keep : other;
+      if (to < box[axis] + 8 || to > box[axis] + box[size] - 8) continue;
+      if (portsOn(mover.key, mover.side, axis, mover).some((v) => Math.abs(v - to) < 8)) continue;
+      if (end === 'q') t.q = { ...t.q, [axis]: to }; else t.p = { ...t.p, [axis]: to };
+      break;
+    }
+  }
+  const result = new Map<string, Route>();
+  for (const { id, stroke, a, b, p, q, inward } of placed) {
+    // Inside a containing card the line runs straight from the border inward.
+    const pts = inward ? [p, q] : orthogonal(p, a.side, q, b.side, stroke.walls, stroke.endpoints);
+    const { d, points } = rounded(pts, links.find((l) => l.key === id)?.head ? 3 : 0);
+    const lastFrom = pts[pts.length - 2]!, tip = pts[pts.length - 1]!;
+    result.set(id, {
+      d, points, from: p, to: q, startSide: a.side, endSide: b.side, above: stroke.above,
+      arrivalAngle: (Math.atan2(tip.y - lastFrom.y, tip.x - lastFrom.x) * 180) / Math.PI,
+    });
   }
   return result;
 }

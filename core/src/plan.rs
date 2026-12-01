@@ -1749,7 +1749,10 @@ mod review_tests {
                     placed_by_person: Some(true),
                     says: s.into(),
                     agent: Some("claude".into()),
-                    body: PinBody::Note { words: s.into() },
+                    body: PinBody::Note {
+                        words: s.into(),
+                        file: None,
+                    },
                 }),
             })
             .collect();

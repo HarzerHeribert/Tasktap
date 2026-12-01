@@ -480,7 +480,7 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan, writer: Option<SessionId
                 continue;
             };
             let sentence = match &pin.body {
-                PinBody::Note { words } => words,
+                PinBody::Note { words, .. } => words,
                 _ => &pin.says,
             };
             let change = if after.is_none() {

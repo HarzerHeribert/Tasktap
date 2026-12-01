@@ -313,7 +313,7 @@ impl Board {
             let credit = if pin.agent.is_some() { 24 } else { 0 };
             return match &pin.body {
                 PinBody::Other => (216, 38 + credit + text_height(&pin.says, 17)),
-                PinBody::Note { words } => (
+                PinBody::Note { words, .. } => (
                     216,
                     38 + credit
                         + text_height(words, 17)
@@ -636,7 +636,7 @@ impl Plan {
                     scene.pieces.push(piece);
                     phrase
                 }
-                Some((PinBody::Note { words }, pin)) => [&pin.says, words, &item.key]
+                Some((PinBody::Note { words, .. }, pin)) => [&pin.says, words, &item.key]
                     .into_iter()
                     .find(|s| !s.is_empty())
                     .cloned()
@@ -660,7 +660,11 @@ impl Plan {
         let mut says = pin.says.clone();
         let detail = match &pin.body {
             PinBody::Picture { file } => file.clone(),
-            PinBody::Note { words } if words != &pin.says => words.clone(),
+            PinBody::Note {
+                words,
+                file: Some(file),
+            } => format!("{file}\n{words}"),
+            PinBody::Note { words, .. } if words != &pin.says => words.clone(),
             PinBody::Drawing { pad, .. } => {
                 let mut words = std::iter::once(&pad.caption)
                     .filter(|caption| **caption != pin.says)
@@ -831,11 +835,13 @@ impl Plan {
             } else {
                 PinBody::Note {
                     words: text_file(src)?,
+                    file: src.file_name().and_then(|n| n.to_str()).map(str::to_owned),
                 }
             }
         } else {
             PinBody::Note {
                 words: nonblank("note", &args.words)?.into(),
+                file: None,
             }
         };
         let part = if at.key.starts_with("part/") {
@@ -1198,7 +1204,7 @@ impl Plan {
                 {
                     return Err(invalid("The drawing needs a board width."));
                 }
-                if let PinBody::Note { words } = &p.body {
+                if let PinBody::Note { words, .. } = &p.body {
                     nonblank("note", words)?;
                 }
                 if let PinBody::Shape {

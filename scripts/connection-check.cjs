@@ -559,8 +559,11 @@ async function main() {
     );
     // Attach the note through the same plan service as a drop. Drag its owner
     // with the mouse and check the wire during the move and after persistence.
+    // “Board order”, D2: the person's own place keeps the note a free entry beside
+    // its part (an attached note without it docks under the card), and a free
+    // entry moves with its part.
     const beforeAttach = (await read()).board.find((i) => i.key === note);
-    await edit([{ ...beforeAttach, part: base[0] }]);
+    await edit([{ ...beforeAttach, part: base[0], by_person: true }]);
     const signature = () => page.locator('[data-edge] > .wire').first().getAttribute('d');
     const startPath = await signature(),
       card = await page.locator(selector(base[0])).boundingBox();

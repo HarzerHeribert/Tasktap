@@ -1612,6 +1612,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
                 agent: Some("codex".into()),
                 body: PinBody::Note {
                     words: "Keep the words.".into(),
+                    file: None,
                 },
             }),
         }],
@@ -1878,6 +1879,7 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
             placed_by_person: Some(true),
             body: PinBody::Note {
                 words: "Read the time".into(),
+                file: None,
             },
         }),
     };
@@ -2440,8 +2442,14 @@ fn a_pinned_text_file_keeps_its_words_and_other_kinds_name_what_is_accepted() {
     assert_eq!(
         pin.body,
         PinBody::Note {
-            words: "# Findings\n\nNine of them.\n".into()
+            words: "# Findings\n\nNine of them.\n".into(),
+            file: Some("backlog.md".into()),
         }
+    );
+    let read = stdout(cli(&b.root, &["read"]));
+    assert!(
+        read.contains("backlog.md") && read.contains("Nine of them."),
+        "{read}"
     );
     let refused = cli(
         &b.root,

@@ -16,7 +16,7 @@ import { MenuChip } from './form.tsx';
 import { Section } from './part-sections.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
 import { DeliveryRings } from './delivery.tsx';
-import { BoardPinView } from './board-pin.tsx';
+import { BoardPinView, EntryDetail, detailOf, docks, entryOf, writerOf } from './board-pin.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
 import { readingOrder } from './part-order.ts';
 import { selection } from './board-selection.ts';
@@ -65,12 +65,8 @@ const pinNames: Record<string, string> = { note: 'Note', picture: 'Picture', dra
 
 export const pointKey = (point: ChallengePoint) => 'challenge/' + point.id;
 const openPoints = (page: PlanPage) => (page.challenges ?? []).filter((p) => p.resolution.state === 'open');
-/** The point's evidence. “Points” adds `detail` to the protocol; a point without it has none. */
-const pointDetail = (point: ChallengePoint) => (point as ChallengePoint & { detail?: string | null }).detail?.trim() ?? '';
-const pinAuthor = (item: BoardItem): PlanAuthor | undefined =>
-  item.pin?.author ?? (item.pin?.agent ? { kind: 'agent', agent: item.pin.agent } : undefined);
 const entryAuthor = (entry: Entry): PlanAuthor | undefined | null =>
-  entry.kind === 'element' ? entry.element.author : entry.kind === 'pin' ? pinAuthor(entry.item) : { kind: 'agent', agent: entry.point.agent };
+  entry.kind === 'element' ? entry.element.author : entry.kind === 'pin' ? writerOf(entry.item) : { kind: 'agent', agent: entry.point.agent };
 const lookup = (page: PlanPage): Lookup => {
   const elements = new Map(page.items.map(({ element }) => [element.key, element]));
   return (key) => elements.get(key);
@@ -109,11 +105,12 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
 }
 
 /** “Show on board”: the board item the camera travels to for an outline entry. A part card and a pin are their own
- *  target; a point and a plan entry go to their part's card; an entry whose part has no card has no target. */
+ *  target (a docked pin's row under its part's card, while that card is on the board); a point and a plan entry go
+ *  to their part's card; an entry whose part has no card has no target. */
 export function boardTarget(page: PlanPage, key: string): string | undefined {
   const placed = (at: string | null | undefined) => (at && page.board?.some((i) => i.key === at) ? at : undefined);
   const pin = page.board?.find((i) => i.key === key && i.pin);
-  if (pin) return key;
+  if (pin) return !docks(pin) || placed(pin.part) ? key : undefined;
   const point = page.challenges?.find((p) => pointKey(p) === key);
   if (point) return placed(point.part);
   const get = lookup(page), element = get(key);
@@ -145,11 +142,6 @@ function placeOf(page: PlanPage, key: string, parts: Set<string>, get: Lookup) {
 /** Rows the arrow keys walk: part rows, the open points row, kind rows and entry rows. */
 const ROW = '[data-outline], .outline-body .section-toggle, .outline-body .plan-line';
 const GROUP = '[data-outline], .section-toggle';
-
-/** The selected entry's detail under its sentence, in a block that scrolls inside itself. */
-function Detail({ children }: { children: ComponentChildren }) {
-  return <div class="outline-detail"><div>{children}</div></div>;
-}
 
 function Chevron() {
   return <span class="outline-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" class="section-chevron"><path d="m6 3 5 5-5 5"/></svg></span>;
@@ -343,7 +335,7 @@ export function PartList({
     const current = selected === entry.key;
     const toggle = () => select(current ? '' : entry.key);
     if (entry.kind === 'point') {
-      const { point } = entry, detail = pointDetail(point);
+      const { point } = entry;
       return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row outline-point' + (current ? ' selected' : '')}>
         <button type="button" class="plan-line" data-glyph={glyph || undefined} title={point.words} aria-expanded={current} onClick={toggle}>
           {glyph && <span class="mark-column outline-glyph"><Drawing name="challenge"/></span>}
@@ -351,22 +343,22 @@ export function PartList({
           <span class="sentence">{point.words}</span>
           <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
         </button>
-        {/* Join: replace with EntryDetail from board-pin.tsx */}
-        {current && detail && <Detail><p>{detail}</p></Detail>}
+        {current && <EntryDetail words={point.detail}/>}
         {current && <div class="row-keys">{fresh && <TakeBackKey project={project} write={fresh}/>}{showKey(entry.key)}</div>}
       </div>;
     }
-    const { item } = entry, pin = item.pin!, body = pin.body;
-    const words = body.kind === 'note' ? body.words.trim() : '';
-    const sentence = pin.says.trim() || words.split('\n')[0]!.trim() || pinNames[body.kind]!;
+    // “Board order”, D1: the row is the entry's sentence; its detail opens under it while it is selected. A drawing's
+    // detail is its strokes. A link whose sentence is its address opens from its detail.
+    const { item } = entry, pin = item.pin!, shown = entryOf(item);
+    const sentence = shown?.sentence || pin.says.trim() || pinNames[pin.body.kind]!;
     return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row outline-pin' + (current ? ' selected' : '')}>
       <button type="button" class="plan-line" title={sentence} aria-expanded={current} onClick={toggle}>
-        <span class="mark-column"><AuthorMark author={pinAuthor(item)} fresh={!!fresh}/></span>
+        <span class="mark-column"><AuthorMark author={writerOf(item)} fresh={!!fresh}/></span>
         <span class="sentence">{sentence}</span>
         <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
       </button>
-      {/* Join: replace with EntryDetail from board-pin.tsx */}
-      {current && (body.kind !== 'note' || words !== sentence) && <Detail><BoardPinView item={item} page={page} showAuthor={false}/></Detail>}
+      {current && (shown ? <EntryDetail {...detailOf(shown)} address={shown.address} project={project} rev={page.rev}/>
+        : <EntryDetail><BoardPinView item={item} page={page} showAuthor={false} caption={false}/></EntryDetail>)}
       {current && <div class="row-keys">{fresh && <><TakeBackKey project={project} write={fresh}/>
         <WhatChanged project={project} write={fresh} now={pin.says}/></>}{showKey(entry.key)}</div>}
     </div>;

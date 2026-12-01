@@ -32,6 +32,8 @@ lane() {
       check part-view-check
       check part-delivery-shots "$out/part-delivery"
       both entries-check
+      both board-hands-check
+      both connection-check
       both challenge-check
       both packages-check
       check vision-build-check
@@ -43,6 +45,7 @@ lane() {
       both terminal-controls-check
       check composer-check
       both outline-check
+      check look-project-check
       ;;
     countdown) both countdown-check ;;
     rules) scripts/ui-check.sh --rules ;;

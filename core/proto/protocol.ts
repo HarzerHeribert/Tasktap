@@ -1608,7 +1608,11 @@ export type PictureReference = { at: string, file: string, };
 
 export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
 
-export type PinBody = { "kind": "note", words: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, } | { "kind": "shape", shape: ShapeKind, w: number, h: number, color: string, weight: number, } | { "kind": "other" };
+export type PinBody = { "kind": "note", words: string,
+/**
+ * The name of the text file the words were pinned from, as `tasktap project pin --file notes.md` gave it.
+ */
+file?: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, } | { "kind": "shape", shape: ShapeKind, w: number, h: number, color: string, weight: number, } | { "kind": "other" };
 
 /**
  * Where a thought goes: a new run in a project, or a follow-up to a session.

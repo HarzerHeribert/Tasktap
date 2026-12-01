@@ -463,6 +463,9 @@
 .entry-editor{display:flex;flex-wrap:wrap;align-items:start;gap:var(--entry-key-gap);padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-editor-pad) var(--entry-editor-inset)}
 .entry-editor :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;padding:var(--entry-key-gap) var(--sp2);font:inherit}
 .entry-editor textarea{flex:1 1 320px;min-height:30px;field-sizing:content;resize:none}
+/* A note's sentence and its detail stand one under the other while the note is edited, the keys under both. */
+.entry-editor:has(>.entry-more)>textarea{flex-basis:100%}
+.entry-editor>textarea.entry-more{max-height:320px}
 .entry-editor .plan-actions{margin:0}
 .entry-editor .plan-actions .btn{min-height:30px}
 .entry-editor .edit-comparison,.entry-editor [role=alert]{width:100%}

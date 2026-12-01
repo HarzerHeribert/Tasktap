@@ -23,7 +23,7 @@ const focused = (page) => page.evaluate(() => {
 async function nothingCut(page) {
   const cut = await page.locator('.part-list').evaluate((list) => {
     const edge = list.getBoundingClientRect().right + 0.5;
-    return [...list.querySelectorAll('.outline-body .sentence, .outline-body .section-toggle > span:nth-child(2), .outline-group-name, .outline-detail p, .row-keys .btn, .row-end-key .btn')]
+    return [...list.querySelectorAll('.outline-body .sentence, .outline-body .section-toggle > span:nth-child(2), .outline-group-name, .entry-detail .entry-text, .row-keys .btn, .row-end-key .btn')]
       .filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > edge))
       .map((e) => e.textContent);
   });
@@ -36,20 +36,36 @@ async function aligned(locator, label) {
   assert.ok(Math.max(...lefts) - Math.min(...lefts) < 1, label + ' start at ' + lefts.join(', '));
   return lefts[0];
 }
-/** A token like a path or a file:line reference stays on one line inside its text. */
+/** A token like a path or a file:line reference stays on one line inside its text when the line has room for it. */
 async function whole(locator, token) {
   const lines = await locator.evaluate((el, token) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.textContent.indexOf(token);
-      if (at < 0) continue;
-      const range = document.createRange();
-      range.setStart(node, at); range.setEnd(node, at + token.length);
-      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-    }
-    return 0;
+    // The token's letters may stand in several text nodes (a path breaks only after its slashes); count the lines they stand on.
+    const texts = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node);
+    const at = texts.map((n) => n.textContent).join('').indexOf(token);
+    if (at < 0) return { lines: 0, room: true };
+    const locate = (offset) => {
+      let pos = 0;
+      for (const n of texts) {
+        if (offset <= pos + n.length) return [n, offset - pos];
+        pos += n.length;
+      }
+    };
+    const range = document.createRange();
+    range.setStart(...locate(at)); range.setEnd(...locate(at + token.length));
+    const tops = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top).sort((a, b) => a - b);
+    // A path or address longer than its whole line may break (after a slash or a dash); one that fits must not.
+    const ruler = document.createElement('span');
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+    ruler.textContent = range.startContainer.parentElement.closest('.entry-token')?.textContent ?? token;
+    const holder = range.startContainer.parentElement;
+    holder.append(ruler);
+    const width = ruler.getBoundingClientRect().width;
+    ruler.remove();
+    const line = holder.closest('.entry-item > :last-child, .entry-text, .entry-words') ?? el;
+    return { lines: tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length, room: width <= line.getBoundingClientRect().width };
   }, token);
-  assert.equal(lines, 1, token + ' breaks across lines');
+  assert.ok(lines.lines === 1 || (lines.lines > 1 && !lines.room), token + ' breaks across lines although its line has room for it');
 }
 
 async function check(browser, url, width) {
@@ -117,7 +133,7 @@ async function check(browser, url, width) {
     assert.equal(await lines.count(), 3 + 3 + 2 + 1);
     assert.ok(Math.abs(await aligned(lines.locator('> .mark-column'), 'Writer marks') - nameX) < 1, 'Marks stand under the part name');
     const sentenceX = await aligned(content('part/timer').locator('.plan-line .sentence, .section-toggle > span:nth-child(2)'), 'Sentences and kind names');
-    assert.equal(await content('part/timer').locator('.outline-detail, .row-keys').count(), 0, 'Only a selected entry shows more than its sentence');
+    assert.equal(await content('part/timer').locator('.entry-detail, .row-keys').count(), 0, 'Only a selected entry shows more than its sentence');
     await nothingCut(page);
 
     // Enter on an entry does what it does in the part view: its editor opens in place, Escape hands the keyboard back.
@@ -141,7 +157,7 @@ async function check(browser, url, width) {
       'The bell is assumed to carry over the orchestra.']);
     assert.equal(await points.locator('.outline-glyph .tool-drawing').count(), 4);
     assert.equal(await points.locator('.author-mark').count(), 4);
-    assert.equal(await backlog.locator('.outline-detail, .row-keys').count(), 0);
+    assert.equal(await backlog.locator('.entry-detail, .row-keys').count(), 0);
     await aligned(points.locator('.sentence'), 'Backlog sentences');
     await aligned(points.locator('.outline-glyph'), 'Backlog glyphs');
     await nothingCut(page);
@@ -154,12 +170,14 @@ async function check(browser, url, width) {
     await point.locator('.plan-line').click();
     assert.equal(await focused(page), gap);
     assert.deepEqual(await point.locator('.plan-line').boundingBox(), before, 'The pressed row stays under the pointer');
-    const detail = point.locator('.outline-detail p');
+    const detail = point.locator('.entry-detail');
     assert.match(await detail.innerText(), /^Count down reads the stage clock/);
     await whole(detail, 'src/stage/clock.rs:88');
     assert.deepEqual(await point.locator('.row-keys button').allTextContents(), ['Take back⌥⌘Z', 'Show on board']);
-    const box = await point.locator('.outline-detail > div').boundingBox();
+    const box = await point.locator('.entry-detail').boundingBox();
     assert.ok(box.width <= 440.5, 'The detail block is at most 440 px wide');
+    const said = await point.locator('.plan-line .sentence').boundingBox();
+    assert.ok(box.y >= said.y + said.height - 1 && Math.abs(box.x - said.x) < 1, 'The detail stands under its sentence, where the sentence starts');
     await nothingCut(page);
     await shot('detail');
 
@@ -181,7 +199,7 @@ async function check(browser, url, width) {
 
     // Back to the List: the rows that were open stand open and the point is still selected, its row has the keyboard.
     await page.getByRole('button', { name: 'List', exact: true }).click();
-    await point.locator('.outline-detail').waitFor();
+    await point.locator('.entry-detail').waitFor();
     assert.equal(await page.locator('[data-outline=points]').getAttribute('aria-expanded'), 'true');
     assert.equal(await part('part/timer').getAttribute('aria-expanded'), 'true');
     assert.deepEqual(await content('part/timer').locator('.section-toggle[aria-expanded=true]').evaluateAll((es) => es.map((e) => e.closest('.part-section').getAttribute('aria-label'))),
@@ -194,9 +212,9 @@ async function check(browser, url, width) {
     // F frames the whole board, so the note is in view to be pressed at every width.
     await page.locator('.project-board').focus();
     await page.keyboard.press('f');
-    // The note's words are a link; its writer's line takes the press.
-    await page.locator('.board-plane > [data-board-key="' + cueNote + '"] .board-card').click({ position: { x: 3, y: 3 } });
-    await page.locator('.board-plane > .selected[data-board-key="' + cueNote + '"]').waitFor();
+    // “Board order”, D2: the note made at the cue sheet is a row docked under its card.
+    await page.locator('[data-dock-key="' + cueNote + '"] > .dock-entry').click({ position: { x: 3, y: 3 } });
+    await page.locator('.selected[data-dock-key="' + cueNote + '"]').waitFor();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     const note = entry(cueNote);
     await note.locator('.row-keys').waitFor();
@@ -205,13 +223,28 @@ async function check(browser, url, width) {
     assert.equal(await focused(page), cueNote);
     const seen = await note.boundingBox(), pane = await page.locator('.project-page').boundingBox();
     assert.ok(seen.y >= pane.y && seen.y + seen.height <= pane.y + pane.height, 'The selected entry is scrolled into view');
-    await whole(note.locator('.outline-detail'), 'https://example.com/lighting-desk/manual/cue-import-format-version-4');
+    await whole(note.locator('.entry-detail'), 'https://example.com/lighting-desk/manual/cue-import-format-version-4');
     // A board selection left untouched since the List does not take the selection over again.
     await page.locator('tr.outline-row').filter({ has: part('part/export') }).locator('td[data-column=Part]').click();
     await page.getByRole('button', { name: 'Board', exact: true }).click();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     assert.equal(await focused(page), 'part/export');
     assert.match(await page.locator('tr.outline-row').filter({ has: part('part/export') }).getAttribute('class'), /\bselected\b/);
+
+    // Show on board for a docked note: the board frames its part's card, selects the note and rings its row.
+    await note.locator('.plan-line').click();
+    await note.getByRole('button', { name: 'Show on board', exact: true }).click();
+    const docked = page.locator('.board-marked.selected[data-dock-key="' + cueNote + '"]');
+    await docked.waitFor();
+    const frameBox = await page.locator('.project-board').boundingBox(), cues = await page.locator('.board-plane > [data-board-key="part/cues"] .board-card').boundingBox();
+    assert.ok(cues.x >= frameBox.x && cues.y >= frameBox.y && cues.x + cues.width <= frameBox.x + frameBox.width && cues.y + cues.height <= frameBox.y + frameBox.height, 'The note\'s part is in view');
+    assert.deepEqual(await docked.evaluate((e) => {
+      const s = getComputedStyle(e.querySelector(':scope > .entry-open') ?? e, '::after');
+      return [s.borderTopStyle, s.borderTopWidth];
+    }), ['solid', '1px'], 'A hairline ring marks the docked row');
+    await page.waitForFunction(() => !document.querySelector('.board-marked'), null, { timeout: 4000 });
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    assert.equal(await focused(page), cueNote);
 
     // A part's row: a press selects it and its key stands over the row's end without moving the row.
     const clock = page.locator('tr.outline-row').filter({ has: part('part/clock') });

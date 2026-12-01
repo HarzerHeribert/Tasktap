@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
 import { planFor } from './plan-reader.ts';
+import { docks } from './board-pin.tsx';
 
 export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -187,21 +188,27 @@ export function useBoardView(project: string) {
 
 /** “Outline”, Show on board: the List has handed its pane to the board. Once that board stands at its opening framing,
  *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane glides
- *  there, then the card wears a hairline ring for a moment (`board-marked`). With reduced motion the
+ *  there, then the card wears a hairline ring for a moment (`board-marked`). A docked entry has no place of its own:
+ *  the camera frames its part's card and the ring stands on the entry's row. With reduced motion the
  *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is. */
 export function showOnBoard(project: string, key: string) {
   const reader = planFor(project);
   const glide = motionAllowed();
-  const card = (port: HTMLElement) => port.querySelector<HTMLElement>('.board-plane > [data-board-key="' + CSS.escape(key) + '"]');
+  const item = reader.page?.board?.find((i) => i.key === key);
+  const holder = item && docks(item) && item.part ? item.part : key;
+  const card = (port: HTMLElement) => port.querySelector<HTMLElement>('.board-plane > [data-board-key="' + CSS.escape(holder) + '"]');
+  const target = (port: HTMLElement) =>
+    holder === key ? card(port) : port.querySelector<HTMLElement>('.board-plane [data-dock-key="' + CSS.escape(key) + '"]');
   const find = () => [...boards].map((b) => b.port).find((p) => p.isConnected && p.getClientRects().length > 0 && card(p));
   const point = () => {
     reader.review = undefined;
     reader.boardPoint = key;
     redraw();
   };
-  const mark = (port: HTMLElement) => {
-    const el = card(port);
-    if (!el) return;
+  // A row folded into its dock's count shows once the board has selected it.
+  const mark = (port: HTMLElement, tries = 0) => {
+    const el = target(port);
+    if (!el) return void (tries < 30 && requestAnimationFrame(() => mark(port, tries + 1)));
     el.classList.add('board-marked');
     setTimeout(() => el.classList.remove('board-marked'), duration('--t-arrived'));
   };

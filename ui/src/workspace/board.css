@@ -620,7 +620,17 @@
   border-radius: calc(var(--r3) + var(--sp1));
   pointer-events: none;
 }
+/* A docked entry wears the ring on its row, or on its opened face while its detail shows. */
+:is(.dock-row.board-marked:not(:has(> .entry-open)), .dock-row.board-marked > .entry-open)::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--sp1));
+  border: 1px solid var(--accent);
+  border-radius: calc(var(--r2) + var(--sp1));
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked:not(:has(> .tool-place))::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
+  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked:not(:has(> .tool-place))::after,
+  :root:not([data-effects=still], [data-effects=off]) :is(.dock-row.board-marked:not(:has(> .entry-open)), .dock-row.board-marked > .entry-open)::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
 }
 @keyframes board-marked { 0%, 45% { opacity: 1; } to { opacity: 0; } }

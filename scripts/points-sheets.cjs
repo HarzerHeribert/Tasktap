@@ -27,10 +27,10 @@ async function main() {
             await section.waitFor();
             const row = section.locator('.challenge-point').first();
             const words = row.locator('.challenge-words');
-            assert.equal(await page.locator('.challenge-evidence').count(), 0, 'evidence stays hidden until the row is selected');
+            assert.equal(await page.locator('.challenge-says .entry-detail').count(), 0, 'evidence stays hidden until the row is selected');
             await row.screenshot({ path: path.join(work, `${name}-${width}-rest.png`) });
             await words.click();
-            const evidence = page.locator('.challenge-evidence');
+            const evidence = page.locator('.challenge-says .entry-detail');
             await evidence.waitFor();
             const box = await evidence.boundingBox();
             assert.ok(box.width <= 440.5 && box.height <= 320.5, `evidence is ${box.width} x ${box.height}`);
@@ -39,12 +39,36 @@ async function main() {
             assert.ok(Math.abs(box.x - sentence.x) <= 1.5, `evidence starts ${box.x - sentence.x} px from the sentence`);
             const scrolls = await evidence.evaluate((el) => el.scrollHeight > el.clientHeight);
             assert.ok(scrolls, 'long evidence scrolls inside its block');
-            const broken = await page.evaluate(() => ['clock-service.ts:130', 'bell-listener-with-a-long-name.tsx:42']
-              .map((path) => {
-                const word = [...document.querySelectorAll('.challenge-evidence .evidence-whole')].find((el) => el.textContent.includes(path));
-                return word.getClientRects().length;
-              }));
-            assert.deepEqual(broken, [1, 1], 'a path never breaks in the middle');
+            const lines = (el, token) => {
+              // The token's letters may stand in several text nodes (a path breaks only after its slashes); count the lines they stand on.
+              const texts = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node);
+              const at = texts.map((n) => n.textContent).join('').indexOf(token);
+              if (at < 0) return { lines: 0, room: true };
+              const locate = (offset) => {
+                let pos = 0;
+                for (const n of texts) {
+                  if (offset <= pos + n.length) return [n, offset - pos];
+                  pos += n.length;
+                }
+              };
+              const range = document.createRange();
+              range.setStart(...locate(at)); range.setEnd(...locate(at + token.length));
+              const tops = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top).sort((a, b) => a - b);
+              // A path or address longer than its whole line may break (after a slash or a dash); one that fits must not.
+              const ruler = document.createElement('span');
+              ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+              ruler.textContent = range.startContainer.parentElement.closest('.entry-token')?.textContent ?? token;
+              const holder = range.startContainer.parentElement;
+              holder.append(ruler);
+              const width = ruler.getBoundingClientRect().width;
+              ruler.remove();
+              const line = holder.closest('.entry-item > :last-child, .entry-text, .entry-words') ?? el;
+              return { lines: tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length, room: width <= line.getBoundingClientRect().width };
+            };
+            const broken = await Promise.all(['clock-service.ts:130', 'bell-listener-with-a-long-name.tsx:42']
+              .map((token) => evidence.evaluate(lines, token)));
+            assert.deepEqual(broken.map((b) => b.lines === 1 || (b.lines > 1 && !b.room)), [true, true], 'a path that fits its line never breaks: ' + JSON.stringify(broken));
             await row.screenshot({ path: path.join(work, `${name}-${width}-selected.png`) });
           } finally { await page.context().close(); }
         }
@@ -52,7 +76,7 @@ async function main() {
     }
     const magick = (...args) => execFileSync('magick', args, { stdio: 'inherit' });
     const font = process.env.TASKTAP_SHEET_FONT || (process.platform === 'darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
-    const col = 440, pad = 14, cell = 400;
+    const col = 500, pad = 14, cell = 400;
     const compose = ['-size', `${col * 3 + pad * 4}x${70 + 4 * (cell + 38) + 8}`, 'xc:#121317', '-font', font, '-fill', '#e6e7eb', '-pointsize', '22', '-annotate', '+14+30', 'A point with its evidence', '-pointsize', '15'];
     let row = 0;
     for (const name of ['chromium', 'webkit']) for (const state of ['rest', 'selected']) {

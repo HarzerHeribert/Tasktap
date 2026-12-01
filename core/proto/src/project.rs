@@ -187,6 +187,10 @@ words! {
 pub enum PinBody {
     Note {
         words: String,
+        /// The name of the text file the words were pinned from, as `tasktap project pin --file notes.md` gave it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        file: Option<String>,
     },
     Picture {
         file: String,

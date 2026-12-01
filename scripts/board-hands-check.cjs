@@ -38,7 +38,8 @@ function plan(folder, source) {
 function controls(tin) {
   const q = (s) => document.querySelector(s);
   const board = () => q('.project-board');
-  const node = (key) => q('[data-board-key="' + key + '"] .board-card');
+  // A pin docked under its part's card is a row there, with no card of its own.
+  const node = (key) => q('[data-board-key="' + key + '"] .board-card') ?? q('[data-dock-key="' + key + '"] > .dock-entry');
   const xy = (el) => {
     const r = el.getBoundingClientRect();
     return { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
@@ -276,16 +277,19 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Undo takes the card back after the refusal');
   await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
   await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
-  await check("hand.q('.board-note-words')?.textContent === 'Steep for three minutes.'");
+  await check("hand.q('.board-thing.note .entry-sentence')?.textContent === 'Steep for three minutes.'");
   const displacement = await ask(
     "(()=>{const r=hand.q('.board-thing.note').getBoundingClientRect(), p=hand.empty();return Math.hypot(r.x-p.clientX,r.y-p.clientY)})()",
   );
   assert.ok(displacement <= 2, 'The pasted note starts at the pointer');
   await ask("hand.clip('paste',hand.words('https://example.org/tea'))");
-  await check("hand.q('.board-note-words a')?.href === 'https://example.org/tea'");
+  await check("hand.q('.board-thing.note .entry-sentence a')?.href === 'https://example.org/tea'");
   await ask("hand.key('z')");
-  await check("!hand.q('.board-note-words a')");
+  await check("!hand.q('.board-thing.note .entry-sentence a')");
   const pins = (n) => "document.querySelectorAll('.board-thing.picture').length === " + n;
+  // “Board order”, D2: what is pinned at a part is a row docked under its card; rows without room fold into the count.
+  const docked = (part, n) => `(()=>{const d=document.querySelector('[data-board-key="${part}"] > .board-dock'),more=d?.querySelector('.dock-more');
+    return (d ? d.querySelectorAll('.dock-row').length : 0) + (more ? parseInt(more.getAttribute('aria-label')) : 0)})() === ${n}`;
   await ask("hand.clip('paste',hand.files('First.svg','Second.svg'))");
   await check(pins(2));
   const positions = await ask(
@@ -349,16 +353,17 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check("hand.q('[data-attach-target]')?.dataset.boardKey === 'part/tea-picker'");
   await record('drag over part');
   await ask("hand.drop(hand.files('Leaf.svg','Tin.svg'),'part/tea-picker')");
-  await check(pins(2));
-  await check('document.querySelectorAll(\'.picture[data-owned-by="part/tea-picker"]\').length===2');
+  await check(pins(0));
+  await check(docked('part/tea-picker', 2));
+  await check("!!document.querySelector('[data-board-key=\"part/tea-picker\"] > .board-dock .dock-entry > .face-art img')");
   if (process.argv.includes('--shots')) {
     await ask("hand.pointer('pointermove', hand.board(),{clientX:220,clientY:670})");
     await ask("hand.clip('paste',hand.words('https://example.org/tea'))");
-    await check("!!hand.q('.board-note-words a')");
+    await check("!!hand.q('.board-thing.note .entry-sentence a')");
     await ask("hand.q('.board-fit').click()");
     await record('board paste and drop');
     await ask("hand.key('z')");
-    await check("!hand.q('.board-note-words a')");
+    await check("!hand.q('.board-thing.note .entry-sentence a')");
   }
   await ask("hand.drop(hand.files('Unusable.zip'))");
   await check("hand.q('[data-sign=refused]')?.textContent.includes('Unusable.zip')");
@@ -384,7 +389,8 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   );
   await ask("(hand.q('.board-transfer button').click(),window.restoreSlice(),true)");
   await check("!hand.q('.board-transfer')");
-  await check(pins(2));
+  await check(pins(0));
+  await check(docked('part/tea-picker', 2));
   const read = async (id) => rpc('plan.read', { project_id: id });
   const originalPartOrder = () =>
     fs.readFileSync(path.join(folder, '.tasktap/project/parts.md'), 'utf8').match(/^Key: .*$/gm);
@@ -599,7 +605,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.drop(answerDrag,'part/tea-picker')");
   }
   await check(
-    "[...document.querySelectorAll('.board-thing.note')].some(i=>i.dataset.ownedBy==='part/tea-picker' && i.textContent.includes('Sencha needs cool water.') && i.querySelector('.board-author'))",
+    "[...document.querySelectorAll('.dock-row')].some(i=>i.dataset.ownedBy==='part/tea-picker' && i.textContent.includes('Sencha needs cool water.') && i.querySelector('.author-mark'))",
   );
   const quote = (await read(first)).board.find((i) => i.pin?.body.words === 'Sencha needs cool water.');
   assert.ok(quote.pin.agent && quote.pin.placed_by_person);
@@ -631,10 +637,10 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check(
     "[...document.querySelectorAll('.board-thing.note')].some(i=>!i.dataset.ownedBy && i.textContent.includes(" +
       JSON.stringify(displayed) +
-      ") && i.querySelector('.board-author'))",
+      ") && i.querySelector('.author-mark'))",
   );
   await ask("hand.key('z')");
-  await check("[...document.querySelectorAll('.board-thing.note')].filter(i=>i.querySelector('.board-author') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
+  await check("[...document.querySelectorAll('.board-thing.note, .dock-row')].filter(i=>i.querySelector('.author-mark') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
   await record('reference');
   await ask(
     "(()=>{const f=hand.q('.capture textarea');f.focus();document.execCommand('insertText',false,'Review');return true})()",
@@ -643,7 +649,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.q('.board-fit').click()");
     if (browserPage) {
       await browserPage
-        .locator('[data-board-key="' + item + '"] .board-card')
+        .locator('[data-board-key="' + item + '"] .board-card, [data-dock-key="' + item + '"] > .dock-entry')
         .dragTo(browserPage.locator('.capture textarea'));
     } else {
       await ask('window.reference=hand.start(' + JSON.stringify(item) + '),true');

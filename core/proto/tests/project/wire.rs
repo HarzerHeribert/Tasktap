@@ -879,6 +879,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                     says: "The dial.".into(),
                     body: PinBody::Note {
                         words: "The dial.".into(),
+                        file: None,
                     },
                 }),
             }],

@@ -686,6 +686,7 @@ export function ProjectBoard(props: Props) {
     const start = local(e.clientX, e.clientY);
     let keys = selected;
     if (mode === 'move') {
+      if (!selected.includes(id)) hold(id);
       keys = e.shiftKey ? [...new Set([...selected, id])] : selected.includes(id) ? selected : [id];
       select(keys);
     }
@@ -759,6 +760,7 @@ export function ProjectBoard(props: Props) {
       return;
     const d = drag.current;
     drag.current = null;
+    hold(undefined);
     hands.setTarget(null);
     if (!d || !(d.mode === 'move' && d.moved)) unmove();
     if (!d) return;
@@ -876,6 +878,9 @@ export function ProjectBoard(props: Props) {
   };
   // “Board order”, D1: the selected entry whose sentence is cut at two lines opens with the whole sentence.
   const [cut, setCut] = useState<string>();
+  /** An entry pressed while it was not selected opens once the press is released, so its opened face does not lie
+   *  over the row a drag starts from. */
+  const [held, hold] = useState<string>();
   useLayoutEffect(() => {
     const key = selected.length === 1 ? CSS.escape(selected[0]!) : '';
     const s = key ? plane.current?.querySelector<HTMLElement>('[data-board-key="' + key + '"] > .board-card .entry-sentence, [data-dock-key="' + key + '"] > .dock-entry .entry-sentence') : null;
@@ -886,7 +891,7 @@ export function ProjectBoard(props: Props) {
    *  picture already shows its picture and opens only for a sentence cut short. */
   const opened = (i: BoardItem) => {
     const entry = entryOf(i);
-    if (!entry || selected.length !== 1 || selected[0] !== i.key || tool !== 'select' || edit || ink !== null || preview?.drag.mode === 'move') return false;
+    if (!entry || selected.length !== 1 || selected[0] !== i.key || held === i.key || tool !== 'select' || edit || ink !== null || preview?.drag.mode === 'move') return false;
     return cut === i.key || (dockedNow(i) ? hasDetail(entry) : hasDetail(entry, false));
   };
   const writing = (i: BoardItem) => {
@@ -968,6 +973,7 @@ export function ProjectBoard(props: Props) {
       onPointerUp={release}
       onPointerCancel={() => {
         if (nativeDrag.current) return;
+        hold(undefined);
         hands.setTarget(null);
         drag.current = null;
         connections.cancel();
@@ -979,7 +985,7 @@ export function ProjectBoard(props: Props) {
         if (!e.buttons && !nativeDrag.current && !drag.current?.moved) drag.current = null;
       }}
       onDragStart={e => {
-        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true], .dock-entry[draggable=true]');
+        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true], .dock-entry[draggable=true], .entry-open > .entry-line[draggable=true]');
         const holder = source?.closest<HTMLElement>('[data-dock-key],[data-board-key]')?.dataset;
         const key = holder?.dockKey ?? holder?.boardKey;
         if (!source || !key || !e.dataTransfer) { e.preventDefault(); return; }
@@ -997,6 +1003,7 @@ export function ProjectBoard(props: Props) {
         startReference(e.dataTransfer,references(project,nodes));
       }}
       onDragEnd={e => {
+        hold(undefined);
         const d = drag.current;
         // WebKit ends a short move over the source card without a drop event.
         // Complete that accepted move here. Escape reports a refused drop.

@@ -305,6 +305,18 @@ async function check(browser, url, width) {
       await page.mouse.move(0, 0);
       await page.locator('.part-section[data-tool="note"]').screenshot({ path: name('part'), animations: 'disabled' });
     }
+    // The pin editor holds the sentence and the detail in fields of their own: a changed sentence keeps the detail.
+    await pinRow.getByRole('button', { name: 'Change', exact: true }).click();
+    const sentenceField = pinRow.getByRole('textbox', { name: 'Sentence', exact: true });
+    assert.equal(await sentenceField.inputValue(), 'Four kinds of comments in the core excuse work that was not done.');
+    assert.equal(await pinRow.getByRole('textbox', { name: 'Detail', exact: true }).inputValue(), core);
+    await sentenceField.fill('Four kinds of comments excuse work that was not done.');
+    writes.length = 0;
+    await sentenceField.press('Enter');
+    for (let n = 0; n < 50 && !writes.length; n++) await page.waitForTimeout(40);
+    const changed = writes.at(-1)?.put.find((i) => i.key === 'pin/a-core');
+    assert.ok(changed?.pin.says === 'Four kinds of comments excuse work that was not done.' && changed.pin.body.words === core,
+      'A changed sentence keeps the detail: ' + JSON.stringify(changed?.pin));
     assert.deepEqual(page.errors, []);
   } catch (e) {
     const failure = path.join(require('node:os').tmpdir(), 'entries-failure-' + engine.name() + '-' + width + '.png');
@@ -330,7 +342,9 @@ async function main() {
     await server.close();
   }
 }
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+if (require.main === module)
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+module.exports = { scene };

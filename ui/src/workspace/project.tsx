@@ -35,12 +35,15 @@ import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
 import { uuid7 } from '../client.ts';
+import { entryOf } from './board-pin.tsx';
 import './project.css';
 
 /** An entry being written in place: an existing one (`key`) or a new one (`key` empty) at the place it will stand.
  *  `field: 'note'` marks a note pinned to the part named by the body's `at`. */
 export type Entry = { key: string; body: ElementBody; name: string; text: string; rev: number; then?: PlanTool; after?: string | null;
-  field?: string; compared?: boolean; pin?: BoardItem; original?: PlanElement };
+  field?: string; compared?: boolean; pin?: BoardItem; original?: PlanElement;
+  /** A note's pinned words that say more than its sentence, edited in their own field. */
+  detail?: string };
 /** What a part's tool adds where the entry will stand. `note` is a note pinned to the part. */
 export type Adding = ElementBody['kind'] | 'note';
 type Undo = { inverse: PlanEdit; rev: number; record: string };
@@ -336,8 +339,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const at = placeOf(form.body);
     if (!words || !at) throw new Error('The note is empty.');
     if (form.pin?.pin) {
-      const pin = form.pin.pin;
-      await reader.editBoard([{...form.pin,pin:{...pin,says:words,body:pin.body.kind === 'note' ? {kind:'note',words} : pin.body}}],[],form.rev);
+      // The field is the sentence; a note's detail keeps its own words, and without them the note is its sentence.
+      const pin = form.pin.pin, detail = form.detail?.replace(/^\n+|\s+$/g, '');
+      const body = pin.body.kind === 'note' ? {...pin.body, words: detail || words} : pin.body;
+      await reader.editBoard([{...form.pin,pin:{...pin,says:words,body}}],[],form.rev);
       edit(null); return;
     }
     const card = page!.board?.find((i) => i.key === at);
@@ -359,7 +364,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const note = form.field === 'note';
     const inFlow = !!part && kind === 'step';
     const named = !form.pin && !note && !inFlow && !['purpose', 'question', 'vision', 'decision'].includes(kind) && !(part?.key && kind === 'part' && form.field === 'text');
-    const field = form.pin && form.pin.pin?.body.kind !== 'note' ? 'Caption' : note ? 'Note' : kind === 'step' || kind === 'part' || kind === 'look' ? 'Description' : names[kind][0]!.toUpperCase() + names[kind].slice(1);
+    const field = form.pin ? 'Sentence' : note ? 'Note' : kind === 'step' || kind === 'part' || kind === 'look' ? 'Description' : names[kind][0]!.toUpperCase() + names[kind].slice(1);
     const current = form.key ? get(form.key) : undefined;
     const currentPin = form.pin && page.board?.find(i => i.key === form.key);
     return <form class="entry-editor" data-element={form.key || undefined} data-adding={form.key ? undefined : note ? 'note' : kind}
@@ -379,6 +384,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       <textarea class="entry-text" rows={1} aria-label={field} placeholder={field}
         data-first={!named || form.field === 'text' || undefined}
         value={form.text} onInput={(e) => edit({ ...form, text: e.currentTarget.value })} />
+      {form.detail !== undefined && <textarea class="entry-more" rows={1} aria-label="Detail" placeholder="Detail"
+        value={form.detail} onInput={(e) => edit({ ...form, detail: e.currentTarget.value })} />}
       {form.body.kind === 'look' && <input class="entry-theme" aria-label="Theme file" placeholder="ui/src/tokens.css"
         value={form.body.tokens ?? ''} onInput={(e) => form.body.kind === 'look' && edit({ ...form, body: { ...form.body, tokens: e.currentTarget.value || null } })} />}
       {stale && form.key ? <Refused>{form.name || names[kind]} changed while you were editing. <button type="button" class="btn" onClick={() => {
@@ -545,8 +552,11 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {row(single)}
     </> : part ? <Part key={part.key || 'new'} stage={part.key ? stages.facts?.parts[part.key] : undefined}
       editing={editing} change={editExisting}
-      changePin={pin => startEditing({key:pin.key,pin,field:'note',body:{kind:'decision',at:part.key},name:'',
-        text:pin.pin?.body.kind === 'note' ? pin.pin.body.words : pin.pin?.says ?? '',rev:page.rev})}
+      changePin={pin => {
+        const entry = entryOf(pin);
+        startEditing({key:pin.key,pin,field:'note',body:{kind:'decision',at:part.key},name:'',text:entry?.sentence ?? pin.pin?.says ?? '',
+          detail:pin.pin?.body.kind === 'note' ? entry?.words ?? '' : undefined,rev:page.rev});
+      }}
       pinEditor={editing?.pin && editorFor(editing)}
       stepName={editing?.body.kind === 'step' && <input type="text" class="flow-name" aria-label="Step name" placeholder="Step name"
         data-first={editing.field !== 'text' || undefined} data-new={!editing.key || undefined} value={editing.name}

@@ -50,10 +50,11 @@ export function entryOf(item: BoardItem): Entry | undefined {
   if (!pin) return;
   const says = pin.says.trim(), body = pin.body;
   if (body.kind === 'note') {
-    const words = body.words.trim();
-    const address = ADDRESS.test(words) ? words : undefined;
+    // A pinned text file keeps its own name beside its words.
+    const words = body.words.trim(), file = body.file;
+    const address = !file && ADDRESS.test(words) ? words : undefined;
     const sentence = says || address || words.split('\n')[0]!.trim();
-    return { sentence, glyph: 'note', address, words: !address && words !== sentence ? body.words : undefined };
+    return { sentence, glyph: 'note', address, file, words: !address && (file || words !== sentence) ? body.words : undefined };
   }
   if (body.kind === 'picture') {
     const sentence = says || leaf(body.file);
@@ -131,8 +132,8 @@ export function EntrySentence({ entry }: { entry: Entry }) {
 }
 
 /** Mark, kind and sentence in three columns, so that sentences start at the same place. */
-export function EntryLine({ item, entry, fresh = false, hidden }: { item: BoardItem; entry: Entry; fresh?: boolean; hidden?: boolean }) {
-  return <span class="entry-line" aria-hidden={hidden || undefined}>
+export function EntryLine({ item, entry, fresh = false, hidden, draggable }: { item: BoardItem; entry: Entry; fresh?: boolean; hidden?: boolean; draggable?: boolean }) {
+  return <span class="entry-line" aria-hidden={hidden || undefined} draggable={draggable || undefined}>
     <span class="mark-column"><AuthorMark author={writerOf(item)} fresh={fresh} /></span>
     <span class="entry-glyph"><Drawing name={entry.glyph} /></span>
     <EntrySentence entry={entry} />
@@ -140,8 +141,9 @@ export function EntryLine({ item, entry, fresh = false, hidden }: { item: BoardI
 }
 
 /** An entry's detail: words with their line breaks, a link's address, a file's name or a picture. At most 440 by 320 px;
- *  longer detail scrolls inside the block. The part view, the List and the board show a detail with this block. */
-export function EntryDetail({ words, address, file, picture, sentence = '', project, rev = 0 }: {
+ *  longer detail scrolls inside the block. The part view, the List and the board show a detail with this block. A
+ *  drawing's strokes come as children. */
+export function EntryDetail({ words, address, file, picture, sentence = '', project, rev = 0, children }: {
   words?: string;
   address?: string;
   file?: string;
@@ -149,18 +151,20 @@ export function EntryDetail({ words, address, file, picture, sentence = '', proj
   sentence?: string;
   project?: string;
   rev?: number;
+  children?: ComponentChildren;
 }) {
-  if (!words?.trim() && !address && !file && !(picture && project)) return null;
+  if (!words?.trim() && !address && !file && !(picture && project) && !children) return null;
   return (
     <div class="entry-detail" onWheel={(e) => {
       // The detail scrolls by itself; zooming still reaches the board.
       const el = e.currentTarget;
       if (!e.metaKey && !e.ctrlKey && el.scrollHeight > el.clientHeight) e.stopPropagation();
     }}>
+      {children}
       {picture && project && <FacePicture project={project} rev={rev} picture={{ file: picture, sentence }} />}
+      {file && <div class="entry-words"><Whole text={leaf(file)} /></div>}
       {words?.trim() && <div class="entry-words"><EntryWords text={words.replace(/^\n+|\s+$/g, '')} /></div>}
       {address && <div class="entry-words"><Address to={address} /></div>}
-      {file && <div class="entry-words"><Whole text={leaf(file)} /></div>}
     </div>
   );
 }
@@ -200,14 +204,15 @@ export function EntryOpen({ item, page, fresh, pictureFirst = false }: { item: B
   return (
     <div class="entry-open" ref={ref} data-picture-first={pictureFirst || undefined}>
       {pictureFirst && entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }} />}
-      <EntryLine item={item} entry={entry} fresh={fresh} hidden />
+      {/* The opened line lies over the entry's own line and is dragged like it: onto the board, a terminal or the Composer. */}
+      <EntryLine item={item} entry={entry} fresh={fresh} hidden draggable />
       <EntryDetail {...detailOf(entry, !pictureFirst)} project={page.project_id} rev={page.rev} />
     </div>
   );
 }
 
 /** A pin's own face on the board: an entry's picture and line, a shape's outline, or a drawing's strokes. */
-export function BoardPinView({ item, page, showAuthor = true, fresh = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; showAuthor?: boolean }) {
+export function BoardPinView({ item, page, showAuthor = true, caption = true, fresh = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; showAuthor?: boolean; caption?: boolean }) {
   const pin = item.pin;
   if (!pin) return null;
   const body = pin.body;
@@ -256,7 +261,7 @@ export function BoardPinView({ item, page, showAuthor = true, fresh = false }: {
           <AuthorMark author={author} fresh={fresh}/>{author?.kind === 'agent' && name !== 'Unknown agent' && name}
         </span>
       )}
-      {pin.says && <span class="board-caption">{pin.says}</span>}
+      {caption && pin.says && <span class="board-caption">{pin.says}</span>}
     </>
   );
 }

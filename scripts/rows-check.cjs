@@ -55,7 +55,8 @@ async function check(browser, url) {
       () => document.querySelectorAll('.part-card .part-stage svg[aria-label*="yes"]').length === 5,
     );
     await page.getByRole('button', { name: 'List', exact: true }).click();
-    const rows = page.locator('.part-list tbody tr');
+    // The parts' rows of the outline; the open points row above them and opened rows are not parts.
+    const rows = page.locator('.part-list tbody tr:has([data-outline=part])');
     assert.equal(await rows.count(), 5);
     const ordered = () => rows.locator('td:first-child').allTextContents();
     const az = [...names].sort(new Intl.Collator('en', { numeric: true }).compare);
@@ -89,7 +90,8 @@ async function check(browser, url) {
     assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });
     assert.match(await timer.locator('svg[aria-label]').getAttribute('aria-label'), /tested no, building yes, built no/);
-    await timer.locator('[data-column=Open]').click();
+    // A press selects a part's row; a double press opens its part view.
+    await timer.locator('[data-column=Open]').dblclick();
     await page.locator('.part-heading .part-stage').waitFor();
     const chip = page.locator('.board-task-chip');
     for (const width of [360, 768, 1280]) {

@@ -607,3 +607,20 @@
 /* Handbook 3.7: on the purpose card each label shares the baseline of its value. */
 .card-lines .vision-line { align-items: baseline; }
 .card-lines .vision-label { padding-block-start: 0; }
+
+/* Outline: the momentary mark */
+/* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
+.project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
+/* The card clips its own content, so the ring stands on the card's holder; an agent's arrival there draws its own. */
+.board-thing.board-marked:not(:has(> .tool-place))::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--sp1));
+  border: 1px solid var(--accent);
+  border-radius: calc(var(--r3) + var(--sp1));
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked:not(:has(> .tool-place))::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
+}
+@keyframes board-marked { 0%, 45% { opacity: 1; } to { opacity: 0; } }

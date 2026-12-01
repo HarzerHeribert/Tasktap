@@ -95,7 +95,8 @@ async function check() {
       await wait(`!!document.querySelector(${selector}).ariaSort`);
     }
     await ask(
-      "([...document.querySelectorAll('.part-list td button')].find(b=>b.textContent==='Core').click(), true)",
+      // A press selects a part's row in the outline; a double press opens its part view.
+      "([...document.querySelectorAll('.part-list td button')].find(b=>b.textContent==='Core').closest('tr').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})), true)",
     );
     await wait("!!document.querySelector('.part-heading .part-stage')");
     await ask("document.querySelector('[data-tool=challenge]').click()");

@@ -153,7 +153,10 @@ test('the window, guide and overview use the same names for plan work', () => {
     assert.ok(words(guide).includes(name), name);
     assert.ok(readme.includes(name), name);
   }
-  assert.ok(words(guide).includes('Sketched, Drawn, Tested, Building and Built'), 'the five stage words');
+  // “Same page”: the window draws no stage ladder; a part opens as a canvas of boards, Open beside brings the plan next
+  // to the terminal, and the Rules view lists the rules with their grounds.
+  for (const name of ['a canvas of boards', 'Open beside', 'No ground']) assert.ok(words(guide).includes(name), name);
+  assert.doesNotMatch(words(guide), /Sketched, Drawn, Tested, Building and Built|Next picture|Draw answer|Tested stroke/);
   assert.doesNotMatch(words(guide) + readme, /\b(?:Try it|Just do it|Do it and note it|Show first|Not handling|Cleared first|Pieces to reuse|in Looks|lines taken|Sketched, Agreed)\b/);
 });
 

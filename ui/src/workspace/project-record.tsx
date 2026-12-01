@@ -171,8 +171,8 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     const who = speaker(line.who);
     const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
     const words = who + ' ' + actionText(line, planFor(project).page) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
-    const author = line.who === 'helper' ? {kind:'helper' as const}
-      : line.who === 'you' || line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
+    const author = line.who === 'helper' ? {kind:'helper' as const} : line.who === 'you' ? {kind:'person' as const}
+      : line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
     const undoable = !!line.blocks?.length;
     return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined}>
       <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}

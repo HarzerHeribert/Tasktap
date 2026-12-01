@@ -6,7 +6,7 @@ import type { ComponentChildren } from 'preact';
 import type { BoardItem, CanvasBoard, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
 import { Diagram } from '../draw/diagram.tsx';
 import { Drawing } from '../drawings/index.tsx';
-import { AuthorMark, authorName } from './authored.tsx';
+import { AuthorMark, authorName, knownWriter } from './authored.tsx';
 import { foretell } from './outcome.tsx';
 import { entryOf } from './board-pin.tsx';
 import { FlowPicture } from './part-sections.tsx';
@@ -218,7 +218,7 @@ export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
       style={{ left: at.x + 'px', top: at.y + 'px' }} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
       <div class="canvas-entry-head">
         <span class="canvas-entry-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}</span>
-        <span class="canvas-entry-by"><AuthorMark author={entry.author} fresh={fresh} />{authorName(entry.author)}</span>
+        {knownWriter(entry.author) && <span class="canvas-entry-by"><AuthorMark author={entry.author} fresh={fresh} />{authorName(entry.author)}</span>}
         {fresh && <em class="canvas-new">new</em>}
       </div>
       <p class="canvas-entry-sentence">{entry.sentence}</p>

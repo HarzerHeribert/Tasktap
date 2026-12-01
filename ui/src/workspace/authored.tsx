@@ -14,9 +14,18 @@ export function authorName(author?: PlanAuthor | null) {
   return author.kind === 'agent' ? (author.agent?.trim() ? agentName(author.agent) : 'Unknown agent') : author.kind === 'helper' ? 'Helper' : 'You';
 }
 
-/** The writer’s mark carries the visit state. Older entries without credit carry the unknown writer’s dot. */
+/** A writer the plan names: the person, the helper, or an agent with a name. An entry written before writers were
+ *  recorded, or by an outside writer that gave none, has no known writer. */
+export function knownWriter(author?: PlanAuthor | null): author is PlanAuthor {
+  if (!author) return false;
+  if (author.kind !== 'agent') return true;
+  const id = author.agent?.trim().toLowerCase();
+  return !!id && id !== 'external' && id !== 'unknown';
+}
+/** The writer’s mark carries the visit state. A writer the plan does not know has no mark and no name: the column
+ *  stays empty rather than holding a dot or an invented writer (marks, not dots). */
 export function AuthorMark({ author, fresh = false }: { author?: PlanAuthor | null; fresh?: boolean }) {
-  if (author?.kind === 'person') return null;
+  if (author?.kind === 'person' || !knownWriter(author)) return null;
   const name = authorName(author);
   const label = 'Written by ' + name + (fresh ? ', new since your last visit' : ', seen');
   return <span class="author-mark" data-new={fresh || undefined} title={label} role="img" aria-label={label}>

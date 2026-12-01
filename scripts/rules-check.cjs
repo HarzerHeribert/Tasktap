@@ -144,6 +144,8 @@ async function checkRules(browser, url) {
     await was.waitFor({ state: 'attached' });
     const height = (await row(RULES.proof).boundingBox()).height;
     assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'hidden');
+    // The key came in beside Add to my message, where the pointer may already rest: the pointer comes onto it.
+    await page.mouse.move(2, 2);
     await undo.hover();
     assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'visible', 'the earlier sentence does not stand in place on hover');
     assert.equal(await text(was), 'The notarised bundle stays under 10 MB.');

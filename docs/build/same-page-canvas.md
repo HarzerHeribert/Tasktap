@@ -68,7 +68,8 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
   `showOnBoard(project, key, { reading })` finds the canvas `key` lives on (`scopeOfKey`), switches the Project pane
   to that part's canvas, frames the board, title, caption or docked row that shows it (`pointHolder`), selects `key`
   and opens an entry's panel; with `reading`, the place is framed at 100 % or the largest zoom at which it fits, and a
-  refit after a measurement keeps that size.
+  refit after a measurement keeps that size. A place shown without a glide wears its ring from the moment its board
+  selects it (`ringSelected`).
 - **Selection.** `enterCanvas(project, scope)` in `board-selection.ts`: going into a part or out of it starts the
   selection empty; a part's Canvas and List, like the project's Board and List, share theirs. `selectionBrief` names a
   canvas board, a point and a scoped pin for the task field's chip, with the reference line
@@ -126,3 +127,43 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
   (`z-join-native`, `zp-live-native`, `native-flat-check`) were not run.
 - The real service's `canvases` drive everything; the page fixture (`scripts/part-canvas-fixture.cjs`) imitates its
   shapes from `docs/build/same-page.md`.
+
+## Outside my files
+
+- `ui/package.json`: `src/draw/draw.test.ts` in the `check` script.
+- `ui/src/workspace/connection-edit.ts`: `useConnectionEdit(…, scope)` writes a tie drawn by hand with its canvas's scope.
+- `ui/src/workspace/build-order.ts`: `boardOf` from `board-scope.ts` instead of `plan-reader.ts`, so that
+  `vision-build-check` can import it in node again (the groundwork's import pulled in the page and failed there).
+- `ui/src/workspace/project.tsx` outside the view switch: the visit acknowledges the part's scoped items too (one
+  line), and `usePlanTool` turns a part to its List (one line).
+- `ui/src/workspace/challenges.tsx` (no package owns it): the answer field and its keys are gone.
+- `scripts/ci-pages.sh` (`both part-canvas-check` in the workspace lane) and `scripts/workflows-test.rb` (the same
+  check in its list).
+- Checks of other rounds, rewritten to this design: `challenge-check`, `plan-control-check`, `part-view-check`,
+  `tools-check`, `project-picture-check`, `project-start-check`, `project-surface-check`, `project-registry-check`,
+  `packages-check`, `surface-shots`; new helper `scripts/part-list.cjs`.
+
+## Photographs
+
+`node scripts/part-canvas-check.cjs` and `node scripts/part-canvas-check.cjs --webkit` write them, 1440 by 900 at
+device scale 2 (the last at 560 by 900): `1-canvas-fitted`, `2-backend` (against target 3), `3-flow-playing`,
+`4-board-dragged`, `5-badge-open`, `6-title-placed`, `7-text-open`, `8-list`, `9-narrow-560`, each `-chromium` and
+`-webkit`, in `output/same-page/canvas/`.
+
+## Verification
+
+- `cd ui && npm run check` (types and 95 unit tests, the diagram's six among them) and `npm run build`: exit 0.
+- `node --check` on every `scripts/*.cjs`, `ruby scripts/workflows-test.rb`: exit 0.
+- `scripts/ci-pages.sh workspace-pages` (with `part-canvas-check` in both engines), `layout` and `integration false`
+  (with the service built by `scripts/fixture-core.cjs`): exit 0 on the final code. During the work `entries-check
+  --webkit` failed once inside the integration group (a framed card at 360 px) and passed alone, and `outline-check`
+  failed one run in three on a race between its ring and the selection, which the last commit removes (four runs in a
+  row pass since).
+
+## Waits
+
+- The chip in the task field inside a part (package 3's composer block) is not wired; the check proves the selection
+  (`__board.selection`), not the chip.
+- The page fixture imitates the service's `canvases`; no check opens a canvas drawn from a real service's plan.
+- Diagram pins and the last layout live on this device only; the service has no field to share them.
+- The 50 ms layout cache has no test of its own in the window.

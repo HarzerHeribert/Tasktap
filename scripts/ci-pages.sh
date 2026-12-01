@@ -3,6 +3,8 @@
 # Run a single named lane at a desk, or the same group used by the workflow.
 set -euo pipefail
 out="${RUNNER_TEMP:?}/pages"
+# Every page check names a size observer that resizes what it observes (scripts/ro-guard.cjs).
+export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--require $(cd "$(dirname "$0")" && pwd)/ro-guard.cjs"
 mkdir -p "$out"
 check() { node "scripts/$1.cjs" "${@:2}"; }
 both() { check "$@"; check "$@" --webkit; }

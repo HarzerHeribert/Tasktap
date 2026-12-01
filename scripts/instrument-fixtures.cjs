@@ -106,6 +106,21 @@ const screens = {
     '',
     `${dim('>')} `,
   ].join('\n'),
+  // “Same page”: Codex writing the cue sheet's plan before it builds.
+  codex: [
+    `${bold('>_ OpenAI Codex')} ${dim('(v0.169.0)')}`,
+    `${dim('directory: ~/projects/cuegrid')}`,
+    '',
+    `${dim('›')} ${bold('Export the cue sheet as PDF')}`,
+    '',
+    `${dim('•')} Ran tasktap project step "Paginate by scene" --at "Cue sheet export"`,
+    `${dim('•')} Ran tasktap project step "Print 28 cues to a page" --at "Cue sheet export"`,
+    `${dim('•')} Ran tasktap project component "Clock sync" --at "Stage clock"`,
+    '',
+    '• I put the export in Cue sheet export, and the clock sync in Stage clock.',
+    '',
+    `${dim('›')} `,
+  ].join('\n'),
   trust: [
     `${orange('✻')} ${bold('Claude Code')} ${dim('v2.1.326')}`,
     '',
@@ -209,7 +224,7 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
   const workdir = (files, insertions, deletions) => ({ path: '/Users/example/Library/Application Support/Tasktap/worktrees/cuegrid-export-pdf', branch: 'tasktap/cuegrid-export-pdf',
     destination: 'main', base: '4f2a91c', left_out: false, changes: 'pending', files, insertions, deletions });
 
-  const busy = name === 'busy' || name === 'workspace', normal = name === 'normal', quiet = name === 'quiet';
+  const busy = name === 'busy' || name === 'workspace', normal = name === 'normal', quiet = name === 'quiet', beside = name === 'beside';
   const longPrompt = 'The export test reads the real clock, so a run that crosses midnight in UTC names the file for the next day. Should I freeze time in the test fixture, retry the assertion up to three times, or pass the date into the exporter so the test can choose it?';
   if (busy) {
     // A question with answers on keys is Claude Code's here: Codex's own questions are answered in its terminal
@@ -218,7 +233,8 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
       ask: { prompt: longPrompt, choices: ['Freeze the clock in the fixture', 'Retry the assertion up to 3 times', 'Pass the date into the exporter'] }, askAge: 2 });
     run('v1', { p: 'ledger', text: 'Retire the v1 import route', age: 12, ask: { prompt: 'Two clients still call v1. Remove it now, or keep it behind a flag for one release?', kind: 'confirm' }, askAge: 9 });
   }
-  if (busy || normal) run('timer', { p: 'cuegrid', text: 'Make the rehearsal timer readable on mobile', age: 6, screen: 'timer', activity: ['Read src/rehearsal/Timer.tsx', 'Checking the layout at 390 px'] });
+  if (beside) run('cues', { p: 'cuegrid', agent: 'codex', text: 'Export the cue sheet as PDF', age: 8, idle: true, screen: 'codex', activity: ['Wrote the export plan'] });
+  if (busy || normal || beside) run('timer', { p: 'cuegrid', text: 'Make the rehearsal timer readable on mobile', age: 6, screen: 'timer', activity: ['Read src/rehearsal/Timer.tsx', 'Checking the layout at 390 px'] });
   if (busy) {
     run('search', { p: 'fieldnotes', agent: 'codex', text: 'Add search to the notes list', age: 3, activity: ['Writing the index query'] });
     run('csv', { p: 'ledger', text: 'Accept CSV as well as JSON on import', age: 11, activity: ['Running the importer tests, 41 of 58'] });
@@ -247,7 +263,10 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
   const layouts = [];
   if (!first) {
     const pane = (id, tabs, active) => ({ id, tabs: tabs.filter(Boolean), active: active ?? tabs.filter(Boolean)[0] });
-    const tree = busy || normal ? {
+    const tree = beside ? {
+      // “Same page”: two agents of one project, one above the other, and the shells behind the first.
+      id: 's1', axis: 'y', ratio: 50, first: pane('pa', [T.timer.tid, T.zsh.tid, T.devsrv.tid], T.timer.tid), second: pane('pb', [T.cues.tid]),
+    } : busy || normal ? {
       id: 's1', axis: 'x', ratio: 55,
       first: pane('pa', [T.timer?.tid, T.pdf?.tid], T.timer?.tid),
       second: { id: 's2', axis: 'y', ratio: 52, first: pane('pb', [T.zsh.tid, T.devsrv.tid]), second: pane('pc', [T.export?.tid ?? T.pdf.tid]) },
@@ -269,8 +288,56 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
     glance: { rev: 44, working, needs_you: needs, done: thoughts.filter((t) => t.status === 'done' && !t.read).length, failed: thoughts.filter((t) => t.status === 'failed' && !t.read).length, question: questions[0]?.id ?? null, retiring: false },
     // The paths its terminals print that exist, as the host would say: what each really is.
     files: Object.fromEntries(['src/rehearsal/Timer.tsx', 'src/rehearsal/timer.css', 'notes/rehearsal-05.md', 'src/export/pdf.ts', 'src/menu.ts'].map((p) => [p, `/Users/example/projects/cuegrid/${p}`])),
+    ...(beside ? { projectPlan: besidePlan(P.cuegrid, T) } : {}),
     screens: scr, diffs: T.pdf ? { [T.pdf.t.id]: diff } : {}, ids: { projects: P, ...Object.fromEntries(Object.entries(T).map(([k, v]) => [k, { thought: v.t?.id, session: v.sid, terminal: v.tid }])) },
   };
+}
+
+// ——— “Same page”: what two agents put into the plan ———
+
+/** The plan of cuegrid as the service's page has it, with what the two agents of `scene('beside')` put there that
+ *  this device has not seen: Claude Code three things, one rule and one assumption in Rehearsal timer; Codex three
+ *  things in Cue sheet export and Stage clock. `unseen` names each entry's writer; `puts` follows from it
+ *  (`putsOf`). */
+function besidePlan(project, T) {
+  const el = (key, name, text, body) => ({ element: { key, name, text, body, pictures: [] }, agreement: 'unagreed' });
+  const items = [
+    el('purpose', 'cuegrid', 'Cue sheets and a rehearsal timer for stage managers.', { kind: 'purpose' }),
+    el('part/timer', 'Rehearsal timer', 'The rehearsal timer counts a scene down and reads from across the room.', { kind: 'part' }),
+    el('part/export', 'Cue sheet export', 'The cue sheet leaves as a PDF that prints scene by scene.', { kind: 'part' }),
+    el('part/clock', 'Stage clock', 'The stage clock gives every device in the room the same time.', { kind: 'part' }),
+    el('states/timer/running', 'Running', 'The digits count down at full brightness.', { kind: 'state', part: 'part/timer' }),
+    el('states/timer/paused', 'Paused', 'The digits hold and dim until the scene goes on.', { kind: 'state', part: 'part/timer' }),
+    el('flow/timer/start', 'Start the scene', 'Space starts the countdown of the scene in front.', { kind: 'step', part: 'part/timer' }),
+    el('decided/timer-width', 'The digits keep one width', 'The digits keep one width, so that nothing moves while the timer runs.',
+      { kind: 'decision', at: 'part/timer', ground: { kind: 'said', words: 'so make them fit on one line, and keep the keyboard shortcuts working' } }),
+    el('assumed/timer-font', 'The font has tabular figures', 'The font the timer uses has tabular figures.', { kind: 'assumption', at: 'part/timer' }),
+    el('flow/export/paginate', 'Paginate by scene', 'Every scene starts on a page of its own.', { kind: 'step', part: 'part/export' }),
+    el('flow/export/print', 'Print 28 cues to a page', 'A page holds 28 cues in the order of the show.', { kind: 'step', part: 'part/export' }),
+    el('component/clock/sync', 'Clock sync', 'Clock sync asks the stage manager\'s device for the time once a minute.', { kind: 'component', part: 'part/clock' }),
+  ];
+  const card = (key, x) => ({ key, x, y: 0, part: null, pin: null });
+  // Newest first, as the service lists them; each with its writer, its part and what it counts as.
+  const writes = [
+    ['assumed/timer-font', T.timer, 'part/timer', 'assumptions'], ['decided/timer-width', T.timer, 'part/timer', 'rules'],
+    ['states/timer/running', T.timer, 'part/timer', 'things'], ['states/timer/paused', T.timer, 'part/timer', 'things'], ['flow/timer/start', T.timer, 'part/timer', 'things'],
+    ['flow/export/print', T.cues, 'part/export', 'things'], ['flow/export/paginate', T.cues, 'part/export', 'things'], ['component/clock/sync', T.cues, 'part/clock', 'things'],
+  ].map(([at, t, part, counts], i) => ({ at, record: 'record-' + (900 - i), session: t.sid, terminal: t.tid, agent: t.t.agent, part, counts }));
+  return { project_id: project, rev: 40, items, board: [card('part/timer', 0), card('part/export', 440), card('part/clock', 880)], challenges: [],
+    unseen: writes.map(({ at, record, session }) => ({ at, record, session })), puts: putsFrom(writes), working: {}, canvases: [], next: null, writes };
+}
+/** The page's `puts` from the unseen writes, newest first: per session its parts, the part of its newest write first. */
+function putsFrom(writes) {
+  const out = [];
+  for (const w of writes) {
+    let s = out.find((p) => p.session === w.session);
+    if (!s) out.push((s = { session: w.session, terminal: w.terminal, agent: w.agent, parts: [] }));
+    let p = s.parts.find((q) => q.part === w.part);
+    if (!p) s.parts.push((p = { part: w.part, things: 0, rules: 0, assumptions: 0, keys: [] }));
+    p[w.counts]++;
+    if (p.keys.length < 3) p.keys.push(w.at);
+  }
+  return out;
 }
 
 // ——— A thought on its way, and voice (the routing and speech flows) ———
@@ -416,4 +483,4 @@ const CHART = `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="260" 
 <text x="195" y="196" text-anchor="middle" font-family="system-ui" font-size="15" fill="#a3a4aa">Next cue: lights down, stage left</text>
 <rect x="16" y="222" width="358" height="4" rx="2" fill="#33343a"/><rect x="16" y="222" width="212" height="4" rx="2" fill="#eab676"/></svg>`;
 
-module.exports = { scene, screens, flow, SAID, BRIEF };
+module.exports = { scene, screens, flow, SAID, BRIEF, putsFrom };

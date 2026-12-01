@@ -10,7 +10,7 @@ import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PrefPatch, Shortcut } from '../../../core/proto/protocol.ts';
 import { heldNow, isModifier, keyName, pressed, recorder } from '../keys.ts';
-import { nextFrame } from '../frame.ts';
+import { nextFrame, sizeObserver } from '../frame.ts';
 import { usePicker } from '../picker.ts';
 import { I, Key } from '../ui.tsx';
 import './form.css';
@@ -111,7 +111,7 @@ export function Choice<T extends string | number | boolean>({ name, value, all, 
     };
     // The width the choices are given and the chip that replaces them change what the observed cell holds: both are
     // written in the next frame.
-    const fitted = nextFrame(fit), watch = new ResizeObserver(fitted);
+    const fitted = nextFrame(fit), watch = sizeObserver(fitted);
     watch.observe(cell);
     watch.observe(row);
     fit();

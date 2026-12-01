@@ -1,3 +1,4 @@
+import { sizeObserver } from '../frame.ts';
 import { Failed } from '../signs/index.tsx';
 import { dragWords } from './board-drag.ts';
 import { Pointer } from './pointer.tsx';
@@ -110,7 +111,7 @@ export function Deck({ project }: { project: string }) {
     // narrows and change the very height we observed. Finish this layout pass
     // before applying the new geometry. Timers also run in a covered window.
     let pending = 0;
-    const observer = new ResizeObserver(() => {
+    const observer = sizeObserver(() => {
       clearTimeout(pending);
       pending = window.setTimeout(measure, 0);
     });

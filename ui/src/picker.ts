@@ -1,7 +1,7 @@
 // “Twelve rules of craft”, Origin and Timing. A picker grows from its key,
 // stays on the chosen side while filtering, and scrolls within the free room.
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { nextFrame } from './frame.ts';
+import { nextFrame, sizeObserver } from './frame.ts';
 import { motionAllowed, timing, token } from './motion/timing.ts';
 
 export const topPicker = () => [...document.querySelectorAll<HTMLElement>('[data-picker]:popover-open:not([inert])')].at(-1);
@@ -107,7 +107,7 @@ export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, cl
       const node = e.target as Node;
       if (topPicker() === menu && !menu.contains(node) && !key.contains(node)) handler.current(false);
     };
-    const placed = nextFrame(position), observer = new ResizeObserver(placed);
+    const placed = nextFrame(position), observer = sizeObserver(placed);
     observer.observe(key); observer.observe(menu); if (pane) observer.observe(pane);
     window.addEventListener('resize',resize);
     document.addEventListener('scroll',scroll,true);

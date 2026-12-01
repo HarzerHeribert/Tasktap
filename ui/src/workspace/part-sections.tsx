@@ -1,4 +1,4 @@
-import { nextFrame } from '../frame.ts';
+import { nextFrame, sizeObserver } from '../frame.ts';
 import { DeliveryRings } from './delivery.tsx';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
@@ -48,7 +48,7 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
     const measure = () => setColumns(getComputedStyle(grid).gridTemplateColumns.split(' ').length);
     measure();
     // The columns are drawn from the next frame: a write during the delivery could resize what is observed.
-    const measured = nextFrame(measure), observer = new ResizeObserver(measured);
+    const measured = nextFrame(measure), observer = sizeObserver(measured);
     observer.observe(ruler);
     return () => (observer.disconnect(), measured.cancel());
   }, []);

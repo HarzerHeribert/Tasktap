@@ -1,3 +1,4 @@
+import { sizeObserver } from '../frame.ts';
 import { LiveMarks } from './live-work.tsx';
 import { ChallengeCount } from '../signs/index.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -536,7 +537,7 @@ export function ProjectBoard(props: Props) {
     // label can change the same card while the camera is framing the board.
     let frame = 0;
     const sized = new Set<HTMLElement>();
-    const obs = new ResizeObserver((entries) => {
+    const obs = sizeObserver((entries) => {
       for (const e of entries) sized.add(e.target as HTMLElement);
       if (frame) return;
       frame = requestAnimationFrame(() => {

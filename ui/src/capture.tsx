@@ -1,3 +1,4 @@
+import { sizeObserver } from './frame.ts';
 import { usePicker } from './picker.ts';
 import { dropReference, referenceOver } from './workspace/board-drag.ts';
 import { Failed as Failure, Loading, Refused } from './signs/index.tsx';
@@ -338,7 +339,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   useLayoutEffect(() => {
     if (sizesField) return;
     let frame = 0;
-    const watch = new ResizeObserver(([e]) => {
+    const watch = sizeObserver(([e]) => {
       const width = e!.contentRect.width;
       if (width === fitted.current.width) return;
       cancelAnimationFrame(frame);

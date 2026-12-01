@@ -5,6 +5,7 @@
 // the process agree at every byte; the page only asks for a size (terminal.resize).
 import type { Mark, StartTerminal } from '../../../core/proto/protocol.ts';
 import { FitAddon } from '@xterm/addon-fit';
+import { sizeObserver } from '../frame.ts';
 import { SearchAddon } from '@xterm/addon-search';
 import { type ILink, Terminal } from '@xterm/xterm';
 import type { Stream } from '../client.ts';
@@ -158,7 +159,7 @@ export class Engine {
       clearTimeout(this.scrollTimer);
       this.scrollTimer = window.setTimeout(() => this.element.classList.remove('scrolling'), 500);
     });
-    new ResizeObserver(() => queueFit(this)).observe(viewport);
+    sizeObserver(() => queueFit(this)).observe(viewport);
     this.tip.className = 'term-link';
     this.tip.hidden = true;
     this.element.append(this.tip);

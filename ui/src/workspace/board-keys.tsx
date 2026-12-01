@@ -5,6 +5,7 @@
 // over the board's lower edge until the next action works. Each control shows its shortcut.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { sizeObserver } from '../frame.ts';
 import { duration } from '../motion/timing.ts';
 import { redraw } from '../page.ts';
 import { ZOOM } from './board-view.ts';
@@ -147,7 +148,7 @@ export function SelectionKeys({ keys, label, children, hidden }: {
       ground.style.transform = 'translate(' + Math.round(x + board.scrollLeft) + 'px,' + Math.round(y + board.scrollTop) + 'px)';
     };
     place();
-    const resize = new ResizeObserver(place);
+    const resize = sizeObserver(place);
     resize.observe(board);
     resize.observe(ground);
     board.addEventListener('boardview', place);

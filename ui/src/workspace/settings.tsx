@@ -1,4 +1,4 @@
-import { nextFrame } from '../frame.ts';
+import { nextFrame, sizeObserver } from '../frame.ts';
 import { Failed, Loading } from '../signs/index.tsx';
 // Settings: one sheet, its sections listed at its left, one section shown at a time, each on its numbered key. The
 // sections are what a person comes here to do, the most frequent and the most consequential first: what happens to a
@@ -307,7 +307,7 @@ export function Settings({ at: requested }: { at: Section }) {
     };
     // Turning the list sideways redraws the open section, which can resize elements it holds that are observed too: it
     // is written in the next frame.
-    const synced = nextFrame(sync), observer = new ResizeObserver(synced);
+    const synced = nextFrame(sync), observer = sizeObserver(synced);
     observer.observe(el);
     sync();
     return () => (observer.disconnect(), synced.cancel());

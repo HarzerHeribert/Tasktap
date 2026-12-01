@@ -1,3 +1,4 @@
+import { sizeObserver } from '../frame.ts';
 import { duration } from './timing.ts';
 // The motion: the lab's styles drawn live into the views of a page, with one WebGL 2 context for all of them. A view
 // is an element the engine fills with a canvas, told what to show: a drawing, a state, how many
@@ -323,7 +324,7 @@ export class View {
 
   constructor(el: HTMLElement) {
     this.el = el;
-    const resize = new ResizeObserver(([e]) => {
+    const resize = sizeObserver(([e]) => {
       const b = e!.contentRect;
       this.css = [b.width, b.height];
       const [mw, mh] = this.o.min ?? MIN;

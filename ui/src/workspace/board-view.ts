@@ -1,6 +1,7 @@
 // Only the board plane moves during wheel and native WebKit gesture events.
 // Layout and card rendering stay outside the pointer's hot path.
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { afterDelivery, sizeObserver } from '../frame.ts';
 
 export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -26,6 +27,18 @@ export function useBoardView(project: string) {
   const camera = useRef({ x: 0, y: 0, z: 1 });
   const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
   const detailZoom = useRef<number | undefined>(undefined);
+  // The keys, labels and zoom control that follow the camera hear of it through these events. Their listeners write
+  // layout and redraw, so when the port observer below refits the camera during a size delivery, the events wait for
+  // the delivery's end (frame.ts); the camera itself, a transform, moves at once.
+  const zoomed = useRef(false);
+  const announced = useRef<(() => void) | undefined>(undefined);
+  announced.current ??= afterDelivery(() => {
+    if (zoomed.current) {
+      zoomed.current = false;
+      plane.current?.dispatchEvent(new Event('boardzoom'));
+    }
+    port.current?.dispatchEvent(new Event('boardview'));
+  });
   const draw = (fitted = false) => {
     const { x, y, z } = camera.current;
     const el = plane.current;
@@ -47,10 +60,10 @@ export function useBoardView(project: string) {
       ) {
         detailZoom.current = z;
         el.style.setProperty('--connection-scale', String(1 / z));
-        el.dispatchEvent(new Event('boardzoom'));
+        zoomed.current = true;
       }
     }
-    port.current!.dispatchEvent(new Event('boardview'));
+    announced.current!();
     port.current!.style.setProperty('--grid-origin', x + 'px ' + y + 'px');
     const spacing = 24 * z * Math.pow(2, -Math.round(Math.log2(z)));
     port.current!.style.setProperty('--grid-size', spacing + 'px');
@@ -148,7 +161,7 @@ export function useBoardView(project: string) {
     };
     let width = el.clientWidth,
       height = el.clientHeight;
-    const resize = new ResizeObserver(() => {
+    const resize = sizeObserver(() => {
       if (el.clientWidth !== width || el.clientHeight !== height) {
         width = el.clientWidth;
         height = el.clientHeight;

@@ -4,7 +4,7 @@
 import { discardChanges } from '../changes.tsx';
 import { past } from './past.ts';
 import { roleAgent } from './role-agents.ts';
-import type { Runs, Session, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
+import type { Runs, Session, SessionPuts, StartTerminal, Thought } from '../../../core/proto/protocol.ts';
 import { cap, type DrawIntent } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { agentName, call, endedSays, fail, focus, openQuestions, page, pref, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
@@ -13,6 +13,8 @@ import { blankPad, padFor } from './pad-store.ts';
 import { answersPad, drawRoute, rememberRoute } from './draw-route.ts';
 import { placedFile } from './picture-data.ts';
 import { planFor } from './plan-reader.ts';
+import { showOnBoard } from './board-view.ts';
+import { selectBoard } from './board-selection.ts';
 import { snap } from './appearance.ts';
 import * as L from './layout.ts';
 import { currentLook, engine, engines } from './terminal.ts';
@@ -180,6 +182,7 @@ export function setLayout(project: string, l: L.Layout, store = true) {
   if (active && active !== L.PROJECT && active !== L.DRAW && !active.startsWith('result:') && !records.previews.has(active)) lastTerminal.set(project, active);
   if (l === layouts.get(project)) return;
   layouts.set(project, l);
+  pairing(project);
   redraw();
   if (!store || project === LOOSE) return;
   clearTimeout(writes.get(project));
@@ -460,6 +463,96 @@ export function switchProject(project: string) {
   }
   setLayout(project, L.open(layout(project), L.PROJECT));
   requestAnimationFrame(() => focus('.tab[data-id="project"]'));
+}
+
+// ——— “Same page”: Project beside a terminal ———
+
+/** What Open beside paired: a terminal, the pane it stands in, and the pane at its right that Project took. Made only
+ *  by Open beside, never guessed from where panes stand; kept for as long as this window runs. */
+type Pairing = { terminal: string; home: string; plan: string };
+const pairings = new Map<string, Pairing>();
+/** The pairing of a project while it holds: it ends when either pane closes or Project moves, out of its pane or out
+ *  into a window of its own. */
+function pairing(project: string): Pairing | undefined {
+  const p = pairings.get(project);
+  if (!p) return;
+  const l = layout(project);
+  if (!ui.plansOut.has(project) && L.paneOf(l, L.PROJECT)?.id === p.plan && L.paneOf(l, p.terminal)?.id === p.home) return p;
+  pairings.delete(project);
+}
+/** A terminal's agent session while it runs; a shell and an agent that ended have none. */
+const agentIn = (terminal: string) => {
+  const s = sessionOf(terminal);
+  return s && s.state !== 'ended' ? s : undefined;
+};
+/** The terminal the Project pane is paired with and its agent session, while both panes are open. */
+export function besideOf(project: string): { terminal: string; session: string } | undefined {
+  const p = pairing(project), s = p && agentIn(p.terminal);
+  return p && s ? { terminal: p.terminal, session: s.id } : undefined;
+}
+/** The session of the terminal the Project pane is paired with, or nothing. */
+export const besideSession = (project: string) => besideOf(project)?.session;
+
+/** The part each session last wrote to, as this window saw it on a page. */
+const wroteLast = new Map<string, string | null>();
+/** What the session in `terminal` put into the plan that this device has not seen, newest part first. */
+export function putsOf(project: string, terminal: string): SessionPuts | undefined {
+  const s = sessionOf(terminal);
+  const puts = planFor(project).page?.puts?.find((p) => p.terminal === terminal || (!!s && p.session === s.id));
+  if (!puts?.parts.length) return;
+  wroteLast.set(puts.session, puts.parts[0]!.part);
+  return puts.parts.some((p) => p.things + p.rules + p.assumptions > 0) ? puts : undefined;
+}
+/** The part a session last wrote to: the newest of its unseen entries, the part it works in now, or the last one
+ *  this window saw it write to. */
+function lastPart(project: string, session: string): string | null | undefined {
+  const working = Object.entries(planFor(project).page?.working ?? {}).find(([, agents]) => agents?.some((a) => a.session === session))?.[0];
+  return working ?? wroteLast.get(session);
+}
+/** Project at what a terminal's agent put there: the newest of its unseen entries, else the part it last wrote to, else
+ *  the board. `key` names an entry; `part` the part to open. */
+export type BesideAt = { key?: string; part?: string | null };
+export function besideAt(project: string, terminal: string | undefined): BesideAt {
+  if (!terminal) return {};
+  const first = putsOf(project, terminal)?.parts[0];
+  if (first) return { key: first.keys[0], part: first.part };
+  const s = agentIn(terminal);
+  return { part: s ? lastPart(project, s.id) : undefined };
+}
+/** Shows `at` in the Project of this page: the part opens, and the camera comes to the entry at reading size. */
+export function showBeside(project: string, at: BesideAt) {
+  const reader = planFor(project);
+  // Going into a part starts with nothing selected there.
+  selectBoard(project, []);
+  reader.review = at.part ?? undefined;
+  reader.boardPoint = undefined;
+  // showOnBoard frames the entry in its own scope; `reading` frames it at reading size (board-view.ts).
+  if (at.key) (showOnBoard as (project: string, key: string, how?: { reading?: true }) => void)(project, at.key, { reading: true });
+  redraw();
+}
+
+/** “Open beside” (`open-beside`): the project's one Project tab moves into a pane at the right of the terminal, taking
+ *  60 % of its width, and is paired with it while both stand there; if it already stands paired with this terminal,
+ *  that pane shows. Project opens at what the terminal's agent put there (`besideAt`). With the plan in its own window,
+ *  that window comes forward and shows it. The keyboard stays where the person was. Nothing waits for it. */
+export function openBeside(project: string, from?: string) {
+  if (!hasProjectTab(project) || planWindow || drawWindow) return;
+  const l = layout(project), held = pairing(project);
+  const terminal = from ?? held?.terminal ?? terminalTab(project);
+  const at = besideAt(project, terminal);
+  if (ui.plansOut.has(project))
+    return void call('host.window', { do: 'front', project, tab: 'project', at: 'beside:' + JSON.stringify({ project, ...at }) }).catch(fail);
+  if (!terminal || !L.paneOf(l, terminal)) return;
+  const inProject = current()?.projectTab;
+  if (held?.terminal === terminal) setLayout(project, { ...L.select(l, held.plan, L.PROJECT), selected: inProject ? held.plan : held.home });
+  else {
+    const next = L.besideTerminal(l, terminal);
+    setLayout(project, inProject ? { ...next, selected: L.paneOf(next, L.PROJECT)!.id } : next);
+    const now = layout(project), home = L.paneOf(now, terminal), plan = L.paneOf(now, L.PROJECT);
+    if (agentIn(terminal) && home && plan) pairings.set(project, { terminal, home: home.id, plan: plan.id });
+  }
+  showBeside(project, at);
+  if (!inProject) focusTerminal(terminal);
 }
 
 /** Keyboard to a terminal once it is on screen. */

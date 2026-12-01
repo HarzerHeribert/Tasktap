@@ -375,6 +375,25 @@ export function withProject(l: Layout, visible: boolean): Layout {
   return next;
 }
 
+/** “Same page”, Open beside: the terminal's share of its width once Project stands at its right. */
+export const BESIDE_RATIO = 40;
+/** Project leaves wherever it stands for a pane of its own at the right of `terminal`'s pane, taking 60 % of that
+ *  pane's width. The terminal's pane stays selected with the terminal in front, and focus mode ends so both show. */
+export function besideTerminal(l: Layout, terminal: string, id = freshId): Layout {
+  const home = paneOf(l, terminal);
+  if (!home) return l;
+  const out = split(select(l, home.id, terminal), home.id, 'x', PROJECT, false, id);
+  const plan = paneOf(out, PROJECT);
+  const walk = (n: Node | null): void => {
+    if (!n || isPane(n)) return;
+    if (n.second === plan) n.ratio = BESIDE_RATIO;
+    walk(n.first);
+    walk(n.second);
+  };
+  walk(out.tree);
+  return { ...out, selected: home.id, focus: false };
+}
+
 // “The picture panel”: Draw opens beside the source terminal, or joins its
 // tab row when narrow. Reopening a moved pad respects the person's arrangement.
 export const DRAW = 'draw';

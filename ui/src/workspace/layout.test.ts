@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   type Layout, background, beside, close, empty, geometry, move, normalize, open, paneOf, panes, ratioAt, reconcile, resize, select,
-  selectedPane, drawNeighbor, fitDraw, openDraw, placeWorkers, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus,
+  selectedPane, drawNeighbor, fitDraw, openDraw, placeWorkers, DRAW, PROJECT, withProject, split, tabs, textSize, toggleFocus, besideTerminal, BESIDE_RATIO,
 } from './layout.ts';
 
 /** Ids in order, so a test can name the panes and splits it makes. */
@@ -292,4 +292,26 @@ test('a worker selects its tab in the current narrow pane', () => {
   assert.equal(panes(after).length, 1);
   assert.deepEqual(selectedPane(after)?.tabs, [PROJECT, 'reviewer']);
   assert.equal(selectedPane(after)?.active, 'reviewer');
+});
+
+test('Open beside puts Project in a pane at the terminal\'s right, at 60 % of its width, wherever Project stood', () => {
+  const id = ids();
+  // Project in the terminal's own pane, behind the terminal.
+  let l = open(open(empty(), PROJECT, undefined, id), 'claude', undefined, id);
+  l = besideTerminal(l, 'claude', id);
+  assert.deepEqual(shape(l), ['x', BESIDE_RATIO, 'claude', PROJECT]);
+  assert.equal(selectedPane(l)?.active, 'claude');
+  assert.equal(l.focus, false);
+  const g = geometry(l, 1001, 600).panes;
+  assert.equal(g.get(paneOf(l, PROJECT)!.id)!.w, 600);
+  assert.equal(g.get(paneOf(l, 'claude')!.id)!.w, 400);
+  // Project beside one terminal moves to the second one: its old pane goes, the first terminal fills its place again.
+  l = split(l, paneOf(l, 'claude')!.id, 'y', 'codex', false, id);
+  l = besideTerminal(l, 'codex', id);
+  assert.deepEqual(shape(l), ['y', 50, 'claude', ['x', BESIDE_RATIO, 'codex', PROJECT]]);
+  assert.equal(selectedPane(l)?.active, 'codex');
+  // Focus mode ends, so that the terminal and Project both show; a terminal in no pane changes nothing.
+  const focused = besideTerminal(toggleFocus(l), 'claude', id);
+  assert.equal(focused.focus, false);
+  assert.equal(besideTerminal(l, 'gone', id), l);
 });

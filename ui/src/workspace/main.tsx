@@ -30,6 +30,7 @@ import { drawRoute } from './draw-route.ts';
 import { padFor } from './pad-store.ts';
 import { Draw } from './draw.tsx';
 import { planFor } from './plan-reader.ts';
+import { selectBoard } from './board-selection.ts';
 import { ProjectPage } from './project.tsx';
 import { CoreUpdate } from './core-update.tsx';
 import { EndingRows, endingAt } from './countdown.tsx';
@@ -46,9 +47,10 @@ import { burst, echo } from './measure.ts';
 import { choose, shown as menu } from './menu.ts';
 import {
   LOOSE, cue, agentName, answerKey, applyOut, askGlobalKeys, call, client, cancelEnding, closeTerminal, countdowns, finishEnding, closeTab, copy, core, current, details, dismiss, fail, focus, focusSession, heardWhere, layout, loadTerms, newTerminal, onRedraw,
-  open, openPad, serves, drawWindow, page, paste, planWindow, popOut, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, ui, where,
+  besideOf, open, openBeside, openPad, serves, drawWindow, page, paste, planWindow, popOut, showBeside, switchProject, pref, windowLabel, records, recordsFailed, recordsIn, redraw, reconcile, sessionOf, setLayout, settleFocus, show, showTerminals, watchHeld, textSize, textSizeBy, ui, where,
 } from './model.ts';
 import type { Where } from '../client.ts';
+import type { BesideAt } from './model.ts';
 import { SECTIONS, shown } from './settings.tsx';
 import { askUpdate, heard as updateSaid, waiting } from './update.tsx';
 import { Sheets } from './sheets.tsx';
@@ -105,6 +107,9 @@ export function command(id: string) {
       return reload();
     case 'project-tab':
       return c && switchProject(c.project);
+    // “Same page”: Project beside the terminal in front, at what its agent put there.
+    case 'open-beside':
+      return c && openBeside(c.project, c.id ?? (c.preview ? records.previews.get(c.preview)?.terminal_id : undefined));
     case 'preview':
       return swap();
     case 'find':
@@ -500,6 +505,11 @@ function arrive(at: string) {
     setLayout(project, L.open(layout(project), L.PROJECT));
     show(project);
   }
+  // “Same page”: Open beside, with the plan in this window of its own: the part, at what the agent put there.
+  else if (at.startsWith('beside:') && planWindow) {
+    const beside = JSON.parse(at.slice(7)) as { project: string } & BesideAt;
+    if (beside.project === ui.only) showBeside(beside.project, beside);
+  }
   else if (at.startsWith('result:') || at.startsWith('report:')) open({kind:'review',thought:at.slice(7),report:at.startsWith('report:')});
   else if (at.startsWith('terminal:')) {
     // “Terminals first”. The status menu can arrive while the window is covered.
@@ -672,7 +682,7 @@ const slide = () => new Promise((done) => {
 /** Types a line into the terminal shown, as the keyboard would. */
 const type = (line: string) => (engines.get(current()?.id ?? '')?.term.input(line + '\r', true), !!current()?.id);
 Object.assign(window, {
-  __ws: { uuid7, ui, records, layout, command, greet, slide, engines, focusSession, show, newTerminal, startAgent, call, echo, burst, text, type, current, dismiss, open, menu, choose, LOOSE, L, follow, refresh },
+  __ws: { besideOf, planFor, selectBoard, setLayout, uuid7, ui, records, layout, command, greet, slide, engines, focusSession, show, newTerminal, startAgent, call, echo, burst, text, type, current, dismiss, open, menu, choose, LOOSE, L, follow, refresh },
   __motion: { debug, stats, redraw },
   __speech: { talk, live, cap, audio },
   __where: where,

@@ -217,6 +217,7 @@ async function main() {
     const partCard = page.locator('[data-part="' + part + '"]');
     await partCard.press('Enter');
     if (currentBuild) {
+      await require('./part-list.cjs')(page);
       await scroller.locator('.part-worktable').waitFor();
       await scroller.locator('.part-face[data-view="flow"] img').evaluate(i=>i.decode());
       assert.equal(await scroller.locator('.part-face').count(),2);

@@ -45,6 +45,7 @@ async function main() {
       await page.locator(`[data-workspace="${project}"] .name`).click();
       await page.locator('.tab[data-id="project"]').click();
       await page.locator('[data-part="part/core"]').dblclick();
+      await require('./part-list.cjs')(page);
       await page.locator('section[data-tool=package] .section-toggle').click();
     await page.locator('section[data-tool=package] .plan-line').first().click();
     await page.getByRole('button',{name:'Open package',exact:true}).click();

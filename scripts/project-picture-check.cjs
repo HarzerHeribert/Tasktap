@@ -726,6 +726,7 @@ async function main() {
     const backToBoard = page.locator('.path-heading h1 button').first();
     if (await backToBoard.isVisible()) await backToBoard.click();
     await page.locator('[data-part="part/core"]').dblclick();
+    await require('./part-list.cjs')(page);
     const row = page.locator('[data-element="part/core"]');
     await page.locator('.project-page .part-face[data-view="states"] img').waitFor();
     assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);

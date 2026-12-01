@@ -46,6 +46,7 @@ lane() {
       check composer-check
       both outline-check
       both glance-check
+      both part-canvas-check
       check look-project-check
       ;;
     countdown) both countdown-check ;;

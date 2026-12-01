@@ -11,8 +11,7 @@ import { agentName, call, records, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
 import { Failed, Working, Loading } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
-import { cap } from '../capture.tsx';
-import { focusSession, openPad } from './model.ts';
+import { focusSession } from './model.ts';
 import { changeChallenge } from './plan-reader.ts';
 import { Section } from './part-sections.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
@@ -60,9 +59,6 @@ function settledWords(point: ChallengePoint) {
   const value = point.resolution;
   return value.state === 'answered' ? value.words : value.state === 'aside' ? value.reason : value.state === 'tried' ? value.finding : '';
 }
-function resolutionWords(value?: ChallengePoint['resolution']) {
-  return value?.state === 'answered' ? value.words : value?.state === 'aside' ? value.reason : '';
-}
 /** A writer in the conversation: the agent's product mark and name, the helper by its word, the person as You. */
 function Who({ author, fresh }: { author?: PlanAuthor | null; fresh?: boolean }) {
   if (!author) return null;
@@ -70,6 +66,8 @@ function Who({ author, fresh }: { author?: PlanAuthor | null; fresh?: boolean })
     <AuthorMark author={author} fresh={fresh}/>
   </span>;
 }
+/** The reason a point the person set aside carries: the service records one, and the window asks for none. */
+export const SET_ASIDE = 'by the person';
 export function Challenges({page,part,requested,addPoint,select,newWrite}: {page:PlanPage;part:PlanElement;requested:boolean;newWrite?:(key:string)=>SeenWrite|undefined;addPoint?:()=>void;select?:(key:string)=>void}) {
   const [expandedSection, expandSection] = useState(false);
   const [view, show] = useState<ChallengeView>();
@@ -77,9 +75,6 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
   const [busy, wait] = useState(false);
   const [refresh, again] = useState(0);
   const [editing, edit] = useState('');
-  const [aside, setAside] = useState(false);
-  const [words, type] = useState('');
-  const [compared, compare] = useState(false);
   const [observed, observe] = useState<ChallengePoint['resolution']>();
   const points = (page.challenges ?? []).filter(p => p.part === part.key);
   const run = view?.running ? records.thoughts.get(view.running) : undefined;
@@ -95,7 +90,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
     wait(true); say('');
     try {
       await changeChallenge(page.project_id, action);
-      edit(''); select?.(''); type(''); observe(undefined); again(n=>n+1);
+      edit(''); select?.(''); observe(undefined); again(n=>n+1);
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
     } finally {wait(false);}
@@ -124,18 +119,8 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
     {points.length > 0 && <ol class="challenge-thread" aria-label={'Challenge points on ' + part.name}>{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;
       const stale = expanded && !!observed && JSON.stringify(observed)!==JSON.stringify(point.resolution);
-      const dirty = words !== resolutionWords(observed) || aside !== (observed?.state === 'aside');
-      const readCurrent = () => {
-        observe(point.resolution); compare(dirty); say('');
-        if (!dirty) {
-          setAside(point.resolution.state === 'aside'); type(resolutionWords(point.resolution));
-        }
-      };
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
-      const toggle=()=>{
-        select?.(expanded?'':point.id); edit(expanded?'':point.id); compare(false); observe(point.resolution); setAside(point.resolution.state==='aside');
-        type(resolutionWords(point.resolution));
-      };
+      const toggle=()=>{ select?.(expanded?'':point.id); edit(expanded?'':point.id); observe(point.resolution); };
       const state = settledState(point);
       return <li class={'challenge-point' + (expanded ? ' selected' : '')} key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
@@ -149,26 +134,15 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
           {point.resolved_by && <Who author={point.resolved_by}/>}
           <button type="button" class="challenge-result" aria-expanded={expanded} disabled={busy} aria-label={settled} title={settled} onClick={toggle}>{settledWords(point)}</button><span class="entry-end"/>
         </div>}
+        {/* “Same page”, 3.3: a point has no answer field and asks for no approval. The person sets it aside, has an
+            assumption tried, or opens a settled point again; answering it is an agent's work in its terminal. */}
         {expanded && <div class="challenge-detail">
-          {compared && !stale && <section class="edit-comparison" aria-label="Current wording">
-            <h3>Current wording</h3><p>{settled || 'Open'}</p>
-          </section>}
-          {stale && <Failed>The saved resolution changed. <button class="btn" onClick={readCurrent}>{dirty ? 'Compare edits' : 'Read current resolution'}</button></Failed>}
-          <form onSubmit={e=>{e.preventDefault();
-            if (stale || busy || !words.trim()) return;
-            const next = aside ? {state:'aside' as const,reason:words.trim()} : {state:'answered' as const,words:words.trim()};
-            if (observed && observed.state!=='open') return revise(point,next);
-            void act(aside ? {do:'aside',point:point.id,reason:words.trim()} : {do:'answer',point:point.id,words:words.trim()});}}>
-            <textarea class="challenge-answer" rows={1} aria-label={aside?'Reason':'Answer'} placeholder={aside?'Reason':'Answer'} value={words}
-              onInput={e=>type(e.currentTarget.value)}/>
-            <div class="row-keys"><button class="btn" disabled={busy||stale||!words.trim()}>{aside?'Save reason':'Save answer'}</button>
-              <button type="button" class="btn" onClick={()=>setAside(!aside)}>{aside?'Answer instead':'Set aside'}</button>
-              {!settled && point.kind==='assumption' && <button type="button" class="btn" disabled={busy || !!active} onClick={()=>void act({do:'try',point:point.id})}>Test assumption</button>}
-              {!settled && !aside && <button type="button" class="btn" onClick={()=>openPad(page.project_id,{...cap,
-                face:{part:part.key},question:point.words,challengePoint:point.id})}>Draw answer</button>}
-              {settled && <button type="button" class="btn" disabled={busy || stale} onClick={()=>revise(point,{state:'open'})}>Reopen point</button>}
-            </div>
-          </form>
+          {stale && <Failed>The saved resolution changed. <button class="btn" onClick={()=>{ observe(point.resolution); say(''); }}>Read current resolution</button></Failed>}
+          <div class="row-keys">
+            {!settled && <button type="button" class="btn" disabled={busy} onClick={()=>void act({do:'aside',point:point.id,reason:SET_ASIDE})}>Set aside</button>}
+            {!settled && point.kind==='assumption' && <button type="button" class="btn" disabled={busy || !!active} onClick={()=>void act({do:'try',point:point.id})}>Test assumption</button>}
+            {settled && <button type="button" class="btn" disabled={busy || stale} onClick={()=>revise(point,{state:'open'})}>Reopen point</button>}
+          </div>
         </div>}
       </li>;
     })}</ol>}

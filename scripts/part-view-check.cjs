@@ -161,7 +161,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     }
   };
   const button = name => page.getByRole('button',{name,exact:true});
-  const nodes = page.locator('.flow-node');
+  // The flow section's steps; a part with a canvas also shows its flow board's thumbnail in its List.
+  const nodes = page.locator('.part-flow .flow-node');
   const section = page.locator('section[data-tool=decision]');
   const draft = page.locator('.entry-editor');
   const readOrder = async kind => (await read()).items.map(i=>i.element).filter(e=>e.body.kind===kind).map(e=>e.name);
@@ -199,6 +200,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     await board.dispatchEvent('pointermove',{pointerType:'touch',clientX:x,clientY:y});
     await ground.waitFor({state:'hidden'});
     await page.locator('[data-part="'+part+'"]').dblclick();
+    // “Same page”: a part with steps opens as its canvas; its List holds the part view this check edits in.
+    await page.locator('.part-view-switch button',{hasText:'List'}).click();
     await nodes.nth(3).waitFor();
     assert.equal(await nodes.count(),4);
     assert.equal(await nodes.locator('.author-mark').count(),2);
@@ -269,6 +272,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     await nodes.nth(1).click();await page.keyboard.press('1');await keepStep('Read dial','Read the dial.');
     assert.equal((await readOrder('step'))[2],'Read dial');
     await page.locator('.path-up').click();await page.locator('[data-part="'+part+'"]').dblclick();
+    await page.locator('.part-view-switch button[aria-pressed=true]').waitFor();
     await nodes.nth(1).waitFor();
     const mark=nodes.nth(1).getByRole('img',{name:'Written by Codex, seen',exact:true});
     await mark.waitFor();assert.equal(await mark.getAttribute('data-new'),null);

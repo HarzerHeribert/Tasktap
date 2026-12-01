@@ -345,6 +345,10 @@ async function main() {
     assert.deepEqual((await page.evaluate(inspect)).nested, []);
     await back();
     await card(timer).dblclick();
+    // “Same page”: a part with boards opens as its canvas; the tools of the part view stand in its List.
+    await page.locator('.part-view-switch').waitFor();
+    if (await page.locator('.part-view-switch [aria-pressed=true]', { hasText: 'Canvas' }).count())
+      await page.locator('.part-view-switch button', { hasText: 'List' }).click();
     assert.deepEqual(
       await page
         .locator('.part-tool-heading [data-drawing]')

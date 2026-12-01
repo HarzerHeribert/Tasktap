@@ -115,17 +115,15 @@ async function challenge(browser,url) {
     await page.locator('.challenge-point').nth(2).locator('.challenge-result').click();
     point.resolution={state:'aside',reason:'Wait for the next rehearsal.'}; changed();
     await button(page,'Read current resolution').click();
-    const reason=page.getByRole('textbox',{name:'Reason'});
-    assert.equal(await reason.inputValue(),point.resolution.reason);
-    assert(await button(page,'Save reason').isEnabled());
-    await reason.fill('Check with the conductor.');
+    // “Same page”, 3.3: a point has no answer field; a settled point offers to open it again, never on a resolution
+    // that changed underneath.
+    assert.equal(await page.locator('.challenge-detail textarea').count(),0);
+    assert(await button(page,'Reopen point').isEnabled());
     point.resolution={state:'answered',words:'The conductor starts the clock.'}; changed();
-    await button(page,'Compare edits').waitFor();
-    assert(await button(page,'Save reason').isDisabled());
-    await button(page,'Compare edits').click();
-    assert.equal(await reason.inputValue(),'Check with the conductor.');
-    assert((await page.getByLabel('Current wording').innerText()).includes(point.resolution.words));
-    assert(await button(page,'Save reason').isEnabled());
+    await button(page,'Read current resolution').waitFor();
+    assert(await button(page,'Reopen point').isDisabled());
+    await button(page,'Read current resolution').click();
+    assert(await button(page,'Reopen point').isEnabled());
   } finally {await page.context().close();}
 }
 

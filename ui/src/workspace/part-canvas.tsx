@@ -1,0 +1,255 @@
+// “Same page”, 3.3: what the boards of a part's canvas show. The board component (board.tsx) places them; these are
+// their faces: a board's name over what it holds, the counted badges of the entries tied to it, an entry opened beside
+// its board, a sentence placed as a title, a group's label with the Play key of a flow, and the List's rows.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import type { BoardItem, CanvasBoard, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
+import { Diagram } from '../draw/diagram.tsx';
+import { Drawing } from '../drawings/index.tsx';
+import { AuthorMark, authorName } from './authored.tsx';
+import { entryOf } from './board-pin.tsx';
+import { FlowPicture } from './part-sections.tsx';
+import { FacePicture } from './picture.tsx';
+import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
+
+const KIND_NAME: Record<EntryKind, string> = { decision: 'Decision', point: 'Point', assumption: 'Assumption' };
+const POINT_NAME = { gap: 'Gap', contradiction: 'Contradiction', assumption: 'Assumption', unclear: 'Unclear' } as const;
+export const entryKindName = (e: CanvasEntry) => (e.point ? POINT_NAME[e.point.kind] ?? KIND_NAME.point : KIND_NAME[e.kind]);
+
+/** The glyph of an entry's kind: the tool's own for a decision and a point; an assumption is a decision drawn open. */
+export function EntryGlyph({ kind }: { kind: EntryKind }) {
+  if (kind === 'assumption')
+    return <svg class="entry-glyph-assumed" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4 4 10-10" stroke-dasharray="2.5 3" /></svg>;
+  return <Drawing name={kind === 'point' ? 'challenge' : 'decision'} />;
+}
+
+/** The counted badges of the entries tied to one board (or to the part's caption), one per kind. */
+export function Badges({ entries, open, opened, on }: { entries: CanvasEntry[]; open: (key: string) => void; opened?: string; on: string }) {
+  const kinds = (['decision', 'point', 'assumption'] as const).map((k) => [k, entries.filter((e) => e.kind === k)] as const).filter(([, l]) => l.length);
+  if (!kinds.length) return null;
+  return (
+    <span class="canvas-badges">
+      {kinds.map(([kind, list]) => {
+        const current = list.find((e) => e.key === opened);
+        const next = current ? list[(list.indexOf(current) + 1) % list.length]! : list[0]!;
+        const noun = KIND_NAME[kind].toLowerCase();
+        return (
+          <button key={kind} type="button" class="canvas-badge" data-kind={kind} aria-expanded={!!current}
+            aria-label={list.length + ' ' + noun + (list.length === 1 ? '' : 's') + ' on ' + on}
+            onClick={(e) => { e.stopPropagation(); open(current && list.length === 1 ? '' : next.key); }}>
+            <EntryGlyph kind={kind} />{list.length}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** A board's name line: the writer's mark, the name, the word “new” while it is new to this device, its badges. */
+export function BoardName({ name, author, fresh, children }: { name: string; author?: PlanAuthor | null; fresh: boolean; children?: ComponentChildren }) {
+  return (
+    <div class="canvas-board-name">
+      <span class="mark-column"><AuthorMark author={author} fresh={fresh} /></span>
+      <strong>{name}</strong>
+      {fresh && <em class="canvas-new">new</em>}
+      {children}
+    </div>
+  );
+}
+
+/** What a board holds. `lit`: the step a playing flow shows; `movable`: a diagram's nodes can be dragged. */
+export function BoardFace({ page, project, board, item, lit, movable = false, run, thumb = false }: {
+  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; lit?: string; movable?: boolean; run?: (command: string, name: string) => void;
+  /** A List row's thumbnail: a flow is drawn as its steps alone, with no step a key. */
+  thumb?: boolean;
+}) {
+  const body = item?.pin?.body;
+  switch (board.kind) {
+    case 'mock': {
+      const file = body?.kind === 'picture' ? body.file : board.key.startsWith('picture/') ? board.key.slice('picture/'.length) : '';
+      return <div class="canvas-board-frame" data-kind="mock">{file && <FacePicture project={project} rev={page.rev} picture={{ file, sentence: board.name }} />}</div>;
+    }
+    case 'flow': {
+      if (thumb)
+        return (
+          <div class="canvas-board-frame canvas-flow-thumb" data-kind="flow">
+            {(board.drawing?.nodes ?? []).map((n) => <span key={n.key}>{n.name}</span>)}
+          </div>
+        );
+      const byKey = new Map(page.items.map((i) => [i.element.key, i.element]));
+      const steps = (board.drawing?.nodes ?? []).flatMap((n) => byKey.get(n.key) ?? []);
+      return (
+        <div class="canvas-board-frame" data-kind="flow" data-playing={lit ? '' : undefined}>
+          <div inert><FlowPicture page={page} steps={steps} selected={lit ?? ''} select={() => {}} edit={() => {}} fresh={() => false} insert={() => {}} /></div>
+        </div>
+      );
+    }
+    case 'states':
+    case 'architecture':
+      return <div class="canvas-board-frame" data-kind={board.kind}><Diagram project={project} board={board} movable={movable} /></div>;
+    case 'proof': {
+      const e = page.items.find((i) => i.element.key === board.key)?.element;
+      const command = e?.body.kind === 'proof' ? e.body.run : '';
+      return (
+        <div class="canvas-board-frame" data-kind="proof">
+          {e?.text && <p class="canvas-proof-sentence">{e.text}</p>}
+          <div class="canvas-proof-run">
+            <code>{command}</code>
+            {run && command && <button type="button" class="canvas-key" onClick={(ev) => { ev.stopPropagation(); run(command, board.name); }}>Run</button>}
+          </div>
+        </div>
+      );
+    }
+    case 'text': {
+      const entry = item && entryOf(item);
+      const words = body?.kind === 'note' ? body.words : '';
+      return (
+        <div class="canvas-board-frame" data-kind="text">
+          {entry?.file && <span class="canvas-text-file">{entry.file}</span>}
+          <p class="canvas-text-words">{words}</p>
+        </div>
+      );
+    }
+  }
+}
+
+/** A group's label: its name, its count and, for a group that holds a flow, the Play key that lights each step in
+ *  turn. */
+export function GroupLabelView({ label, playing, play }: { label: GroupLabel; playing: boolean; play: () => void }) {
+  return (
+    <div class="canvas-group-label" data-fits data-group={label.name} style={{ left: label.x + 'px', top: label.y + 'px' }}>
+      <h2>{label.name}</h2>
+      <span class="canvas-group-count">{label.count}</span>
+      {label.flows.length > 0 && <button type="button" class="canvas-key" aria-pressed={playing} onClick={play}>{playing ? 'Playing' : 'Play'}</button>}
+    </div>
+  );
+}
+
+/** An entry opened from its badge, lying in the free room beside its board. */
+export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
+  entry: CanvasEntry; at: { x: number; y: number }; fresh: boolean; close: () => void;
+  keys: { title: () => void; tell: () => void; takeBack?: () => void; setAside?: () => void };
+  measured: (size: { x: number; y: number }) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) measured({ x: el.offsetWidth, y: el.offsetHeight });
+  }, [entry.key, entry.sentence, entry.detail]);
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [close]);
+  const ground = entry.ground;
+  return (
+    <div ref={ref} class="canvas-entry" role="group" aria-label={entryKindName(entry) + ': ' + entry.sentence} data-entry={entry.key}
+      style={{ left: at.x + 'px', top: at.y + 'px' }} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      <div class="canvas-entry-head">
+        <span class="canvas-entry-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}</span>
+        <span class="canvas-entry-by"><AuthorMark author={entry.author} fresh={fresh} />{authorName(entry.author)}</span>
+        {fresh && <em class="canvas-new">new</em>}
+      </div>
+      <p class="canvas-entry-sentence">{entry.sentence}</p>
+      {entry.detail && <p class="canvas-entry-detail">{entry.detail}</p>}
+      {ground && (
+        <dl class="canvas-entry-ground">
+          <dt>{ground.kind === 'said' ? 'Said' : 'Because'}</dt>
+          <dd>{ground.kind === 'said' ? ground.words : ground.evidence}</dd>
+        </dl>
+      )}
+      <div class="canvas-entry-keys">
+        <button type="button" class="canvas-key" onClick={keys.title}>Place as title</button>
+        <button type="button" class="canvas-key" onClick={keys.tell}>Tell an agent</button>
+        {keys.takeBack && <button type="button" class="canvas-key" onClick={keys.takeBack}>Take back</button>}
+        {keys.setAside && <button type="button" class="canvas-key" onClick={keys.setAside}>Set aside</button>}
+      </div>
+    </div>
+  );
+}
+
+/** A decision, a point or a note standing freely as a large sentence. Selected, it offers “Back to badge”. */
+export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry; fresh: boolean; selected: boolean; back: () => void }) {
+  return (
+    <>
+      <span class="canvas-title-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}<AuthorMark author={entry.author} fresh={fresh} />{fresh && <em class="canvas-new">new</em>}</span>
+      <span class="canvas-title-sentence">{entry.sentence}</span>
+      {selected && <button type="button" class="canvas-key" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); back(); }}>Back to badge</button>}
+    </>
+  );
+}
+
+/** Canvas or List, for the inside of a part. */
+export function PartViewSwitch({ mode, choose }: { mode: 'canvas' | 'list'; choose: (mode: 'canvas' | 'list') => void }) {
+  return (
+    <nav class="plan-view-switch part-view-switch" aria-label="Part view">
+      {(['canvas', 'list'] as const).map((m) => (
+        <button type="button" key={m} aria-pressed={mode === m} onClick={() => choose(m)}>{m === 'canvas' ? 'Canvas' : 'List'}</button>
+      ))}
+    </nav>
+  );
+}
+
+/** A board's face shrunk to fit a row's thumbnail; a face that grows (a diagram once fonts load) shrinks again in the
+ *  next frame. */
+function Thumb({ children }: { children: ComponentChildren }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const face = ref.current!, box = face.parentElement!;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const w = face.offsetWidth, h = face.offsetHeight;
+      if (w && h) face.style.setProperty('--thumb', String(Math.min(box.clientWidth / w, box.clientHeight / h)));
+    };
+    fit();
+    const watch = new ResizeObserver(() => { if (!frame) frame = requestAnimationFrame(fit); });
+    watch.observe(face);
+    return () => (cancelAnimationFrame(frame), watch.disconnect());
+  }, []);
+  return <span class="part-group-thumb" aria-hidden="true" inert><span ref={ref} class="part-group-thumb-face">{children}</span></span>;
+}
+
+/** The List of a part: its canvas's groups as short rows, each with a thumbnail of its board and the counts of what is
+ *  tied to it. A row travels to its board on the canvas. */
+export function PartGroups({ page, project, groups, boards, entries, docked, open }: {
+  page: PlanPage; project: string; groups: string[]; boards: CanvasBoard[]; entries: CanvasEntry[];
+  docked: (board: string) => number; open: (key: string) => void;
+}) {
+  const names = [...groups, ...boards.map((b) => b.group)].filter((g, i, all) => all.indexOf(g) === i);
+  return (
+    <div class="part-groups" role="group" aria-label="Boards">
+      {names.map((name) => {
+        const members = boards.filter((b) => b.group === name);
+        if (!members.length) return null;
+        return (
+          <section key={name} class="part-group" data-group={name}>
+            <header><h2>{name}</h2><span class="section-count">{members.length}</span></header>
+            {members.map((b) => {
+              const tied = entries.filter((e) => e.holder === b.key);
+              const counts = (['decision', 'point', 'assumption'] as const).map((k) => [k, tied.filter((e) => e.kind === k).length] as const).filter(([, n]) => n);
+              const files = docked(b.key);
+              const item = page.board?.find((i) => i.key === b.key);
+              return (
+                <button type="button" key={b.key} class="part-group-row" data-board={b.key} onClick={() => open(b.key)}>
+                  <Thumb><BoardFace page={page} project={project} board={b} item={item} thumb /></Thumb>
+                  <span class="part-group-name">{b.name}</span>
+                  <span class="part-group-counts">
+                    {counts.map(([k, n]) => <span key={k} class="part-group-count" data-kind={k} aria-label={n + ' ' + KIND_NAME[k].toLowerCase() + (n === 1 ? '' : 's')}><EntryGlyph kind={k} />{n}</span>)}
+                    {files > 0 && <span class="part-group-count" data-kind="text" aria-label={files + (files === 1 ? ' text' : ' texts')}><Drawing name="note" />{files}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

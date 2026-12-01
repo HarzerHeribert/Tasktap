@@ -3,7 +3,7 @@
 // architecture and a proof in Inside; a tie between the hall's text and the flow and one between the flow and the proof; a
 // text file docked under the flow; decisions, points and an assumption counted on boards and on the caption; and a
 // decision placed as a title. The Core is a pure backend, as in the third target picture: its architecture with a
-// protocol file docked under it, its lifetime and a proof that runs.
+// protocol file docked under it, its lifetime and a proof that runs. The stage clock's states are too many to draw.
 const { outlinePlan, outlinePoint } = require('./outline-fixture.cjs');
 
 const codex = { kind: 'agent', agent: 'codex' }, claude = { kind: 'agent', agent: 'claude' }, you = { kind: 'person' };
@@ -94,6 +94,12 @@ function canvasPlan(plan, records, folder) {
         edges: [edge('components/core/window', CORE, 'joins', 'local'), edge('components/core/menu', CORE, 'joins', 'local'), edge(CORE, 'components/core/terminals', 'joins', 'runs'),
           edge(CORE, 'components/core/plan', 'joins', 'reads, writes'), edge(CORE, 'components/core/records', 'joins', 'keeps')] } },
       { key: 'proofs/core/reconnect', kind: 'proof', name: 'A window finds the running Core again', group: 'Proofs' },
+    ] },
+    // A diagram too large to read: the window refuses it in one sentence.
+    { part: 'part/clock', groups: [], boards: [
+      { key: 'states/clock', kind: 'states', name: 'States', group: 'States', drawing: {
+        nodes: Array.from({ length: 26 }, (_, n) => node('states/clock/s' + n, 'State ' + (n + 1))),
+        edges: Array.from({ length: 25 }, (_, n) => edge('states/clock/s' + n, 'states/clock/s' + (n + 1), 'leads-to', 'tick')) } },
     ] },
   ];
   records.reads[folder + '/face-count.svg'] = { kind: 'svg', text: face('04:12', '#f2f2f3') };

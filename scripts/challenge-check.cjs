@@ -178,13 +178,12 @@ async function check() {
     assert.equal(await section.locator('[data-sign=needs-you], [data-sign=needsyou]').count(),0,'a challenge count is no amber sign');
     await capture('challenge-open');
     await beat();
-    // The person steps in on the point the drawing agent left open.
+    // The person steps in on the point the drawing agent left open: a point has no answer field (“Same page”, 3.3); the
+    // person sets it aside with one key.
     await row('unclear').locator('.challenge-words').click();
-    await key('Set aside').click();
-    assert.equal(await key('Save reason').isDisabled(),true);
-    await section.getByLabel('Reason',{exact:true}).fill('The system clock supplies the time.');
+    assert.equal(await section.locator('textarea').count(),0,'an open point offers an answer field');
     await beat();
-    await key('Save reason').click();
+    await key('Set aside').click();
     await row('unclear').getByText(/Set aside/).waitFor();
     assert.equal((await point('unclear')).resolved_by?.kind,'person');
     assert.equal(fs.readFileSync(path.join(folder,'bell.txt'),'utf8'),'ring');
@@ -230,28 +229,6 @@ async function check() {
     await assert.rejects(act({do:'start'}),/drew this part|independent/);
     await setRoles(roles);
     await beat();
-    if(!record) {
-      await writeStep('Draw the elapsed clock.');
-      await key('Challenge changes').click();
-      const question=section.locator('.challenge-point').filter({hasText:'What shows the elapsed time?'});
-      await question.locator('.challenge-words').click();
-      await key('Draw answer').click();
-      const pad=page.getByLabel('Drawing canvas');
-      const line=await pad.evaluate(el=>[[140,110],[240,160]].map(([x,y])=>{
-        const at=new DOMPoint(x,y).matrixTransform(el.getScreenCTM());return [at.x,at.y];
-      }));
-      await page.mouse.move(...line[0]); await page.mouse.down(); await page.mouse.move(...line[1],{steps:6}); await page.mouse.up();
-      await page.getByLabel('What the sketch shows').fill('The hand shows elapsed time.');
-      await key('Ask for a draw-back').click();
-      // “The picture panel”. The draw-back appears on the part as soon as its agent writes it.
-      const drawing=await until('the drawing agent’s picture',async()=>(await read()).items.find(i=>i.element.key===part)?.element.pictures.find(p=>p.file.endsWith('clock-reading.svg')));
-      assert.equal((await read()).items.find(i=>i.element.key===part).element.author.agent,roles.draw);
-      assert.equal(drawing.sentence,'The face shows elapsed time.');
-      const response=(await read()).challenges.find(p=>p.words==='What shows the elapsed time?');
-      assert.equal(response.resolution.state,'answered');
-      const asset=response.resolution.words.match(/\(([^)]+\.svg)\)$/)[1];
-      assert.ok(fs.readFileSync(path.join(folder,asset),'utf8').includes('<path'));
-    }
     if(record) {
       const video=page.video();
       await context.close(); context=null;
@@ -260,7 +237,7 @@ async function check() {
       execFileSync('ffmpeg',['-v','error','-y','-i',await video.path(),'-an','-c:v','libx264',
         '-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(output,'fixture.mp4')]);
     }
-    console.log('A part drawn and challenged without the person, four point kinds, the drawing agent’s answers, the person stepping in, a disposable trial, workers in panes, Tested after a changed-only rereading, author exclusion and a draw-back that holds passed.');
+    console.log('A part drawn and challenged without the person, four point kinds, the drawing agent’s answers, the person stepping in, a disposable trial, workers in panes, Tested after a changed-only rereading and author exclusion passed.');
   } catch (error) {
     if (page && !page.isClosed()) console.error((await page.locator('body').innerText()).slice(-2500));
     throw error;

@@ -165,6 +165,10 @@ const drag = async (page, from, by) => {
   await page.mouse.down();
   await page.mouse.move(a.x + 40 + by.x / 2, a.y + 10 + by.y / 2, { steps: 6 });
   await page.mouse.move(a.x + 40 + by.x, a.y + 10 + by.y, { steps: 6 });
+  // The pointer rests a moment over the drop place before it lets go, as a hand does: WebKit's drag session takes the
+  // drop from the last place it was dragged over.
+  await page.mouse.move(a.x + 41 + by.x, a.y + 11 + by.y);
+  await page.waitForTimeout(120);
   await page.mouse.up();
 };
 const openPart = async (page, part, boards) => {
@@ -333,6 +337,14 @@ async function timer(browser, url) {
   assert.ok(Math.abs(label.y + label.h - flow.y) < 12 && Math.abs(label.x - flow.x) < 2, 'the Flow label stayed behind its moved board');
   await keysClearOfTies(page, 'a board dragged');
   await shot(page, '4-board-dragged');
+  // The first board of a row moves away: its slot stays empty while the person is here.
+  const rowWas = await layoutNow(page);
+  const archWas = rowWas.boards.find((b) => b.key === 'architecture/timer');
+  await drag(page, thing(page, 'states/timer').locator('.canvas-board-name'), { x: 0, y: 300 });
+  await waitFor(() => calls.board.at(-1).put.some((i) => i.key === 'states/timer'), 'the states dropped');
+  await settle(page);
+  const held = (await layoutNow(page)).boards.find((b) => b.key === 'architecture/timer');
+  assert.deepEqual([Math.round(held.x), Math.round(held.y)], [Math.round(archWas.x), Math.round(archWas.y)], 'the row closed up while the person is on the canvas');
   step('a dragged board keeps its place in free room, the others hold still, the tie follows, a lone board\'s label goes with it');
 
   // Each canvas keeps its own camera; going in and out starts the selection empty.
@@ -350,13 +362,19 @@ async function timer(browser, url) {
   await thing(page, 'part/cues').locator('.board-card').click();
   await openPart(page, TIMER, 7);
   assert.equal(await camera(page), inner, 'the part\'s canvas lost its camera');
+  // Opened again, the rows close up around the boards the person placed, and nothing lies over anything.
+  const reopened = await layoutNow(page);
+  const closed = reopened.boards.find((b) => b.key === 'architecture/timer'), inside = reopened.labels.find((l) => l.key === 'Inside');
+  assert.ok(Math.abs(closed.x - inside.x) < 2 && Math.abs(inside.y + inside.h - closed.y) < 12, 'the row did not close up when the part opened again');
+  const standing = [reopened.caption, ...reopened.boards, ...reopened.labels, ...reopened.titles];
+  for (const a of standing) for (const b of standing) if (a !== b) assert.ok(!overlap(a, b), 'opened again, ' + a.key + ' lies over ' + b.key);
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), [], 'the project board\'s selection followed into the part');
   await page.locator('.project-board').focus();
   await page.keyboard.press('Escape');
   await page.locator('.board-plane > [data-board-key="part/cues"]').waitFor();
   await settle(page);
   assert.equal(await camera(page), outer, 'the project board lost its camera');
-  step('each canvas keeps its camera on the way out and in, and the selection stays with its canvas');
+  step('each canvas keeps its camera on the way out and in, the selection stays with its canvas, and the rows close up on the next opening');
 
   // Fit all frames everything in the room the tool tray and the task field leave.
   await page.locator('.project-board').focus();
@@ -415,12 +433,33 @@ async function core(browser, url) {
   const doc = await rect(page.locator('[data-dock-key="' + P('301') + '"]'));
   assert.ok(doc.y >= arch.y + arch.h - doc.h - 2 && doc.x >= arch.x - 1, 'the protocol does not stand under its board');
   await shot(page, '2-backend');
+  // A node the person drags stays where it was put, and the diagram stays without a fault.
+  await thing(page, 'states/core').locator('.canvas-board-name').click();
+  const nodeAt = () => rect(page.locator('[data-board-key="states/core"] [data-node="states/core/waiting"] rect'));
+  const was = await nodeAt();
+  const offAt = () => page.locator('[data-board-key="states/core"] [data-node="states/core/off"] rect').evaluate((r) => { const b = r.getBoundingClientRect(); return { x: b.left, y: b.top }; });
+  const offWas = await offAt();
+  await page.mouse.move(was.x + was.w / 2, was.y + was.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(was.x + was.w / 2 + 40, was.y + was.h / 2 + 40, { steps: 8 });
+  await page.mouse.up();
+  await page.locator('[data-board-key="states/core"] [data-node="states/core/waiting"][data-pinned]').waitFor();
+  await settle(page);
+  const pinned = await nodeAt(), off = await offAt();
+  const moved = { x: (pinned.x - off.x) - (was.x - offWas.x), y: (pinned.y - off.y) - (was.y - offWas.y) };
+  assert.ok(Math.abs(moved.x - 40) < 3 && Math.abs(moved.y - 40) < 3, 'the dragged node did not stay where it was put: ' + JSON.stringify(moved));
+  for (const d of await diagramFaults(page)) assert.equal(d.counts.textOverflow + d.counts.lineThroughNode + d.counts.wordOnNode, 0, d.board + ' after a pin: ' + JSON.stringify(d.found));
   // Run starts a terminal beside with the proof's command.
   const tabs = await page.evaluate(() => [...__ws.ui.typing.values()]);
+  await page.locator('.board-plane > [data-board-key="proofs/core/reconnect"] .canvas-board-name').click();
   await page.locator('[data-board-key="proofs/core/reconnect"] .canvas-key', { hasText: 'Run' }).click();
   await waitFor(async () => (await page.evaluate(() => [...__ws.ui.typing.values(), ...[...__ws.ui.starting.values()].map((s) => s.title)])).includes('cargo test reconnect'), 'the proof\'s terminal', 50)
     .catch(async () => assert.fail('Run started no terminal with the command: ' + JSON.stringify(tabs)));
-  step('the backend part draws its architecture with the Core as subject and its lifetime without a fault, docks its protocol, and Run starts the proof');
+  // A diagram above the limits is refused in one sentence.
+  await leave(page);
+  await openPart(page, 'part/clock', 1);
+  assert.equal(await page.locator('.canvas-diagram-refused').textContent(), 'This diagram holds 26 things and 25 lines; the app draws up to 24 things and 40 lines, so it reads best split into parts.');
+  step('the backend part draws its architecture with the Core as subject and its lifetime without a fault, docks its protocol, keeps a dragged node where it was put, Run starts the proof, and a diagram above the limits is refused in one sentence');
   assert.deepEqual(page.errors.filter((e) => !/terminal|attach|session/i.test(e)), []);
   await page.context().close();
 }

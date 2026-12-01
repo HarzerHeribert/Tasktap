@@ -1,8 +1,9 @@
 // “Same page”, 3.3: a states or an architecture board as the app draws it, from the structure the service gives
 // (`CanvasBoard.drawing`). Text is measured once the page's fonts have loaded, in the face and the type roles it is
 // drawn in; colours are the app's own (board.css). Each diagram carries a title and one sentence per line for a screen
-// reader. A node the person drags stays where it was put (a pin), and the layout the board showed last is kept with
-// it, so that one more thing moves the rest as little as possible. Both are kept on this device.
+// reader. A node the person drags stays where it was put (a pin), the others keep where they stood, and the layout the
+// board showed last is kept with it, so that one more thing moves the rest as little as possible. Both are kept on
+// this device.
 import { useEffect, useId, useState } from 'preact/hooks';
 import type { CanvasBoard } from '../../../core/proto/protocol.ts';
 import { fmt, toD } from './geom.ts';
@@ -135,9 +136,9 @@ function useDiagram(project: string, board: CanvasBoard, ready: boolean) {
     result = laidOut(model, m, k.input === input ? null : k.previous);
     keep(project, board.key, { ...k, input, result, previous: 'laid' in result ? result.previous : k.previous });
   }
-  const pin = (node: string, at: XY) => {
+  const pin = (pins: Record<string, XY>) => {
     const now = keptFor(project, board.key);
-    keep(project, board.key, { ...now, pins: { ...now.pins, [node]: at } });
+    keep(project, board.key, { ...now, pins: { ...now.pins, ...pins } });
     again((n) => n + 1);
   };
   return { model, result, pin, measure: m.measure };
@@ -172,8 +173,10 @@ export function Diagram({ project, board, movable = false }: { project: string; 
       window.removeEventListener('pointerup', up);
       setDrag(undefined);
       if (!moved) return;
-      const n = L.nodes.find((x) => x.id === node)!;
-      pin(node, { x: Math.round(n.x + (u.clientX - start.x) / scale - L.offset.x), y: Math.round(n.y + (u.clientY - start.y) / scale - L.offset.y) });
+      // The dragged node goes where it was put, and the others keep the places they stood in, so that only it moves.
+      const dx = (u.clientX - start.x) / scale, dy = (u.clientY - start.y) / scale;
+      pin(Object.fromEntries(L.nodes.map((n) => [n.id, {
+        x: Math.round(n.x - L.offset.x + (n.id === node ? dx : 0)), y: Math.round(n.y - L.offset.y + (n.id === node ? dy : 0)) }])));
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);

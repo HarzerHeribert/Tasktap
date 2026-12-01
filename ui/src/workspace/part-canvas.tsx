@@ -188,6 +188,26 @@ export function PartViewSwitch({ mode, choose }: { mode: 'canvas' | 'list'; choo
   );
 }
 
+/** A board's face shrunk to fit a row's thumbnail; a face that grows (a diagram once fonts load) shrinks again in the
+ *  next frame. */
+function Thumb({ children }: { children: ComponentChildren }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const face = ref.current!, box = face.parentElement!;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const w = face.offsetWidth, h = face.offsetHeight;
+      if (w && h) face.style.setProperty('--thumb', String(Math.min(box.clientWidth / w, box.clientHeight / h)));
+    };
+    fit();
+    const watch = new ResizeObserver(() => { if (!frame) frame = requestAnimationFrame(fit); });
+    watch.observe(face);
+    return () => (cancelAnimationFrame(frame), watch.disconnect());
+  }, []);
+  return <span class="part-group-thumb" aria-hidden="true" inert><span ref={ref} class="part-group-thumb-face">{children}</span></span>;
+}
+
 /** The List of a part: its canvas's groups as short rows, each with a thumbnail of its board and the counts of what is
  *  tied to it. A row travels to its board on the canvas. */
 export function PartGroups({ page, project, groups, boards, entries, docked, open }: {
@@ -210,9 +230,7 @@ export function PartGroups({ page, project, groups, boards, entries, docked, ope
               const item = page.board?.find((i) => i.key === b.key);
               return (
                 <button type="button" key={b.key} class="part-group-row" data-board={b.key} onClick={() => open(b.key)}>
-                  <span class="part-group-thumb" aria-hidden="true" inert>
-                    <span class="part-group-thumb-face"><BoardFace page={page} project={project} board={b} item={item} /></span>
-                  </span>
+                  <Thumb><BoardFace page={page} project={project} board={b} item={item} /></Thumb>
                   <span class="part-group-name">{b.name}</span>
                   <span class="part-group-counts">
                     {counts.map(([k, n]) => <span key={k} class="part-group-count" data-kind={k} aria-label={n + ' ' + KIND_NAME[k].toLowerCase() + (n === 1 ? '' : 's')}><EntryGlyph kind={k} />{n}</span>)}

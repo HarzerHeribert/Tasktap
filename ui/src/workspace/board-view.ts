@@ -163,8 +163,9 @@ export function useBoardView(project: string, scope = '') {
     if (scope) {
       const margin = 32;
       const fitted = Math.min(1, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
-      if (opening && fitted < OPEN_ZOOM) {
-        const z = Math.min(1, Math.max(OPEN_ZOOM, Math.max(1, room.w - 2 * margin) / width));
+      // A part opens as a page reads, from its caption at the top left; F frames everything in the middle.
+      if (opening) {
+        const z = fitted < OPEN_ZOOM ? Math.min(1, Math.max(OPEN_ZOOM, Math.max(1, room.w - 2 * margin) / width)) : fitted;
         camera.current = { z, x: room.x + margin - left * z, y: room.y + margin - top * z };
       } else camera.current = { z: fitted, x: room.x + room.w / 2 - (left + width / 2) * fitted, y: room.y + room.h / 2 - (top + height / 2) * fitted };
       draw(true);

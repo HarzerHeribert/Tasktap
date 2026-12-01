@@ -683,9 +683,9 @@
 .canvas-board-frame[data-kind=mock] { width: 300px; height: 190px; display: grid; place-items: center; }
 .canvas-board-frame[data-kind=mock] .face-art { margin: 0; width: 100%; height: 100%; display: grid; place-items: center; }
 .canvas-board-frame[data-kind=mock] .face-art img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.canvas-board-frame[data-kind=flow] { width: 600px; padding: var(--sp3); }
+.canvas-board-frame[data-kind=flow] { box-sizing: border-box; width: min(600px, var(--canvas-row, 600px)); padding: var(--sp3); }
 .canvas-board-frame[data-kind=flow][data-playing] .flow-node[aria-pressed=true] { background: var(--sel); box-shadow: inset 0 0 0 1px var(--tool-flow); }
-.canvas-board-frame:is([data-kind=states],[data-kind=architecture]) { padding: var(--sp3); max-width: 680px; }
+.canvas-board-frame:is([data-kind=states],[data-kind=architecture]) { padding: var(--sp3); max-width: min(680px, var(--canvas-row, 680px)); }
 .canvas-board-frame[data-kind=proof] { width: 420px; display: grid; gap: var(--sp2); padding: var(--sp3) var(--sp4); }
 .canvas-proof-sentence { margin: 0; font: var(--f-text); color: var(--fg2); }
 .canvas-proof-run { display: flex; align-items: center; gap: var(--sp3); }
@@ -736,7 +736,8 @@
   box-sizing: border-box; padding: var(--sp2) var(--entry-key-gap); border-bottom: 1px solid var(--line); text-align: start; color: var(--fg); }
 .part-group-row:hover { background: var(--hover); }
 .part-group-thumb { position: relative; display: block; width: 96px; height: 60px; overflow: hidden; border-radius: var(--r1); background: var(--raised); }
-.part-group-thumb-face { position: absolute; left: 0; top: 0; transform: scale(.16); transform-origin: 0 0; pointer-events: none; }
+.part-group-thumb-face { position: absolute; left: 50%; top: 50%; width: max-content; transform: translate(-50%, -50%) scale(var(--thumb, .2)); pointer-events: none; }
+.part-group-thumb-face > .canvas-board-frame { border: 0; }
 .part-group-name { font: var(--f-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .part-group-counts { display: inline-flex; gap: var(--sp2); font: var(--f-num); color: var(--fg2); }
 .part-group-count { display: inline-flex; align-items: center; gap: 3px; }

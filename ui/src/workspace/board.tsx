@@ -34,6 +34,7 @@ import { layout as layoutOf, newTerminal, openPad } from './model.ts';
 import { PROJECT, paneOf } from './layout.ts';
 import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGroups, overlaps, pointHolder, policyOf, titleEntry, titleSpot, type Box as CanvasBox, type CanvasEntry } from './part-canvas.ts';
 import { Badges, BoardFace, BoardName, EntryPanel, GroupLabelView, TitleFace } from './part-canvas.tsx';
+import { SET_ASIDE } from './challenges.tsx';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
 import { facesFor, PartFace } from './part-face.tsx';
@@ -266,12 +267,16 @@ export function ProjectBoard(props: Props) {
       if (t.by_person) continue;
       const holder = titleEntry(page, scope, t)?.holder;
       const thing = holder && byKey.get(holder) ? { ...boardPlace(byKey.get(holder)!), w: size(holder).x, h: size(holder).y } : taken[0]!;
-      const p = titleSpot(thing, size(t.key), taken, []);
+      const p = titleSpot(thing, size(t.key), taken, [], rowWidth || 1280);
       at.set(t.key, p);
       taken.push({ ...p, w: size(t.key).x, h: size(t.key).y });
     }
     return at;
   }, [laid, page.board, sizes]);
+  // The laid-out places follow the measured sizes: a camera that frames the opening or a place frames it again.
+  useLayoutEffect(() => {
+    if (laid && plane.current) resized([...plane.current.querySelectorAll<HTMLElement>(':scope > [data-board-key]')]);
+  }, [laid, titlePlaces]);
   const home = (i: BoardItem): XY => (!scope ? i : i.title ? (i.by_person ? i : titlePlaces.get(i.key) ?? i) : boardPlace(i));
   /** A shape's place and size, as saved or as it is being resized. */
   const geometry = (i: BoardItem, at: XY = i): Geometry | undefined => {
@@ -801,7 +806,7 @@ export function ProjectBoard(props: Props) {
     });
   const setAside = (e: CanvasEntry) =>
     attempt(async () => {
-      await changeChallenge(project, { do: 'aside', point: e.point!.id, reason: 'by the person' });
+      await changeChallenge(project, { do: 'aside', point: e.point!.id, reason: SET_ASIDE });
       setOpened(undefined);
     });
   /** A proof's command runs in a terminal of its own beside the project. */
@@ -1286,9 +1291,9 @@ export function ProjectBoard(props: Props) {
           e.currentTarget.value = '';
         }}
       />
-      <div class="board-plane" ref={plane}>
+      <div class="board-plane" ref={plane} style={scope ? { '--canvas-row': (rowWidth || 1280) + 'px' } : undefined}>
         {scope && caption && (
-          <div class="canvas-caption" data-board-key={scope} data-part={scope} aria-pressed={selected.includes(scope)} tabIndex={0} role="button"
+          <div class="canvas-caption" data-board-key={scope} aria-pressed={selected.includes(scope)} tabIndex={0} role="button"
             aria-label={caption.text || caption.name} onClick={() => select([scope])} onKeyDown={boardButton(scope)}>
             <span class="canvas-caption-sentence">{caption.text || caption.name}</span>
             <Badges entries={entries.filter((x) => x.holder === '')} open={openEntry} opened={openKey} on={caption.name} />

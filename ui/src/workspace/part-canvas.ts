@@ -167,7 +167,8 @@ export function layoutGroups(
 ): Laid {
   const at = new Map<string, XY>(), labels: GroupLabel[] = [];
   const names = [...groups, ...boards.map((b) => b.group).filter((g) => !groups.includes(g))].filter((g, i, all) => all.indexOf(g) === i);
-  const placed: Box[] = [];
+  // A board the person placed before this visit stands where it was put: the groups go around it, never under it.
+  const placed: Box[] = boards.filter((b) => b.moved && !laid(b.key)).map((b) => ({ x: b.moved!.x, y: b.moved!.y - GAP.label, w: size(b.key).x, h: size(b.key).y + GAP.label }));
   for (const name of names) {
     const members = boards.filter((b) => b.group === name);
     const inRow = members.filter((b) => laid(b.key));
@@ -185,12 +186,17 @@ export function layoutGroups(
     const lineHeight = (l: { h: number }[]) => Math.max(0, ...l.map((b) => b.h));
     const w = Math.max(160, ...lines.map(lineWidth));
     const h = GAP.label + lines.reduce((s, l) => s + lineHeight(l), 0) + GAP.board * Math.max(0, lines.length - 1);
-    // The lowest place where the group fits beside or under what is placed, then the leftmost.
+    // The highest place where the group lies over nothing placed, then the leftmost: at the left edge or beside what is
+    // placed, at the top or under what is placed.
     let best: XY | undefined;
-    for (const x of [0, ...placed.map((p) => p.x + p.w + GAP.groupX)]) {
-      if (x > 0 && x + w > width) continue;
-      const y = Math.max(top, ...placed.filter((p) => p.x < x + w && p.x + p.w > x).map((p) => p.y + p.h + GAP.groupY));
-      if (!best || y < best.y || (y === best.y && x < best.x)) best = { x, y };
+    const xs = [0, ...placed.map((p) => p.x + p.w + GAP.groupX)], ys = [top, ...placed.map((p) => p.y + p.h + GAP.groupY)];
+    for (const x of xs) {
+      if (x < 0 || (x > 0 && x + w > width)) continue;
+      for (const y of ys) {
+        if (y < top || (best && (y > best.y || (y === best.y && x >= best.x)))) continue;
+        const box = { x, y, w, h };
+        if (!placed.some((p) => overlaps(box, p, Math.min(GAP.groupX, GAP.groupY) - 1))) best = { x, y };
+      }
     }
     const g = best ?? { x: 0, y: top };
     if (!members.length) {
@@ -253,21 +259,13 @@ export function besideSpot(board: Box, size: XY, taken: Box[], lines: XY[]): XY 
   return freeSpot({ ...tries[0]!, w: size.x, h: size.y }, taken, lines, 12);
 }
 
-/** Where a title the window places stands: in free room at its thing's right, else under it, over it or at its
- *  left. */
-export function titleSpot(thing: Box, size: XY, taken: Box[], lines: XY[]): XY {
+/** Where a title the window places stands: in free room at its thing's right within the canvas's width, else the free
+ *  room nearest under it. */
+export function titleSpot(thing: Box, size: XY, taken: Box[], lines: XY[], width = Infinity): XY {
   const gap = GAP.title;
-  const tries: XY[] = [
-    { x: thing.x + thing.w + gap, y: thing.y },
-    { x: thing.x, y: thing.y + thing.h + gap },
-    { x: thing.x, y: thing.y - gap - size.y },
-    { x: thing.x - gap - size.x, y: thing.y },
-  ];
-  for (const t of tries) {
-    const b = { ...t, w: size.x, h: size.y };
-    if (!taken.some((o) => overlaps(b, o, 16)) && !touches(b, lines, 8)) return t;
-  }
-  return freeSpot({ ...tries[0]!, w: size.x, h: size.y }, taken, lines, 16);
+  const right = { x: thing.x + thing.w + gap, y: thing.y, w: size.x, h: size.y };
+  if (right.x + right.w <= width && !taken.some((o) => overlaps(right, o, 16)) && !touches(right, lines, 8)) return right;
+  return freeSpot({ x: thing.x, y: thing.y + thing.h + gap, w: size.x, h: size.y }, taken, lines, 16);
 }
 
 /** The canvas an entry lives on: the part whose canvas shows it, or the project board (''). */

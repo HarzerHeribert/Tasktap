@@ -295,16 +295,21 @@ async function main() {
     // and its first paint, and again before the result is scrolled into view.
     // Return to the same project tab after each arrival until the result's
     // picture is loaded and shown.
-    const resultShown = () => page.waitForFunction(()=>{
+    // Scrolling to the comparison happens in the same frame that finds the result shown, so a reviewer taking the
+    // foreground in between cannot hide it from the scroll.
+    const resultShown = (scroll = false) => page.waitForFunction((scroll)=>{
       const panel=document.querySelector('section[aria-label="Package result"]');
       const img=panel?.querySelector('.package-picture img');
-      if (panel?.offsetWidth && img?.naturalWidth && img.getClientRects().length) return true;
+      if (panel?.offsetWidth && img?.naturalWidth && img.getClientRects().length) {
+        if (scroll) panel.querySelector('.package-compare').scrollIntoView({ block: 'start' });
+        return true;
+      }
       const tab=document.querySelector('.tab[data-id=project]');
       if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
       return false;
-    });
+    }, scroll);
     await resultShown();
-    await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await resultShown(true);
     await resultShown();
     await shot('package-result');
     for (const at of ['behaviour', 'models', 'projects']) {

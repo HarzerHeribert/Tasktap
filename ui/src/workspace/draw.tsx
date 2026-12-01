@@ -8,7 +8,8 @@ import { bounds, strokeWidth } from './shapes.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { requestParts } from './project-start.tsx';
 import { askForDrawing } from './part-face.tsx';
-import { uuid7 } from '../client.ts';
+import { CallError, uuid7, type Args } from '../client.ts';
+import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { call, records, redraw } from '../page.ts';
 import { Glyph, I } from '../ui.tsx';
@@ -21,6 +22,32 @@ import { padFor, blankPad } from './pad-store.ts';
 import { drawingTarget, sendDrawing, sessionOf } from './model.ts';
 
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+// Finishing an independent reading advances the project revision even when the
+// part and its open question are identical. Only rebase that drawing, and keep
+// the revision check on the second write in case another edit wins the race.
+async function saveDrawing(args: Args<'picture.draw'>, shown: PlanPage, pointId?: string) {
+  try {
+    return await call('picture.draw', args);
+  } catch (error) {
+    if (!pointId || !(error instanceof CallError) || error.code !== 'conflict') throw error;
+    const part = shown.items.find(i => i.element.key === args.at);
+    const point = shown.challenges?.find(p => p.id === pointId);
+    if (!part || point?.resolution.state !== 'open' || point.part !== args.at) throw error;
+
+    let fresh = await call('plan.read', {project_id: args.project_id});
+    const rev = fresh.rev;
+    let samePart = false, samePoint = false;
+    for (;;) {
+      if (fresh.rev !== rev) throw error;
+      samePart ||= fresh.items.some(i => i.element.key === args.at && JSON.stringify(i) === JSON.stringify(part));
+      samePoint ||= (fresh.challenges ?? []).some(p => p.id === pointId && JSON.stringify(p) === JSON.stringify(point));
+      if (samePart && samePoint) return call('picture.draw', {...args, if_rev: rev});
+      if (!fresh.next) throw error;
+      fresh = await call('plan.read', {project_id: args.project_id, cursor: fresh.next});
+    }
+  }
+}
+
 export function Draw({ project }: { project: string }) {
   const route = drawRoute(project);
   const reader=planFor(project), store=padFor(project,route.intent.boardPin);
@@ -134,8 +161,8 @@ export function Draw({ project }: { project: string }) {
       // “The picture panel”. A worker can read the saved SVG from its own copy
       // or the main project path. Only the caption and path enter the task.
       const picture = at && !intent.boardPin
-        ? await call('picture.draw', {project_id: project, if_rev: page.rev, drawing: pad.drawing,
-            at, svg, sentence: caption.trim()})
+        ? await saveDrawing({project_id: project, if_rev: page.rev, drawing: pad.drawing,
+            at, svg, sentence: caption.trim()}, page, intent.challengePoint)
         : {file:await uploadBoardFile(project,new File([svg],'sketch.svg',{type:'image/svg+xml'})),
             sentence:caption.trim()};
       const path = assetPath(project, picture.file);

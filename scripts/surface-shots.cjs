@@ -198,14 +198,18 @@ async function main() {
     if (currentBuild) {
       await card.locator('.part-face[data-view="looks"] img').evaluate(i=>i.decode());
       assert.equal(await card.locator('.part-face').count(),1);
-      const cover=await card.locator('figure').getAttribute('data-picture');
+      const face = card.locator('figure');
+      const cover = await face.getAttribute('data-picture');
+      assert.ok(cover.endsWith('/project-face.svg'), cover);
+      const next = btn('Next picture', page.locator('.selection-keys'));
       await card.locator('.board-card').click();
-      await btn('Next picture',page.locator('.selection-keys')).click();
-      assert.notEqual(await card.locator('figure').getAttribute('data-picture'),cover);
-      // Returning to the primary face does not create another board pin or file.
-      for(let i=0;i<12 && await card.locator('figure').getAttribute('data-picture')!==cover;i++)await btn('Next picture',page.locator('.selection-keys')).click();
-      assert.equal(await card.locator('figure').getAttribute('data-picture'),cover);
-      await card.locator('.part-face img').evaluate(i=>i.decode());
+      // A person can hold the button while the scrolled board lays out its keys.
+      await next.click({delay: 180});
+      // This fixture has two faces. Observe the actual image after each
+      // click, including the return trip, before photographing the card.
+      await card.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"] img').evaluate(img => img.decode());
+      await next.click();
+      await card.locator('figure[data-picture=' + JSON.stringify(cover) + '] img').evaluate(img => img.decode());
       await scroller.evaluate(el => el.scrollTo(0,0));
       await page.locator('.tab[data-id="project"]').click();
       await page.evaluate(()=>__ws.command('focus'));

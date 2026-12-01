@@ -142,14 +142,21 @@ export function SelectionKeys({ keys, label, children, hidden }: {
       const x = Math.max(4, Math.min((left + right) / 2 - w / 2 - view.left, view.width - w - 4));
       const above = top - view.top - h - gap;
       const y = above >= 4 ? above : Math.min(bottom - view.top + gap, view.height - h - 4);
-      ground.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+      // A focused card can scroll the board independently of its camera.
+      // The button is positioned in the board's content coordinates.
+      ground.style.transform = 'translate(' + Math.round(x + board.scrollLeft) + 'px,' + Math.round(y + board.scrollTop) + 'px)';
     };
     place();
     const resize = new ResizeObserver(place);
     resize.observe(board);
     resize.observe(ground);
     board.addEventListener('boardview', place);
-    return () => (resize.disconnect(), board.removeEventListener('boardview', place));
+    board.addEventListener('scroll', place);
+    return () => {
+      resize.disconnect();
+      board.removeEventListener('boardview', place);
+      board.removeEventListener('scroll', place);
+    };
   });
   return (
     <div ref={ref} class="selection-keys" role="group" aria-label={label} hidden={hidden}

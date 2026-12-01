@@ -352,7 +352,8 @@ async function check(browser, url, width) {
     assert.equal(await thing(list).locator('.dock-row').count(), 2);
     assert.equal(await thing(list).locator('.dock-more').count(), 0);
     assert.doesNotMatch(await thing(timer).locator('.board-card').innerText(), /Cursor|Windows|more/);
-    assert.match(await thing(timer).locator('.board-card').innerText(), /2 challenges/);
+    // “Same page”, 3.5: the card counts its open points in words in its line of counts.
+    assert.match(await thing(timer).locator('.board-card').innerText(), /2 open points/);
     // The writer's mark of a new entry folded into the counted row stands at its end, lit.
     assert.equal(await dock.locator('.dock-more .author-mark[data-new]').count(), 1);
     for (const part of [timer, list]) {

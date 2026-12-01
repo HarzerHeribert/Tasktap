@@ -394,6 +394,9 @@ async function main() {
     await page.keyboard.up('Meta');
     await assertKeysClear();
     await press('Escape');
+    // The pan above can leave the note at the board's edge now that the bare parts' cards are small: frame the board
+    // again before choosing it.
+    await click('.board-fit');
     await page.locator('.board-thing.note .board-card').click();
     await page.locator('[data-edge="pin/tea-0"]').dispatchEvent('click', { shiftKey: true });
     assert.match(await page.locator('.board-task-chip').innerText(), /1 pin and 1 connection/);

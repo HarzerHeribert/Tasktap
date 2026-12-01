@@ -28,10 +28,10 @@ pub const HELP: &str = "Usage:
   tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]
   tasktap project group <name> --at <part>
   tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
-  tasktap project change <element> --says <sentence>
+  tasktap project change <element> --says <sentence> [--said \"<the person's words>\" | --because <proof, record or path:line>]
   tasktap project change <point> --detail <text> | --detail-file <path>
   tasktap project change <entry> --as <title|badge>
-  tasktap project decide --at <element> <sentence>
+  tasktap project decide [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
   tasktap project assume --at <element> <sentence>
   tasktap project question --at <element> <question>
   tasktap project remove <element>
@@ -51,7 +51,7 @@ pub const HELP: &str = "Usage:
   tasktap project pin --file <path> --at <part, board or pin> --says <sentence> [--in <group>]   A picture, a mock, a recording or a text file.
   tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
-  tasktap project note --at <element> <sentence>
+  tasktap project note [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
   tasktap project show <file> --at <element> --says <sentence> [--in <group>]
   tasktap project point <place> --says <sentence>
     Places: an element key or heading, package key, picture file, result, pad, look, registry,
@@ -61,7 +61,8 @@ pub const HELP: &str = "Usage:
   tasktap project map <path> [--symbol <name>] --at <element>
 
 Create the picture in your project or worker folder. The show command copies the picture into the plan.
-A step needs a part or a preceding step. An element can be named by its heading or its key.";
+A step needs a part or a preceding step. An element can be named by its heading or its key.
+A rule needs the person's words or a proof; your own choice is an assumption.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
@@ -135,10 +136,13 @@ pub enum Command {
     Change {
         at: String,
         says: String,
+        ground: Option<Ground>,
     },
+    /// `decide` and `note`: a rule, on the whole project without `--at`.
     Note {
-        at: String,
+        at: Option<String>,
         text: String,
+        ground: Option<Ground>,
     },
     Purpose(String),
     Vision {
@@ -168,6 +172,25 @@ pub enum Command {
         says: Option<String>,
         group: Option<String>,
     },
+}
+
+/// “Same page”: what a rule stands on, as the command names it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ground {
+    Said(String),
+    Because(String),
+}
+
+fn ground(flags: &mut Flags) -> Result<Option<Ground>, Fail> {
+    match (flags.take("--said"), flags.take("--because")) {
+        (Some(words), None) => Ok(Some(Ground::Said(words))),
+        (None, Some(evidence)) => Ok(Some(Ground::Because(evidence))),
+        (None, None) => Ok(None),
+        _ => Err(Fail(
+            USAGE,
+            "Give one ground: --said <the person's words> or --because <proof, record or path:line>.".into(),
+        )),
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -331,13 +354,13 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 says: flags
                     .take("--says")
                     .ok_or_else(|| Fail(USAGE, "A change needs --says <sentence>.".into()))?,
+                ground: ground(&mut flags)?,
             },
         },
         ["note" | "decide", sentence] => Command::Note {
-            at: flags
-                .take("--at")
-                .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
+            at: flags.take("--at"),
             text: (*sentence).into(),
+            ground: ground(&mut flags)?,
         },
         ["assume", sentence] => Command::Assume {
             at: needed(&mut flags, "--at", "An assumption")?,
@@ -660,6 +683,20 @@ pub(super) fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
     Err(Fail(OUTSIDE, plan::NO_PROJECT.into()))
 }
 
+/// A rule's ground as the plan keeps it. In a Tasktap terminal the service checks quoted words; outside one the
+/// running Tasktap does, before the command writes.
+fn grounded(given: Ground, in_terminal: bool) -> Result<proto::RuleGround, Fail> {
+    Ok(match given {
+        Ground::Because(evidence) => proto::RuleGround::Because { evidence },
+        Ground::Said(words) if in_terminal => proto::RuleGround::Said {
+            words,
+            thought: None,
+            when: None,
+        },
+        Ground::Said(words) => super::passing::said(&words)?,
+    })
+}
+
 fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
     use proto::LiveWord::*;
     if command == Command::Where {
@@ -681,7 +718,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
         | Command::Remove(at)
         | Command::Mark { at, .. }
         | Command::Ready(at)
-        | Command::Note { at, .. }
+        | Command::Note { at: Some(at), .. }
         | Command::Map { at, .. }
         | Command::Title { at, .. }
         | Command::Assume { at, .. }
@@ -1042,9 +1079,15 @@ fn perform(
             }
             println!("Mapped code to {at}.");
         }
-        Command::Change { at, says } => {
+        Command::Change { at, says, ground } => {
             let mut element = resolve(&at)?.clone();
             element.text = plan::nonblank("sentence", &says).map_err(failure)?.into();
+            if let Some(given) = ground {
+                let ElementBody::Decision { ground, .. } = &mut element.body else {
+                    return Err(Fail(USAGE, "Only a rule has a ground.".into()));
+                };
+                *ground = Some(grounded(given, client.is_some())?);
+            }
             if matches!(element.body, ElementBody::Question { .. }) {
                 element.name.clone_from(&element.text);
             }
@@ -1372,12 +1415,17 @@ fn perform(
                     };
                     (name, Some(says), body, None, prefix)
                 }
-                Command::Note { at, text } => {
-                    let at = resolve(&at)?.key.clone();
+                Command::Note { at, text, ground } => {
+                    let at = at
+                        .map(|at| resolve(&at).map(|e| e.key.clone()))
+                        .transpose()?;
+                    let ground = ground
+                        .map(|given| grounded(given, client.is_some()))
+                        .transpose()?;
                     (
                         text,
                         None,
-                        ElementBody::Decision { at: Some(at) },
+                        ElementBody::Decision { at, ground },
                         None,
                         "decided".into(),
                     )

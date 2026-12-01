@@ -245,10 +245,16 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     let agents = fs::read_to_string(b.root.join("AGENTS.md")).unwrap();
     assert_eq!(
         agents
-            .matches("Explain with a picture where a picture says it faster")
+            .matches("Show the plan where a picture says it faster")
             .count(),
         1
     );
+    for line in [
+        "Ask in your terminal, in plain words, and only what only the person can answer.",
+        "A rule needs a ground",
+    ] {
+        assert_eq!(agents.matches(line).count(), 1, "{line} in {agents}");
+    }
     assert!(agents.starts_with("Owner first\r\n\r\n<!-- tasktap:project -->\r\n"));
     assert!(agents.ends_with("<!-- /tasktap:project -->\r\nOwner last"));
     assert!(agents.contains("Workspace window, Editor.") && !agents.contains("Obsolete."));
@@ -1470,7 +1476,14 @@ fn record_keeps_writes_decisions_replacements_and_observed_edits_once() {
     assert!(!b.root.join(".tasktap/project/record").exists());
     stdout(cli(
         &b.root,
-        &["note", "--at", "Core", "Keep the timer running."],
+        &[
+            "note",
+            "--at",
+            "Core",
+            "Keep the timer running.",
+            "--because",
+            ".tasktap/project/parts.md:1",
+        ],
     ));
     let first = record(&b.root, true);
     assert_eq!(first.len(), 1);
@@ -2966,5 +2979,57 @@ fn components_proofs_groups_flows_and_ties_draw_a_parts_canvas_ready_to_lay_out(
             .board
             .iter()
             .any(|i| i.key == "assumed/the-dial-is-round")
+    );
+}
+
+/// “Same page”: outside a Tasktap terminal, the running Tasktap checks the quoted words against what the person
+/// typed in the folder's project, and the command writes the rule on the person's original words.
+#[test]
+fn an_outside_agent_grounds_a_rule_on_words_the_running_tasktap_finds() {
+    let mut b = canvas_bench("tt-said-outside");
+    let mut note = common::typed(
+        ThoughtId::mint(),
+        "The clock must never skip a second when it is wound. Thanks",
+    );
+    (note.mode, note.project_id) = (Some(Mode::Note), Some(b.id));
+    ok::<call::ThoughtCapture>(&mut b.device, &note);
+    let data = b.root.parent().unwrap().to_owned();
+    let decide = |quote: &str| {
+        Command::new(EXE)
+            .arg("project")
+            .args([
+                "--as",
+                "codex",
+                "decide",
+                "--at",
+                "Clock",
+                "The clock never skips.",
+                "--said",
+                quote,
+            ])
+            .env("TASKTAP_DATA", &data)
+            .env_remove("TASKTAP_SOCKET")
+            .env_remove("TASKTAP_TOKEN")
+            .env_remove("CODEX_THREAD_ID")
+            .env_remove("CLAUDECODE")
+            .current_dir(&b.root)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(
+        refusal(decide("the clock may skip a second when wound")),
+        "These words were not found in what the person typed. Quote them as the person typed them, five words or more, or write an assumption (assume)."
+    );
+    assert_eq!(
+        stdout(decide("the clock must never skip a second")),
+        "Wrote The clock never skips. (decided/the-clock-never-skips).\n"
+    );
+    let decided = fs::read_to_string(b.root.join(".tasktap/project/decided.md")).unwrap();
+    assert!(
+        decided.contains(&format!(
+            "Said: The clock must never skip a second when it is wound.\nSaid in: {}\n",
+            note.id.uuid()
+        )),
+        "{decided}"
     );
 }

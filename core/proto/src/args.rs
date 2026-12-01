@@ -368,6 +368,13 @@ pub struct Capture {
     )]
     #[cfg_attr(test, ts(optional))]
     pub board_context: Option<String>,
+    /// “Same page”: what a follow-up to a session is about: the keys of the entries, boards or part selected
+    /// beside its terminal. The agent receives the person's words and then one line per key,
+    /// `About "<name>" in <Part> (tasktap project read --at "<key>").`, and nothing else. A follow-up ignores
+    /// `board_context`; a new task keeps it as its brief.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub about: Vec<String>,
     pub id: ThoughtId,
     #[serde(deserialize_with = "crate::within::<MAX_TEXT, _, _>")]
     pub text: String,

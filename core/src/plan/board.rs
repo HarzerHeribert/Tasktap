@@ -1277,6 +1277,7 @@ impl Plan {
         }
         for edit in &mut edits {
             if let PlanEdit::Write { element, .. } = edit {
+                self.check_ground(element, author)?;
                 element.author = Some(author.clone());
             }
         }

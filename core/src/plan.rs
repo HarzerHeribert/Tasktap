@@ -4,7 +4,10 @@ mod agreement;
 mod assets;
 mod board;
 mod canvas;
+mod rules;
+pub(crate) mod said;
 pub(crate) use canvas::{canvas_item, scoped_prefix};
+pub(crate) use rules::{binds, ground_words, said_call};
 pub(crate) mod challenge;
 pub(crate) mod files;
 mod history;
@@ -104,7 +107,13 @@ pub(crate) struct Plan {
 pub(crate) fn brief_elements(root: &Path) -> Result<Vec<PlanElement>, Error> {
     with_lock(root, |root| {
         let mut elements = Vec::new();
-        for file in ["purpose.md", "vision.md", "parts.md", "decided.md"] {
+        for file in [
+            "purpose.md",
+            "vision.md",
+            "parts.md",
+            "decided.md",
+            "assumed.md",
+        ] {
             if let Some(raw) = files::document(root, file)? {
                 let doc = Doc::parse(file.into(), &raw)?;
                 elements.extend(doc.blocks.into_iter().map(|b| b.element));
@@ -381,12 +390,28 @@ impl Plan {
         }
         Ok(path.to_string_lossy().into_owned())
     }
+    /// The plan's files in order; the rules stand where `decided.md` does, grouped by whether they bind, and the
+    /// assumptions after them.
     pub fn markdown(&self) -> String {
-        let sections: Vec<_> = self
-            .docs
-            .iter()
-            .map(|d| d.raw().trim_end_matches(['\r', '\n']).to_owned())
-            .collect();
+        let mut sections = vec![];
+        for d in &self.docs {
+            match d.file.as_str() {
+                "assumed.md" => {}
+                "decided.md" => sections.push(self.rules_markdown()),
+                _ => sections.push(d.raw().trim_end_matches(['\r', '\n']).to_owned()),
+            }
+        }
+        if !self.docs.iter().any(|d| d.file == "decided.md") {
+            let rules = self.rules_markdown();
+            let at = self
+                .docs
+                .iter()
+                .position(|d| d.file.starts_with("packages/"))
+                .unwrap_or(sections.len())
+                .min(sections.len());
+            sections.insert(at, rules);
+        }
+        sections.retain(|s| !s.is_empty());
         format!("{}\n", sections.join("\n\n"))
     }
     pub(crate) fn check(&self, expected: Option<Rev>) -> Result<(), Error> {
@@ -790,8 +815,9 @@ impl Plan {
         }
         lines.push("The project plan is in `.tasktap/project/`. Change the plan through the `tasktap project` command. `tasktap project --help` lists its verbs. `tasktap project where` shows the person’s current selection.".into());
         lines.push("A write holds at once and shows on the project board with your name. The person watches the board and may change or take back any entry.".into());
+        lines.push(crate::plan_runs::TALK_INSTRUCTION.into());
         lines.push(crate::plan_runs::PICTURE_INSTRUCTION.into());
-        lines.push("When you want the person's word, ask in your terminal.".into());
+        lines.push(crate::plan_runs::RULES_INSTRUCTION.into());
         files::managed(
             &self.root,
             "AGENTS.md",

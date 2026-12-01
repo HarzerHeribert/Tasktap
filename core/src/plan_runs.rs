@@ -14,9 +14,14 @@ use tasktap_proto::{
 
 pub const DIRECT_WRITE: &str =
     "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
-pub(crate) const PICTURE_INSTRUCTION: &str = "Explain with a picture where a picture says it faster: draw the plan, the flow or the look as a file and put the picture on the board with `tasktap project show <file> --at <element> --says <sentence>`. Keep every entry on the board to one sentence. A finding that needs work is a point with its evidence as detail: `tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> --detail <text>`. A pin is a picture, a mock, a recording, a file or a link that the part needs: `tasktap project pin --file <path> --at <part> --says <sentence>`.";
-const LEVELS: &str = "Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>.";
-const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Ask in your terminal when you want the person’s word. Write a missing purpose or part. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
+/// “Same page”: how an agent talks with the person. The AGENTS.md block and every start brief say it.
+pub(crate) const TALK_INSTRUCTION: &str = "Ask in your terminal, in plain words, and only what only the person can answer. Never name a thing by a code you invented. When you put something into the plan, say in one sentence where.";
+/// What an agent shows, and how.
+pub(crate) const PICTURE_INSTRUCTION: &str = "Show the plan where a picture says it faster. What the person will see gets a mockup: `tasktap project show <file> --at <element> --says <sentence>`. A backend gets states, components or a proof, not a rendered picture: `tasktap project state`, `component` or `proof … --at <part>`, tied with `tasktap project join`. A diagram holds at most about eight things. Keep every entry to one sentence. A finding that needs work is a point with its evidence: `tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> --detail <text>`. A pin is a picture, a mock, a recording, a file or a link the part needs: `tasktap project pin --file <path> --at <part> --says <sentence>`.";
+/// Rules and assumptions.
+pub(crate) const RULES_INSTRUCTION: &str = "A rule needs a ground: the person's words (`tasktap project decide --at <element> <sentence> --said \"<their words>\"`) or a proof (`--because <proof, record or path:line>`). A rule states what the project is after, not an arbitrary number. Your own choice is an assumption: `tasktap project assume --at <element> <sentence>`; it binds no one, and when the person's request replaces one, say so in one sentence. When the person asks for what contradicts a rule, name the rule and its ground in your terminal and ask which holds.";
+const LEVELS: &str = "Do the task.";
+const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Write a missing purpose or part. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. See tasktap project --help.";
 
 #[derive(Default)]
 pub struct Runs {
@@ -155,7 +160,9 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
     let mut vision = Vec::new();
     let mut parts = Vec::new();
     let mut scoped = Vec::new();
-    let mut decisions = Vec::new();
+    let mut rules = Vec::new();
+    let mut loose = Vec::new();
+    let mut assumed = Vec::new();
     for e in brief_elements(root)? {
         let description = || {
             if e.name == e.text {
@@ -173,7 +180,14 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
                 }
                 parts.push(e.name);
             }
-            ElementBody::Decision { .. } => decisions.push(description()),
+            // “Same page”: a rule with its ground; one without binds no one; an assumption is an assumption.
+            ElementBody::Decision { .. } => match crate::plan::ground_words(&e) {
+                Some(ground) if crate::plan::binds(&e) => {
+                    rules.push(format!("- {} ({ground})", description()))
+                }
+                _ => loose.push(format!("- {}", description())),
+            },
+            ElementBody::Assumption { .. } => assumed.push(format!("- {}", description())),
             _ => (),
         }
     }
@@ -192,7 +206,18 @@ fn project_text(root: &Path, task: &str) -> Result<String, Error> {
             }
         ));
     }
-    sections.extend(decisions);
+    for (title, lines) in [
+        ("Rules, each with its ground:", rules),
+        ("Rules without a ground, which bind no one:", loose),
+        (
+            "Assumptions, agents' own choices, which bind no one:",
+            assumed,
+        ),
+    ] {
+        if !lines.is_empty() {
+            sections.push(format!("{title}\n{}", lines.join("\n")));
+        }
+    }
     Ok(sections.join("\n\n"))
 }
 
@@ -228,7 +253,13 @@ pub fn brief(
         if project.kind != ProjectKind::Scratch {
             sections.push(project_text(Path::new(&project.folder), task)?);
         }
-        sections.extend([LEVELS.into(), PICTURE_INSTRUCTION.into(), COMMAND.into()]);
+        sections.extend([
+            LEVELS.into(),
+            TALK_INSTRUCTION.into(),
+            PICTURE_INSTRUCTION.into(),
+            RULES_INSTRUCTION.into(),
+            COMMAND.into(),
+        ]);
     }
     if let Ok(exe) = std::env::current_exe() {
         sections.push(format!("If tasktap is missing from your shell path, use this executable for the same commands: {}", crate::agents::quoted(&exe)));

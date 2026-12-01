@@ -857,6 +857,7 @@ pub fn code(outcome: Outcome) -> Code {
 
 pub fn typed(id: ThoughtId, text: &str) -> Capture {
     Capture {
+        about: vec![],
         work_at: None,
         board_context: None,
         local_server: None,

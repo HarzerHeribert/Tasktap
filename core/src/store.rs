@@ -1089,6 +1089,16 @@ impl<'s> Tx<'s> {
         Ok(())
     }
 
+    /// “Same page”: what the person typed in the project, newest first: tasks typed or spoken into the window
+    /// and prompts typed into its terminals, never a generated one.
+    pub(crate) fn persons_words(&self, id: ProjectId) -> Result<Vec<Thought>> {
+        self.all(
+            Table::Thoughts,
+            "WHERE project_id = ?1 AND data ->> 'source' IN ('typed', 'voice', 'terminal') ORDER BY id DESC",
+            [key(&id)?],
+        )
+    }
+
     /// Every live run of the project receives its plan edits, including workers in copies.
     pub fn project_runs(&self, id: ProjectId) -> Result<Vec<Session>> {
         self.all(

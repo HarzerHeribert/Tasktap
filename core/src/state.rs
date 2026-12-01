@@ -915,9 +915,16 @@ impl Machine<'_, '_> {
             project.map(Destination::New)
         };
         let mode = if to.is_none() { Mode::Note } else { Mode::Ask };
-        let brief = c
-            .board_context
-            .map(|details| format!("{}\n\nSelected on the board\n{details}\n\nRead selected pin files first, then after building run tasktap project map <built-file> --at <part>, tasktap project pin <built-file> --at <part> --says <caption> and tasktap project point <returned-pin-key> --says <sentence>.", c.text));
+        // “Same page”: a follow-up's brief is the person's words and the lines of what it is about (see
+        // `calls::capture_with`); a new task's is the board's selection.
+        let brief = match (c.session_id, c.board_context) {
+            (Some(_), Some(about)) => Some(format!("{}\n\n{about}", c.text)),
+            (None, Some(details)) => Some(format!(
+                "{}\n\nSelected on the board\n{details}\n\nRead selected pin files first, then after building run tasktap project map <built-file> --at <part>, tasktap project pin <built-file> --at <part> --says <caption> and tasktap project point <returned-pin-key> --says <sentence>.",
+                c.text
+            )),
+            (_, None) => None,
+        };
         let t = Thought {
             id: c.id,
             rev: Rev::ZERO,
@@ -1072,6 +1079,8 @@ impl Machine<'_, '_> {
         // The brief, and with it the person's own words unless it says the same.
         let brief = t.brief.clone();
         let (text, words) = match brief.filter(|b| b.trim() != t.text.trim()) {
+            // “Same page”: a follow-up's brief already starts with the person's words.
+            Some(brief) if t.mode == Mode::Nudge => (brief, None),
             Some(brief) => (brief, Some(t.text.clone())),
             None => (t.text.clone(), None),
         };

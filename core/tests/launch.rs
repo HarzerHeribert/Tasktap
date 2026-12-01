@@ -484,6 +484,79 @@ fn a_follow_up_is_typed_into_its_live_agent_which_takes_it_as_its_prompt() {
     assert_eq!(agent.text().matches("prompt:").count(), 1, "typed once");
 }
 
+/// “Same page”: a follow-up about entries on the board types the person's words and one line per entry, and
+/// nothing of the board's selection brief, nor the person's words a second time.
+#[test]
+fn a_follow_up_about_board_entries_types_the_words_and_one_line_per_entry() {
+    let mut s = Scene::real("la", "fixture");
+    let plan = s.data.0.join("app/.tasktap/project");
+    std::fs::create_dir_all(plan.join("states")).unwrap();
+    std::fs::write(
+        plan.join("parts.md"),
+        "# Parts\n\n## Alarm clock\nKey: part/alarm-clock\n\nRings in the morning.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        plan.join("states/alarm-clock.md"),
+        "# States\n\n## Ringing\nKey: states/alarm-clock/ringing\n\nIt rings.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        plan.join("decided.md"),
+        "# Decided\n\n## Keep it quiet\nKey: decided/quiet\nBy: person\n\nKeep it quiet.\n",
+    )
+    .unwrap();
+    let (t, session, terminal) = started(&mut s, "fix the build");
+    let mut agent = screen(&s, terminal);
+    agent.line("event:ready");
+    agent.line("event:turn_started");
+    agent.line("event:turn_finished:Fixed.");
+    s.w.until("the first turn is done", |m| {
+        m.status(t) == Status::Done && m.session(session).state == SessionState::Idle
+    });
+    let f = ThoughtId::mint();
+    s.w.ok::<call::ThoughtCapture>(&Capture {
+        session_id: Some(session),
+        about: vec![
+            "states/alarm-clock/ringing".into(),
+            "states/alarm-clock".into(),
+            "part/alarm-clock".into(),
+            "decided/quiet".into(),
+        ],
+        board_context: Some("Selected on the board: everything".into()),
+        ..typed(f, "make it ring softer")
+    });
+    s.tick(HOLD_MS);
+    // The fixture agent reads the paste line by line and says each line it read as a prompt.
+    agent.until("prompt:About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").");
+    let text = agent.text();
+    let from = text
+        .find("prompt:make it ring softer")
+        .expect("the follow-up's first line");
+    let said: Vec<&str> = text[from..]
+        .split("prompt:")
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "make it ring softer",
+            "About \"Ringing\" in Alarm clock (tasktap project read --at \"states/alarm-clock/ringing\").",
+            "About \"States\" in Alarm clock (tasktap project read --at \"states/alarm-clock\").",
+            "About \"Alarm clock\" (tasktap project read --at \"part/alarm-clock\").",
+            "About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").",
+        ],
+        "{text}"
+    );
+    assert!(!text.contains("Selected on the board"), "{text}");
+    assert!(!text.contains("persons_words"), "{text}");
+    assert_eq!(s.w.model.thought(f).text, "make it ring softer");
+    s.w.until("the follow-up runs", |m| {
+        m.session(session).thought_id == Some(f)
+    });
+}
+
 /// A follow-up's text is pasted with no control character in it but its
 /// line breaks and tabs: whatever it holds, it cannot end the paste early,
 /// start another sequence, or make the terminal interrupt, suspend or end

@@ -469,6 +469,48 @@ impl Plan {
         out
     }
 
+    /// “Same page”: the line a follow-up to a session carries for an entry, a board or a part selected beside its
+    /// terminal: `About "<name>" in <Part> (tasktap project read --at "<key>").`, without ` in <Part>` for a part
+    /// itself and for what belongs to the whole project.
+    pub(crate) fn reference(&self, key: &str) -> String {
+        let canvases = Canvases::of(&self.docs);
+        let name = self
+            .element(key)
+            .map(|e| e.name.clone())
+            .ok()
+            .or_else(|| {
+                self.canvases()
+                    .into_iter()
+                    .flat_map(|c| c.boards)
+                    .find(|b| b.key == key)
+                    .map(|b| b.name)
+            })
+            .or_else(|| {
+                self.board
+                    .items
+                    .get(key)
+                    .and_then(|i| i.pin.as_ref())
+                    .map(|p| p.says.clone())
+            })
+            .or_else(|| {
+                self.challenges
+                    .points()
+                    .find(|p| format!("challenge/{}", p.id.uuid()) == key)
+                    .map(|p| p.words.clone())
+            })
+            .unwrap_or_else(|| key.to_owned());
+        let part = self
+            .part_of(key, &canvases)
+            .filter(|p| p != key)
+            .and_then(|p| self.element(&p).ok().map(|e| e.name.clone()));
+        match part {
+            Some(part) => {
+                format!("About \"{name}\" in {part} (tasktap project read --at \"{key}\").")
+            }
+            None => format!("About \"{name}\" (tasktap project read --at \"{key}\")."),
+        }
+    }
+
     /// “Same page”: what `read --at <entry>` says of an entry beyond its name and sentence: a proof's command,
     /// the flow or group it stands in, and its ties.
     pub(crate) fn entry_details(&self, e: &PlanElement) -> Vec<String> {

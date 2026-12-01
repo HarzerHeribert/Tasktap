@@ -116,6 +116,7 @@ table! {
     ProjectSignal "project.signal" Anyone (SignalWork) -> ();
     ProjectViewSet "project.view" Device (ShowProjectView) -> ();
     ProjectWhere "project.where" Anyone (LiveFolder) -> Option<ProjectView>;
+    PlanSaid "plan.said" Anyone (SaidQuote) -> RuleGround;
     PlanFolder "plan.folder" Session (Empty) -> String;
     SessionPlanHook "session.plan_hook" Session (PlanHook) -> PlanHookAnswer;
     ChallengeRead "challenge.read" Device (ChallengePart) -> ChallengeView;

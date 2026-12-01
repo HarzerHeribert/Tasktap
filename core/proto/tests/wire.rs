@@ -207,6 +207,7 @@ fn every_call_round_trips() {
         seen,
     );
     let capture = Capture {
+        about: vec![],
         work_at: None,
         board_context: None,
         local_server: None,
@@ -609,6 +610,7 @@ fn every_call_round_trips() {
         );
     }
     let spoken = Capture {
+        about: vec![],
         work_at: None,
         board_context: None,
         local_server: None,
@@ -800,7 +802,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 122);
+    assert_eq!(Name::ALL.len(), 123);
 }
 
 #[test]
@@ -825,7 +827,12 @@ fn access_follows_the_authorization_table() {
     // calls.rs); with one, retiring the core is a device's.
     assert_eq!(
         by(Access::Anyone),
-        ["project.signal", "project.where", "core.status"]
+        [
+            "project.signal",
+            "project.where",
+            "plan.said",
+            "core.status"
+        ]
     );
     assert!(by(Access::Device).contains(&"core.retire"));
     assert_eq!(

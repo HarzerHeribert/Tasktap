@@ -1024,6 +1024,11 @@ mod tests {
                 "Keep it wound",
                 ElementBody::Decision {
                     at: Some("part/clock".into()),
+                    ground: Some(RuleGround::Said {
+                        words: "Keep it wound every day of the week.".into(),
+                        thought: Some(ThoughtId::mint()),
+                        when: Time::new(1),
+                    }),
                 },
             ),
         );
@@ -1044,7 +1049,16 @@ mod tests {
         );
         write(
             one,
-            entry("decided/whole", "Whole", ElementBody::Decision { at: None }),
+            entry(
+                "decided/whole",
+                "Whole",
+                ElementBody::Decision {
+                    at: None,
+                    ground: Some(RuleGround::Because {
+                        evidence: ".tasktap/project/parts.md:3".into(),
+                    }),
+                },
+            ),
         );
         let plan = Plan::load(&root.0).unwrap();
         // The record line names the session and its terminal.

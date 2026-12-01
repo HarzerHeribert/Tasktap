@@ -427,7 +427,14 @@ work_at?: WorkAt,
 /**
  * Words and paths explicitly selected in the project Composer.
  */
-board_context?: string, id: ThoughtId, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode?: Mode | null, project_id?: ProjectId | null,
+board_context?: string,
+/**
+ * “Same page”: what a follow-up to a session is about: the keys of the entries, boards or part selected
+ * beside its terminal. The agent receives the person's words and then one line per key,
+ * `About "<name>" in <Part> (tasktap project read --at "<key>").`, and nothing else. A follow-up ignores
+ * `board_context`; a new task keeps it as its brief.
+ */
+about?: Array<string>, id: ThoughtId, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode?: Mode | null, project_id?: ProjectId | null,
 /**
  * A project Tasktap knows that is not open, picked by the person: it
  * opens when the thought starts there, not before.
@@ -913,7 +920,12 @@ group?: string,
 /**
  * What this component talks to: other components of its part.
  */
-ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
+ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null,
+/**
+ * “Same page”: what the rule stands on. An agent's rule needs one; the person's own needs none. A rule
+ * an agent wrote without one binds no one until someone grounds it or takes it back.
+ */
+ground?: RuleGround, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
 
 /**
  * “Same page”: a tie from one entry of a part to another, kept with the entry it starts at: a transition
@@ -2337,6 +2349,11 @@ lost?: boolean, };
 export type Rows<R, I> = { put?: Array<R>, del?: Array<I>, };
 
 /**
+ * “Same page”: what a rule stands on.
+ */
+export type RuleGround = { "kind": "said", words: string, thought?: ThoughtId, when?: Time, } | { "kind": "because", evidence: string, };
+
+/**
  * `idle`: a shell with nothing running in it, waiting for a command;
  * `running`: a program, a job or an agent's session (`what`); `ended`:
  * its program exited; `unknown`: the system does not say.
@@ -2364,6 +2381,12 @@ what: Array<string>,
  * The live session of an agent in it, idle or not.
  */
 session: SessionId | null, };
+
+/**
+ * `plan.said`: an outside command asks the running Tasktap whether the person typed these words in the
+ * project of this folder.
+ */
+export type SaidQuote = { folder: string | null, quote: string, };
 
 export type ScratchLabel = { color: number, x: number, y: number, text: string, };
 
@@ -2852,6 +2875,7 @@ export type Calls = {
   "project.signal": { args: SignalWork; result: null; access: "anyone" };
   "project.view": { args: ShowProjectView; result: null; access: "device" };
   "project.where": { args: LiveFolder; result: ProjectView | null; access: "anyone" };
+  "plan.said": { args: SaidQuote; result: RuleGround; access: "anyone" };
   "plan.folder": { args: Empty; result: string; access: "session" };
   "session.plan_hook": { args: PlanHook; result: PlanHookAnswer; access: "session" };
   "challenge.read": { args: ChallengePart; result: ChallengeView; access: "device" };

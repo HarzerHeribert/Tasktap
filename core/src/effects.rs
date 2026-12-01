@@ -933,6 +933,7 @@ fn tell_conflict(core: &mut Core, id: ThoughtId, error: &Error) {
                 auto: false,
                 work_at: None,
                 board_context: None,
+                about: vec![],
                 taken: None,
             },
         );

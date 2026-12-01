@@ -193,6 +193,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ProjectSignal => |cx, args| now::<call::ProjectSignal>(cx, args, crate::live::signal),
         Name::ProjectViewSet => |cx, args| now::<call::ProjectViewSet>(cx, args, crate::live::view),
         Name::ProjectWhere => |cx, args| now::<call::ProjectWhere>(cx, args, crate::live::location),
+        Name::PlanSaid => |cx, args| now::<call::PlanSaid>(cx, args, crate::plan::said_call),
         Name::PlanFolder => |cx, args| now::<call::PlanFolder>(cx, args, crate::plan::folder),
         Name::BoardHistory => {
             |cx, args| later::<call::BoardHistory>(cx, args, crate::plan::board_history)
@@ -483,11 +484,16 @@ pub(crate) fn capture_job(
 
 pub(crate) fn capture_with(
     core: &mut Core,
-    capture: tasktap_proto::Capture,
+    mut capture: tasktap_proto::Capture,
     job: Option<&crate::packages::Job>,
     challenge: Option<&crate::plan::challenge::Job>,
 ) -> Result<(), Error> {
     check(core, &capture)?;
+    // “Same page”: a follow-up carries the person's words and one line for each entry it is about, and nothing
+    // of the board's selection brief.
+    if let Some(session) = capture.session_id {
+        capture.board_context = crate::plan::about(core, session, &capture.about)?;
+    }
     if let Some(address) = &capture.local_server {
         let agent = capture.agent.as_deref().unwrap_or("");
         let selected = effects::read(core, |tx| {

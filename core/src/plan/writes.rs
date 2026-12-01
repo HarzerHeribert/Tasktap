@@ -234,6 +234,9 @@ impl Plan {
         {
             return self.remove_pin(at, author);
         }
+        if let PlanEdit::Write { element, .. } = edit {
+            self.check_ground(element, author)?;
+        }
         self.apply_write(edit, author, None, None, &[])
     }
 
@@ -244,6 +247,9 @@ impl Plan {
         author: &PlanAuthor,
         put: &[BoardItem],
     ) -> Result<WriteReceipt, Error> {
+        if let PlanEdit::Write { element, .. } = edit {
+            self.check_ground(element, author)?;
+        }
         self.apply_write(edit, author, None, None, put)
     }
 

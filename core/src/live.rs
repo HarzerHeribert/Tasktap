@@ -96,7 +96,7 @@ impl Activity {
 fn invalid(words: &str) -> Error {
     Error::new(Code::Invalid, words)
 }
-fn project(cx: &mut Cx, folder: Option<&str>) -> Result<ProjectId, Error> {
+pub(crate) fn project(cx: &mut Cx, folder: Option<&str>) -> Result<ProjectId, Error> {
     if let Caller::Session(_) = cx.who {
         return Ok(plan::project(cx, None)?.id);
     }

@@ -19,10 +19,10 @@ tasktap project component <name> --at <part> [--says <sentence>] [--in <group>]
 tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]
 tasktap project group <name> --at <part>
 tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
-tasktap project change <element> --says <sentence>
+tasktap project change <element> --says <sentence> [--said "<the person's words>" | --because <proof, record or path:line>]
 tasktap project change <point> --detail <text> | --detail-file <path>
 tasktap project change <entry> --as <title|badge>
-tasktap project decide --at <element> <sentence>
+tasktap project decide [--at <element>] <sentence> --said "<the person's words>" | --because <proof, record or path:line>
 tasktap project assume --at <element> <sentence>
 tasktap project question --at <element> <question>
 tasktap project remove <element>
@@ -42,7 +42,7 @@ tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says 
 tasktap project pin --file <path> --at <part, board or pin> --says <sentence> [--in <group>]   A picture, a mock, a recording or a text file.
 tasktap project pin --text <words> --at <part or pin> --says <sentence>
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
-tasktap project note --at <element> <sentence>
+tasktap project note [--at <element>] <sentence> --said "<the person's words>" | --because <proof, record or path:line>
 tasktap project show <file> --at <element> --says <sentence> [--in <group>]
 tasktap project point <place> --says <sentence>
   Places: an element key or heading, package key, picture file, result, pad, look, registry,
@@ -52,7 +52,7 @@ tasktap project unmapped
 tasktap project map <path> [--symbol <name>] --at <element>
 ```
 
-The help ends with two lines: the picture is created in the project or worker folder and `show` copies it into the plan; a step needs a part or a preceding step, and an element can be named by its heading or its key.
+The help ends with three lines: the picture is created in the project or worker folder and `show` copies it into the plan; a step needs a part or a preceding step, and an element can be named by its heading or its key; a rule needs the person's words or a proof, and an agent's own choice is an assumption.
 
 ## Current view and activity
 
@@ -69,12 +69,17 @@ Each success prints one line on stdout and ends with a newline. Quote a name, qu
 | `purpose --says S` | `Wrote Purpose (purpose).` |
 | `vision <for-whom\|done-when\|left-out> --says S` | `Wrote <line> (vision/<line>).` |
 | `part NAME [--says S]` | `Wrote <name> (<key>).` Without `--says` the name is the first text. |
-| `step NAME [--at PART] [--after STEP] [--says S]` | `Wrote <name> (<key>).` A step needs a part or a preceding step. The preceding step selects the part when `--at` is absent; when both are given, the step must belong to that part. Without `--after` the step goes to the end of the part's flow. |
-| `state NAME --at PART --says S` | `Wrote <name> (<key>).` |
+| `step NAME [--at PART] [--after STEP] [--says S] [--in FLOW]` | `Wrote <name> (<key>).` A step needs a part or a preceding step. The preceding step selects the part when `--at` is absent; when both are given, the step must belong to that part. Without `--after` the step goes to the end of the part's flow. `--in` names the flow the step belongs to: `tasktap project step Ring --at Clock --in Errors --says "The alarm rings."`. A step after a step of a named flow continues that flow unless `--in` names another. |
+| `state NAME --at PART --says S [--in GROUP]` | `Wrote <name> (<key>).` `--in` names the box the state stands in on the part's states board. |
+| `component NAME --at PART [--says S] [--in GROUP]` | `Wrote <name> (<key>).` A part of the part's architecture: `tasktap project component Dial --at Clock --says "Shows the hours." --in Face`. Without `--says` the name is the sentence. |
+| `proof NAME --at PART --run COMMAND --says S [--in GROUP]` | `Wrote <name> (<key>).` A proof: its sentence and the one-line command that runs it: `tasktap project proof Ticks --at Clock --run "cargo test ticks" --says "The clock ticks once a second."`. `--in` names the group its board stands in. |
+| `group NAME --at PART` | `Wrote <name> (<key>).` A group on the part's canvas made before anything stands in it: `tasktap project group Errors --at Clock`. |
 | `look NAME --at PART --says S [--tokens PATH]` | `Wrote <name> (<key>).` `--tokens` names the project-relative CSS file the look reads its theme from. |
-| `change KEY --says S` | `Wrote <name> (<key>).` The element keeps its name, key, links and place. |
+| `change KEY --says S [--said WORDS \| --because GROUND]` | `Wrote <name> (<key>).` The element keeps its name, key, links and place. A rule's ground changes only with `--said` or `--because`. |
+| `change ENTRY --as title` or `--as badge` | `Placed <key> as a title.` or `Placed <key> as a badge.` A decision, an assumption, a point or a note stands freely on its part's canvas as a large sentence, or goes back to its badge: `tasktap project change decided/keep-it-lean --as title`. A decision of the whole project stands as a title on the project board beside its thing. |
 | `change POINT --detail TEXT` or `--detail-file PATH` | `Recorded the challenge action.` The point's detail is replaced; an empty text takes it away. Only the agent that raised the point, the agent that drew its part and the person may change it. |
-| `decide --at KEY S` | `Wrote <name> (<key>).` The decision stands at the element and in Record's Decisions. `note --at KEY S` is the same verb. |
+| `decide [--at KEY] S --said WORDS` or `--because GROUND` | `Wrote <name> (<key>).` A rule. It stands at the element and in Record's Decisions; without `--at` it binds the whole project. `note` is the same verb. From an agent a rule needs a ground: the person's own words, `tasktap project decide --at Timer "The timer stays as lean as possible." --said "keep the timer as lean as possible"`, or evidence, `tasktap project decide --at Timer "The notarised bundle stays under the store's limit." --because proofs/timer/bundle`. See Rules and assumptions. |
+| `assume --at KEY S` | `Wrote <name> (<key>).` An agent's own choice to keep going: `tasktap project assume --at Timer "The timer counts in whole seconds."`. It binds no one. |
 | `question --at KEY QUESTION` | `Wrote <name> (<key>).` The command returns at once. |
 | `package NAME --at PART --says OUTCOME [--left-out ITEM]... [--settled ITEM]... [--reuse ITEM]... [--depends PACKAGE]...` | `Wrote <name> (<key>).` The lists keep their argument order. |
 | `ready PACKAGE` | `Wrote <name> (<key>).` Only the package's state changes. |
@@ -82,15 +87,33 @@ Each success prints one line on stdout and ends with a newline. Quote a name, qu
 | `take-back RECORD` | `Took back <record-id> (<key>).` |
 | `agree KEY [--clear]` | `Marked agreed on <key>.` or `Cleared agreement on <key>.` |
 | `board EDIT.json` | `Wrote the board (<record-id>).` The JSON uses the fields of `EditBoard`; the whole edit is one write. |
-| `show FILE --at KEY --says S` | `Placed <file> on <key>.` |
-| `pin`, `join` | The new pin's or connection's key. |
+| `show FILE --at KEY --says S [--in GROUP]` | `Placed <file> on <key>.` With `--in` the picture's board stands in that group on its part's canvas: `tasktap project show dial.svg --at Dial --says "The round dial." --in Faces`. |
+| `pin`, `join` | The new pin's or connection's key. A tie between two states, two steps or two components prints the key of the entry it starts at. |
 | `point PLACE --says S` | `delivered`, or `queued` from a sandboxed Codex run. |
 
 Names are compared with headings after trimming outer whitespace. Keys match exactly. Surrounding whitespace in a sentence does not count as a change.
 
+## A part's canvas
+
+A part opens as a canvas of boards in named groups. A board holds one thing: a mock (a picture shown at the part or at one of its entries, key `picture/<file>`, or a picture pin on the canvas), a flow (`flow/<part>` for the part's unnamed flow and `flow/<part>/<flow>` for each flow named with `step --in`), the states (`states/<part>`), the architecture (`architecture/<part>`, the part itself as its subject), a proof (its own key), or a text (a note pin on the canvas). `<part>` is the part's key without `part/`. The window lays the canvas out; an agent never gives coordinates. The service keeps the place the person gave a board while the board has something to show.
+
+`--in <group>` on `show`, `proof` and `pin` names the group a board stands in; a board without one stands in its kind's group: Flow, States, Architecture, Proofs, Mocks or Texts. `--in` on `step` names the flow, and on `state` and `component` the box the entry stands in on its board. `pin --at <board>` docks a text file or a picture under a board inside a part, `tasktap project pin --file wiring.md --at architecture/clock --says "The wiring."`; a docked pin stands in its board's group, so `--in` is refused there. `pin --at <part> --in <group>` puts the pin on the part's canvas; without `--in` it docks under the part's card on the project board as before.
+
+`join` ties two cards of the project board, or two boards of one part (`tasktap project join flow/clock states/clock --as joins --says moves`). A tie across canvases is refused. Between two states or two steps of one part `join` writes a transition or a branch, `--as leads-to` only (`tasktap project join Still Ticking --as leads-to --says wound`); between two components it writes what one talks to, with any kind. Such a tie is kept with the entry it starts at, as a `Leads to:`, `Joins:`, `Refers to:` or `Kind of:` line, and a second tie between the same two replaces the first. A tie to an entry that was removed is left out of the drawing. `tasktap project read --at <board>` prints a board the app draws in words, its nodes and its edges; `read --at <part>` names every board of the part with its group.
+
+## Rules and assumptions
+
+A rule binds when it has a ground or the person wrote it. An agent's `decide` needs a ground. `--said "<the person's words>"` is checked against what the person typed in this project: tasks typed or spoken into the window and prompts typed into its terminals; inside Tasktap's `<persons_words>` wrapper only that text counts, and a `<pasted_content>` block never does. The check is the rule proven in `poc/said`: words compare after Unicode NFKD without accents and in lower case; a word may differ by one typo up to six letters, two up to ten and three above, a negation word (not, no, never, don't, without and the like) only by a swapped pair; `…`, three or more dots, or dots in brackets split the quote into segments that must follow in order inside one message; every quoted word must be found and no typed word may be skipped inside a segment; and a quote has at least five words, three of which carry content. On a match the rule keeps the person's original words as whole sentences and the task they typed them in (`Said:`, `Said in:`, `Said on:`). Outside a Tasktap terminal the running Tasktap does the check. `--because` takes a proof's key, a record line's id or a `path:line` of the project, and is refused when it names nothing.
+
+A rule states what the project is after, not an arbitrary number, unless the number is the measured edge of something and its proof is the ground. An agent's own choice is an assumption (`assume`); it binds no one and never stops work. Rules written by agents before this, and any rule without a ground, stay readable and bind no one until someone grounds them or takes them back. `tasktap project read` prints the binding rules with their grounds, then the rules without a ground, then the assumptions, each under its own heading; the start brief lists them the same way. A worker's turn that changed the plan is kept as an assumption.
+
+## What agents are told
+
+The block Tasktap writes into the project's `AGENTS.md` and every start brief say: ask in your terminal, in plain words, and only what only the person can answer; never name a thing by a code you invented; when you put something into the plan, say in one sentence where; what the person will see gets a mockup, a backend gets states, components or a proof, not a rendered picture; a diagram holds at most about eight things; keep every entry to one sentence; a rule needs a ground and states what the project is after, not an arbitrary number; your own choice is an assumption, it binds no one, and when the person's request replaces one, say so in one sentence; when the person asks for what contradicts a rule, name the rule and its ground in your terminal and ask which holds.
+
 ## Who wrote it
 
-A Tasktap terminal names its agent through its session token, also from a worker's copy. The entry then carries that agent's mark on the board and a `By: <agent>` line in the plan's files.
+A Tasktap terminal names its agent through its session token, also from a worker's copy. The entry then carries that agent's mark on the board and a `By: <agent>` line in the plan's files, and its record line names the session and its terminal (`session`, `terminal`).
 
 Outside a Tasktap terminal, the command credits the agent it can recognise from the calling tool's environment: exactly one of `CODEX_THREAD_ID`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI` and `OPENCODE`. Where none or several are set, put `--as <agent>` right after `project`: `tasktap project --as codex part Timer --says "The timer rings once."` The prefix position keeps `join --as <kind>` unambiguous, as in `tasktap project --as codex join part/timer part/alarm --as leads-to --says rings`. A write without a name is refused with `Name the outside agent with tasktap project --as <agent> <command>.`
 
@@ -197,7 +220,7 @@ The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and C
 
 ## Record
 
-`tasktap project record` prints one JSON object per line, newest first: the record ID, the timestamp in Unix milliseconds, who, tool, action, item name, stable place, the decision flag and, for a write, the blocks it replaced. `tasktap project record decisions` prints the written decisions and the wording each one replaced. To add a decision, use `tasktap project decide --at "Tea picker" "Keep the last selection"`; the decision holds at once and appears under Decisions. A change to an existing decision keeps its key and records its previous text.
+`tasktap project record` prints one JSON object per line, newest first: the record ID, the timestamp in Unix milliseconds, who, tool, action, item name, stable place, the decision flag, for a write the blocks it replaced, and for a write from a Tasktap terminal the session and the terminal. `tasktap project record decisions` prints the written decisions and the wording each one replaced. To add a decision, use `tasktap project decide --at "Tea picker" "Keep the last selection"`; the decision holds at once and appears under Decisions. A change to an existing decision keeps its key and records its previous text.
 
 The portable lines live in `.tasktap/project/record/`. A run has one line; its return replaces its start. When the plan folder is absent, run receipts and observed removals stay on the device until the first entry is written through Tasktap, which moves that history into the project. An outside command in a folder whose plan was removed gets exit 78. A worker reads the owning project's record from its own copy. The Record credits challenge points and trial findings to the reviewing agent and links answers and set-aside reasons to their point and to who gave them. A grouped board paste, drop, cut, duplicate or undo has one line. A person placing a quotation keeps the speaker's name on the note and in its record.
 
@@ -229,6 +252,18 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 1 | A pinned file is neither a picture, a mock, a recording nor UTF-8 text | `Choose an image, a self-contained mock, a recording or a text file such as Markdown.` |
 | 1 | A pin or note that a connection or an attached entry still belongs to | `<key> still belongs to <pin>. Remove it first.` |
 | 1 | An unfinished dependency | `<package> waits for <dependency>.` |
+| 1 | An agent's rule without a ground | `A rule needs a ground: the person's words (--said) or a proof (--because). Without one, write an assumption (assume).` When the sentence holds a number, followed by `State what the project is after rather than a number, unless the number is a measured edge.` |
+| 1 | Quoted words the person never typed | `These words were not found in what the person typed. Quote them as the person typed them, five words or more, or write an assumption (assume).` |
+| 1 | Quoted words outside a terminal without a running Tasktap | `The person's words are checked by the running Tasktap, which this command cannot reach. Run it with Tasktap open, or write an assumption (assume).` |
+| 1 | A `--because` that names nothing | `The ground <ground> does not resolve. Name a proof's key, a record id or a path:line of the project.` |
+| 1 | A tie between two canvases | `A tie stays on one canvas: <from> is on <canvas> and <to> is on <canvas>.` A canvas is `the project board` or `the canvas of <Part>`. |
+| 1 | A tie between entries of different kinds, or from an entry to itself | `A tie between entries joins two states, two steps or two components of one part.` |
+| 1 | A tie between states or steps that does not lead | `A transition between states and a branch between steps lead to: use --as leads-to.` |
+| 1 | A tie between entries of two parts | `<from> and <to> belong to different parts: a tie stays inside one part.` |
+| 1 | A flow named like a step of its part | `The flow name <flow> is taken by the step <step>. Choose another flow name.` |
+| 1 | `--in` on a pin docked under a board | `A pin docked under a board stands in that board's group: leave out --in.` |
+| 1 | `--in` where there is no part's canvas | `A group stands on a part's canvas.` |
+| 1 | `--as title` on anything else | `Only a decision, an assumption, a point or a note stands as a title.` |
 | 1 | The plan cannot be read or written | `Cannot read the plan: <reason>` or `Cannot write the plan: <reason>` |
 | 1 | Plan changed during the edit | `The plan changed. Read the plan and try again.` |
 | 1 | The core connection ended | `the connection to the core ended: <reason>` |
@@ -239,6 +274,8 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 64 | A write lacks its place or its sentence | `The entry needs --at.` or `The entry needs --says.` |
 | 64 | A step has neither anchor | `A step needs --at <part> or --after <step>.` |
 | 64 | A challenge point or result is not a UUID | `Use the challenge point’s UUID.` or `Use the package result’s UUID.` |
+| 64 | Both grounds at once | `Give one ground: --said <the person's words> or --because <proof, record or path:line>.` |
+| 64 | `change --as` with another word | `Use --as title or --as badge.` |
 | 64 | A point's detail is given twice, or `change` with a detail names an element | `Give the detail as --detail <text> or --detail-file <path>, not both.` or `Only a point has a detail. Use the point’s UUID from tasktap project read.` |
 | 64 | A turn index is not a number | `Use the turn’s zero-based index.` |
 | 64 | An outside write names no agent | `Name the outside agent with tasktap project --as <agent> <command>.` |
@@ -262,17 +299,19 @@ The checked-in example is [Tasktap's project](../.tasktap/project/). Files use U
 | `purpose.md` | `# Purpose`, optional metadata, a blank line, one sentence. Its key is `purpose`. |
 | `vision.md`, `parts.md`, `flow/<part>.md`, `decided.md`, `open.md` | One level-one heading. Each level-two heading begins an element with a `Key: <key>` line, optional metadata such as `By: <writer>`, a blank line and its text. Each part's flow is in file order. |
 | `states/<part>.md`, `look/<part>.md`, `look/theme.md` | The same element format. A look may give `Tokens: <path>`. The global theme lives in `look/theme.md`. |
+| `components/<part>.md`, `proofs/<part>.md`, `groups/<part>.md` | The same element format. A component's key is `components/<part>/<name>`, a proof's `proofs/<part>/<name>` with `Run: <command>`, a group's `groups/<part>/<name>` with its name as its text. |
+| `assumed.md` | Assumptions, `## <sentence>`, `Key: assumed/<slug>`, `At: <key>`, the sentence. A worker's turn is kept here as `assumed/turn-<result>-<index>`. |
 | `packages/<name>.md` | The package's name as its heading, then Key, At, State and an optional `By:`. Its four level-two sections are Outcome, Left out, Already settled and Reuse, one paragraph per item. A repeated `Depends: <package-key>` names each dependency. |
 | `scratch/`, `look/mood/`, `look/previews/` | Assets referenced by an element's `Picture: <path> \| <sentence>` line. Split at the first spaced bar. An asset first appears on the page when an entry names it. |
 | `agreements.json` | Map from element key to the fingerprint recorded when the "agreed" mark was set. A missing key means no mark. |
 | `challenges.json` | Readings with their frozen snapshots, points with their UUIDs, the drawer of each part and who settled each point. |
 | `record/` | One line per action. A write's `blocks` hold, per entry, the file, the previous block (empty when the write added the entry), the preceding sibling and the digest of the written block. |
-| `board/places.jsonl` | One sorted line per board item. Attached pins use coordinates relative to their part. |
+| `board/places.jsonl` | One sorted line per board item. Attached pins on the project board use coordinates relative to their part. An item inside a part's canvas has `scope` (the part's key) and keeps its own coordinates; `part` then names the board it docks under. `group` names its group there, and `title: true` makes an entry stand as a large sentence. |
 | `board/pins/<id>.json` | One note, image reference, drawing with pad strokes and pad shapes, shape, or labelled connection, with its author. A shape has its kind (line, arrow, box, ellipse, diamond or text), its size, its colour, its weight and its words. |
 | `board/files/` | Content-addressed media shared by pins. Undo reuses the original file. |
 | `code.json` | Portable code-to-element mappings and their digests. Session provenance stays in the local store. |
 
-An `At: <key>` pins a question or decision to an element. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/arrive` and `open/usage`. A new key is lowercase and dash-separated and is kept when the heading is renamed; a collision gets a numeric suffix. Metadata ends at the blank line. Missing optional folders and files represent empty lists.
+In `flow/`, `states/` and `components/` an `In: <name>` names a step's flow or a state's or component's group, and `Leads to: <key> | <words>`, `Joins: …`, `Refers to: …` and `Kind of: …` keep the entry's ties. A rule in `decided.md` keeps its ground as `Said: <the person's words>` with `Said in: <task>` and `Said on: <unix ms>`, or as `Because: <proof, record or path:line>`. An `At: <key>` pins a question or decision to an element. A step or state gets its parent from its part's filename. A scoped look or decision uses At. A key's first segment names its kind, as in `part/core`, `flow/project-surface/arrive` and `open/usage`. A new key is lowercase and dash-separated and is kept when the heading is renamed; a collision gets a numeric suffix. Metadata ends at the blank line. Missing optional folders and files represent empty lists.
 
 A plan written by an older Tasktap may still hold a `proposals/` folder. When the project opens, the core turns each proposal into plan content in id order, credits it to its recorded author, marks it new and writes a record line for it, then removes the folder in the same transaction. An older empty-body `open/<uuid>` question becomes an ordinary open question at its element.
 

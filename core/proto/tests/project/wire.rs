@@ -80,6 +80,18 @@ pub fn calls(seen: &mut Vec<Name>) {
         seen,
     );
     example::<call::ProjectWhere>(LiveFolder::default(), Some(place), seen);
+    example::<call::PlanSaid>(
+        SaidQuote {
+            folder: Some("/tea".into()),
+            quote: "keep the timer as lean as possible".into(),
+        },
+        RuleGround::Said {
+            words: "pls keep the timer as lean as possible.".into(),
+            thought: Some(id(5)),
+            when: Some(time(10)),
+        },
+        seen,
+    );
     example::<call::PlanFolder>(Empty {}, "/project".into(), seen);
     let project = id(2);
     example::<call::SessionPlanHook>(
@@ -216,7 +228,10 @@ pub fn calls(seen: &mut Vec<Name>) {
             "decided/project",
             "The project lasts",
             "The plan is readable after every session ends.",
-            ElementBody::Decision { at: None },
+            ElementBody::Decision {
+                at: None,
+                ground: None,
+            },
         ),
         PlanItem {
             element: package,

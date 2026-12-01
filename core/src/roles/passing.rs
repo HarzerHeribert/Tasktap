@@ -47,6 +47,24 @@ fn folder() -> Option<String> {
     .to_str()
     .map(str::to_owned)
 }
+/// “Same page”: the person's words that a quote matches, as the running Tasktap finds them in what the person
+/// typed in this folder's project.
+pub(super) fn said(quote: &str) -> Result<tasktap_proto::RuleGround, Fail> {
+    let mut client = running().ok_or_else(|| {
+        Fail(
+            FAILED,
+            "The person's words are checked by the running Tasktap, which this command cannot reach. Run it with Tasktap open, or write an assumption (assume).".into(),
+        )
+    })?;
+    client
+        .call::<call::PlanSaid>(&tasktap_proto::SaidQuote {
+            folder: folder(),
+            quote: quote.into(),
+        })
+        .map_err(ended)?
+        .map_err(|e| Fail(FAILED, e.message))
+}
+
 pub(super) fn location() -> Result<(), Fail> {
     let view = match running() {
         Some(mut c) => c

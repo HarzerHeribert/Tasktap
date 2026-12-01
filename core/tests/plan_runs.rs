@@ -49,7 +49,9 @@ use serde_json::{Value, json};
 #[cfg(unix)]
 use std::process::Stdio;
 use std::{fs, path::Path, process::Command};
-use tasktap_proto::{EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, SessionState};
+use tasktap_proto::{
+    EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, RuleGround, SessionState,
+};
 
 fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
     EditPlan {
@@ -370,6 +372,18 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "tasktap project point",
         "tasktap project show",
         "Record frame time.",
+        // “Same page”: how an agent talks with the person, what it shows, and rules on a ground.
+        "Ask in your terminal, in plain words, and only what only the person can answer.",
+        "Never name a thing by a code you invented.",
+        "When you put something into the plan, say in one sentence where.",
+        "A backend gets states, components or a proof, not a rendered picture",
+        "A diagram holds at most about eight things.",
+        "A rule needs a ground",
+        "A rule states what the project is after, not an arbitrary number.",
+        "Your own choice is an assumption",
+        "name the rule and its ground in your terminal and ask which holds",
+        // The fixture's decisions have no ground: they bind no one.
+        "Rules without a ground, which bind no one:\n- The project lasts:",
     ] {
         assert!(
             prompt.contains(expected),
@@ -378,7 +392,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
     }
     assert_eq!(
         prompt
-            .matches("Explain with a picture where a picture says it faster")
+            .matches("Show the plan where a picture says it faster")
             .count(),
         1
     );
@@ -704,6 +718,207 @@ fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
         working.iter().map(|a| a.session).collect::<Vec<_>>(),
         [session]
     );
+}
+
+/// “Same page”: an agent's rule stands on the person's typed words or on evidence; without either it is refused
+/// with the sentence that says how to go on, and the read prints rules with their grounds, rules without one and
+/// assumptions apart.
+#[test]
+fn an_agents_rule_needs_the_persons_words_or_a_proof_and_the_read_says_which() {
+    let mut s = Scene::new("tt-rules");
+    let folder = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Alarm\nKey: part/alarm\n\nRings in the morning.\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("decided.md"),
+        "# Decided\n\n## Ring twice\nKey: decided/ring-twice\nBy: codex\nAt: part/alarm\n\nRing twice.\n",
+    )
+    .unwrap();
+    fs::write(folder.join("notes.txt"), "one\ntwo\nthree\n").unwrap();
+    let (_, session, _agent) =
+        s.launch("pls keep the alarm as quiet as it can be at nigth. it wakes the whole house");
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap()
+        .token;
+    let run = |args: &[&str]| {
+        Command::new(EXE)
+            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&token).unwrap().as_str().unwrap(),
+            )
+            .arg("project")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let ok = |args: &[&str]| {
+        let out = run(args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let refused = |args: &[&str]| {
+        let out = run(args);
+        assert!(
+            !out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .trim_end()
+            .trim_start_matches("tasktap: ")
+            .to_owned()
+    };
+    let quiet = ok(&[
+        "decide",
+        "--at",
+        "Alarm",
+        "The alarm stays quiet at night.",
+        "--said",
+        "keep the alarm as quiet as it can be at night",
+    ]);
+    assert_eq!(
+        quiet,
+        "Wrote The alarm stays quiet at night. (decided/the-alarm-stays-quiet-at-night).\n"
+    );
+    let decided = fs::read_to_string(folder.join("decided.md")).unwrap();
+    assert!(
+        decided.contains("Said: pls keep the alarm as quiet as it can be at nigth.\nSaid in: "),
+        "{decided}"
+    );
+    assert_eq!(
+        refused(&[
+            "decide",
+            "--at",
+            "Alarm",
+            "The alarm is loud.",
+            "--said",
+            "the alarm must always be loud at night"
+        ]),
+        "These words were not found in what the person typed. Quote them as the person typed them, five words or more, or write an assumption (assume)."
+    );
+    assert_eq!(
+        refused(&["decide", "--at", "Alarm", "Wake the house slowly."]),
+        "A rule needs a ground: the person's words (--said) or a proof (--because). Without one, write an assumption (assume)."
+    );
+    assert_eq!(
+        refused(&["decide", "The app stays under 8 MB."]),
+        "A rule needs a ground: the person's words (--said) or a proof (--because). Without one, write an assumption (assume). State what the project is after rather than a number, unless the number is a measured edge."
+    );
+    assert_eq!(
+        refused(&[
+            "decide",
+            "--at",
+            "Alarm",
+            "Snooze is five minutes.",
+            "--because",
+            "nowhere.rs:4"
+        ]),
+        "The ground nowhere.rs:4 does not resolve. Name a proof's key, a record id or a path:line of the project."
+    );
+    ok(&[
+        "proof",
+        "Volume",
+        "--at",
+        "Alarm",
+        "--run",
+        "cargo test volume",
+        "--says",
+        "The night volume stays low.",
+    ]);
+    ok(&[
+        "decide",
+        "--at",
+        "Alarm",
+        "Night volume is the lowest step.",
+        "--because",
+        "proofs/alarm/volume",
+    ]);
+    // A decision without --at binds the whole project, on a file's line as its ground.
+    ok(&[
+        "decide",
+        "The notes stay in the project.",
+        "--because",
+        ".tasktap/project/notes.txt:3",
+    ]);
+    let record = ok(&["record"]);
+    let newest: tasktap_proto::ProjectRecord =
+        serde_json::from_str(record.lines().next().unwrap()).unwrap();
+    ok(&[
+        "decide",
+        "--at",
+        "Alarm",
+        "The alarm keeps its record.",
+        "--because",
+        &newest.id,
+    ]);
+    ok(&["assume", "--at", "Alarm", "The house sleeps from ten."]);
+    let read = ok(&["read"]);
+    let rules = read.find("# Rules\n").expect("the rules");
+    let loose = read
+        .find("# Rules without a ground: they bind no one")
+        .expect("the rules without a ground");
+    let assumed = read
+        .find("# Assumptions: an agent's own choices, binding no one")
+        .expect("the assumptions");
+    assert!(rules < loose && loose < assumed, "{read}");
+    assert!(read[rules..loose].contains("Said: pls keep the alarm"));
+    assert!(read[rules..loose].contains("Because: proofs/alarm/volume"));
+    assert!(read[rules..loose].contains(
+        "## The notes stay in the project.\nKey: decided/the-notes-stay-in-the-project\n"
+    ));
+    assert!(read[loose..assumed].contains("## Ring twice"));
+    assert!(read[assumed..].contains("The house sleeps from ten."));
+    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    let whole = page
+        .items
+        .iter()
+        .find(|i| i.element.key == "decided/the-notes-stay-in-the-project")
+        .unwrap();
+    assert!(matches!(
+        &whole.element.body,
+        ElementBody::Decision {
+            at: None,
+            ground: Some(RuleGround::Because { .. })
+        }
+    ));
+    let quiet = page
+        .items
+        .iter()
+        .find(|i| i.element.key == "decided/the-alarm-stays-quiet-at-night")
+        .unwrap();
+    let ElementBody::Decision {
+        ground:
+            Some(RuleGround::Said {
+                words,
+                thought,
+                when,
+            }),
+        ..
+    } = &quiet.element.body
+    else {
+        panic!("a rule on the person's words")
+    };
+    assert_eq!(words, "pls keep the alarm as quiet as it can be at nigth.");
+    assert!(thought.is_some() && when.is_some());
 }
 
 #[cfg(unix)]
@@ -1309,7 +1524,14 @@ fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
             .map(|raw| serde_json::from_str(raw).unwrap())
             .collect()
     };
-    command(&["note", "--at", "Workspace", "Keep the last tide."]);
+    command(&[
+        "note",
+        "--at",
+        "Workspace",
+        "Keep the last tide.",
+        "--said",
+        "decide how to show the tide",
+    ]);
     let all = records(&["record"]);
     let proposal = all
         .iter()
@@ -1358,7 +1580,7 @@ fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
     let instructions = fs::read_to_string(scene.data.0.join("app/AGENTS.md")).unwrap();
     assert_eq!(
         instructions
-            .matches("Explain with a picture where a picture says it faster")
+            .matches("Show the plan where a picture says it faster")
             .count(),
         1
     );

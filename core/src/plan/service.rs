@@ -25,6 +25,31 @@ pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, 
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(NO_PROJECT))
 }
+/// “Same page”: the lines a follow-up to `session` carries for the keys it is about, one per key.
+pub(crate) fn about(
+    core: &mut crate::serve::Core,
+    session: SessionId,
+    keys: &[String],
+) -> Result<Option<String>, Error> {
+    if keys.is_empty() {
+        return Ok(None);
+    }
+    let folder = effects::read(core, |tx| {
+        let Some(s) = tx.session(session)? else {
+            return Ok(None);
+        };
+        Ok(tx.project(s.project_id)?.map(|p| p.folder))
+    })?
+    .ok_or_else(|| Error::new(Code::Gone, "The session's project has closed."))?;
+    let plan = Plan::load(Path::new(&folder))?;
+    Ok(Some(
+        keys.iter()
+            .map(|key| plan.reference(key))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    ))
+}
+
 /// “Same page”: the session that writes from its terminal, which its record lines name.
 pub(crate) fn writer(cx: &mut Cx) -> Option<Writer> {
     let Caller::Session(terminal) = cx.who else {
@@ -176,6 +201,8 @@ where
         },
     )
 }
+use super::rules::{quotes as rules_quote, typed as rules_typed};
+
 fn revision(_: (), rev: Rev) -> Revision {
     Revision { rev }
 }
@@ -197,13 +224,27 @@ fn receipt(mut value: WriteReceipt, rev: Rev) -> WriteReceipt {
 pub(crate) fn write_element(cx: &mut Cx, args: EditPlan) -> Option<Control> {
     let who = author(cx);
     let data = cx.core.terminals.data().to_owned();
+    // “Same page”: a session's rule on the person's words is checked against what the person typed.
+    let typed = match cx.who {
+        Caller::Session(_) if rules_quote(&args.edit) => {
+            match project(cx, args.project_id).and_then(|p| rules_typed(cx.core, p.id)) {
+                Ok(typed) => Some(typed),
+                Err(e) => return Some(call::PlanWrite::reply(cx.id, Err(e))),
+            }
+        }
+        _ => None,
+    };
     write::<call::PlanWrite, _>(
         cx,
         args.project_id,
         args.if_rev,
         move |p| {
             let who = who?;
-            let value = p.authored(&args.edit, &who)?;
+            let edit = match &typed {
+                Some(typed) => p.heard(args.edit.clone(), typed)?,
+                None => args.edit.clone(),
+            };
+            let value = p.authored(&edit, &who)?;
             if who == PlanAuthor::Person
                 && matches!(&args.edit,PlanEdit::Write {element,..} if matches!(element.body,ElementBody::Vision|ElementBody::Purpose))
             {

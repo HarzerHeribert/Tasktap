@@ -3,7 +3,7 @@
 //! A reader can change a heading without breaking the links to that element.
 
 use crate::{BoardId, ChatGpt, OwnModel, ProjectId, ResultId, Rev, SessionId, TerminalId, Time};
-use crate::{PointId, RecordedBlock, SeenWrite};
+use crate::{PointId, RecordedBlock, SeenWrite, ThoughtId};
 use serde::{Deserialize, Serialize};
 
 /// “Three stages”: facts describe the plan at read time and never gate an action.
@@ -598,8 +598,14 @@ pub enum ElementBody {
         at: Option<String>,
         tokens: Option<String>,
     },
+    /// A rule. Without `at` it binds the whole project.
     Decision {
         at: Option<String>,
+        /// “Same page”: what the rule stands on. An agent's rule needs one; the person's own needs none. A rule
+        /// an agent wrote without one binds no one until someone grounds it or takes it back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        ground: Option<RuleGround>,
     },
     Question {
         at: String,
@@ -608,6 +614,35 @@ pub enum ElementBody {
         part: String,
         package: PackageFields,
     },
+}
+
+/// “Same page”: what a rule stands on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum RuleGround {
+    /// The person's original words, as whole sentences, and the task they typed them in. An agent sends its
+    /// quote as `words` without `thought`; the service checks it and keeps what the person typed.
+    Said {
+        words: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        thought: Option<ThoughtId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        when: Option<Time>,
+    },
+    /// A proof's key, a record line's id or a `path:line` of the project that shows the rule holds.
+    Because { evidence: String },
+}
+
+/// `plan.said`: an outside command asks the running Tasktap whether the person typed these words in the
+/// project of this folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaidQuote {
+    pub folder: Option<String>,
+    pub quote: String,
 }
 
 /// “Same page”: a tie from one entry of a part to another, kept with the entry it starts at: a transition

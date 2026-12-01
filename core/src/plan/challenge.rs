@@ -987,6 +987,7 @@ fn worker_capture(
         local_server: local.map(|p| p.1),
         work_at: None,
         board_context: None,
+        about: vec![],
         strokes: vec![],
         mode: None,
         session_id: None,

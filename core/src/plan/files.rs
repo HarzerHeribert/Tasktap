@@ -702,7 +702,27 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
                 at: at.unwrap_or_else(|| "purpose".into()),
             }
         }
-        "decided.md" => ElementBody::Decision { at },
+        "decided.md" => ElementBody::Decision {
+            at,
+            ground: match (field("Said"), field("Because")) {
+                (Some(words), None) => Some(RuleGround::Said {
+                    words,
+                    thought: field("Said in")
+                        .map(|s| serde_json::from_value(s.into()))
+                        .transpose()
+                        .map_err(read_err)?,
+                    when: field("Said on")
+                        .map(|s| s.parse::<u64>().ok().and_then(Time::new))
+                        .map(|t| t.ok_or_else(|| read_err("Said on is a time in milliseconds")))
+                        .transpose()?,
+                }),
+                (None, Some(evidence)) => Some(RuleGround::Because { evidence }),
+                (None, None) => None,
+                (Some(_), Some(_)) => {
+                    return Err(read_err(format!("the rule {name} has two grounds")));
+                }
+            },
+        },
         "assumed.md" => ElementBody::Assumption {
             at: at.ok_or_else(|| read_err(format!("the assumption {name} needs At")))?,
         },
@@ -903,7 +923,28 @@ pub(super) fn render(e: &PlanElement) -> String {
                 meta("Tokens", t);
             }
         }
-        Decision { at: Some(at), .. } => meta("At", at),
+        Decision { at, ground } => {
+            if let Some(at) = at {
+                meta("At", at);
+            }
+            match ground {
+                Some(RuleGround::Said {
+                    words,
+                    thought,
+                    when,
+                }) => {
+                    meta("Said", words);
+                    if let Some(thought) = thought {
+                        meta("Said in", &thought.uuid().to_string());
+                    }
+                    if let Some(when) = when {
+                        meta("Said on", &when.get().to_string());
+                    }
+                }
+                Some(RuleGround::Because { evidence }) => meta("Because", evidence),
+                None => {}
+            }
+        }
         Question { at } | Assumption { at } => meta("At", at),
         Step {
             flow: group, ties, ..

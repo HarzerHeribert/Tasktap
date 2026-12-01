@@ -349,6 +349,7 @@ fn launch(
     let capture = Capture {
         work_at: None,
         board_context: None,
+        about: vec![],
         id,
         text: brief,
         agent: Some(a.agent.clone()),
@@ -584,7 +585,8 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
         .enumerate()
         .filter(|(_, t)| t.undo.is_none())
     {
-        let key = format!("decided/turn-{}-{i}", id.uuid());
+        // “Same page”: a worker's turn is its own choice: an assumption, which binds no one.
+        let key = format!("assumed/turn-{}-{i}", id.uuid());
         changes.push(PlanEdit::Write {
             after: None,
             element: PlanElement {
@@ -593,9 +595,7 @@ pub(crate) fn returned(tx: &Tx, id: ResultId) -> store::Result<Option<PackageRes
                 name: job.element.name.clone(),
                 text: turn.text.clone(),
                 pictures: vec![],
-                body: ElementBody::Decision {
-                    at: Some(at.clone()),
-                },
+                body: ElementBody::Assumption { at: at.clone() },
             },
         });
         turn.undo = Some(PlanEdit::Remove { at: key });

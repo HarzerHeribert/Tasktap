@@ -27,6 +27,8 @@ sha2 = "0.11"
 tokio = { version = "1.54", default-features = false, features = ["rt", "net", "io-util", "time", "signal", "sync", "macros"] }
 time = { version = "0.3", default-features = false, features = ["parsing"] }
 conch-parser = "0.1.1"
+# “Same page”: the check of the person's quoted words compares words after NFKD without combining marks.
+unicode-normalization = "0.1"
 
 # Terminals on Mac and Linux (design §9). On Windows the core makes the
 # pseudo-console and its child itself (`sys.rs`), so that the child is in its

@@ -258,7 +258,7 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     fs::write(root.join("agreed.svg"), "<svg/>").unwrap();
     assert_eq!(fs::read_to_string(root.join("clock.rs")).unwrap(), "Built");
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/decided.md"))
+        fs::read_to_string(root.join(".tasktap/project/assumed.md"))
             .unwrap()
             .contains("The dial uses 24 hours.")
     );
@@ -501,6 +501,7 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
                 pictures: vec![],
                 body: ElementBody::Decision {
                     at: Some("part/clock".into()),
+                    ground: None,
                 },
             },
         }],
@@ -540,6 +541,8 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
             "--at",
             "Clock",
             "The dial uses Roman numerals.",
+            "--because",
+            ".tasktap/project/parts.md:1",
         ])
         .env_remove("TASKTAP_SOCKET")
         .env_remove("TASKTAP_TOKEN")
@@ -560,7 +563,7 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
     });
     assert!(
         page.items.iter().map(|i| &i.element).any(|element|
-          matches!(&element.body, ElementBody::Decision {at: Some(at)} if at == "part/clock") && element.text.contains("Roman numerals"))
+          matches!(&element.body, ElementBody::Decision {at: Some(at), ..} if at == "part/clock") && element.text.contains("Roman numerals"))
     );
     assert!(root.join(".tasktap/project/decided.md").exists());
 }
@@ -633,7 +636,7 @@ fn restarting_after_git_advanced_finishes_keeping_the_plan_automatically() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/decided.md"))
+        fs::read_to_string(root.join(".tasktap/project/assumed.md"))
             .unwrap()
             .contains("24 hours")
     );

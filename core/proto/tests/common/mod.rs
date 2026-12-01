@@ -259,6 +259,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             at: at.into(),
             record: record.into(),
             session: None,
+            added: false,
         }]),
         challenges: vec![ChallengePoint {
             id: id(8),

@@ -81,6 +81,8 @@ pub(crate) struct Latest {
     pub session: Option<SessionId>,
     /// The write put the entry there: it changed the entry, or placed it, but for a card the service placed.
     pub content: bool,
+    /// The write added the entry: taking it back removes the entry.
+    pub added: bool,
 }
 
 #[derive(Clone)]

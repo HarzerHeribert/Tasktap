@@ -426,9 +426,14 @@ pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Er
         let card =
             |key: &str| key == "purpose" || key.starts_with("part/") || key.starts_with("other/");
         let mut content = std::collections::BTreeSet::new();
+        // An entry this write added: its block in a plan file or a pin file had nothing before it.
+        let mut added = std::collections::BTreeSet::new();
         for b in row.blocks.iter().flatten() {
             if b.file != "board/places.jsonl" || !card(&b.at) {
                 content.insert(b.at.as_str());
+            }
+            if b.file != "board/places.jsonl" && b.previous.is_none() {
+                added.insert(b.at.as_str());
             }
         }
         for b in row.blocks.iter().flatten() {
@@ -438,6 +443,7 @@ pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Er
                     record: row.id.clone(),
                     session: row.session,
                     content: content.contains(b.at.as_str()),
+                    added: added.contains(b.at.as_str()),
                 }),
             );
         }

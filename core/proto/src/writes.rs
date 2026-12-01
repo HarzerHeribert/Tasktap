@@ -26,6 +26,11 @@ pub struct SeenWrite {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub session: Option<SessionId>,
+    /// “Keys that say their outcome”: the write added the entry, so taking it back removes the entry; otherwise
+    /// taking it back restores what the entry held before. The service ignores it on the way back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub added: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

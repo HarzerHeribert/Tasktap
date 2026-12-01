@@ -2419,7 +2419,12 @@ export type SeenWrite = { at: string, record: string,
  * “Same page”: the session whose write this is, when it wrote from a Tasktap terminal. The window sends
  * back what it was given; the service compares only `at` and `record`.
  */
-session?: SessionId, };
+session?: SessionId,
+/**
+ * “Keys that say their outcome”: the write added the entry, so taking it back removes the entry; otherwise
+ * taking it back restores what the entry held before. The service ignores it on the way back.
+ */
+added?: boolean, };
 
 /**
  * `key.remove`: the server whose key goes.

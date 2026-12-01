@@ -3222,3 +3222,67 @@ fn the_canvas_and_rule_refusals_say_what_to_do() {
         "Only a pin, a title or a place inside a part leaves the board."
     );
 }
+
+#[test]
+fn an_unseen_write_says_whether_it_added_the_entry_and_a_take_back_is_taken_back() {
+    let mut b = Bench::new();
+    let text = |b: &mut Bench, key: &str| {
+        b.read()
+            .items
+            .iter()
+            .find(|i| i.element.key == key)
+            .map(|i| i.element.text.clone())
+    };
+    let mark = |b: &mut Bench, key: &str| {
+        b.read()
+            .unseen
+            .unwrap()
+            .into_iter()
+            .find(|m| m.at == key)
+            .unwrap()
+    };
+    stdout(outside(
+        &b,
+        "claude",
+        &["part", "Infuser", "--says", "Holds the leaves."],
+    ));
+    assert!(
+        mark(&mut b, "part/infuser").added,
+        "the write that added the part says so"
+    );
+    stdout(outside(
+        &b,
+        "claude",
+        &["change", "part/infuser", "--says", "Holds the bag."],
+    ));
+    let changed = mark(&mut b, "part/infuser");
+    assert!(!changed.added, "a change does not say it added the part");
+    // Undoing the change restores the earlier sentence; taking that back puts the change back.
+    stdout(cli(&b.root, &["take-back", &changed.record]));
+    assert_eq!(
+        text(&mut b, "part/infuser").as_deref(),
+        Some("Holds the leaves.")
+    );
+    let undone = latest_record(&b);
+    assert_eq!(undone.action, "took back");
+    stdout(cli(&b.root, &["take-back", &undone.id]));
+    assert_eq!(
+        text(&mut b, "part/infuser").as_deref(),
+        Some("Holds the bag.")
+    );
+    // Taking back the write that added a part removes it; taking that back puts the part back as it was.
+    stdout(outside(
+        &b,
+        "claude",
+        &["part", "Kettle", "--says", "Heats the water."],
+    ));
+    let added = mark(&mut b, "part/kettle");
+    assert!(added.added);
+    stdout(cli(&b.root, &["take-back", &added.record]));
+    assert_eq!(text(&mut b, "part/kettle"), None);
+    stdout(cli(&b.root, &["take-back", &latest_record(&b).id]));
+    assert_eq!(
+        text(&mut b, "part/kettle").as_deref(),
+        Some("Heats the water.")
+    );
+}

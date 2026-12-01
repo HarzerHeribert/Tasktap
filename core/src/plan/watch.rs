@@ -881,6 +881,7 @@ fn page(
                 at: at.into(),
                 record: latest.record.clone(),
                 session: latest.session,
+                added: latest.added,
             })
         });
         let size = mark.as_ref().map_or(0, |m| json_len(m) + 1)

@@ -743,6 +743,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                 at: key.into(),
                 record: write.record.clone(),
                 session: None,
+                added: false,
             }],
         },
         Empty {},

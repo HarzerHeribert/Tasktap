@@ -33,6 +33,7 @@ import { layout as layoutOf, newTerminal, openPad } from './model.ts';
 import { PROJECT, paneOf } from './layout.ts';
 import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGroups, overlaps, pointHolder, policyOf, titleEntry, titleSpot, type Box as CanvasBox, type CanvasEntry } from './part-canvas.ts';
 import { Badges, BoardFace, BoardName, EntryPanel, GroupBlock, GroupLabelView, MOCK_CAP, TitleFace } from './part-canvas.tsx';
+import type { Played } from '../draw/diagram.tsx';
 import { SET_ASIDE } from './challenges.tsx';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
@@ -46,6 +47,8 @@ import { OfferKey, SelectionKeys, ZoomControl, standingOffer } from './board-key
 import { DrawingBar, type Swatch } from './drawing-bar.tsx';
 import { ShapeOutline, shapeColor, WeightGlyph, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
 import './board.css';
+/** How long a played flow's step stays in play: its sweep, then the comet to the next. */
+const PLAY_STEP = 1000;
 
 /** A shape resized by one of its grips: a box kind keeps the opposite corner where it is, a line keeps its other end.
  *  Shift keeps the box square and the line straight. */
@@ -867,17 +870,22 @@ export function ProjectBoard(props: Props) {
   /** A proof's command runs in a terminal of its own beside the project. */
   const runProof = (command: string, name: string) =>
     newTerminal(project, { into: paneOf(layoutOf(project), PROJECT)?.id, axis: 'x', title: name, type: command });
-  // A flow plays: each of its steps lights in turn, one board after another in its group.
-  const [playing, setPlaying] = useState<{ group: string; board: string; step: string }>();
+  // A flow plays: each of its steps lights in turn, one board after another in its group. The path it took stays drawn,
+  // still, until the next press on the canvas.
+  const [playing, setPlaying] = useState<{ group: string; boards: Record<string, Played>; on: boolean }>();
   const playTimer = useRef(0);
   useEffect(() => () => clearTimeout(playTimer.current), []);
   const play = (group: string, flows: string[]) => {
     clearTimeout(playTimer.current);
-    const steps = flows.flatMap((b) => (canvas?.boards.get(b)?.drawing?.nodes ?? []).map((n) => ({ group, board: b, step: n.key })));
+    const steps = flows.flatMap((b) => (canvas?.boards.get(b)?.drawing?.nodes ?? []).map((n) => ({ board: b, step: n.key })));
+    const boards: Record<string, Played> = {};
     const at = (n: number) => {
-      if (n >= steps.length) return setPlaying(undefined);
-      setPlaying(steps[n]);
-      playTimer.current = window.setTimeout(() => at(n + 1), 900);
+      const last = steps[n - 1];
+      if (last) boards[last.board] = { visited: [...(boards[last.board]?.visited ?? []), last.step] };
+      const now = steps[n];
+      if (!now) return setPlaying({ group, boards: { ...boards }, on: false });
+      setPlaying({ group, boards: { ...boards, [now.board]: { visited: boards[now.board]?.visited ?? [], at: now.step } }, on: true });
+      playTimer.current = window.setTimeout(() => at(n + 1), PLAY_STEP);
     };
     at(0);
   };
@@ -904,6 +912,7 @@ export function ProjectBoard(props: Props) {
     )
       return;
     dismiss();
+    if (playing && !playing.on) setPlaying(undefined);
     const key = (e.target as Element).closest<HTMLElement>('[data-dock-key],[data-board-key],[data-edge]')?.dataset;
     const id = key?.dockKey ?? key?.boardKey ?? key?.edge ?? '';
     if (!space.current && useAt(id, world(local(e.clientX, e.clientY)))) {
@@ -1254,8 +1263,8 @@ export function ProjectBoard(props: Props) {
       <BoardName name={b.name} author={author} fresh={isNew}>
         <Badges entries={entries.filter((x) => x.holder === i.key)} open={openEntry} opened={openKey} on={b.name} />
       </BoardName>
-      <BoardFace page={page} project={project} board={b} item={i} lit={playing?.board === i.key ? playing.step : undefined}
-        movable={chosen && selected.length === 1} run={runProof} />
+      <BoardFace page={page} project={project} board={b} item={i} played={playing?.boards[i.key]}
+        chosen={selected.find((k) => b.drawing?.nodes.some((n) => n.key === k))} movable={chosen && selected.length === 1} run={runProof} />
     </>;
   };
   return (
@@ -1390,7 +1399,7 @@ export function ProjectBoard(props: Props) {
             <Badges entries={entries.filter((x) => x.holder === '')} open={openEntry} opened={openKey} on={caption.name} />
           </div>
         )}
-        {laid?.labels.map((l) => <GroupLabelView key={'group:' + l.name} label={l} playing={playing?.group === l.name} play={() => play(l.name, l.flows)} />)}
+        {laid?.labels.map((l) => <GroupLabelView key={'group:' + l.name} label={l} playing={playing?.group === l.name && playing.on} play={() => play(l.name, l.flows)} />)}
         {blocks.map((b) => <GroupBlock key={'block:' + b.key} name={b.name} count={b.count} box={b.box} room={b.room} />)}
         {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} position={pos(item)}/>)}
         {free.map((i) => {

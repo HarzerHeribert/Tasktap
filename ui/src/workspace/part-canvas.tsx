@@ -4,12 +4,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { BoardItem, CanvasBoard, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
-import { Diagram } from '../draw/diagram.tsx';
+import { Diagram, type Played } from '../draw/diagram.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
 import { foretell } from './outcome.tsx';
 import { entryOf } from './board-pin.tsx';
-import { FlowPicture } from './part-sections.tsx';
 import { FacePicture } from './picture.tsx';
 import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
 
@@ -119,10 +118,11 @@ export function GroupBlock({ name, count, box, room }: { name?: string; count?: 
   );
 }
 
-/** What a board holds. `lit`: the step a playing flow shows; `movable`: a diagram's nodes can be dragged. */
-export function BoardFace({ page, project, board, item, lit, movable = false, run, thumb = false }: {
-  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; lit?: string; movable?: boolean; run?: (command: string, name: string) => void;
-  /** A List row's thumbnail: a flow is drawn as its steps alone, with no step a key. */
+/** What a board holds. `played`: a flow being played or played to its end; `movable`: a diagram's nodes can be dragged and
+ *  chosen; `chosen`: the node a pointer from elsewhere brought. */
+export function BoardFace({ page, project, board, item, played, chosen, movable = false, run }: {
+  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; played?: Played; chosen?: string; movable?: boolean; run?: (command: string, name: string) => void;
+  /** A List row's thumbnail. */
   thumb?: boolean;
 }) {
   const body = item?.pin?.body;
@@ -131,24 +131,14 @@ export function BoardFace({ page, project, board, item, lit, movable = false, ru
       const file = body?.kind === 'picture' ? body.file : board.key.startsWith('picture/') ? board.key.slice('picture/'.length) : '';
       return <MockFace project={project} rev={page.rev} file={file} sentence={board.name} />;
     }
-    case 'flow': {
-      if (thumb)
-        return (
-          <div class="canvas-board-frame canvas-flow-thumb" data-kind="flow">
-            {(board.drawing?.nodes ?? []).map((n) => <span key={n.key}>{n.name}</span>)}
-          </div>
-        );
-      const byKey = new Map(page.items.map((i) => [i.element.key, i.element]));
-      const steps = (board.drawing?.nodes ?? []).flatMap((n) => byKey.get(n.key) ?? []);
-      return (
-        <div class="canvas-board-frame" data-kind="flow" data-playing={lit ? '' : undefined}>
-          <div inert><FlowPicture page={page} steps={steps} selected={lit ?? ''} select={() => {}} edit={() => {}} fresh={() => false} insert={() => {}} /></div>
-        </div>
-      );
-    }
+    case 'flow':
     case 'states':
     case 'architecture':
-      return <div class="canvas-board-frame" data-kind={board.kind}><Diagram project={project} board={board} movable={movable} /></div>;
+      return (
+        <div class="canvas-board-frame" data-kind={board.kind} data-playing={played?.at ? '' : undefined}>
+          <Diagram project={project} board={board} movable={movable} played={board.kind === 'flow' ? played : undefined} chosen={chosen} />
+        </div>
+      );
     case 'proof': {
       const e = page.items.find((i) => i.element.key === board.key)?.element;
       const command = e?.body.kind === 'proof' ? e.body.run : '';

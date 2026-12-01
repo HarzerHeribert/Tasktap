@@ -1,0 +1,81 @@
+/* “Same page”, the drawings (diagram.tsx): a drawn board is one surface with one hairline ring and one soft shadow; the
+   diagram sits on it directly. A node is a quiet fill one step above the board with a hairline ring drawn as a
+   shadow, never a border, radius 8. One line everywhere: 1.5 px, right angles with rounded elbows (or arcs on a small
+   cyclic states diagram), a filled head 8 by 7 px, a small ring port where it leaves a node; idle lines quiet, the
+   active one in the accent. Words stand beside their line in the secondary tone, never on a line or a node. Inside a
+   board's plane there is a ring and at most one shadow, no filter, and only transform and opacity move. */
+:root {
+  --draw-board: #111114;            /* the board: one step above the ground (--bg) */
+  --draw-node: #1b1b1f;             /* a node: one step above its board */
+  --draw-ring: rgb(255 255 255/.085);
+  --draw-ring-node: rgb(255 255 255/.11);
+  --draw-shadow: 0 12px 28px -16px rgb(0 0 0/.9);
+  --draw-line: #4b4c53;             /* an idle line */
+  --draw-line-quiet: #34353b;       /* a line a played flow did not take, dashed */
+  --draw-tie: #6a6b72;              /* an idle tie between boards or cards, on the ground */
+  --draw-active: var(--lit-ice);    /* the active line, the selected state, the step in play */
+  --draw-active-fill: color-mix(in oklch, var(--lit-ice) 13%, var(--draw-node));
+  --draw-subject-fill: color-mix(in oklch, var(--bloom-steel) 18%, var(--draw-node));
+  --draw-word: var(--fg2);
+  --draw-stroke: 1.5px;
+  --draw-radius-board: 12px;
+  --draw-radius-node: 8px;
+  --draw-pad: 16px;
+}
+
+/* The board's own surface. */
+.canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture]) {
+  box-sizing: border-box; width: max-content; padding: var(--draw-pad); background: var(--draw-board);
+  border-radius: var(--draw-radius-board); box-shadow: 0 0 0 1px var(--draw-ring), var(--draw-shadow);
+}
+.part-group-thumb-face > .canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture]) { box-shadow: 0 0 0 1px var(--draw-ring); }
+
+.canvas-diagram { position: relative; display: block; margin: 0; }
+.canvas-diagram > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.diagram-wires path { fill: none; stroke: var(--draw-line); stroke-width: var(--draw-stroke); stroke-linecap: butt; stroke-linejoin: round; }
+.diagram-wires path.diagram-head { fill: var(--draw-line); stroke: none; }
+.diagram-ports circle { fill: var(--draw-board); stroke: var(--draw-line); stroke-width: var(--draw-stroke); }
+.diagram-line[data-state=active] :is(path, circle) { stroke: var(--draw-active); }
+.diagram-line[data-state=active] path.diagram-head { fill: var(--draw-active); stroke: none; }
+.diagram-line[data-state=quiet] path { stroke: var(--draw-line-quiet); stroke-dasharray: 4 4; }
+.diagram-line[data-state=quiet] path.diagram-head { fill: var(--draw-line-quiet); stroke: none; stroke-dasharray: none; }
+.diagram-ports circle[data-state=active] { stroke: var(--draw-active); }
+.diagram-ports circle[data-state=quiet] { stroke: var(--draw-line-quiet); }
+
+.diagram-node {
+  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  border: 0; border-radius: var(--draw-radius-node); background: var(--draw-node); box-shadow: 0 0 0 1px var(--draw-ring-node);
+  overflow: hidden; color: var(--fg); text-align: center; white-space: nowrap;
+}
+.diagram-node[data-start] { align-items: flex-start; padding-left: 12px; text-align: start; }
+.diagram-text { display: block; font: var(--f-small); }
+.diagram-node[data-start] .diagram-text { font: var(--f-label); }
+.diagram-node[data-role=subject] .diagram-text { font: var(--f-title); }
+.diagram-note { display: block; margin-top: 2px; font: var(--f-small); color: var(--fg2); }
+.diagram-node[data-role=subject] { background: var(--draw-subject-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--lit-steel) 70%, transparent); }
+.diagram-node[data-role=neighbour] { background: var(--draw-board); color: var(--fg2); }
+.diagram-node.movable { cursor: grab; }
+.canvas-diagram[data-chosen] .diagram-node:not([data-state=chosen]) { color: var(--fg2); }
+.diagram-node[data-state=chosen] { background: var(--draw-active-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--draw-active) 70%, transparent); }
+/* A played flow: the step in play wears the accent and the sweep, a done step its tick. */
+.diagram-node[data-state=current] { background: var(--draw-active-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--draw-active) 70%, transparent); }
+.diagram-tick { position: absolute; right: 7px; top: 7px; width: 10px; height: 10px; fill: none; stroke: var(--draw-active); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.diagram-sweep { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--draw-active) 16%, transparent) 50%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { animation: diagram-sweep var(--t-sweep, 820ms) var(--ease-glide) both; }
+}
+@media (prefers-reduced-motion: reduce) { .diagram-node[data-state=current] .diagram-sweep { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); } }
+:root:is([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); }
+@keyframes diagram-sweep {
+  0% { opacity: 0; transform: translateX(-70%); }
+  25% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(70%); }
+}
+.diagram-comet { fill: var(--draw-active); stroke: none; opacity: 0; }
+
+.diagram-word { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; color: var(--draw-word); white-space: nowrap; pointer-events: none; }
+.diagram-word > span { display: block; font: var(--f-small); }
+.diagram-group { position: absolute; box-sizing: border-box; border-radius: var(--draw-radius-board); box-shadow: inset 0 0 0 1px var(--draw-ring); pointer-events: none; }
+.diagram-group-name { position: absolute; top: 4px; font: var(--f-small); color: var(--fg2); white-space: nowrap; }

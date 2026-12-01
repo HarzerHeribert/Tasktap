@@ -3,12 +3,13 @@
 import type { Font, Measure } from './model.ts';
 
 export const FAMILY = '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif';
-/** The four kinds of text of a diagram, set in the app's type roles (ui/src/tokens.css): a node in the small role,
- *  the subject in the title role, a line's words and a box's name in the fine-print role. These are the roles at the
+/** The five kinds of text of a diagram, set in the app's type roles (ui/src/tokens.css): a node in the small role,
+ *  the subject in the title role, a flow's step in the label role, a line's words and a box's name in the small role. These are the roles at the
  *  usual text size; `setFonts` takes them as the page computes them. */
 export const FONTS = {
   node: { size: 12, weight: 400, lh: 16 },
   subject: { size: 13, weight: 600, lh: 18 },
+  step: { size: 13, weight: 500, lh: 18 },
   word: { size: 11, weight: 400, lh: 14 },
   group: { size: 11, weight: 400, lh: 14 },
 } satisfies Record<string, Font>;

@@ -559,7 +559,7 @@ export function layered(G: Prepared, o: LayeredOptions): Layout {
           ? [P(a.r, aBottom), P(a.r, gy1), P(margin, gy1), P(margin, gy2), P(b.r, gy2), P(b.r, bTop)]
           : [P(a.r, a.c - a.ol / 2), P(a.r, rowShift[ja]!.top - 18), P(margin, rowShift[ja]!.top - 18), P(margin, rowShift[jb]!.bottom + 18), P(b.r, rowShift[jb]!.bottom + 18), P(b.r, b.c + b.ol / 2)];
       }
-      segs = rounded(pts, 8);
+      segs = rounded(pts, 10);
     } else {
       const s = c.solid;
       const line = (k: number): number => s[k]!.c + lineOff(c, k);
@@ -583,7 +583,7 @@ export function layered(G: Prepared, o: LayeredOptions): Layout {
         if (e2 > r2 + 0.01) raw.push({ t: 'L', x: e2, y: ob });
         if (k + 1 < s.length - 1) raw.push({ t: 'L', x: exitR(b, 0), y: ob });
       }
-      if (ortho) segs = rounded(raw.map((p) => P(p.x, p.y)), 7);
+      if (ortho) segs = rounded(raw.map((p) => P(p.x, p.y)), 10);
       else segs = toXY(raw);
     }
     if (c.rev) segs = reverseSegs(segs);

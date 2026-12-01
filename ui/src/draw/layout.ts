@@ -22,9 +22,6 @@ export const HEAD_HALF = 3.5;
 export const ELBOW = 10;
 
 const NO_GROUP = '\u0000none';
-/** How a states diagram draws its lines: arcs round a ring or between layers, or orthogonal elbows. Chosen from the
- *  samples drawn both ways (docs/build/same-page.md, “Drawings and live arrivals”). */
-export const STATES_LINES: 'arcs' | 'elbows' = 'arcs';
 
 /** Sizes for every node, word and group, measured in the page's own text. */
 export function prepare(model: Model, measure: Measure): Prepared {
@@ -94,11 +91,13 @@ function candidates(G: Prepared, opts: Limits & { statesLines?: 'arcs' | 'elbows
   const c: Candidate[] = [];
   const flips = hubFlips(G);
   const bands = G.groups.length > 0;
-  if (k === 'states' && opts.statesLines === 'elbows') {
-    c.push({ family: 'layered', dir: 'LR', style: 'orthogonal' }, { family: 'layered', dir: 'TB', style: 'orthogonal' });
-  } else if (k === 'states') {
-    c.push({ family: 'layered', dir: 'LR', style: 'curved' }, { family: 'layered', dir: 'TB', style: 'curved' });
-    for (const rowGap of [84, 108, 136]) c.push({ family: 'ring', rowGap });
+  if (k === 'states') {
+    // “Same page”, the drawings: drawn both ways on the samples, a small cycle reads best as arcs round a ring, and
+    // every other states diagram as the drawings' one orthogonal line with rounded elbows (docs/build/same-page.md,
+    // “Drawings and live arrivals”). `statesLines: 'arcs'` draws the layers with arcs as before, for that comparison.
+    const style = opts.statesLines === 'arcs' ? 'curved' : 'orthogonal';
+    c.push({ family: 'layered', dir: 'LR', style }, { family: 'layered', dir: 'TB', style });
+    if (opts.statesLines !== 'elbows') for (const rowGap of [84, 108, 136]) c.push({ family: 'ring', rowGap });
   } else if (k === 'architecture') {
     c.push({ family: 'layered', dir: 'LR', style: 'orthogonal', flip: flips, bands, uniform: 'rank' }, { family: 'layered', dir: 'TB', style: 'orthogonal', flip: flips, bands, uniform: 'rank' });
     if (!bands) c.push({ family: 'layered', dir: 'LR', style: 'curved', flip: flips, uniform: 'rank' }, { family: 'layered', dir: 'TB', style: 'curved', flip: flips, uniform: 'rank' });
@@ -301,7 +300,7 @@ export function layoutModel(model: Model, measure: Measure, opts: LayoutOptions 
     return { refused: `This diagram holds ${model.nodes.length} things and ${model.edges.length} lines; the app draws up to ${o.maxNodes} things and ${o.maxEdges} lines, so it reads best split into parts.` };
   }
   const G = prepare(model, measure);
-  let list = candidates(G, { ...o, statesLines: opts.statesLines ?? STATES_LINES });
+  let list = candidates(G, { ...o, ...(opts.statesLines ? { statesLines: opts.statesLines } : {}) });
   let seed: Map<string, number> | null = null;
   let prevLayers: Map<string, number> | null = null;
   if (previous) {

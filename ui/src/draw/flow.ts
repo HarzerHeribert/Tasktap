@@ -28,7 +28,7 @@ const SLOT_STEP = 24; // from a card's right side to where a branch turns to the
 const WORDS_AT = 32; // from a card's right side to an arrow's words, when lines climb or drop in the gap
 
 /** Lines of a name no wider than `limit`, at most two; a name that needs more ends in "…" after a whole word. */
-function twoLines(name: string, f: Font, limit: number, measure: Measure): string[] {
+export function twoLines(name: string, f: Font, limit: number, measure: Measure): string[] {
   const t = wrap(name, f, limit, measure);
   if (t.lines.length <= 2) return t.lines;
   const words = name.split(/\s+/).filter(Boolean);

@@ -20,7 +20,7 @@
   --draw-stroke: 1.5px;
   --draw-radius-board: 12px;
   --draw-radius-node: 8px;
-  --draw-pad: 16px;
+  --draw-pad: 10px;                 /* with the drawing's own 6 px margin, 16 px from the surface's edge to a node */
 }
 
 /* The board's own surface. */

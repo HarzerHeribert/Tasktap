@@ -152,8 +152,9 @@ async function landingPictures() {
     const timer = '[data-part="part/timer"]';
     await page.locator(timer + ' img').waitFor();
     const board = await photograph(page, 'board', [
-      ['vision', '.board-thing.purpose .board-card', 46], ['note', '.board-thing.note .board-card', 28],
-      ['timer', timer, 96], ['list', '[data-part="part/list"]', 60],
+      // The note is docked under the timer's card: the card is cut first, so the dock's hole takes the board's ground.
+      ['vision', '.board-thing.purpose .board-card', 46], ['timer', timer, 96],
+      ['note', '[data-board-key="part/timer"] > .board-dock', 28], ['list', '[data-part="part/list"]', 60],
     ]);
     await page.locator(timer).dblclick();
     await page.locator('.flow-node').first().waitFor();

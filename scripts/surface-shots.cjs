@@ -300,16 +300,20 @@ async function main() {
     await page.evaluate(id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),id);
     await page.locator('.package-name').filter({hasText:'The contract'}).click();
     // The last reviewer can take the foreground between opening the package
-    // and its first paint. Return to the same project tab after that arrival.
-    await page.waitForFunction(()=>{
+    // and its first paint, and again before the result is scrolled into view.
+    // Return to the same project tab after each arrival until the result's
+    // picture is loaded and shown.
+    const resultShown = () => page.waitForFunction(()=>{
       const panel=document.querySelector('section[aria-label="Package result"]');
-      if (panel?.offsetWidth && panel.querySelector('.package-picture img')?.naturalWidth) return true;
+      const img=panel?.querySelector('.package-picture img');
+      if (panel?.offsetWidth && img?.naturalWidth && img.getClientRects().length) return true;
       const tab=document.querySelector('.tab[data-id=project]');
       if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
       return false;
     });
+    await resultShown();
     await page.locator('.package-compare').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await page.locator('.package-picture img').waitFor();
+    await resultShown();
     await shot('package-result');
     for (const at of ['behaviour', 'models', 'projects']) {
       await page.evaluate((at) => __ws.open({ kind: 'settings', at }), at);

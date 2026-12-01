@@ -11,8 +11,10 @@ const { planService } = require('./project-surface-check.cjs'),
 const { setup, story, pk, parts, note, selector } = require('./connection-story.cjs');
 const root = path.resolve(__dirname, '..'),
   engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
-const dest = path.join(root, 'output/rebuild/surface', engine === 'webkit' ? 'webkit' : ''),
-  evidence = path.join(root, 'output/rebuild/connection-check');
+// In a page lane the pictures stay with the lane's other files; at a desk they refresh the record under output/rebuild.
+const pictures = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, 'pages', 'connections') : path.join(root, 'output/rebuild');
+const dest = path.join(pictures, 'surface', engine === 'webkit' ? 'webkit' : ''),
+  evidence = path.join(pictures, 'connection-check');
 const edge = (id, from, to, relation = 'joins', says = '', agent = null) => ({
   key: 'pin/' + id,
   x: 0,
@@ -255,7 +257,7 @@ async function main() {
         }
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({
-          path: path.join(root, 'output/rebuild/surface', 'route-' + slug + '-' + stage + '.png'),
+          path: path.join(pictures, 'surface', 'route-' + slug + '-' + stage + '.png'),
         });
         if (slug === 'keys') await press('Escape');
       }

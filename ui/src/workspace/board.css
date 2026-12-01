@@ -656,7 +656,7 @@
   color: var(--fg); cursor: default; outline: none; border-radius: var(--r1); transform: scale(var(--hold, 1)); transform-origin: 0 100%; }
 .canvas-caption-sentence { font: var(--f-thought); letter-spacing: var(--ls-thought); min-width: 0; }
 .canvas-caption[aria-pressed=true] .canvas-caption-sentence { text-decoration: underline 1px var(--sketch-violet); text-underline-offset: 6px; }
-.canvas-caption:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.canvas-caption:focus-visible { box-shadow: 0 0 0 calc(2px / var(--hold, 1)) var(--accent); }
 .canvas-group-label { position: absolute; display: flex; align-items: center; gap: var(--sp2); height: 28px; white-space: nowrap;
   transform: scale(var(--hold, 1)); transform-origin: 0 100%; }
 .board-plane .canvas-group-label h2 { margin: 0; font: var(--f-label); color: var(--fg); }

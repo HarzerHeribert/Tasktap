@@ -89,7 +89,10 @@ async function main() {
           await tab.locator('.project-board').waitFor();
           await settle(tab);
           const shot = async (label) => {
+            // The pointer's lamp and a focus ring left by Escape are not the canvas: the pointer rests in the corner and
+            // the keyboard's focus goes back to the page.
             await tab.mouse.move(2, 2);
+            await tab.evaluate(() => document.activeElement?.blur?.());
             await settle(tab);
             await tab.waitForTimeout(300);
             const file = path.join(out, label + '-' + name + '.png');

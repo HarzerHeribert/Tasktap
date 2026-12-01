@@ -33,6 +33,7 @@ pub mod keys;
 mod project;
 mod records;
 mod rules;
+mod usage;
 mod writes;
 pub use writes::*;
 #[cfg(test)]
@@ -49,6 +50,7 @@ pub use keys::{APP_KEYS, AppKey, FIELD_KEYS, FieldKey, WINDOWS_KEYS, every_app, 
 pub use project::*;
 pub use records::*;
 pub use rules::*;
+pub use usage::*;
 pub use uuid::Uuid;
 
 /// The protocol version this crate speaks.

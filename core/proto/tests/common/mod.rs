@@ -200,6 +200,7 @@ pub fn change() -> Change {
                     failed: 1,
                     question: None,
                     retiring: false,
+                    usage: tasktap_proto::Time::ZERO,
                 }],
             },
         ],

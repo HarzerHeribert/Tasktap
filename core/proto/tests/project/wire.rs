@@ -662,6 +662,21 @@ pub fn calls(seen: &mut Vec<Name>) {
         (),
         seen,
     );
+    example::<call::SessionTurnUsage>(
+        TurnUsage {
+            transcript: Some("/Users/a/.claude/projects/-w-p/0c9e.jsonl".into()),
+            session: None,
+            limits: vec![UsageLimit {
+                kind: LimitKind::FiveHour,
+                name: "five_hour".into(),
+                state: LimitState::Absent,
+                read: time(300),
+                source: LimitSource::StatusLine,
+            }],
+        },
+        (),
+        seen,
+    );
     let sentences = [
         ("When you leave the plan, say so in your result, not in a comment or a new document.", true),
         ("Apply each correction only to the subject the person named.", true),
@@ -893,6 +908,83 @@ pub fn calls(seen: &mut Vec<Name>) {
             limit: Some(100.0),
             resets: Some(time(200)),
         }],
+        seen,
+    );
+    let tokens = Tokens {
+        input: Some(10),
+        output: Some(4),
+        cache_read: Some(900),
+        cache_write: Some(40),
+        reasoning: None,
+        total: 954,
+    };
+    example::<call::UsageRead>(
+        ReadUsage {
+            day: Some("2026-12-01".into()),
+            zone: 60,
+            refresh: false,
+        },
+        UsageView {
+            read: Some(time(400)),
+            reading: false,
+            sources: vec![UsageSource {
+                agent: "claude".into(),
+                tokens: Known::Measured,
+                turns: true,
+                limits: Known::Measured,
+                note: None,
+            }],
+            limits: vec![AgentLimits {
+                agent: "claude".into(),
+                plan: Some("max".into()),
+                limited: Some(true),
+                windows: vec![UsageLimit {
+                    kind: LimitKind::Weekly,
+                    name: "seven_day".into(),
+                    state: LimitState::Used {
+                        percent: 21.0,
+                        resets: Some(time(900)),
+                    },
+                    read: time(350),
+                    source: LimitSource::GetUsage,
+                }],
+                reading: false,
+            }],
+            days: vec![UsageDay {
+                day: "2026-12-01".into(),
+                agent: "claude".into(),
+                model: Some("claude-opus".into()),
+                project: Some(project),
+                tokens: tokens.clone(),
+                sub_agents: Tokens::default(),
+                known: Known::Measured,
+            }],
+            sessions: vec![UsageSession {
+                agent: "claude".into(),
+                session: "0c9e".into(),
+                terminal: None,
+                folder: Some("/w/p".into()),
+                project: Some(project),
+                models: vec!["claude-opus".into()],
+                first: time(100),
+                last: time(300),
+                tokens: tokens.clone(),
+                sub_agents: Tokens::default(),
+                agent_cost_usd: Some(0.5),
+                known: Known::Measured,
+                note: None,
+                unread: 0,
+                read: time(310),
+                turns: vec![UsageTurn {
+                    time: time(100),
+                    end: time(300),
+                    model: Some("claude-opus".into()),
+                    sub_agent: false,
+                    tokens,
+                }],
+                more_turns: 0,
+            }],
+        },
         seen,
     );
     example::<call::BoardWrite>(

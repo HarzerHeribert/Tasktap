@@ -823,7 +823,7 @@ function fixtures({ question = true } = {}) {
     ],
     terminals: [], layouts: [], prefs: [], devices: [],
     agents: [agent('claude', '2.1.0'), agent('codex', '0.80.0')],
-    glance: { rev: 44, working: question ? 3 : 4, needs_you: question ? 1 : 0, done: 2, failed: 1, question: question ? id(300) : null, retiring: false },
+    glance: { rev: 44, working: question ? 3 : 4, needs_you: question ? 1 : 0, done: 2, failed: 1, question: question ? id(300) : null, retiring: false, usage: 0 },
   };
 }
 

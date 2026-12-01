@@ -1,17 +1,1064 @@
-//! “Settings › Agents”: figures observed by this machine. A model's context capacity and an
-//! account's allowance measure different things. Only the provider sets a limit.
+//! “Usage” and “Settings › Agents”: the tokens the agents on this machine
+//! recorded and the limits their providers last reported
+//! (`docs/build/usage-service.md`). A model's context capacity and an
+//! account's allowance measure different things. Only the provider sets a
+//! limit.
+//!
+//! Claude Code, Codex, Antigravity and Copilot keep their sessions in files
+//! of their own. The service follows each file from where its last reading
+//! stopped ([`read`]): when a session's turn ends (`session.turn_usage`,
+//! from the hooks Tasktap already gives them), and in a background pass
+//! over the last 30 days of each agent's folder at start and every few
+//! minutes after, which finds the sessions run outside Tasktap's terminals
+//! too. Reading happens on threads of its own, in batches, so neither a
+//! start nor a turn waits for it. Only numbers, ids, model names, folders
+//! and times are kept. The other agents report what their hook payload
+//! carries (`session.usage`).
 
-use crate::calls::{Caller, Cx};
+pub(crate) mod limits;
+pub(crate) mod read;
+
+use crate::calls::{Caller, Cx, aside};
+use crate::serve::Core;
 use crate::{effects, questions};
+use read::{Count, FileRead, Follow, Kind};
 use serde_json::Value;
-use std::path::Path;
-use tasktap_proto::{Code, Empty, Error, PlanUsage, Time};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tasktap_proto::{
+    AgentLimits, Code, Empty, Error, Known, LimitKind, LimitSource, LimitState, PlanUsage, Project,
+    ProjectId, ReadUsage, SessionId, TerminalId, ThoughtId, Time, TurnUsage, UsageDay, UsageLimit,
+    UsageSession, UsageSource, UsageTurn, UsageView,
+};
 
-/// “Settings › Agents”. Only figures reported during their current period are returned.
+const DAY: u64 = 86_400_000;
+/// How far back the background pass reads.
+const DAYS: u64 = 30;
+/// How often the background pass looks again.
+const KEEP_UP: Duration = Duration::from_secs(300);
+/// Bytes read in one batch before its findings are written.
+const BATCH: u64 = 128 << 20;
+/// How old Claude Code's last limits reading may be when a turn ends.
+const FRESH: u64 = 5 * 60_000;
+/// Turns given per session and in all in one `usage.read`, to keep its answer within a frame.
+const TURNS_PER_SESSION: usize = 120;
+const TURNS: usize = 2400;
+
+/// Where the reading of the agents' folders stands.
+#[derive(Default)]
+pub struct State {
+    running: bool,
+    whole: bool,
+    pending: Vec<Job>,
+    /// What turns' ends named while a reading was under way.
+    again: Vec<Wanted>,
+    whole_again: bool,
+    /// When the last whole pass finished.
+    read: Option<Time>,
+    /// When the figures last changed (`glance.usage`).
+    pub changed: Time,
+    claude_reading: bool,
+    claude_last: Option<u64>,
+}
+
+/// The session of Tasktap's whose hook named a file.
+#[derive(Clone, Copy, Debug)]
+struct Asker {
+    terminal: Option<TerminalId>,
+    project: ProjectId,
+    session: SessionId,
+    thought: Option<ThoughtId>,
+}
+
+#[derive(Clone, Debug)]
+struct Wanted {
+    kind: Kind,
+    path: PathBuf,
+    from: Option<Asker>,
+}
+
+#[derive(Debug)]
+struct Job {
+    kind: Kind,
+    key: String,
+    path: PathBuf,
+    follow: Follow,
+    size: u64,
+    from: Option<Asker>,
+    seen: HashMap<String, Count>,
+}
+
+/// The folders each agent keeps its sessions in. In a build with the test
+/// fixtures only the home folder decides, never a variable of the person's.
+fn roots(kind: Kind) -> Vec<PathBuf> {
+    let home = crate::terminal::home();
+    let var = |name: &str| {
+        (!cfg!(feature = "fixtures"))
+            .then(|| std::env::var_os(name).filter(|v| !v.is_empty()))
+            .flatten()
+            .map(PathBuf::from)
+    };
+    match kind {
+        Kind::Claude => {
+            let base = var("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home.join(".claude"));
+            vec![base.join("projects")]
+        }
+        Kind::Codex => {
+            let base = var("CODEX_HOME").unwrap_or_else(|| home.join(".codex"));
+            vec![base.join("sessions"), base.join("archived_sessions")]
+        }
+        Kind::Agy => vec![home.join(".gemini/antigravity-cli/brain")],
+        Kind::Copilot => {
+            let base = var("COPILOT_HOME").unwrap_or_else(|| home.join(".copilot"));
+            vec![base.join("session-state")]
+        }
+    }
+}
+
+/// The key a file is followed under. A Codex file keeps it when Codex
+/// moves it to its archive.
+fn key_of(kind: Kind, path: &Path) -> String {
+    match kind {
+        Kind::Codex => format!(
+            "codex:{}",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        ),
+        _ => format!("{}:{}", kind.id(), path.display()),
+    }
+}
+
+fn dirs(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
+    entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect()
+}
+
+fn jsonl(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
+        .collect()
+}
+
+/// Every session file of the agents, in the shapes each keeps them in.
+fn scan() -> Vec<(Kind, PathBuf)> {
+    let mut out = vec![];
+    for kind in Kind::ALL {
+        for root in roots(kind) {
+            let found: Vec<PathBuf> = match kind {
+                Kind::Claude => dirs(&root)
+                    .iter()
+                    .flat_map(|project| {
+                        let subagents = dirs(project)
+                            .into_iter()
+                            .flat_map(|s| jsonl(&s.join("subagents")));
+                        jsonl(project).into_iter().chain(subagents)
+                    })
+                    .collect(),
+                Kind::Codex => {
+                    let months: Vec<PathBuf> = dirs(&root).iter().flat_map(|y| dirs(y)).collect();
+                    let days = months.iter().flat_map(|m| dirs(m)).flat_map(|d| jsonl(&d));
+                    jsonl(&root).into_iter().chain(days).collect()
+                }
+                Kind::Agy => dirs(&root)
+                    .into_iter()
+                    .map(|c| c.join(".system_generated/logs/transcript.jsonl"))
+                    .collect(),
+                Kind::Copilot => dirs(&root)
+                    .into_iter()
+                    .map(|s| s.join("events.jsonl"))
+                    .collect(),
+            };
+            out.extend(found.into_iter().map(|p| (kind, p)));
+        }
+    }
+    out
+}
+
+/// What a turn's end names, with what else belongs to its session: a Claude
+/// Code session's sub-agent files, the Codex threads written that day.
+fn expand(wanted: Vec<Wanted>) -> Vec<(Kind, PathBuf, Option<Asker>)> {
+    let mut out = vec![];
+    for w in wanted {
+        match w.kind {
+            Kind::Claude => {
+                if let (Some(dir), Some(stem)) = (w.path.parent(), w.path.file_stem()) {
+                    let subagents = dir.join(stem).join("subagents");
+                    out.extend(jsonl(&subagents).into_iter().map(|p| (w.kind, p, None)));
+                }
+            }
+            Kind::Codex => {
+                if let Some(dir) = w.path.parent() {
+                    let others = jsonl(dir).into_iter().filter(|p| *p != w.path);
+                    out.extend(others.map(|p| (w.kind, p, None)));
+                }
+            }
+            Kind::Agy | Kind::Copilot => {}
+        }
+        out.push((w.kind, w.path, w.from));
+    }
+    out
+}
+
+/// The files to read: those changed since their last reading, and those a
+/// turn's end named, whose session it says.
+fn list(wanted: Option<Vec<Wanted>>, follows: HashMap<String, Follow>, now: u64) -> Vec<Job> {
+    let since = now.saturating_sub(DAYS * DAY);
+    let candidates = match wanted {
+        None => scan().into_iter().map(|(k, p)| (k, p, None)).collect(),
+        Some(w) => expand(w),
+    };
+    let mut jobs: Vec<Job> = vec![];
+    for (kind, path, from) in candidates {
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        let modified = (meta.modified().ok())
+            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis() as u64);
+        if !meta.is_file() || (from.is_none() && modified < since) {
+            continue;
+        }
+        let path = path.canonicalize().unwrap_or(path);
+        let key = key_of(kind, &path);
+        let follow = follows.get(&key).cloned().unwrap_or_default();
+        if from.is_none() && follow.read > 0 && meta.len() == follow.offset {
+            continue;
+        }
+        match jobs.iter_mut().find(|j| j.key == key) {
+            Some(job) => job.from = job.from.or(from),
+            None => jobs.push(Job {
+                kind,
+                key,
+                path,
+                follow,
+                size: meta.len(),
+                from,
+                seen: HashMap::new(),
+            }),
+        }
+    }
+    // The newest last, so that they are read first.
+    jobs.sort_by_key(|j| std::cmp::Reverse(j.size.saturating_sub(j.follow.offset)));
+    jobs
+}
+
+/// Starts the background pass and keeps it up.
+pub(crate) fn start(core: &mut Core) {
+    pass(core, None);
+    let me = core.me.clone();
+    tokio::task::spawn_local(async move {
+        loop {
+            tokio::time::sleep(KEEP_UP).await;
+            let Some(core) = me.upgrade() else { return };
+            pass(&mut core.borrow_mut(), None);
+        }
+    });
+}
+
+/// Reads the agents' files: all that changed in the last 30 days, or the
+/// ones `wanted` names. One reading runs at a time; what is asked for
+/// meanwhile runs after it.
+fn pass(core: &mut Core, wanted: Option<Vec<Wanted>>) {
+    let s = &mut core.usage;
+    if s.running {
+        match wanted {
+            None => s.whole_again = true,
+            Some(w) => s.again.extend(w),
+        }
+        return;
+    }
+    let Ok(follows) = effects::read(core, |tx| tx.usage_follows()) else {
+        return;
+    };
+    core.usage.running = true;
+    core.usage.whole = wanted.is_none();
+    // Files' times are the system's.
+    let now = crate::effects::wall().get();
+    aside(
+        core,
+        move || list(wanted, follows, now),
+        |core, jobs| {
+            core.usage.pending = jobs.unwrap_or_default();
+            next(core);
+        },
+    );
+}
+
+/// Reads the next batch on a thread of its own and writes what it found.
+fn next(core: &mut Core) {
+    let mut batch = vec![];
+    let mut bytes = 0u64;
+    while bytes < BATCH
+        && batch.len() < 64
+        && let Some(job) = core.usage.pending.pop()
+    {
+        bytes += job.size.saturating_sub(job.follow.offset);
+        batch.push(job);
+    }
+    if batch.is_empty() {
+        return finish(core);
+    }
+    for job in &mut batch {
+        if job.kind == Kind::Claude && job.follow.offset > 0 {
+            job.seen = effects::read(core, |tx| tx.usage_seen(&job.key)).unwrap_or_default();
+        }
+    }
+    let now = core.seams.now().get();
+    aside(
+        core,
+        move || {
+            batch
+                .into_iter()
+                .map(|mut job| {
+                    let found =
+                        read::read(job.kind, &job.path, job.follow.clone(), &mut job.seen, now);
+                    (job, found.ok())
+                })
+                .collect::<Vec<_>>()
+        },
+        |core, done| {
+            if let Some(done) = done {
+                write(core, done);
+            }
+            next(core);
+        },
+    );
+}
+
+fn finish(core: &mut Core) {
+    let now = core.seams.now();
+    if core.usage.whole {
+        core.usage.read = Some(now);
+        let turns = now.get().saturating_sub((DAYS + 1) * DAY);
+        let files = now.get().saturating_sub((DAYS + 2) * DAY);
+        let _ = effects::write(core, |tx| {
+            tx.usage_prune(turns, files).map_err(effects::stored)
+        });
+    }
+    core.usage.running = false;
+    let again = std::mem::take(&mut core.usage.again);
+    if std::mem::take(&mut core.usage.whole_again) {
+        core.usage.again = again;
+        pass(core, None);
+    } else if !again.is_empty() {
+        pass(core, Some(again));
+    }
+}
+
+/// `glance.usage` says the figures changed.
+fn changed(core: &mut Core) {
+    core.usage.changed = core
+        .seams
+        .now()
+        .max(Time::new(core.usage.changed.get() + 1).unwrap_or(Time::ZERO));
+    questions::refresh(core);
+}
+
+/// The project of Tasktap's that holds `folder`: the deepest.
+fn project_of(folder: Option<&str>, projects: &[Project]) -> Option<ProjectId> {
+    let folder = Path::new(folder?);
+    projects
+        .iter()
+        .filter(|p| folder.starts_with(&p.folder))
+        .max_by_key(|p| p.folder.len())
+        .map(|p| p.id)
+}
+
+fn note(kind: Kind, unread: u64) -> Option<String> {
+    let own = match kind {
+        Kind::Agy => {
+            Some("Antigravity's transcript can miss a generation, so these figures can be short.")
+        }
+        Kind::Copilot => Some("Copilot records its counts only when a session ends."),
+        _ => None,
+    };
+    let unread = (unread > 0).then(|| {
+        format!("{unread} of its records named no token counts and are not in these figures.")
+    });
+    match (own, unread) {
+        (Some(a), Some(b)) => Some(format!("{a} {b}")),
+        (a, b) => a.map(str::to_owned).or(b),
+    }
+}
+
+fn write(core: &mut Core, done: Vec<(Job, Option<FileRead>)>) {
+    let now = core.seams.now();
+    let mut any = false;
+    let written = effects::write(core, |tx| {
+        let projects = tx.projects().map_err(effects::stored)?;
+        for (job, found) in done {
+            let Some(found) = found else { continue };
+            any |= store(tx, &job, found, now, &projects).map_err(effects::stored)?;
+        }
+        Ok(())
+    });
+    if written.is_ok() && any {
+        changed(core);
+    }
+}
+
+/// Writes what one reading of one file found. True when a figure changed.
+fn store(
+    tx: &mut crate::store::Tx,
+    job: &Job,
+    found: FileRead,
+    now: Time,
+    projects: &[Project],
+) -> crate::store::Result<bool> {
+    let kind = job.kind;
+    let agent = kind.id();
+    tx.usage_put_follow(&job.key, &found.follow)?;
+    if !found.seen.is_empty() {
+        tx.usage_put_seen(&job.key, &found.seen)?;
+    }
+    let mut changed = false;
+    if found.plan.is_some() || !found.limits.is_empty() {
+        changed |= merge_limits(
+            tx,
+            agent,
+            found.plan.clone(),
+            None,
+            found.limits.clone(),
+            None,
+        )?;
+    }
+    let id = (found.follow.session.clone())
+        .or_else(|| (job.path.file_stem()).map(|s| s.to_string_lossy().into_owned()))
+        .unwrap_or_default();
+    let old = tx.usage_session(agent, &id)?;
+    let mut s = old.clone().unwrap_or_else(|| UsageSession {
+        agent: agent.into(),
+        session: id.clone(),
+        terminal: None,
+        folder: None,
+        project: None,
+        models: vec![],
+        first: Time::ZERO,
+        last: Time::ZERO,
+        tokens: Default::default(),
+        sub_agents: Default::default(),
+        agent_cost_usd: None,
+        known: Known::Measured,
+        note: None,
+        read: now,
+        turns: vec![],
+        more_turns: 0,
+        unread: 0,
+    });
+    for t in &found.turns {
+        let time = Time::new(t.time).filter(|t| t.get() > 0).unwrap_or(now);
+        let end = Time::new(t.end).filter(|t| t.get() > 0).unwrap_or(time);
+        let turn = UsageTurn {
+            time,
+            end,
+            model: t.model.clone(),
+            sub_agent: t.sub_agent,
+            tokens: kind.tokens(&t.count),
+        };
+        tx.usage_add_turn(agent, &id, &t.key, &turn)?;
+        s.tokens.add(&turn.tokens);
+        if t.sub_agent {
+            s.sub_agents.add(&turn.tokens);
+        }
+        if let Some(m) = &t.model
+            && !s.models.contains(m)
+        {
+            s.models.push(m.clone());
+        }
+        s.first = if s.first == Time::ZERO {
+            time
+        } else {
+            s.first.min(time)
+        };
+        s.last = s.last.max(end);
+    }
+    if s.folder.is_none() || !found.follow.sub_agent {
+        s.folder = found.follow.folder.clone().or(s.folder);
+    }
+    if found.cost.is_some() {
+        s.agent_cost_usd = found.cost;
+    }
+    s.unread += found.missing;
+    if let Some(from) = job.from {
+        s.terminal = from.terminal.or(s.terminal);
+        s.project = Some(from.project);
+    }
+    if s.project.is_none() {
+        s.project = project_of(s.folder.as_deref(), projects);
+    }
+    s.note = note(kind, s.unread);
+    let counted = s.tokens.total > 0 || s.unread > 0 || job.from.is_some();
+    if counted && (old.as_ref() != Some(&s) || !found.turns.is_empty()) {
+        s.read = now;
+        tx.usage_put_session(&s)?;
+        changed = true;
+    }
+    // “Vision and Build”: a worker's run counts its whole session, sub-agents included.
+    if let Some(from) = job.from
+        && let Some(thought) = from.thought
+        && s.tokens.total > 0
+    {
+        let run = tasktap_proto::RunUsage {
+            reading: "session".into(),
+            tokens: s.tokens.total,
+        };
+        // The subscribed pages refresh their numbers on this session's revision.
+        if tx.package_usage(thought, from.session, &run)?
+            && let Some(session) = tx.session(from.session)?
+        {
+            tx.update_session(&session)?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Adds windows to an agent's limits, each replacing an older reading of
+/// the same window. A whole reading from `source` replaces that source's.
+fn merge_limits(
+    tx: &crate::store::Tx,
+    agent: &str,
+    plan: Option<String>,
+    limited: Option<bool>,
+    windows: Vec<UsageLimit>,
+    source: Option<LimitSource>,
+) -> crate::store::Result<bool> {
+    let old = tx.usage_limits()?.into_iter().find(|l| l.agent == agent);
+    let mut l = old.clone().unwrap_or_else(|| AgentLimits {
+        agent: agent.into(),
+        plan: None,
+        limited: None,
+        windows: vec![],
+        reading: false,
+    });
+    if let Some(source) = source {
+        l.windows.retain(|w| w.source != source);
+    }
+    read::merge(&mut l.windows, windows);
+    l.plan = plan.or(l.plan);
+    l.limited = limited.or(l.limited);
+    if old.as_ref() == Some(&l) {
+        return Ok(false);
+    }
+    tx.usage_put_limits(&l)?;
+    Ok(true)
+}
+
+/// A file a hook named, when it is one of its agent's own session files.
+fn accepted(kind: Kind, named: &str) -> Option<PathBuf> {
+    let path = Path::new(named).canonicalize().ok()?;
+    if path.extension().is_none_or(|e| e != "jsonl") {
+        return None;
+    }
+    let mut roots = roots(kind)
+        .into_iter()
+        .filter_map(|r| r.canonicalize().ok());
+    roots.any(|r| path.starts_with(r)).then_some(path)
+}
+
+/// `session.turn_usage`: a turn of this session ended, or its agent
+/// reported limits. The reading runs after the answer.
+pub(crate) fn turn(cx: &mut Cx, args: TurnUsage) -> Result<(), Error> {
+    let Caller::Session(terminal) = cx.who else {
+        return Err(Error::new(Code::Denied, "Usage comes from a session."));
+    };
+    let session = questions::session(cx.core, terminal)?;
+    let Some(kind) = Kind::of(&session.agent) else {
+        return Ok(());
+    };
+    let now = cx.core.seams.now();
+    let source = match kind {
+        Kind::Claude => Some(LimitSource::StatusLine),
+        Kind::Agy => Some(LimitSource::StatusPayload),
+        Kind::Codex | Kind::Copilot => None,
+    };
+    let invalid = || {
+        Error::new(
+            Code::Invalid,
+            "The usage reading does not match this session.",
+        )
+    };
+    if args.limits.len() > 32
+        || args.limits.iter().any(|l| {
+            Some(l.source) != source
+                || l.name.trim().is_empty()
+                || l.name.len() > 256
+                || matches!(l.state, LimitState::Used { percent, .. } if !(0. ..=1000.).contains(&percent))
+        })
+    {
+        return Err(invalid());
+    }
+    if !args.limits.is_empty() && session.local_server.is_none() {
+        let limits = (args.limits.into_iter())
+            .map(|l| UsageLimit { read: now, ..l })
+            .collect();
+        let changed = effects::write(cx.core, |tx| {
+            merge_limits(tx, kind.id(), None, None, limits, None).map_err(effects::stored)
+        })?;
+        if changed {
+            self::changed(cx.core);
+        }
+    }
+    let path = match (kind, args.transcript, args.session) {
+        (_, Some(named), _) => accepted(kind, &named),
+        (Kind::Copilot, None, Some(id))
+            if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') =>
+        {
+            let root = roots(kind).into_iter().next();
+            root.and_then(|r| accepted(kind, &r.join(&id).join("events.jsonl").to_string_lossy()))
+        }
+        _ => None,
+    };
+    if let Some(path) = path {
+        let from = Asker {
+            terminal: session.terminal_id,
+            project: session.project_id,
+            session: session.id,
+            thought: session.thought_id,
+        };
+        pass(
+            cx.core,
+            Some(vec![Wanted {
+                kind,
+                path,
+                from: Some(from),
+            }]),
+        );
+    }
+    if kind == Kind::Claude {
+        refresh_claude(cx.core, false);
+    }
+    Ok(())
+}
+
+/// The file in Tasktap's folder for Claude Code that says its `get_usage`
+/// failed, so that a run passes its limits through a status line instead
+/// (`agents::claude`).
+pub const STATUS_LINE: &str = "limits-by-status-line";
+
+/// Reads Claude Code's limits with `get_usage` when the last reading is
+/// older than [`FRESH`], or at once when `asked`; one process at a time.
+/// A build with the test fixtures never runs the person's Claude Code.
+fn refresh_claude(core: &mut Core, asked: bool) {
+    if cfg!(feature = "fixtures") || core.usage.claude_reading {
+        return;
+    }
+    let now = core.seams.now().get();
+    if !asked
+        && core
+            .usage
+            .claude_last
+            .is_some_and(|t| now.saturating_sub(t) < FRESH)
+    {
+        return;
+    }
+    core.usage.claude_reading = true;
+    core.usage.claude_last = Some(now);
+    let folder =
+        crate::agents::find("claude").map(|a| crate::agents::home(core.terminals.data(), a));
+    aside(
+        core,
+        move || {
+            let folder = folder.ok_or("Claude Code is not one of Tasktap's agents.")?;
+            ask_claude("claude", &folder)
+        },
+        |core, got| {
+            core.usage.claude_reading = false;
+            let now = core.seams.now();
+            let got = got.unwrap_or_else(|| Err("The reading ended without an answer.".into()));
+            let reading = got.and_then(|v| limits::claude_reading(&v, now));
+            let folder = crate::agents::find("claude")
+                .map(|a| crate::agents::home(core.terminals.data(), a));
+            let (reading, source) = match reading {
+                Ok(r) => {
+                    if let Some(f) = &folder {
+                        let _ = std::fs::remove_file(f.join(STATUS_LINE));
+                    }
+                    (r, Some(LimitSource::GetUsage))
+                }
+                Err(why) => {
+                    if let Some(f) = &folder {
+                        let _ = std::fs::create_dir_all(f);
+                        let _ = std::fs::write(f.join(STATUS_LINE), b"");
+                    }
+                    let unknown = |kind, name: &str| UsageLimit {
+                        kind,
+                        name: name.into(),
+                        state: LimitState::Unknown { why: why.clone() },
+                        read: now,
+                        source: LimitSource::GetUsage,
+                    };
+                    let windows = vec![
+                        unknown(LimitKind::FiveHour, "five_hour"),
+                        unknown(LimitKind::Weekly, "seven_day"),
+                    ];
+                    // A status line's newer reading stays.
+                    (
+                        limits::Reading {
+                            windows,
+                            ..Default::default()
+                        },
+                        None,
+                    )
+                }
+            };
+            let changed = effects::write(core, |tx| {
+                merge_limits(
+                    tx,
+                    "claude",
+                    reading.plan,
+                    reading.limited,
+                    reading.windows,
+                    source,
+                )
+                .map_err(effects::stored)
+            });
+            if changed.unwrap_or(true) {
+                self::changed(core);
+            }
+        },
+    );
+}
+
+/// Asks `program` for its usage in `folder`, Tasktap's own folder for it.
+fn ask_claude(program: &str, folder: &Path) -> Result<Value, String> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let probe = crate::agents::Probe {
+        argv: std::iter::once(program.to_owned())
+            .chain(limits::CLAUDE_ARGS.iter().map(|a| (*a).to_owned()))
+            .collect(),
+        input: limits::claude_request(),
+        read: Box::new(|line| limits::claude_answer(line).map(|r| r.map(|v| vec![v.to_string()]))),
+    };
+    let got = crate::agents::checks::probe(probe, folder, false)?;
+    serde_json::from_str(got.first().map_or("null", String::as_str)).map_err(|e| e.to_string())
+}
+
+/// Whether the person has a status line of their own for Claude Code in
+/// their settings or in the project's, which Tasktap never replaces. A
+/// settings file that cannot be read counts as having one.
+pub fn own_status_line(cwd: Option<&Path>) -> bool {
+    let user = roots(Kind::Claude)
+        .into_iter()
+        .filter_map(|p| p.parent().map(Path::to_owned));
+    let mut files: Vec<PathBuf> = user
+        .flat_map(|d| [d.join("settings.json"), d.join("settings.local.json")])
+        .collect();
+    if let Some(cwd) = cwd {
+        files.push(cwd.join(".claude/settings.json"));
+        files.push(cwd.join(".claude/settings.local.json"));
+    }
+    if cfg!(target_os = "macos") {
+        files.push("/Library/Application Support/ClaudeCode/managed-settings.json".into());
+    } else if cfg!(unix) {
+        files.push("/etc/claude-code/managed-settings.json".into());
+    }
+    has_status_line(&files)
+}
+
+fn has_status_line(files: &[PathBuf]) -> bool {
+    files.iter().any(|f| match std::fs::read(f) {
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
+            .map_or(true, |v| v.get("statusLine").is_some_and(|s| !s.is_null())),
+    })
+}
+
+/// The day of `ms` in a zone `zone` minutes east of UTC, counted from 1970.
+fn day_index(ms: u64, zone: i32) -> i64 {
+    (ms as i64 + i64::from(zone) * 60_000).div_euclid(DAY as i64)
+}
+
+fn day_start(index: i64, zone: i32) -> u64 {
+    (index * DAY as i64 - i64::from(zone) * 60_000).max(0) as u64
+}
+
+fn day_name(index: i64) -> String {
+    time::Date::from_julian_day((index + 2_440_588) as i32)
+        .map(|d| format!("{:04}-{:02}-{:02}", d.year(), d.month() as u8, d.day()))
+        .unwrap_or_default()
+}
+
+fn day_parse(text: &str) -> Option<i64> {
+    let mut parts = text.split('-');
+    let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
+    let month = time::Month::try_from(m.parse::<u8>().ok()?).ok()?;
+    let date = time::Date::from_calendar_date(y.parse().ok()?, month, d.parse().ok()?).ok()?;
+    Some(i64::from(date.to_julian_day()) - 2_440_588)
+}
+
+fn sources() -> Vec<UsageSource> {
+    let s = |agent: &str, tokens, turns, limits, note: Option<&str>| UsageSource {
+        agent: agent.into(),
+        tokens,
+        turns,
+        limits,
+        note: note.map(str::to_owned),
+    };
+    vec![
+        s(
+            "claude",
+            Known::Measured,
+            true,
+            Known::Measured,
+            Some("Claude Code's own cost estimate is passed on as its own, never as a bill."),
+        ),
+        s(
+            "codex",
+            Known::Measured,
+            true,
+            Known::Measured,
+            Some("Codex's limits are what its server said with its last answer."),
+        ),
+        s(
+            "agy",
+            Known::Measured,
+            true,
+            Known::Measured,
+            note(Kind::Agy, 0).as_deref(),
+        ),
+        s(
+            "copilot",
+            Known::Measured,
+            false,
+            Known::Unknown,
+            note(Kind::Copilot, 0).as_deref(),
+        ),
+        s(
+            "opencode",
+            Known::Unknown,
+            false,
+            Known::Unknown,
+            Some("OpenCode keeps its counts in a database; only its hook's last step is read."),
+        ),
+        s(
+            "cursor-agent",
+            Known::Unknown,
+            false,
+            Known::Unknown,
+            Some("Only its hook's last generation is read."),
+        ),
+        s(
+            "pi",
+            Known::Unknown,
+            false,
+            Known::Unknown,
+            Some("Only its hook's figures are read."),
+        ),
+        s(
+            "qwen",
+            Known::Unknown,
+            false,
+            Known::Unknown,
+            Some("Only its hook's last input is read."),
+        ),
+    ]
+}
+
+/// `usage.read`.
+pub(crate) fn view(cx: &mut Cx, args: ReadUsage) -> Result<UsageView, Error> {
+    if !(-840..=840).contains(&args.zone) {
+        return Err(Error::new(
+            Code::Invalid,
+            "The zone is not one of the world's.",
+        ));
+    }
+    let now = cx.core.seams.now();
+    let today = day_index(now.get(), args.zone);
+    let day = match &args.day {
+        Some(text) => {
+            day_parse(text).ok_or_else(|| Error::new(Code::Invalid, "The day is not a date."))?
+        }
+        None => today,
+    };
+    if args.refresh {
+        refresh_claude(cx.core, true);
+        pass(cx.core, None);
+    }
+    let first = today - DAYS as i64 + 1;
+    let (from, to) = (day_start(first, args.zone), day_start(today + 1, args.zone));
+    let (day_from, day_to) = (day_start(day, args.zone), day_start(day + 1, args.zone));
+    let since = from.min(day_from);
+    let (sessions, turns, day_turns, mut limits, projects) = effects::read(cx.core, |tx| {
+        Ok((
+            tx.usage_sessions_since(since)?,
+            tx.usage_turns(from, to)?,
+            tx.usage_turns(day_from, day_to)?,
+            tx.usage_limits()?,
+            tx.projects()?,
+        ))
+    })?;
+    let sessions: HashMap<(String, String), UsageSession> = sessions
+        .into_iter()
+        .map(|mut s| {
+            if s.project.is_none() {
+                s.project = project_of(s.folder.as_deref(), &projects);
+            }
+            ((s.agent.clone(), s.session.clone()), s)
+        })
+        .collect();
+    let mut days: BTreeMap<(i64, String, Option<String>, Option<ProjectId>), UsageDay> =
+        BTreeMap::new();
+    for (agent, session, _, t) in &turns {
+        let project = sessions
+            .get(&(agent.clone(), session.clone()))
+            .and_then(|s| s.project);
+        let index = day_index(t.time.get(), args.zone);
+        let row = days
+            .entry((index, agent.clone(), t.model.clone(), project))
+            .or_insert_with(|| UsageDay {
+                day: day_name(index),
+                agent: agent.clone(),
+                model: t.model.clone(),
+                project,
+                tokens: Default::default(),
+                sub_agents: Default::default(),
+                known: Known::Measured,
+            });
+        row.tokens.add(&t.tokens);
+        if t.sub_agent {
+            row.sub_agents.add(&t.tokens);
+        }
+    }
+    // A turn's parts on the day are one turn.
+    let mut of_day: BTreeMap<(String, String), Vec<(String, UsageTurn)>> = BTreeMap::new();
+    for (agent, session, key, t) in day_turns {
+        let turn = key
+            .rsplit_once('@')
+            .map_or(key.as_str(), |(turn, _)| turn)
+            .to_owned();
+        let ts = of_day.entry((agent, session)).or_default();
+        match ts.iter_mut().find(|(k, _)| *k == turn) {
+            Some((_, whole)) => {
+                whole.tokens.add(&t.tokens);
+                whole.time = whole.time.min(t.time);
+                whole.end = whole.end.max(t.end);
+            }
+            None => ts.push((turn, t)),
+        }
+    }
+    let mut given = 0;
+    let mut day_sessions = vec![];
+    for (key, ts) in of_day {
+        let Some(mut s) = sessions.get(&key).cloned() else {
+            continue;
+        };
+        let mut ts: Vec<UsageTurn> = ts.into_iter().map(|(_, t)| t).collect();
+        ts.sort_by_key(|t| t.time);
+        let room = TURNS_PER_SESSION.min(TURNS.saturating_sub(given));
+        let cut = ts.len().saturating_sub(room);
+        s.more_turns = cut as u32;
+        s.turns = ts.split_off(cut);
+        given += s.turns.len();
+        day_sessions.push(s);
+    }
+    day_sessions.sort_by_key(|s| s.first);
+    for l in &mut limits {
+        for w in &mut l.windows {
+            if let LimitState::Used {
+                resets: Some(r), ..
+            } = w.state
+                && r <= now
+            {
+                w.state = LimitState::Unknown {
+                    why: "The window started again after the last reading.".into(),
+                };
+            }
+        }
+    }
+    if cx.core.usage.claude_reading {
+        match limits.iter_mut().find(|l| l.agent == "claude") {
+            Some(l) => l.reading = true,
+            None => limits.push(AgentLimits {
+                agent: "claude".into(),
+                plan: None,
+                limited: None,
+                windows: vec![],
+                reading: true,
+            }),
+        }
+    }
+    Ok(UsageView {
+        read: cx.core.usage.read,
+        reading: cx.core.usage.running,
+        sources: sources(),
+        limits,
+        days: days.into_values().collect(),
+        sessions: day_sessions,
+    })
+}
+
+/// “Settings › Agents”: the figures of each agent's last session and the
+/// limits windows whose period has not ended, beside what the other
+/// agents' hooks reported.
 pub(crate) fn usage(cx: &mut Cx, _: Empty) -> Result<Vec<PlanUsage>, Error> {
     let now = cx.core.seams.now();
-    effects::read(cx.core, |tx| tx.usage(now))
+    effects::read(cx.core, |tx| {
+        let mut rows = tx.usage(now)?;
+        for kind in Kind::ALL {
+            if let Some(s) = tx.usage_latest(kind.id())? {
+                rows.push(PlanUsage {
+                    run: None,
+                    agent: kind.id().into(),
+                    plan: "Last session".into(),
+                    unit: "tokens".into(),
+                    used: s.tokens.total as f64,
+                    limit: None,
+                    resets: None,
+                });
+            }
+        }
+        for l in tx.usage_limits()? {
+            for w in &l.windows {
+                let LimitState::Used { percent, resets } = w.state else {
+                    continue;
+                };
+                if resets.is_some_and(|r| r <= now) {
+                    continue;
+                }
+                rows.push(PlanUsage {
+                    run: None,
+                    agent: l.agent.clone(),
+                    plan: label(l.plan.as_deref(), w),
+                    unit: "percent".into(),
+                    used: percent.clamp(0., 100.),
+                    limit: Some(100.),
+                    resets,
+                });
+            }
+        }
+        rows.sort_by(|a, b| (&a.agent, &a.plan).cmp(&(&b.agent, &b.plan)));
+        Ok(rows)
+    })
+}
+
+/// A window's name in Settings: the plan, the provider's name where it is
+/// not the account's own, and the period.
+fn label(plan: Option<&str>, w: &UsageLimit) -> String {
+    let named = !matches!(w.name.as_str(), "codex" | "five_hour" | "seven_day");
+    // Antigravity's bucket names its period itself.
+    let period = match w.kind {
+        _ if w.source == LimitSource::StatusPayload => None,
+        LimitKind::FiveHour => Some("5 hours"),
+        LimitKind::Weekly => Some("Weekly"),
+        LimitKind::Spend => Some("Spend"),
+        LimitKind::Model | LimitKind::Other => None,
+    };
+    [plan, named.then_some(w.name.as_str()), period]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" / ")
 }
 
 pub(crate) fn report(cx: &mut Cx, mut row: PlanUsage) -> Result<(), Error> {
@@ -77,135 +1124,48 @@ fn tokens(agent: &str, plan: &str, used: Option<u64>) -> Option<PlanUsage> {
     })
 }
 
-fn percent(agent: &str, plan: String, used: f64, resets: Option<Time>) -> Option<PlanUsage> {
-    (plan.len() <= 256 && !plan.trim().is_empty() && (0. ..=100.).contains(&used)).then(|| {
-        PlanUsage {
-            run: None,
-            agent: agent.into(),
-            plan,
-            unit: "percent".into(),
-            used,
-            limit: Some(100.),
-            resets,
+/// What a hook tells the service at a turn's end: the session file to read
+/// on, and limits its payload carries. Claude Code and Codex name their
+/// transcript at `Stop`, Antigravity names its own and its quota once idle
+/// in a conversation, Copilot names its session at `agentStop`.
+pub(crate) fn turn_from_hook(agent: &str, args: &[String], payload: &[u8]) -> Option<TurnUsage> {
+    let p: Value = serde_json::from_slice(payload).ok()?;
+    let transcript = p["transcript_path"].as_str().map(str::to_owned);
+    match agent {
+        "claude" | "codex" if p["hook_event_name"] == "Stop" && p["agent_id"].is_null() => {
+            Some(TurnUsage {
+                transcript,
+                ..Default::default()
+            })
         }
+        "agy" if p["agent_state"] == "idle" && p["conversation_id"].is_string() => {
+            Some(TurnUsage {
+                transcript,
+                session: None,
+                limits: limits::agy_quota(&p, Time::ZERO),
+            })
+        }
+        "copilot" if args.first().is_some_and(|a| a == "agentStop") => Some(TurnUsage {
+            session: p["sessionId"].as_str().map(str::to_owned),
+            ..Default::default()
+        }),
+        _ => None,
+    }
+}
+
+/// What Claude Code's status line input says of its limits, for the hook
+/// Tasktap gives a run as its status line when `get_usage` failed.
+pub(crate) fn from_status_line(payload: &[u8]) -> Option<TurnUsage> {
+    let p: Value = serde_json::from_slice(payload).ok()?;
+    let limits = limits::status_line(&p, Time::ZERO);
+    (!limits.is_empty()).then(|| TurnUsage {
+        limits,
+        ..Default::default()
     })
 }
 
-fn codex_windows(limits: &Value) -> Vec<PlanUsage> {
-    let mut rows = vec![];
-    for name in ["primary", "secondary"] {
-        let w = &limits[name];
-        let Some(used) = w["used_percent"].as_f64() else {
-            continue;
-        };
-        let period = match w["window_minutes"].as_u64() {
-            Some(300) => "5 hours".to_string(),
-            Some(10080) => "Weekly".to_string(),
-            Some(1) => "1 minute".into(),
-            Some(n) => format!("{n} minutes"),
-            None => format!("{name} window"),
-        };
-        let label = [
-            limits["plan_type"].as_str(),
-            limits["limit_id"].as_str().filter(|s| *s != "codex"),
-            Some(&period),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" / ");
-        let resets = w["resets_at"]
-            .as_u64()
-            .and_then(|s| s.checked_mul(1000))
-            .and_then(Time::new);
-        rows.extend(percent("codex", label, used, resets));
-    }
-    rows
-}
-
-/// Only the file named by this run's hook, and only its bounded tail. No search
-/// through the person's other conversations, settings, or credentials (“Settings › Agents”).
-fn transcript(agent: &str, p: &Value) -> Vec<PlanUsage> {
-    let Some(path) = p["transcript_path"]
-        .as_str()
-        .map(Path::new)
-        .filter(|p| p.is_file())
-    else {
-        return vec![];
-    };
-    let Some(tail) = crate::roles::end_of(path) else {
-        return vec![];
-    };
-    let mut rows = vec![];
-    let mut windows = std::collections::HashSet::new();
-    for line in tail.lines().rev() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if agent == "claude" {
-            if v["type"] != "assistant" || v["message"]["role"] != "assistant" {
-                continue;
-            }
-            let u = &v["message"]["usage"];
-            if let (Some(i), Some(o)) = (u["input_tokens"].as_u64(), u["output_tokens"].as_u64()) {
-                let total = [
-                    i,
-                    o,
-                    u["cache_read_input_tokens"].as_u64().unwrap_or(0),
-                    u["cache_creation_input_tokens"].as_u64().unwrap_or(0),
-                ]
-                .into_iter()
-                .try_fold(0u64, u64::checked_add);
-                rows.extend(tokens(agent, "Last request", total));
-                break;
-            }
-        } else if v["type"] == "event_msg" && v["payload"]["type"] == "token_count" {
-            let e = &v["payload"];
-            if !rows.iter().any(|r| r.unit == "tokens") {
-                rows.extend(tokens(
-                    agent,
-                    "Last session",
-                    e.pointer("/info/total_token_usage/total_tokens")
-                        .and_then(Value::as_u64),
-                ));
-            }
-            // A subscription can change mid-session. An older snapshot of the
-            // same allowance must not reintroduce its previous periods (“Settings › Agents”).
-            let limits = &e["rate_limits"];
-            if limits.is_object()
-                && windows.insert(limits["limit_id"].as_str().unwrap_or("codex").to_owned())
-            {
-                rows.extend(codex_windows(limits));
-            }
-        }
-    }
-    rows
-}
-
-fn claude_run_tokens(transcript: impl std::io::BufRead) -> Option<u64> {
-    let mut requests = std::collections::HashMap::new();
-    for line in transcript.lines() {
-        let line = line.ok()?;
-        let Ok(event) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if event["type"] != "assistant" {
-            continue;
-        }
-        let message = &event["message"];
-        let usage = &message["usage"];
-        let tokens = usage["input_tokens"]
-            .as_u64()?
-            .checked_add(usage["output_tokens"].as_u64()?)?
-            .checked_add(usage["cache_read_input_tokens"].as_u64().unwrap_or(0))?
-            .checked_add(usage["cache_creation_input_tokens"].as_u64().unwrap_or(0))?;
-        requests.insert(message["id"].as_str()?.to_owned(), tokens);
-    }
-    (!requests.is_empty())
-        .then(|| requests.values().copied().try_fold(0u64, u64::checked_add))
-        .flatten()
-}
-
+/// The readings an agent's hook payload carries itself, for the agents
+/// whose own files the service does not read, and Antigravity's context.
 pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
     let mut rows = readings(agent, payload);
     let Some(row) = rows.iter_mut().find(|row| row.unit == "tokens") else {
@@ -215,27 +1175,6 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
         return rows;
     };
     let reading = match agent {
-        "codex" | "agy" => Some(("session", row.used as u64)),
-        "claude" => {
-            // “Vision and Build”. Scan only the named transcript of an isolated
-            // worker. The core keeps its bounded last-request reading for other runs.
-            std::env::var_os("TASKTAP_DATA")
-                .and_then(|data| {
-                    Path::new(&data)
-                        .join(crate::isolate::FOLDER)
-                        .canonicalize()
-                        .ok()
-                })
-                .filter(|copies| {
-                    p["cwd"]
-                        .as_str()
-                        .and_then(|cwd| Path::new(cwd).canonicalize().ok())
-                        .is_some_and(|cwd| cwd.starts_with(copies))
-                })
-                .and_then(|_| std::fs::File::open(p["transcript_path"].as_str()?).ok())
-                .and_then(|file| claude_run_tokens(std::io::BufReader::new(file)))
-                .map(|n| ("session", n))
-        }
         "pi" => p["sessionTokens"].as_u64().map(|n| ("session", n)),
         "cursor-agent" => p["generation_id"].as_str().map(|id| (id, row.used as u64)),
         "opencode" => p["id"].as_str().map(|id| (id, row.used as u64)),
@@ -254,32 +1193,15 @@ fn readings(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
     };
     let event = p["hook_event_name"].as_str().unwrap_or("");
     let row = match agent {
-        "codex" | "claude" if event == "Stop" && p["agent_id"].is_null() => {
-            return transcript(agent, &p);
-        }
-        "agy" => {
-            let mut rows: Vec<_> = p["quota"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(name, bucket)| {
-                    let remaining = bucket["remaining_fraction"].as_f64()?;
-                    let resets = bucket["reset_time"]
-                        .as_str()
-                        .and_then(|s| OffsetDateTime::parse(s, &Rfc3339).ok())
-                        .and_then(|t| u64::try_from(t.unix_timestamp_nanos() / 1_000_000).ok())
-                        .and_then(Time::new);
-                    percent(agent, name.clone(), (1. - remaining) * 100., resets)
-                })
-                .collect();
-            let context = &p["context_window"];
-            let total = context["total_input_tokens"]
-                .as_u64()
-                .zip(context["total_output_tokens"].as_u64())
-                .and_then(|(i, o)| i.checked_add(o));
-            rows.extend(tokens(agent, "Last session", total));
-            return rows;
-        }
+        // `context_window.total_input_tokens` is the conversation's context
+        // as it stands (its `used_percentage` is that over the window's
+        // size), not what the conversation used; its consumption is read
+        // from the transcript.
+        "agy" => tokens(
+            agent,
+            "Context in use",
+            p["context_window"]["total_input_tokens"].as_u64(),
+        ),
         "cursor-agent" if event == "stop" => tokens(
             agent,
             "Last generation",
@@ -313,25 +1235,92 @@ fn readings(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn provider_windows_count_minutes() {
-        for (n, expected) in [(0, "0 minutes"), (1, "1 minute"), (2, "2 minutes")] {
-            let rows = codex_windows(
-                &serde_json::json!({"primary":{"used_percent":25,"window_minutes":n}}),
-            );
-            assert_eq!(rows[0].plan, expected);
-        }
+    fn a_status_line_of_the_persons_own_is_never_replaced() {
+        let dir = std::env::temp_dir().join(format!("tt-statusline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, text: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, text).unwrap();
+            path
+        };
+        let none = file("none.json", r#"{"hooks":{},"statusLine":null}"#);
+        let own = file(
+            "own.json",
+            r#"{"statusLine":{"type":"command","command":"x"}}"#,
+        );
+        let broken = file("broken.json", "{not json");
+        let missing = dir.join("missing.json");
+        assert!(!has_status_line(&[none.clone(), missing.clone()]));
+        assert!(has_status_line(&[none.clone(), own]));
+        assert!(has_status_line(&[none, broken]));
     }
 
     #[test]
-    fn claude_counts_each_request_once_including_its_cache() {
-        let transcript = br#"{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":1}}}
-{"type":"user"}
-{"type":"assistant","message":{"id":"a","usage":{"input_tokens":4,"output_tokens":3,"cache_read_input_tokens":8}}}
-{"type":"assistant","message":{"id":"b","usage":{"input_tokens":2,"output_tokens":5,"cache_creation_input_tokens":6}}}
-"#;
-        assert_eq!(claude_run_tokens(&transcript[..]), Some(28));
-        assert_eq!(claude_run_tokens(&b""[..]), None);
+    fn days_follow_the_zone() {
+        // 2026-11-30T23:30:00Z is 1 December in Berlin and 30 November in New York.
+        let ms = 1_796_081_400_000;
+        assert_eq!(day_name(day_index(ms, 60)), "2026-12-01");
+        assert_eq!(day_name(day_index(ms, -300)), "2026-11-30");
+        let berlin = day_parse("2026-12-01").unwrap();
+        assert_eq!(day_start(berlin, 60), 1_796_079_600_000);
+        assert_eq!(day_parse("2026-13-01"), None);
+    }
+
+    #[test]
+    fn a_window_is_named_by_its_plan_and_period() {
+        let w = |kind, name: &str| UsageLimit {
+            kind,
+            name: name.into(),
+            state: LimitState::Absent,
+            read: Time::ZERO,
+            source: LimitSource::Rollout,
+        };
+        assert_eq!(
+            label(Some("pro"), &w(LimitKind::Weekly, "codex")),
+            "pro / Weekly"
+        );
+        assert_eq!(label(None, &w(LimitKind::Model, "opus")), "opus");
+        assert_eq!(
+            label(Some("max"), &w(LimitKind::FiveHour, "five_hour")),
+            "max / 5 hours"
+        );
+    }
+
+    #[test]
+    fn a_turns_end_names_the_file_to_read_on() {
+        let stop = br#"{"hook_event_name":"Stop","transcript_path":"/t/s.jsonl"}"#;
+        assert_eq!(
+            turn_from_hook("claude", &[], stop)
+                .unwrap()
+                .transcript
+                .as_deref(),
+            Some("/t/s.jsonl")
+        );
+        let sub = br#"{"hook_event_name":"Stop","agent_id":"a","transcript_path":"/t/s.jsonl"}"#;
+        assert!(turn_from_hook("claude", &[], sub).is_none());
+        let copilot = br#"{"sessionId":"c9"}"#;
+        let named = turn_from_hook("copilot", &["agentStop".into()], copilot).unwrap();
+        assert_eq!(named.session.as_deref(), Some("c9"));
+        let agy = include_bytes!("../tests/fixtures/agents/agy/state-idle.json");
+        let named = turn_from_hook("agy", &[], agy).unwrap();
+        assert_eq!(named.limits.len(), 1);
+        assert!(named.transcript.is_some());
+    }
+
+    #[test]
+    fn antigravity_says_its_context_and_no_session_total() {
+        let rows = from_hook(
+            "agy",
+            include_bytes!("../tests/fixtures/agents/agy/state-idle.json"),
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].plan.as_str(), rows[0].used),
+            ("Context in use", 13526.)
+        );
+        assert!(rows[0].run.is_none());
     }
 
     #[test]
@@ -342,5 +1331,30 @@ mod tests {
         );
         assert_eq!(rows.len(), 1);
         assert_eq!((rows[0].used, rows[0].limit), (5216., None));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn get_usage_is_asked_of_a_short_process_without_a_model_request() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("tt-getusage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = dir.join("claude");
+        // Answers the control request it reads, as Claude Code does, and
+        // fails if it is given anything after it.
+        std::fs::write(
+            &fake,
+            "#!/bin/sh\nread line\ncase \"$line\" in *get_usage*) ;; *) exit 3;; esac\n\
+             echo '{\"type\":\"system\",\"subtype\":\"init\"}'\n\
+             echo '{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"tasktap-usage\",\"response\":{\"rate_limits\":{\"five_hour\":null,\"seven_day\":{\"utilization\":21}},\"subscription_type\":\"max\"}}}'\n\
+             if read more; then exit 4; fi\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let answer = ask_claude(fake.to_str().unwrap(), &dir.join("cwd")).unwrap();
+        let reading = limits::claude_reading(&answer, Time::ZERO).unwrap();
+        assert_eq!(reading.plan.as_deref(), Some("max"));
+        assert_eq!(reading.windows[0].state, LimitState::Absent);
+        assert!(ask_claude(dir.join("none").to_str().unwrap(), &dir).is_err());
     }
 }

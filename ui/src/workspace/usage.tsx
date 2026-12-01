@@ -1,5 +1,6 @@
 // “Settings › Agents”. Usage is read only while the agent list is visible.
-// One shared read carries every plan. A reset or new session reading refreshes the figures.
+// One shared read carries every plan. A reset, a new session reading or the service's own reading of the agents'
+// files (`glance.usage`) refreshes the figures.
 import { useEffect, useState } from 'preact/hooks';
 import type { PlanUsage } from '../../../core/proto/protocol.ts';
 import { call, records, serves } from './model.ts';
@@ -10,7 +11,7 @@ export function useUsage() {
   const [error, failed] = useState('');
   const [attempt, retry] = useState(0);
   const [busy, reading] = useState(false);
-  const revision = [...records.sessions.values()].map(s => s.rev).join(',');
+  const revision = [...records.sessions.values()].map(s => s.rev).join(',') + ';' + (records.glance?.usage ?? 0);
   useEffect(() => {
     let here = true, timer: number | undefined;
     if (!serves('agents.usage')) return;

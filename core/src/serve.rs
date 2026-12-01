@@ -95,6 +95,8 @@ pub struct Core {
     pub chatgpt: crate::chatgpt::ChatGpt,
     /// What placing by the model at the person's own address shares.
     pub own: crate::own::Own,
+    /// Where the reading of the agents' usage stands.
+    pub(crate) usage: crate::usage::State,
     /// How long each folder check waits first, for tests (design §13).
     #[cfg(feature = "fixtures")]
     pub fixture_check: Duration,
@@ -252,6 +254,7 @@ async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> 
             speech: crate::speech::Speech::new(second),
             chatgpt: crate::chatgpt::ChatGpt::new(second),
             own: Default::default(),
+            usage: Default::default(),
 
             #[cfg(feature = "fixtures")]
             fixture_check: opts.check,
@@ -273,6 +276,7 @@ async fn serve(opts: Options, limit_error: Option<io::Error>) -> io::Result<()> 
     if opts.detect {
         crate::calls::agents_at_start(&core.borrow());
     }
+    crate::usage::start(&mut core.borrow_mut());
     tokio::pin!(terminated);
     let mut idle = None;
     let mut accepting = true;

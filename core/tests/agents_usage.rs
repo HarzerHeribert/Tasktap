@@ -8,10 +8,47 @@ use std::{
     io::Write,
     process::{Command, Stdio},
 };
-use tasktap_proto::{Assign, Capture, Empty, Mode, PlanUsage, Secret, Status, ThoughtId, call};
+use tasktap_proto::{
+    Assign, Capture, Empty, Known, LimitKind, LimitState, Mode, PlanUsage, ReadUsage, Secret,
+    Status, ThoughtId, UsageView, call,
+};
 
 fn usage(scene: &mut Scene) -> Vec<PlanUsage> {
     scene.w.ok::<call::AgentsUsage>(&Empty {})
+}
+
+/// Settings' usage once `ready` says it is complete: the core reads an
+/// agent's files after the hook's answer, on a thread of its own.
+fn usage_when(scene: &mut Scene, ready: impl Fn(&[PlanUsage]) -> bool) -> Vec<PlanUsage> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let got = usage(scene);
+        if ready(&got) || std::time::Instant::now() > until {
+            return got;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// `usage.read` once `ready` says it is complete.
+fn view_when(scene: &mut Scene, args: &ReadUsage, ready: impl Fn(&UsageView) -> bool) -> UsageView {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let got = scene.w.ok::<call::UsageRead>(args);
+        if ready(&got) || std::time::Instant::now() > until {
+            return got;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A file of an agent's own in the test's home, made with its folders.
+fn agent_file(scene: &Scene, rel: &str, lines: &[Value]) -> std::path::PathBuf {
+    let path = scene.data.0.join("home").join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    fs::write(&path, text).unwrap();
+    path
 }
 
 fn waiting(scene: &mut Scene) -> usize {
@@ -95,10 +132,7 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
     for (agent, event) in [
         ("claude", include_str!("fixtures/agents/claude/stop.json")),
         ("codex", include_str!("fixtures/agents/codex/stop.json")),
-        (
-            "agy",
-            include_str!("fixtures/agents/agy/state-working.json"),
-        ),
+        ("agy", include_str!("fixtures/agents/agy/state-idle.json")),
         ("qwen", include_str!("fixtures/agents/qwen/Stop.json")),
         ("pi", include_str!("fixtures/agents/pi/agent-settled.json")),
         (
@@ -122,34 +156,60 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
             .unwrap()
             .token;
         let mut event: Value = serde_json::from_str(event).unwrap();
-        let transcript = s.data.0.join(format!("{agent}.jsonl"));
-        event["transcript_path"] = json!(transcript);
-        match agent {
-            "claude" => fs::write(&transcript, json!({"type":"assistant","message":{"role":"assistant","usage":{"input_tokens":10,"output_tokens":4,"cache_read_input_tokens":6}}}).to_string()).unwrap(),
+        let transcript = match agent {
+            "claude" => Some(agent_file(
+                &s,
+                ".claude/projects/-w-p/s1.jsonl",
+                &[
+                    json!({"type":"assistant","message":{"id":"m1","role":"assistant","usage":{"input_tokens":10,"output_tokens":4,"cache_read_input_tokens":6}}}),
+                ],
+            )),
             "codex" => {
-                let mut file = fs::File::create(&transcript).unwrap();
-                for used in [5.,12.5] {
-                    writeln!(file,"{}", json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":37}},"rate_limits":{"primary":{"window_minutes":300,"used_percent":used,"resets_at":s.now/1000+60},"secondary":{"window_minutes":10080,"used_percent":0.,"resets_at":s.now/1000+3600}}}})).unwrap();
-                }
+                let snapshot = |used: f64| json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":30,"output_tokens":7,"total_tokens":37}},"rate_limits":{"primary":{"window_minutes":300,"used_percent":used,"resets_at":s.now/1000+60},"secondary":{"window_minutes":10080,"used_percent":0.,"resets_at":s.now/1000+3600}}}});
+                Some(agent_file(
+                    &s,
+                    ".codex/sessions/2026/12/01/rollout-t1.jsonl",
+                    &[
+                        json!({"type":"session_meta","payload":{"id":"t1","session_id":"t1"}}),
+                        snapshot(5.),
+                        snapshot(12.5),
+                    ],
+                ))
             }
             "agy" => {
                 event["quota"]["gemini-5h"]["remaining_fraction"] = json!(0.75);
                 event["quota"]["gemini-5h"]["reset_time"] = json!("2099-01-01T00:00:00Z");
+                Some(agent_file(
+                    &s,
+                    ".gemini/antigravity-cli/brain/c1/.system_generated/logs/transcript.jsonl",
+                    &[
+                        json!({"type":"PLANNER_RESPONSE","step_index":1,"model":"gemini-x","input_tokens":9,"output_tokens":1,"cache_read_tokens":0}),
+                    ],
+                ))
             }
-            "pi" => event["totalTokens"] = 123.into(),
-            _ => {}
+            "pi" => {
+                event["totalTokens"] = 123.into();
+                None
+            }
+            _ => None,
+        };
+        if let Some(transcript) = transcript {
+            event["transcript_path"] = json!(transcript);
         }
         hook(&s, agent, &token, &event);
         hook(&s, agent, &token, &event);
     }
-    let got = usage(&mut s);
+    let got = usage_when(&mut s, |rows| rows.len() >= 10);
     for (agent, plan, value, limit) in [
         ("agy", "gemini-5h", 25., Some(100.)),
-        ("agy", "Last session", 0., None),
+        // The conversation's context as it stands, not what it used.
+        ("agy", "Context in use", 13526., None),
+        ("agy", "Last session", 10., None),
         ("codex", "5 hours", 12.5, Some(100.)),
         ("codex", "Weekly", 0., Some(100.)),
         ("codex", "Last session", 37., None),
-        ("claude", "Last request", 20., None),
+        // What the session used, not the size of its last request.
+        ("claude", "Last session", 20., None),
         ("opencode", "Last step", 26., None),
         ("pi", "Last request", 123., None),
         ("qwen", "Last input", 15740., None),
@@ -160,7 +220,7 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
             .unwrap_or_else(|| panic!("missing {agent}/{plan} in {got:?}"));
         assert_eq!((row.used, row.limit), (value, limit));
     }
-    assert_eq!(got.len(), 9);
+    assert_eq!(got.len(), 10);
     s.tick(61_000);
     assert!(!usage(&mut s).iter().any(|r| r.plan == "5 hours"));
     let dir = s.data;
@@ -175,6 +235,183 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
             .unwrap()
             .iter()
             .any(|r| r.agent == "agy" && r.used == 25.)
+    );
+}
+
+#[test]
+fn a_turns_end_reads_its_session_on_with_its_sub_agents_and_the_view_draws_it() {
+    let mut s = Scene::new("p8turn");
+    s.w.ok::<call::Put>(&tasktap_proto::Put {
+        target: tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::Agent(Some(
+            "claude".into(),
+        ))),
+        if_rev: None,
+    });
+    let (_, sid, _) = s.launch("Count the tokens");
+    let token = (s.log().launched.into_iter())
+        .find(|r| r.session == sid)
+        .unwrap()
+        .token;
+    let message = |id: &str, model: &str, input: u64| json!({"type":"assistant","cwd":"/w/p","message":{"id":id,"model":model,"content":[{"type":"text","text":"words"}],"usage":{"input_tokens":input,"output_tokens":1,"cache_read_input_tokens":100,"cache_creation_input_tokens":10}}});
+    let prompt = json!({"type":"user","promptId":"p1","message":{"role":"user","content":"words"}});
+    let main = agent_file(
+        &s,
+        ".claude/projects/-w-p/s9.jsonl",
+        &[
+            prompt.clone(),
+            message("m1", "claude-o", 5),
+            // Claude Code writes the message again later with zero usage.
+            json!({"type":"assistant","message":{"id":"m1","model":"claude-o","usage":{"input_tokens":0,"output_tokens":0}}}),
+        ],
+    );
+    agent_file(
+        &s,
+        ".claude/projects/-w-p/s9/subagents/agent-a1.jsonl",
+        &[message("x1", "claude-h", 3)],
+    );
+    let stop = json!({"hook_event_name":"Stop","session_id":"s9","transcript_path":main});
+    hook(&s, "claude", &token, &stop);
+    let args = ReadUsage {
+        day: None,
+        zone: 0,
+        refresh: false,
+    };
+    let view = view_when(&mut s, &args, |v| {
+        v.sessions.first().is_some_and(|s| s.tokens.total == 230)
+    });
+    let session = &view.sessions[0];
+    assert_eq!(
+        (session.agent.as_str(), session.session.as_str()),
+        ("claude", "s9")
+    );
+    assert_eq!(session.tokens.total, 116 + 114);
+    assert_eq!(session.sub_agents.total, 114);
+    assert_eq!(session.tokens.input, Some(8));
+    assert!(session.terminal.is_some() && session.project.is_some());
+    assert_eq!(session.folder.as_deref(), Some("/w/p"));
+    assert_eq!(session.known, Known::Measured);
+    assert_eq!(session.turns.len(), 2);
+    assert_eq!(view.days.iter().map(|d| d.tokens.total).sum::<u64>(), 230);
+    assert_eq!(
+        view.days.iter().map(|d| d.sub_agents.total).sum::<u64>(),
+        114
+    );
+    assert!(s.w.model.glance().usage.get() > 0);
+    // The next turn adds only what was written since.
+    let mut file = fs::OpenOptions::new().append(true).open(&main).unwrap();
+    writeln!(file, "{}", message("m1", "claude-o", 5)).unwrap();
+    writeln!(
+        file,
+        "{}",
+        json!({"type":"user","promptId":"p2","message":{"content":"more"}})
+    )
+    .unwrap();
+    writeln!(file, "{}", message("m2", "claude-o", 1000)).unwrap();
+    drop(file);
+    hook(&s, "claude", &token, &stop);
+    let view = view_when(&mut s, &args, |v| {
+        v.sessions.first().is_some_and(|s| s.tokens.total > 230)
+    });
+    assert_eq!(view.sessions[0].tokens.total, 230 + 1111);
+    assert_eq!(view.sessions[0].turns.len(), 3);
+    assert!(
+        usage(&mut s)
+            .iter()
+            .any(|r| r.agent == "claude" && r.plan == "Last session" && r.used == 1341.)
+    );
+    // A file outside the agent's own folders is not read.
+    let elsewhere = s.data.0.join("elsewhere.jsonl");
+    fs::write(&elsewhere, format!("{}\n", message("z", "claude-o", 1))).unwrap();
+    hook(
+        &s,
+        "claude",
+        &token,
+        &json!({"hook_event_name":"Stop","transcript_path":elsewhere}),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let view = s.w.ok::<call::UsageRead>(&args);
+    assert_eq!(view.sessions.len(), 1);
+}
+
+#[test]
+fn sessions_run_outside_tasktap_are_found_by_the_background_pass() {
+    let mut s = Scene::new("p8outside");
+    let meta = |id: &str, root: &str| json!({"type":"session_meta","payload":{"id":id,"session_id":root,"parent_thread_id":(id != root).then_some(root),"cwd":"/w/q"}});
+    let count = |i: u64, total: u64| json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":i,"cached_input_tokens":0,"output_tokens":total - i,"reasoning_output_tokens":0,"total_tokens":total}},"rate_limits":{"limit_id":"codex","plan_type":"pro","primary":{"used_percent":3.5,"window_minutes":10080,"resets_at":s.now / 1000 + 86_400},"secondary":null}}});
+    agent_file(
+        &s,
+        ".codex/sessions/2026/12/01/rollout-a-t1.jsonl",
+        &[
+            meta("t1", "t1"),
+            json!({"type":"turn_context","payload":{"turn_id":"u1","model":"gpt-x"}}),
+            count(40, 50),
+        ],
+    );
+    agent_file(
+        &s,
+        ".codex/sessions/2026/12/01/rollout-b-t2.jsonl",
+        &[meta("t2", "t1"), meta("t1", "t1"), count(5, 7)],
+    );
+    let shutdown = |id: &str, input: u64| json!({"type":"session.shutdown","id":id,"data":{"modelMetrics":{"m-a":{"usage":{"inputTokens":input,"outputTokens":1,"cacheReadTokens":0,"cacheWriteTokens":0,"reasoningTokens":0}}}}});
+    agent_file(
+        &s,
+        ".copilot/session-state/c7/events.jsonl",
+        &[
+            json!({"type":"session.start","data":{"sessionId":"c7","context":{"cwd":"/w/q"}}}),
+            shutdown("e1", 9),
+            json!({"type":"session.resume"}),
+            shutdown("e2", 19),
+        ],
+    );
+    agent_file(
+        &s,
+        ".gemini/antigravity-cli/brain/g1/.system_generated/logs/transcript.jsonl",
+        &[
+            json!({"type":"PLANNER_RESPONSE","step_index":1,"model":"gemini-x","input_tokens":4,"output_tokens":1,"cache_read_tokens":5,"unknown":{"a":1}}),
+        ],
+    );
+    let args = ReadUsage {
+        day: None,
+        zone: 0,
+        refresh: true,
+    };
+    let view = view_when(&mut s, &args, |v| {
+        v.read.is_some() && !v.reading && v.sessions.len() == 3
+    });
+    let find = |agent: &str| view.sessions.iter().find(|s| s.agent == agent).unwrap();
+    let codex = find("codex");
+    assert_eq!(
+        (
+            codex.session.as_str(),
+            codex.tokens.total,
+            codex.sub_agents.total
+        ),
+        ("t1", 57, 7)
+    );
+    assert_eq!(codex.terminal, None);
+    assert_eq!(codex.models, ["gpt-x"]);
+    let copilot = find("copilot");
+    assert_eq!(copilot.tokens.total, 10 + 20);
+    assert_eq!(copilot.folder.as_deref(), Some("/w/q"));
+    let agy = find("agy");
+    assert_eq!((agy.tokens.total, agy.tokens.cache_write), (10, None));
+    assert!(
+        agy.note
+            .as_deref()
+            .is_some_and(|n| n.contains("can miss a generation"))
+    );
+    let limits = view.limits.iter().find(|l| l.agent == "codex").unwrap();
+    assert_eq!(limits.plan.as_deref(), Some("pro"));
+    let five = limits
+        .windows
+        .iter()
+        .find(|w| w.kind == LimitKind::FiveHour)
+        .unwrap();
+    assert_eq!(five.state, LimitState::Absent);
+    assert!(
+        view.sources
+            .iter()
+            .any(|s| s.agent == "copilot" && !s.turns)
     );
 }
 

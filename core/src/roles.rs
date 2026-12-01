@@ -174,6 +174,16 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
         if agent.id() == "codex" {
             returns::hook(&payload)?;
         }
+        // “Usage”: the status line Tasktap gives a run whose `get_usage`
+        // failed draws nothing and passes the limits on.
+        if agent.id() == "claude" && args.first().is_some_and(|a| a == "status-line") {
+            if let Some(limits) = crate::usage::from_status_line(&payload)
+                && let Ok(mut client) = session("hook", Vec::new())
+            {
+                let _ = client.call::<call::SessionTurnUsage>(&limits);
+            }
+            return Ok(());
+        }
         let mut connected = None;
         if let Some(boundary) = agents::plan::boundary(agent.id(), args, &payload) {
             let Ok(mut client) = session("hook", Vec::new()) else {
@@ -247,6 +257,16 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             for row in usage {
                 let _ = client.call::<call::SessionUsage>(&row);
             }
+            connected = Some(client);
+        }
+        // “Usage”: a turn's end has the core read its session's files on
+        // from where it stopped, after the answer.
+        if let Some(turn) = crate::usage::turn_from_hook(agent.id(), args, &payload)
+            && let Ok(mut client) = connected
+                .take()
+                .map_or_else(|| session("hook", Vec::new()), Ok)
+        {
+            let _ = client.call::<call::SessionTurnUsage>(&turn);
             connected = Some(client);
         }
         let mut connect = || {

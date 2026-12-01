@@ -1,0 +1,397 @@
+//! The limits of the agents' accounts (“Usage”), only as each agent itself
+//! reports them; the service never asks a provider's server. Claude Code
+//! answers its `get_usage` control request without a model request; Codex
+//! writes what its server last said into its session files
+//! ([`super::read::codex_limits`]); Antigravity tells its title script.
+//! A window the provider reports as not there is absent, one the service
+//! could not read is unknown; neither is ever zero.
+
+use serde_json::Value;
+use tasktap_proto::{LimitKind, LimitSource, LimitState, Time, UsageLimit};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+/// The id the control request is sent under.
+const REQUEST_ID: &str = "tasktap-usage";
+
+/// Claude Code's arguments for a process that takes control requests on
+/// standard input. Without session persistence its answer is empty.
+pub const CLAUDE_ARGS: [&str; 6] = [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+];
+
+pub fn claude_request() -> String {
+    serde_json::json!({
+        "type": "control_request",
+        "request_id": REQUEST_ID,
+        "request": {"subtype": "get_usage"},
+    })
+    .to_string()
+        + "\n"
+}
+
+/// One reading of an agent's limits.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reading {
+    pub plan: Option<String>,
+    pub limited: Option<bool>,
+    pub windows: Vec<UsageLimit>,
+}
+
+/// One line of Claude Code's output: none until the answer to the request.
+pub fn claude_answer(line: &str) -> Option<Result<Value, String>> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v["type"] != "control_response" {
+        return None;
+    }
+    let r = &v["response"];
+    if r["request_id"].as_str().is_some_and(|id| id != REQUEST_ID) {
+        return None;
+    }
+    if r["subtype"] == "error" {
+        let why = r["error"]
+            .as_str()
+            .unwrap_or("Claude Code refused the request.");
+        return Some(Err(why.chars().take(300).collect()));
+    }
+    Some(Ok(r.get("response").cloned().unwrap_or(Value::Null)))
+}
+
+fn percent_of(w: &Value) -> Option<f64> {
+    [
+        "utilization_precise",
+        "utilization",
+        "percent_precise",
+        "percent",
+        "used_percentage",
+        "used_percent",
+    ]
+    .iter()
+    .find_map(|k| w.get(*k)?.as_f64())
+    .filter(|p| p.is_finite() && *p >= 0.)
+}
+
+/// A reset time as an RFC 3339 text, or seconds or milliseconds since 1970.
+fn time_of(v: Option<&Value>) -> Option<Time> {
+    let ms = match v? {
+        Value::String(s) => {
+            let t = OffsetDateTime::parse(s, &Rfc3339).ok()?;
+            u64::try_from(t.unix_timestamp_nanos() / 1_000_000).ok()?
+        }
+        Value::Number(n) => {
+            let n = n.as_f64()?;
+            (if n > 1e12 { n } else { n * 1000. }) as u64
+        }
+        _ => return None,
+    };
+    Time::new(ms)
+}
+
+fn window(kind: LimitKind, name: &str, w: &Value, read: Time, source: LimitSource) -> UsageLimit {
+    let state = match w {
+        Value::Null => LimitState::Absent,
+        w => match percent_of(w) {
+            Some(percent) => LimitState::Used {
+                percent,
+                resets: time_of(w.get("resets_at").or_else(|| w.get("resetsAt"))),
+            },
+            None => LimitState::Unknown {
+                why: "The agent named no share used.".into(),
+            },
+        },
+    };
+    UsageLimit {
+        kind,
+        name: name.into(),
+        state,
+        read,
+        source,
+    }
+}
+
+fn push(out: &mut Vec<UsageLimit>, l: UsageLimit) {
+    if !out.iter().any(|o| o.kind == l.kind && o.name == l.name) {
+        out.push(l);
+    }
+}
+
+/// The kind a window's own name says.
+fn kind_named(name: &str) -> Option<LimitKind> {
+    let n = name.to_ascii_lowercase();
+    if n.contains("five_hour") || n.contains("5h") || n.contains("five-hour") {
+        Some(LimitKind::FiveHour)
+    } else if n.contains("seven_day") || n.contains("week") || n.contains("7d") {
+        Some(LimitKind::Weekly)
+    } else {
+        None
+    }
+}
+
+/// What `get_usage` answered: `rate_limits.five_hour` and `.seven_day`, the
+/// per-model windows, the spend beyond the plan, the plan and whether the
+/// account has a subscription's limits at all.
+pub fn claude_reading(v: &Value, read: Time) -> Result<Reading, String> {
+    if !v.is_object() {
+        return Err("Claude Code answered without its usage.".into());
+    }
+    let source = LimitSource::GetUsage;
+    let rl = v.get("rate_limits").filter(|r| r.is_object()).unwrap_or(v);
+    let mut out = vec![];
+    for (key, kind) in [
+        ("five_hour", LimitKind::FiveHour),
+        ("seven_day", LimitKind::Weekly),
+    ] {
+        out.push(match rl.get(key) {
+            Some(w) => window(kind, key, w, read, source),
+            None => UsageLimit {
+                kind,
+                name: key.into(),
+                state: LimitState::Unknown {
+                    why: "Claude Code's answer did not name this window.".into(),
+                },
+                read,
+                source,
+            },
+        });
+    }
+    // Further windows of `rate_limits`, such as one per model.
+    for (key, w) in rl.as_object().into_iter().flatten() {
+        if matches!(key.as_str(), "five_hour" | "seven_day") || !w.is_object() {
+            continue;
+        }
+        if percent_of(w).is_some() {
+            let model = key
+                .trim_start_matches("seven_day_")
+                .trim_start_matches("five_hour_");
+            push(&mut out, window(LimitKind::Model, model, w, read, source));
+        }
+    }
+    let list = |key: &str| {
+        (v.get(key).or_else(|| rl.get(key)))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    for w in list("model_scoped") {
+        let name = ["model", "group", "name", "display_name", "scope"]
+            .iter()
+            .find_map(|k| w.get(*k)?.as_str());
+        if let Some(name) = name {
+            push(&mut out, window(LimitKind::Model, name, &w, read, source));
+        }
+    }
+    for w in list("limits") {
+        let kind_text = w.get("kind").and_then(Value::as_str).unwrap_or("");
+        let group = ["group", "scope"]
+            .iter()
+            .find_map(|k| w.get(*k)?.as_str())
+            .filter(|g| !g.is_empty() && !matches!(*g, "account" | "organization" | "global"));
+        let (kind, name) = match (group, kind_named(kind_text)) {
+            (Some(g), _) => (LimitKind::Model, g.to_owned()),
+            (None, Some(k)) => (k, kind_text.to_owned()),
+            (None, None) if !kind_text.is_empty() => (LimitKind::Other, kind_text.to_owned()),
+            _ => continue,
+        };
+        // `rate_limits` already said the account's own windows.
+        if matches!(kind, LimitKind::FiveHour | LimitKind::Weekly)
+            && out
+                .iter()
+                .any(|o| o.kind == kind && !matches!(o.state, LimitState::Unknown { .. }))
+        {
+            continue;
+        }
+        out.retain(|o| !(o.kind == kind && matches!(o.state, LimitState::Unknown { .. })));
+        push(&mut out, window(kind, &name, &w, read, source));
+    }
+    for key in ["spend", "extra_usage"] {
+        match v.get(key) {
+            Some(Value::Null) => push(
+                &mut out,
+                window(LimitKind::Spend, key, &Value::Null, read, source),
+            ),
+            Some(w) if w.get("is_enabled") == Some(&Value::Bool(false)) => push(
+                &mut out,
+                window(LimitKind::Spend, key, &Value::Null, read, source),
+            ),
+            Some(w) if percent_of(w).is_some() => {
+                push(&mut out, window(LimitKind::Spend, key, w, read, source))
+            }
+            _ => {}
+        }
+    }
+    Ok(Reading {
+        plan: v["subscription_type"].as_str().map(str::to_owned),
+        limited: v["rate_limits_available"].as_bool(),
+        windows: out,
+    })
+}
+
+/// Claude Code's status line input: `rate_limits.five_hour` and
+/// `.seven_day`, each `{used_percentage, resets_at}` in seconds. Before its
+/// first answer a session has no `rate_limits`; then nothing is read.
+pub fn status_line(p: &Value, read: Time) -> Vec<UsageLimit> {
+    let Some(rl) = p.get("rate_limits").filter(|r| r.is_object()) else {
+        return vec![];
+    };
+    [
+        ("five_hour", LimitKind::FiveHour),
+        ("seven_day", LimitKind::Weekly),
+    ]
+    .into_iter()
+    .map(|(key, kind)| {
+        let w = rl.get(key).unwrap_or(&Value::Null);
+        window(kind, key, w, read, LimitSource::StatusLine)
+    })
+    .collect()
+}
+
+/// Antigravity's status: `quota.<bucket>.{remaining_fraction, reset_time}`.
+pub fn agy_quota(p: &Value, read: Time) -> Vec<UsageLimit> {
+    let mut out = vec![];
+    for (bucket, b) in p["quota"].as_object().into_iter().flatten() {
+        let Some(remaining) = b["remaining_fraction"].as_f64() else {
+            continue;
+        };
+        if !(0. ..=1.).contains(&remaining) {
+            continue;
+        }
+        out.push(UsageLimit {
+            kind: kind_named(bucket).unwrap_or(LimitKind::Other),
+            name: bucket.clone(),
+            state: LimitState::Used {
+                percent: (1. - remaining) * 100.,
+                resets: time_of(b.get("reset_time")),
+            },
+            read,
+            source: LimitSource::StatusPayload,
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn t(ms: u64) -> Time {
+        Time::new(ms).unwrap()
+    }
+
+    #[test]
+    fn an_absent_five_hour_window_is_absent_and_a_missing_one_unknown() {
+        let answer = json!({
+            "rate_limits": {
+                "five_hour": null,
+                "seven_day": {"utilization": 21.0, "utilization_precise": 21.4, "resets_at": "2026-12-08T11:33:00Z"},
+                "seven_day_opus": {"utilization": 3.0, "resets_at": "2026-12-08T11:33:00Z"},
+                "unknown_window": "words"
+            },
+            "limits": [{"kind": "five_hour", "percent": 9.0}, {"kind": "seven_day", "group": "sonnet", "percent": 2.5, "resets_at": 1800000000}],
+            "spend": null,
+            "subscription_type": "max",
+            "rate_limits_available": true,
+            "unknown_field": {"a": 1}
+        });
+        let r = claude_reading(&answer, t(5)).unwrap();
+        let find = |kind, name: &str| {
+            r.windows
+                .iter()
+                .find(|w| w.kind == kind && w.name == name)
+                .map(|w| w.state.clone())
+        };
+        assert_eq!(
+            find(LimitKind::FiveHour, "five_hour"),
+            Some(LimitState::Absent)
+        );
+        assert_eq!(
+            find(LimitKind::Weekly, "seven_day"),
+            Some(LimitState::Used {
+                percent: 21.4,
+                resets: Time::new(1_796_729_580_000)
+            })
+        );
+        assert!(matches!(
+            find(LimitKind::Model, "opus"),
+            Some(LimitState::Used { percent: 3.0, .. })
+        ));
+        assert_eq!(
+            find(LimitKind::Model, "sonnet"),
+            Some(LimitState::Used {
+                percent: 2.5,
+                resets: Time::new(1_800_000_000_000)
+            })
+        );
+        // `rate_limits` said there is no five-hour window; `limits` does not add one.
+        assert_eq!(
+            r.windows
+                .iter()
+                .filter(|w| w.kind == LimitKind::FiveHour)
+                .count(),
+            1
+        );
+        assert_eq!(find(LimitKind::Spend, "spend"), Some(LimitState::Absent));
+        assert_eq!((r.plan.as_deref(), r.limited), (Some("max"), Some(true)));
+
+        let bare = claude_reading(&json!({"subscription_type": "pro"}), t(5)).unwrap();
+        assert!(
+            bare.windows
+                .iter()
+                .all(|w| matches!(w.state, LimitState::Unknown { .. }))
+        );
+        assert!(claude_reading(&Value::Null, t(5)).is_err());
+    }
+
+    #[test]
+    fn the_answer_is_found_by_its_request_and_a_refusal_is_said() {
+        assert!(claude_answer(r#"{"type":"system","subtype":"init"}"#).is_none());
+        assert!(claude_answer("not json").is_none());
+        let ok = claude_answer(
+            r#"{"type":"control_response","response":{"subtype":"success","request_id":"tasktap-usage","response":{"rate_limits":{}}}}"#,
+        );
+        assert!(matches!(ok, Some(Ok(v)) if v["rate_limits"].is_object()));
+        let refused = claude_answer(
+            r#"{"type":"control_response","response":{"subtype":"error","request_id":"tasktap-usage","error":"Unknown subtype"}}"#,
+        );
+        assert_eq!(refused, Some(Err("Unknown subtype".into())));
+        assert!(claude_request().ends_with('\n'));
+    }
+
+    #[test]
+    fn the_status_line_says_its_windows_after_the_first_answer() {
+        assert!(status_line(&json!({"model": {}}), t(1)).is_empty());
+        let rows = status_line(
+            &json!({"rate_limits": {"seven_day": {"used_percentage": 40, "resets_at": 1800000000}}}),
+            t(1),
+        );
+        assert_eq!(rows[0].state, LimitState::Absent);
+        assert_eq!(
+            rows[1].state,
+            LimitState::Used {
+                percent: 40.,
+                resets: Time::new(1_800_000_000_000)
+            }
+        );
+    }
+
+    #[test]
+    fn antigravity_quota_is_the_share_used() {
+        let rows = agy_quota(
+            &json!({"quota": {"gemini-5h": {"remaining_fraction": 0.75, "reset_time": "2026-12-01T10:00:00Z"}, "odd": {"remaining_fraction": 2}}}),
+            t(1),
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].kind, LimitKind::FiveHour);
+        assert!(matches!(
+            rows[0].state,
+            LimitState::Used {
+                percent: 25.,
+                resets: Some(_)
+            }
+        ));
+    }
+}

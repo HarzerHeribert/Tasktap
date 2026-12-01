@@ -34,7 +34,44 @@ type Group = {
   kind: 'Before and after' | 'States' | 'Examples' | 'Sizes and themes';
   panels: { name: string; html?: string; input?: string; output?: string; frame?: string }[];
 };
-type Asset = { kind: string; drawingKind?: string; view?: DrawingView; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group };
+type Asset = { kind: string; drawingKind?: string; view?: DrawingView; url?: string; text?: string; points?: Point[]; pointError?: string; hash?: string; group?: Group;
+  /** A drawing's own size in CSS pixels, from its width and height or its view box. */
+  size?: { w: number; h: number };
+  /** Pixels per CSS pixel: 2 for a picture taken at double density, as its file says (a PNG's pHYs, a JPEG's JFIF
+   *  density) or its name (`@2x`). */
+  density?: number };
+/** “Same page”, readable at every zoom: how many of a picture's pixels make one CSS pixel. */
+export function densityOf(bytes: Uint8Array, name: string) {
+  const named = /@([23])x\.[a-z]+$/i.exec(name);
+  if (named) return Number(named[1]);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const fromDpi = (dpi: number) => (dpi >= 108 ? Math.min(3, Math.round(dpi / 72)) : 1);
+  // PNG: the pHYs chunk, in pixels per metre, before the image data.
+  if (bytes.length > 24 && view.getUint32(0) === 0x89504e47) {
+    for (let at = 8; at + 8 <= bytes.length; ) {
+      const length = view.getUint32(at), type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+      if (type === 'IDAT' || type === 'IEND') break;
+      if (type === 'pHYs' && length >= 9 && bytes[at + 16] === 1) return fromDpi(view.getUint32(at + 8) * 0.0254);
+      at += 12 + length;
+    }
+    return 1;
+  }
+  // JPEG: the JFIF header's density, in dots per inch.
+  if (bytes.length > 18 && view.getUint16(0) === 0xffd8 && view.getUint16(2) === 0xffe0 && String.fromCharCode(...bytes.subarray(6, 11)) === 'JFIF\0')
+    return bytes[13] === 1 ? fromDpi(view.getUint16(14)) : 1;
+  return 1;
+}
+/** An SVG's own size in CSS pixels: its width and height, else its view box. */
+function svgSize(root: Element) {
+  const px = (v: string | null) => (v && /^\s*[\d.]+(px)?\s*$/.test(v) ? parseFloat(v) : NaN);
+  const box = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+  let w = px(root.getAttribute('width')), h = px(root.getAttribute('height'));
+  const ratio = box && box.length === 4 && box[2]! > 0 && box[3]! > 0 ? box[3]! / box[2]! : NaN;
+  if (!(w > 0) && h > 0 && ratio) w = h / ratio;
+  if (!(h > 0) && w > 0 && ratio) h = w * ratio;
+  if (!(w > 0) || !(h > 0)) [w, h] = box && ratio ? [box[2]!, box[3]!] : [NaN, NaN];
+  return w > 0 && h > 0 ? { w, h } : undefined;
+}
 const formats = ['Before and after', 'States', 'Examples', 'Sizes and themes'];
 // WebKit can draw a PDF page as an image even on hosts where its embedded reader paints blank.
 function PdfPicture({ url, title }: { url: string; title: string }) {
@@ -126,10 +163,12 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
         else if (['png', 'jpeg', 'webp', 'gif', 'svg'].includes(file.kind)) {
           const type = 'image/' + (file.kind === 'svg' ? 'svg+xml' : file.kind);
           let points: Point[] = [], pointError: string | undefined;
-          let drawingKind: string | undefined, view: DrawingView | undefined;
+          let drawingKind: string | undefined, view: DrawingView | undefined, size: Asset['size'];
+          const density = file.kind === 'svg' ? 1 : densityOf(new Uint8Array(await bytes.slice(0, 65536).arrayBuffer()), path);
           if (file.kind === 'svg') {
             const xml = new DOMParser().parseFromString(await bytes.text(), 'image/svg+xml');
             const root = xml.documentElement;
+            size = svgSize(root);
             drawingKind = root.getAttribute('data-kind')?.trim() || undefined;
             const proposed = root.getAttribute('data-view')?.toLowerCase();
             view = proposed && Object.hasOwn(viewNames, proposed) ? proposed as DrawingView :
@@ -142,7 +181,7 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
                 b.toString(16).padStart(2, '0'),
               ).join('')
             : '';
-          result = { kind: file.kind, drawingKind, view, points, pointError, hash: digest, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
+          result = { kind: file.kind, drawingKind, view, points, pointError, hash: digest, size, density, url: URL.createObjectURL(bytes.slice(0, bytes.size, type)) };
         } else {
           const text = new TextDecoder(file.encoding ?? 'utf-8').decode(await bytes.arrayBuffer());
           if (file.kind === 'html') result = { kind: 'html', text: sealedHTML(text) };
@@ -231,13 +270,19 @@ function Transcript({ text }: { text: string }) {
   );
 }
 
-export function FacePicture({ project, picture, rev }: { project: string; picture: PlanPicture; rev: number }) {
+/** A picture's face. `sized` hears the size the picture takes at its own density, in CSS pixels, once it is known. */
+export function FacePicture({ project, picture, rev, sized }: { project: string; picture: PlanPicture; rev: number; sized?: (size: { w: number; h: number }) => void }) {
   const { asset, error, reload, unreadable } = useAsset(project, picture, rev);
-  return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind}>
+  const own = (e: Event) => {
+    const img = e.currentTarget as HTMLImageElement, d = asset?.density ?? 1;
+    const s = asset?.size ?? (img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth / d, h: img.naturalHeight / d } : undefined);
+    if (s) sized?.(s);
+  };
+  return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind} data-density={asset?.density}>
     {error ? <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read picture again</button></Failed> : !asset ? <Loading /> :
       asset.kind === 'video' ? <Recording url={asset.url!}/> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
-      <img alt={picture.sentence} src={asset.url} onError={unreadable}/>}
+      <img alt={picture.sentence} src={asset.url} onError={unreadable} onLoad={sized ? own : undefined}/>}
   </figure>;
 }
 

@@ -122,6 +122,9 @@ async function benchmark(page, original, previous, edit, click) {
         requestAnimationFrame(tick);
       });
       const sorted = times.slice(10).sort((a, b) => a - b);
+      // “Readable at every zoom”: 90 ms after the last frame of a zoom the board sets the size names and words hold on
+      // the screen exactly, once (board-view.ts). From then on an idle board writes nothing.
+      await new Promise((r) => setTimeout(r, 250));
       let changes = 0;
       const obs = new MutationObserver((rs) => (changes += rs.length));
       obs.observe(board, { attributes: true, subtree: true });

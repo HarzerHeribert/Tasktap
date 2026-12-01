@@ -47,7 +47,7 @@ export function sentences(model: Model): string[] {
 }
 
 // The type roles of the four kinds of text, as the page computes them at its text size.
-const ROLES: Record<keyof Fonts, string> = { node: 'small', subject: 'title', word: 'cap', group: 'cap' };
+const ROLES: Record<keyof Fonts, string> = { node: 'small', subject: 'title', word: 'small', group: 'small' };
 let measure: { key: string; measure: Measure } | undefined;
 function pageMeasure(): { key: string; measure: Measure } {
   const probe = document.createElement('span');

@@ -17,9 +17,15 @@ export const ZOOM = { min: 0.1, max: 5 };
  *  words read comfortably, half again their size, while the room around shows its neighbours. A larger place takes the
  *  zoom that fits it. */
 export const READ_ZOOM = 1.5;
-/** “Same page”: the zoom below which a part's canvas does not open fitted. Its type would be too small to read beside a
- *  terminal, so the canvas opens at this zoom on its caption and first groups instead; F still fits everything. */
-export const OPEN_ZOOM = 0.8;
+/** “Same page”, readable at every zoom: a canvas shows three levels of detail. Near, every board shows what it holds;
+ *  in the middle, a board is its name at a constant size on the screen over its picture or its diagram's silhouette,
+ *  without small text, and ties keep their lines but not their words; far, each group is one block with its name and
+ *  count. Names, group labels and the caption hold their size on the screen below 100 %. A board's name stands in a
+ *  band of fixed height over the board (NAME_BAND), so a level never moves anything: near, two lines of the name fit
+ *  the band down to `near`; in the middle one line fits it down to `far`. */
+export const DETAIL = { near: 0.86, far: 0.43 };
+export type Detail = 'near' | 'middle' | 'far';
+export const detailOf = (z: number): Detail => (z >= DETAIL.near - 1e-9 ? 'near' : z >= DETAIL.far - 1e-9 ? 'middle' : 'far');
 /** The room of the board that nothing lies over, in the port's own coordinates: the tool tray at its left and the task
  *  field at its foot keep what stands under them. */
 export function freeRoom(port: HTMLElement) {
@@ -74,6 +80,19 @@ export function useBoardView(project: string, scope = '') {
   const camera = useRef({ x: 0, y: 0, z: 1 });
   const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
   const detailZoom = useRef<number | undefined>(undefined);
+  /** The level of detail and the held size follow the zoom in steps while it moves, and exactly once it rests. */
+  const restingDetail = useRef(0);
+  const showDetail = (z: number) => {
+    const el = plane.current, p = port.current;
+    if (!el || !p) return;
+    detailZoom.current = z;
+    el.style.setProperty('--connection-scale', String(1 / z));
+    el.style.setProperty('--hold', String(Math.max(1, 1 / z)));
+    const level = detailOf(z);
+    el.style.setProperty('--name-lines', level === 'near' ? '2' : '1');
+    if (p.dataset.detail !== level) p.dataset.detail = level;
+    el.dispatchEvent(new Event('boardzoom'));
+  };
   /** The place the camera frames (`fit(key)`) until the person moves the camera: the purpose card shows its lines whole.
    *  `fit` also runs in the port's size observer, so the state follows in the next frame (ui/src/frame.ts). */
   const [framed, setFramed] = useState<string>();
@@ -95,18 +114,18 @@ export function useBoardView(project: string, scope = '') {
       // at every wheel tick costs a frame in WKWebView.
       const ratio = z / (detailZoom.current ?? z);
       const log = Math.log2(z);
+      clearTimeout(restingDetail.current);
       if (
         detailZoom.current !== z &&
         (fitted ||
           !detailZoom.current ||
           ratio < 0.85 ||
           ratio > 1.18 ||
+          detailOf(z) !== detailOf(detailZoom.current) ||
           Math.abs(log - Math.round(log)) < 0.0001)
-      ) {
-        detailZoom.current = z;
-        el.style.setProperty('--connection-scale', String(1 / z));
-        el.dispatchEvent(new Event('boardzoom'));
-      }
+      )
+        showDetail(z);
+      else if (detailZoom.current !== z) restingDetail.current = window.setTimeout(() => showDetail(camera.current.z), 90);
     }
     port.current!.dispatchEvent(new Event('boardview'));
     port.current!.style.setProperty('--grid-origin', x + 'px ' + y + 'px');
@@ -139,7 +158,7 @@ export function useBoardView(project: string, scope = '') {
     const el = port.current;
     if (el) zoom({ x: el.clientWidth / 2, y: el.clientHeight / 2 }, scale);
   };
-  const fit = (key?: string, opening = false, read = false) => {
+  const fit = (key?: string, opening = false, read = false, fill = false) => {
     framing.current = key ? 'place' : opening ? 'opening' : 'all';
     focusedPlace.current = key;
     focusedReading.current = !!key && read;
@@ -161,7 +180,7 @@ export function useBoardView(project: string, scope = '') {
     // “Same page”: framed at reading size, a place shows at 100 % or the largest zoom at which it fits.
     if (key) {
       const room = freeRoom(port.current), margin = 24;
-      const z = Math.min(read ? 1 : READ_ZOOM, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
+      const z = Math.min(fill ? ZOOM.max : read ? 1 : READ_ZOOM, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
       camera.current = { z, x: room.x + room.w / 2 - (left + width / 2) * z, y: room.y + room.h / 2 - (top + height / 2) * z };
       draw(true);
       return;
@@ -172,11 +191,10 @@ export function useBoardView(project: string, scope = '') {
     if (scope) {
       const margin = 32;
       const fitted = Math.min(1, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
-      // A part opens as a page reads, from its caption at the top left; F frames everything in the middle.
-      if (opening) {
-        const z = fitted < OPEN_ZOOM ? Math.min(1, Math.max(OPEN_ZOOM, Math.max(1, room.w - 2 * margin) / width)) : fitted;
-        camera.current = { z, x: room.x + margin - left * z, y: room.y + margin - top * z };
-      } else camera.current = { z: fitted, x: room.x + room.w / 2 - (left + width / 2) * fitted, y: room.y + room.h / 2 - (top + height / 2) * fitted };
+      // A part opens as a page reads, at 100 % from its caption at the top left, never shrunk to fit everything; F
+      // frames everything in the middle.
+      if (opening) camera.current = { z: 1, x: room.x + margin - left, y: room.y + margin - top };
+      else camera.current = { z: fitted, x: room.x + room.w / 2 - (left + width / 2) * fitted, y: room.y + room.h / 2 - (top + height / 2) * fitted };
       draw(true);
       return;
     }
@@ -257,6 +275,7 @@ export function useBoardView(project: string, scope = '') {
       draw(true);
     } else fit(undefined, true);
     return () => {
+      clearTimeout(restingDetail.current);
       cameras.set(kept, { ...camera.current });
       boards.delete(shortcut);
       showFramed.cancel();

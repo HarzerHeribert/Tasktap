@@ -316,8 +316,11 @@ export function Connections({
       // pushed past a card would read as that card's title.
       const inSight = (c: XY, p: XY) =>
         cards.every((b) => !touchesBox(c, p, { x: b.x + 1, y: b.y + 1 }, { x: b.x + b.w - 1, y: b.y + b.h - 1 }));
-      for (const { el, cut, head, width: w, height: h, spots, others } of captions) {
-        // Captions are paper: they scale with the board as the cards' words do.
+      // “Same page”, readable at every zoom: below 100 % a connection's words hold their size on the screen, as names
+      // do; above it they scale with the board as the cards' words do.
+      const hold = Math.max(1, scale);
+      for (const { el, cut, head, width, height, spots, others } of captions) {
+        const w = width * hold, h = height * hold;
         const blocked = head
           ? [...occupied, { x: head.tip.x - head.dx * 6 * scale - 8 * scale, y: head.tip.y - head.dy * 6 * scale - 8 * scale, w: 16 * scale, h: 16 * scale }]
           : occupied;
@@ -344,7 +347,7 @@ export function Connections({
             if (!best) break;
           }
         }
-        const transform = 'translate(' + found.x + ' ' + found.y + ')';
+        const transform = 'translate(' + found.x + ' ' + found.y + ')' + (hold > 1 ? ' scale(' + hold + ')' : '');
         if (el.getAttribute('transform') !== transform) el.setAttribute('transform', transform);
         if (cut && cut.getAttribute('transform') !== transform) cut.setAttribute('transform', transform);
         occupied.push({ x: found.x - w / 2, y: found.y - h / 2, w, h });

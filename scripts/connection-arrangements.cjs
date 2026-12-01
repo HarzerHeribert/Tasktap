@@ -217,10 +217,12 @@ function measure(lines) {
     const label = world(el.querySelector('g').getBoundingClientRect()),
       wire = el.parentElement.querySelector(':scope > .wire'),
       cut = document.querySelector('#' + CSS.escape(el.dataset.cut) + ' .caption-cut');
-    // Mask content is not laid out on screen: read the cut from its own geometry and translation.
+    // Mask content is not laid out on screen: read the cut from its own geometry, translation and scale (below 100 %
+    // a caption holds its size on the screen, “Readable at every zoom”).
     const shift = (cut?.getAttribute('transform') ?? '').match(/translate\(([-\d.e]+)[ ,]+([-\d.e]+)\)/);
+    const k = +((cut?.getAttribute('transform') ?? '').match(/scale\(([-\d.e]+)\)/)?.[1] ?? 1);
     const own = cut?.getBBox();
-    const rect = own && shift && { x: own.x + +shift[1], y: own.y + +shift[2], w: own.width, h: own.height };
+    const rect = own && shift && { x: own.x * k + +shift[1], y: own.y * k + +shift[2], w: own.width * k, h: own.height * k };
     if (
       !rect ||
       !contains(rect, label) ||

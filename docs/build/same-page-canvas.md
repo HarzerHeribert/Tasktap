@@ -25,7 +25,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - **The diagram module** (`ui/src/draw/`): the proof's layout (`poc/draw/src`) ported to typed code with the same
   coordinates; `draw.test.ts` holds its fault checks over the 13 samples and the 234 random graphs within the limits,
   the refusal, pins, stability and determinism. `diagram.tsx` feeds it from `Drawing {nodes, edges}`, reads the type
-  roles (small, title, fine print) and their face from the page once `document.fonts` is ready, measures text with
+  roles (small and title; since “Readable at every zoom” no fine print) and their face from the page once `document.fonts` is ready, measures text with
   that face on a canvas, and draws an SVG whose colours are the app's variables (`board.css`, `.canvas-diagram`). The
   SVG has a `<title>` (the board's name) and a `<desc>` with one sentence per line ("Running becomes Paused when
   pause."). Above 24 things or 40 lines it shows one sentence instead: "This diagram holds N things and M lines; the
@@ -34,7 +34,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
   changes; the same input always gives the same picture.
 - **Groups laid out by the window** (`layoutGroups`): each group is a row of its boards under a label with its count,
   wrapping at the row width; groups go to the lowest free place, then the leftmost (target 3: Proof under Lifetime).
-  The row width is the room the pane had when the part opened, at reading size (clamped 560 to 1680 px), and stays for
+  The row width is the room the pane had when the part opened, at 100 % (clamped 960 to 1680 px), and stays for
   the visit. A board the person drops is written `{key, x, y, part: null, scope, by_person: true, pin: null}` (a pin
   board keeps its pin); dropped over anything it lands at the nearest free place. A board laid out in this visit
   keeps its slot when moved, so nothing else moves; the rows close up the next time the part opens. A group whose
@@ -64,7 +64,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - **Camera.** `useBoardView(project, scope)` keeps each canvas's camera per project and scope when it unmounts, the
   project board's too, and restores it on return. "Fit all" (F, the zoom control) frames everything inside the room the
   tool tray and the task field leave, on the project board as inside a part. A part opens as a page reads, from its
-  caption at the top left, fitted; when fitting would go below 80 % it opens at 80 % on its caption and first groups.
+  caption at the top left, at 100 % (since “Readable at every zoom”, `docs/build/same-page.md`; F fits everything).
   `showOnBoard(project, key, { reading })` finds the canvas `key` lives on (`scopeOfKey`), switches the Project pane
   to that part's canvas, frames the board, title, caption or docked row that shows it (`pointHolder`), selects `key`
   and opens an entry's panel; with `reading`, the place is framed at 100 % or the largest zoom at which it fits, and a
@@ -89,7 +89,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - A package or the challenge view of a part still opens in the List (`Part` with `initialPackage` or `challenge`).
 - A tool used on a part (the project board's tray, the part's own tools) turns that part to its List, where the entry
   is written in place and then stands (`usePlanTool` in `project.tsx`).
-- The row width is the pane's room at opening divided by 80 %, clamped to 560 to 1680 px.
+- The row width is the pane's room at opening, clamped to 960 to 1680 px (the mock's cap is 960).
 - A dropped board that would lie over another thing goes to the nearest free place, in steps of 16 px.
 - "Set aside" sends the reason "by the person": the service requires a reason and the window asks for none.
 - "Take back" on a rule or an assumption removes the entry (`plan.write` remove), not one write of it.
@@ -101,7 +101,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - Escape inside a part closes an opened entry, then clears the selection, then leaves for the project board.
 - The flow plays by lighting the step the way a selected step is drawn (`aria-pressed` on `FlowPicture`'s node), with
   the flow's colour as its edge.
-- The type roles: node text small, the subject title, words and box names fine print (`FONTS` follows them).
+- The type roles: node text, words and box names small, the subject title (`FONTS` follows them).
 
 ## What the join must wire
 

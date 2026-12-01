@@ -28,11 +28,11 @@ import { FacePicture } from './picture.tsx';
 import { readingOrder } from './part-order.ts';
 import { routes } from './connection-route.ts';
 import { selection, selectBoard, isLine } from './board-selection.ts';
-import { useBoardView, freeRoom, OPEN_ZOOM, readsAt, ringSelected, type XY } from './board-view.ts';
+import { useBoardView, freeRoom, readsAt, ringSelected, type XY } from './board-view.ts';
 import { layout as layoutOf, newTerminal, openPad } from './model.ts';
 import { PROJECT, paneOf } from './layout.ts';
 import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGroups, overlaps, pointHolder, policyOf, titleEntry, titleSpot, type Box as CanvasBox, type CanvasEntry } from './part-canvas.ts';
-import { Badges, BoardFace, BoardName, EntryPanel, GroupLabelView, TitleFace } from './part-canvas.tsx';
+import { Badges, BoardFace, BoardName, EntryPanel, GroupBlock, GroupLabelView, MOCK_CAP, TitleFace } from './part-canvas.tsx';
 import { SET_ASIDE } from './challenges.tsx';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
@@ -228,14 +228,15 @@ export function ProjectBoard(props: Props) {
       .map((el) => el.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey)
       .find((k) => k && k !== except && (!partOnly || k.startsWith('part/')));
   // Until a board is measured, its size is told from its kind.
-  const guessed: Record<string, XY> = { mock: { x: 300, y: 230 }, flow: { x: 560, y: 150 }, states: { x: 420, y: 260 }, architecture: { x: 500, y: 280 }, proof: { x: 420, y: 130 }, text: { x: 300, y: 200 } };
+  const guessed: Record<string, XY> = { mock: { x: 480, y: 348 }, flow: { x: 560, y: 150 }, states: { x: 420, y: 260 }, architecture: { x: 500, y: 280 }, proof: { x: 420, y: 130 }, text: { x: 300, y: 200 } };
   const size = (key: string) => sizes[key] ?? (canvas?.boards.get(key) ? guessed[canvas.boards.get(key)!.kind]! : byKey.get(key)?.title ? { x: 360, y: 64 } : { x: 256, y: 100 });
   // “Same page”, 3.3: inside a part, the window lays the groups and their boards out. The width of a row is the room
-  // the board had when the part opened, at reading size, so that it holds still while the person is here. A board
-  // laid out once in this visit keeps its slot when the person moves it: nothing else moves until the part opens again.
+  // the board had when the part opened, at 100 %, so that it holds still while the person is here; never narrower than
+  // a mock at its cap, so a row wraps before a board runs off to the right. A board laid out once in this visit keeps
+  // its slot when the person moves it: nothing else moves until the part opens again.
   const [rowWidth, setRowWidth] = useState(0);
   useLayoutEffect(() => {
-    if (scope && port.current) setRowWidth(Math.min(1680, Math.max(560, (freeRoom(port.current).w - 64) / OPEN_ZOOM)));
+    if (scope && port.current) setRowWidth(Math.min(1680, Math.max(MOCK_CAP.w, freeRoom(port.current).w - 64)));
   }, [scope]);
   const visitLaid = useRef(new Set<string>());
   // Titles of the part itself stand on the caption's line while it has room, else under it, before the groups.
@@ -263,6 +264,30 @@ export function ProjectBoard(props: Props) {
     ({ x: l.x, y: l.y, w: sizes['label:' + l.name]?.x ?? 40 + l.name.length * 9 + (l.flows.length ? 64 : 0), h: 28 });
   /** A board's place inside a part: where the person put it, else where the window lays it out. */
   const boardPlace = (i: BoardItem): XY => (laid && !i.by_person && laid.at.get(i.key)) || i;
+  // Far, each group is one block over its label and the boards of its row; a board the person moved out of its row
+  // is a block of its own with its group's name.
+  const blocks = useMemo(() => {
+    if (!scope || !laid || !canvas) return [];
+    const out: { key: string; name?: string; count?: number; box: CanvasBox; room: number }[] = [];
+    const union = (bs: CanvasBox[]) => {
+      const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y));
+      return { x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y };
+    };
+    const boxOf = (i: BoardItem) => ({ ...boardPlace(i), w: size(i.key).x, h: size(i.key).y });
+    for (const l of laid.labels) {
+      const members = canvas.items.filter((i) => (i.group ?? '') === l.name);
+      const inRow = members.filter((i) => !i.by_person && laid.at.has(i.key));
+      const anchored = inRow.length ? inRow : members.slice(0, 1);
+      out.push({ key: l.name, name: l.name, count: l.count, box: union([labelBox(l), ...anchored.map(boxOf)]), room: 0 });
+      for (const i of members.filter((m) => !anchored.includes(m))) out.push({ key: l.name + '\n' + i.key, box: boxOf(i), room: 0 });
+    }
+    // A name reaches no further than the next block at its right.
+    for (const b of out) {
+      const right = out.filter((o) => o !== b && o.box.x >= b.box.x + b.box.w && o.box.y < b.box.y + b.box.h && b.box.y < o.box.y + o.box.h);
+      b.room = right.length ? Math.min(...right.map((o) => o.box.x)) - b.box.x - GAP.board / 2 : b.box.w + 4 * GAP.groupX;
+    }
+    return out;
+  }, [laid, page.board, sizes]);
   // Titles the window places stand beside their thing in free room; a title the person moved keeps its place.
   const titlePlaces = useMemo(() => {
     const at = new Map<string, XY>();
@@ -445,8 +470,8 @@ export function ProjectBoard(props: Props) {
     });
   const open = (key: string) => {
     const i = byKey.get(key);
-    // Inside a part, a double-click on a board or a title frames it.
-    if (scope && (canvas?.boards.has(key) || i?.title || key === scope)) return fit(key);
+    // Inside a part, a double-click on a board or a title frames it; a mock fills the room.
+    if (scope && (canvas?.boards.has(key) || i?.title || key === scope)) return fit(key, false, false, canvas?.boards.get(key)?.kind === 'mock');
     if (key.startsWith('part/')) openPart(key);
     else if (i?.pin?.body.kind === 'drawing') openPad(project, { ...cap, boardPin: key });
     else if (i?.pin && i.pin.body.kind !== 'line')
@@ -760,11 +785,25 @@ export function ProjectBoard(props: Props) {
   const [panelSize, setPanelSize] = useState<XY>({ x: 340, y: 180 });
   const openEntry = (key: string) => setOpened(key || undefined);
   const openedEntry = openKey ? entries.find((e) => e.key === openKey) : undefined;
+  // “Readable at every zoom”: below 100 % the caption, the group labels and an opened entry hold their size on the
+  // screen (board-view.ts), so an opened entry finds its room with the sizes they take at this zoom.
+  const [heldBy, setHeldBy] = useState(1);
+  useLayoutEffect(() => {
+    const el = plane.current;
+    if (!scope || !el || !openKey) return;
+    const read = () => setHeldBy(Number(el.style.getPropertyValue('--hold')) || 1);
+    read();
+    el.addEventListener('boardzoom', read);
+    return () => (el.removeEventListener('boardzoom', read), setHeldBy(1));
+  }, [scope, openKey]);
+  /** A box held from its foot at the left, as the caption and the group labels are. */
+  const heldBox = (b: CanvasBox): CanvasBox => ({ x: b.x, y: b.y + b.h - b.h * heldBy, w: b.w * heldBy, h: b.h * heldBy });
+  const captionBox = (): CanvasBox => heldBox({ x: 0, y: 0, w: sizes[scope ?? '']?.x ?? 600, h: sizes[scope ?? '']?.y ?? 40 });
   /** What a free place on this canvas must keep clear of: the caption, the boards, the group labels and the titles. */
   const taken = (except: Set<string>): CanvasBox[] => [
-    ...(scope && sizes[scope] ? [{ x: 0, y: 0, w: sizes[scope]!.x, h: sizes[scope]!.y }] : []),
+    ...(scope && sizes[scope] ? [captionBox()] : []),
     ...items.filter((i) => !except.has(i.key) && !dockedNow(i)).map((i) => box(i)),
-    ...(laid?.labels.map(labelBox) ?? []),
+    ...(laid?.labels.map((l) => heldBox(labelBox(l))) ?? []),
   ];
   /** The points along every tie, so that nothing the canvas adds lies over a tie's arrow or its words. */
   const tieLines = () => {
@@ -778,9 +817,8 @@ export function ProjectBoard(props: Props) {
     }
     return out;
   };
-  const holderBox = (holder: string): CanvasBox =>
-    holder && byKey.get(holder) ? box(byKey.get(holder)!) : { x: 0, y: 0, w: sizes[scope ?? '']?.x ?? 600, h: sizes[scope ?? '']?.y ?? 40 };
-  const panelAt = openedEntry && besideSpot(holderBox(openedEntry.holder), panelSize, taken(new Set([openedEntry.holder])), tieLines());
+  const holderBox = (holder: string): CanvasBox => (holder && byKey.get(holder) ? box(byKey.get(holder)!) : captionBox());
+  const panelAt = openedEntry && besideSpot(holderBox(openedEntry.holder), { x: panelSize.x * heldBy, y: panelSize.y * heldBy }, taken(new Set([openedEntry.holder])), tieLines());
   // An entry opened outside the view brings the camera along by as much as it needs, at the same zoom.
   useLayoutEffect(() => {
     const el = plane.current?.querySelector<HTMLElement>(':scope > .canvas-entry');
@@ -1165,6 +1203,37 @@ export function ProjectBoard(props: Props) {
   };
   const closeEntry = useMemo(() => () => setOpened(undefined), []);
   const measuredPanel = useMemo(() => (s: XY) => setPanelSize((p) => (p.x === s.x && p.y === s.y ? p : s)), []);
+  // “Readable at every zoom”: on the project board below near, a part's name holds its size on the screen and may
+  // reach past its card into free ground; a name that would reach another card or another name at this zoom steps
+  // back rather than lie over it or break inside a word.
+  useLayoutEffect(() => {
+    const el = plane.current;
+    if (scope || !el) return;
+    let frame = 0;
+    const crowd = () => {
+      frame = 0;
+      const level = port.current?.dataset.detail;
+      const names = [...el.querySelectorAll<HTMLElement>(':scope > [data-board-key] .part-card .glance-name')];
+      for (const n of names) delete n.dataset.crowded;
+      if (!level || level === 'near') return;
+      const cards = [...el.querySelectorAll<HTMLElement>(':scope > [data-board-key]')].map((c) => ({ c, r: c.getBoundingClientRect() }));
+      const words = [...el.querySelectorAll<SVGElement>('.board-wires [data-caption] text')].map((t) => t.getBoundingClientRect());
+      const hit = (a: DOMRect, b: DOMRect) => b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const shown: DOMRect[] = [];
+      const range = document.createRange();
+      for (const n of names) {
+        // The words themselves: a long word reaches past the name's own box.
+        range.selectNodeContents(n);
+        const r = range.getBoundingClientRect(), own = n.closest('[data-board-key]');
+        if (cards.some(({ c, r: b }) => c !== own && hit(r, b)) || shown.some((b) => hit(r, b)) || words.some((b) => hit(r, b))) n.dataset.crowded = '';
+        else shown.push(r);
+      }
+    };
+    const later = () => { if (!frame) frame = requestAnimationFrame(crowd); };
+    later();
+    el.addEventListener('boardzoom', later);
+    return () => (cancelAnimationFrame(frame), el.removeEventListener('boardzoom', later));
+  }, [scope, page.board, sizes]);
   /** What a board or a title of a part's canvas shows on its card. */
   const canvasFace = (i: BoardItem) => {
     const chosen = selected.includes(i.key);
@@ -1178,7 +1247,9 @@ export function ProjectBoard(props: Props) {
     const drawn = (b.drawing?.nodes ?? []).filter((n) => n.role === 'entry').flatMap((n) => page.items.find((x) => x.element.key === n.key)?.element ?? []);
     const own = page.items.find((x) => x.element.key === i.key)?.element;
     const isNew = fresh(i.key) || drawn.some((x) => fresh(x.key));
-    const author = writerOf(i) ?? own?.author ?? (drawn.find((x) => fresh(x.key)) ?? drawn.at(-1))?.author;
+    // A picture shown on a part is written by the one who showed it there.
+    const shownOn = b.key.startsWith('picture/') ? page.items.find((x) => x.element.pictures.some((p) => 'picture/' + p.file === b.key))?.element : undefined;
+    const author = writerOf(i) ?? own?.author ?? (drawn.find((x) => fresh(x.key)) ?? drawn.at(-1))?.author ?? shownOn?.author;
     return <>
       <BoardName name={b.name} author={author} fresh={isNew}>
         <Badges entries={entries.filter((x) => x.holder === i.key)} open={openEntry} opened={openKey} on={b.name} />
@@ -1320,6 +1391,7 @@ export function ProjectBoard(props: Props) {
           </div>
         )}
         {laid?.labels.map((l) => <GroupLabelView key={'group:' + l.name} label={l} playing={playing?.group === l.name} play={() => play(l.name, l.flows)} />)}
+        {blocks.map((b) => <GroupBlock key={'block:' + b.key} name={b.name} count={b.count} box={b.box} room={b.room} />)}
         {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} position={pos(item)}/>)}
         {free.map((i) => {
           const e = ordered.find((e) => e.key === i.key),

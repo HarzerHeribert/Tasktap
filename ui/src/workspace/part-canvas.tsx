@@ -46,15 +46,76 @@ export function Badges({ entries, open, opened, on }: { entries: CanvasEntry[]; 
   );
 }
 
-/** A board's name line: the writer's mark, the name, the word “new” while it is new to this device, its badges. */
+/** A board's name over it: the writer's mark, the name in two lines at most, the word “new” while it is new to this
+ *  device, its badges. The name stands in a band of fixed height (`NAME_BAND` in board.css) at the band's foot, and
+ *  below 100 % holds its size on the screen inside that band (board-view.ts, DETAIL), so no zoom moves a board. */
 export function BoardName({ name, author, fresh, children }: { name: string; author?: PlanAuthor | null; fresh: boolean; children?: ComponentChildren }) {
   return (
     <div class="canvas-board-name">
-      <span class="mark-column"><AuthorMark author={author} fresh={fresh} /></span>
-      <strong>{name}</strong>
-      {fresh && <em class="canvas-new">new</em>}
-      {children}
+      <div class="canvas-name-row">
+        <span class="mark-column">{author && <AuthorMark author={author} fresh={fresh} />}</span>
+        <strong>{name}</strong>
+        {fresh && <em class="canvas-new">new</em>}
+        {children}
+      </div>
     </div>
+  );
+}
+
+/** “Same page”, readable at every zoom: a mock is shown at its own size, at its own density, up to this cap and with
+ *  its proportions. 960 is the widest picture that leaves an opened entry (340 px) room beside it at 100 % in a window
+ *  1440 px wide; a picture as tall as the cap is wide shows a phone's screen at a readable width. */
+export const MOCK_CAP = { w: 960, h: 960 };
+/** A page drawn in HTML has no size of its own: it is shown as a window of the cap's width. */
+const PAGE_SIZE = { w: MOCK_CAP.w, h: 600 };
+export const capped = (s: { w: number; h: number }) => {
+  const k = Math.min(1, MOCK_CAP.w / s.w, MOCK_CAP.h / s.h);
+  return { w: Math.round(s.w * k), h: Math.round(s.h * k) };
+};
+/** A mock is its picture: whole, at its own size up to the cap, one hairline round it. */
+function MockFace({ project, rev, file, sentence }: { project: string; rev: number; file: string; sentence: string }) {
+  const [own, setOwn] = useState<{ w: number; h: number }>();
+  const ref = useRef<HTMLDivElement>(null);
+  // A page drawn in HTML takes the size of a window; a recording its own once its frames are known.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const seen = () => {
+      if (el.querySelector('.face-art[data-format=html]')) setOwn((s) => s ?? PAGE_SIZE);
+      const video = el.querySelector('video');
+      if (video?.videoWidth) setOwn({ w: video.videoWidth, h: video.videoHeight });
+    };
+    seen();
+    const watch = new MutationObserver(seen);
+    watch.observe(el, { childList: true, subtree: true });
+    el.addEventListener('loadedmetadata', seen, true);
+    return () => (watch.disconnect(), el.removeEventListener('loadedmetadata', seen, true));
+  }, [file]);
+  const shown = own && capped(own);
+  return (
+    <div ref={ref} class="canvas-board-frame" data-kind="mock" data-sized={shown ? '' : undefined}
+      data-own={own ? Math.round(own.w) + 'x' + Math.round(own.h) : undefined}
+      style={shown ? { width: shown.w + 'px', height: shown.h + 'px' } : undefined}>
+      {file && <FacePicture project={project} rev={rev} picture={{ file, sentence }} sized={(s) => setOwn((was) => (was && was.w === s.w && was.h === s.h ? was : s))} />}
+    </div>
+  );
+}
+
+/** Far: a group is one block with its name and its count; a board the person moved out of its group's row is a
+ *  block without words. The name may reach past a narrow block over the free room at its right (`room`, in the
+ *  plane's pixels), never further. */
+export function GroupBlock({ name, count, box, room }: { name?: string; count?: number; box: { x: number; y: number; w: number; h: number }; room: number }) {
+  return (
+    <>
+      <div class="canvas-group-block" data-group={name} aria-hidden="true"
+        style={{ left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' }} />
+      {name && (
+        <div class="canvas-block-label" data-group={name} aria-hidden="true"
+          style={{ left: box.x + 'px', top: box.y + 'px', maxWidth: 'calc(' + Math.round(room) + 'px / var(--hold, 1))' }}>
+          <strong>{name}</strong><span class="canvas-group-count">{count}</span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -68,7 +129,7 @@ export function BoardFace({ page, project, board, item, lit, movable = false, ru
   switch (board.kind) {
     case 'mock': {
       const file = body?.kind === 'picture' ? body.file : board.key.startsWith('picture/') ? board.key.slice('picture/'.length) : '';
-      return <div class="canvas-board-frame" data-kind="mock">{file && <FacePicture project={project} rev={page.rev} picture={{ file, sentence: board.name }} />}</div>;
+      return <MockFace project={project} rev={page.rev} file={file} sentence={board.name} />;
     }
     case 'flow': {
       if (thumb)
@@ -186,6 +247,7 @@ export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry
     <>
       <span class="canvas-title-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}<AuthorMark author={entry.author} fresh={fresh} />{fresh && <em class="canvas-new">new</em>}</span>
       <span class="canvas-title-sentence">{entry.sentence}</span>
+      <span class="canvas-title-held" aria-hidden="true">{entry.sentence}</span>
       {selected && <button type="button" class="canvas-key" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); back(); }}>Show as badge</button>}
     </>

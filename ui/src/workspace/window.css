@@ -821,11 +821,11 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .put-ruler{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 .put-ruler>*{position:absolute;width:max-content;white-space:nowrap}
 .put-thumbs{display:flex;gap:var(--sp2);flex:none}
-.put-words{flex:1 1 0;min-width:0;margin:0;font:var(--f-small);color:var(--fg2);overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:pretty}
+.put-words{flex:1 1 0;min-width:0;margin:0;font:var(--f-small);color:var(--fg);overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:pretty}
 .put-words b{font-weight:600;color:var(--fg)}
 .strip .put-key{flex:none;margin-left:auto;gap:var(--sp2);border:0;box-shadow:none;background:var(--entry-key)}
 .strip .put-key:hover{background:var(--hover)}
-.put-key kbd{font:var(--f-key);color:var(--fg3)}
+.put-key kbd{font:var(--f-key);color:var(--fg2)}
 
 /* “Same page”: the task field paired with a terminal (capture.tsx): the terminal's title after the agent's name, one
    chip per entry the words are about, wrapping and never cut, and the sentence that stands where the key was while

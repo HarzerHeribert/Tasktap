@@ -611,8 +611,10 @@
 /* Outline: the momentary mark */
 /* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
 .project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
-/* The card clips its own content, so the ring stands on the card's holder; an agent's arrival there draws its own. */
-.board-thing.board-marked:not(:has(> .tool-place))::after {
+/* The card clips its own content, so the ring stands on the card's holder; an agent's arrival there draws its own. The
+   mark is an attribute (`data-ring`), which the card's own renders leave alone, so a selection drawn as the ring
+   appears keeps it. */
+.board-thing[data-ring]:not(:has(> .tool-place))::after {
   content: '';
   position: absolute;
   inset: calc(-1 * var(--sp1));
@@ -621,7 +623,7 @@
   pointer-events: none;
 }
 /* A docked entry wears the ring on its row, or on its opened face while its detail shows. */
-:is(.dock-row.board-marked:not(:has(> .entry-open)), .dock-row.board-marked > .entry-open)::after {
+:is(.dock-row[data-ring]:not(:has(> .entry-open)), .dock-row[data-ring] > .entry-open)::after {
   content: '';
   position: absolute;
   inset: calc(-1 * var(--sp1));
@@ -630,7 +632,11 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked:not(:has(> .tool-place))::after,
-  :root:not([data-effects=still], [data-effects=off]) :is(.dock-row.board-marked:not(:has(> .entry-open)), .dock-row.board-marked > .entry-open)::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
+  :root:not([data-effects=still], [data-effects=off]) .board-thing[data-ring]:not(:has(> .tool-place))::after,
+  :root:not([data-effects=still], [data-effects=off]) :is(.dock-row[data-ring]:not(:has(> .entry-open)), .dock-row[data-ring] > .entry-open)::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
 }
 @keyframes board-marked { 0%, 45% { opacity: 1; } to { opacity: 0; } }
+/* Marked as the glide starts, the ring stands through the glide and the camera's arrival; its own time starts there. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) :is(.board-thing[data-ring=glide]:not(:has(> .tool-place)), .dock-row[data-ring=glide]:not(:has(> .entry-open)), .dock-row[data-ring=glide] > .entry-open)::after { animation-delay: var(--t-card); animation-fill-mode: both; }
+}

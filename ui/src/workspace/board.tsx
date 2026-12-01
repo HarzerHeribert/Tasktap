@@ -98,7 +98,7 @@ export function ProjectBoard(props: Props) {
   const { stages, page, openPart, addPart, usePlanTool, status, children } = props;
   const project = page.project_id,
     reader = planFor(project);
-  const { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured } = useBoardView(project);
+  const { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured, framed } = useBoardView(project);
   const ordered = page.items
     .map((i) => i.element)
     .filter((e) => e.body.kind === 'purpose' || e.body.kind === 'part' || e.body.kind === 'other');
@@ -1094,6 +1094,7 @@ export function ProjectBoard(props: Props) {
               data-element={e?.key}
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
+              data-framed={framed === i.key || undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
               class={'board-thing ' + (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '') +
                 (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +

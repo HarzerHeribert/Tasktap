@@ -33,6 +33,12 @@ function matchesLine(item: PlanElement | undefined, saved: SavedLine) {
   return item?.text === saved.after.text && item.name === saved.after.name && JSON.stringify(item.pictures) === JSON.stringify(saved.after.pictures);
 }
 const plain = ({ author: _author, ...element }: PlanElement): PlanElement => element;
+/** A line on the purpose card, one piece per word (a word carries the space before it), so that a line too long for
+ *  the card ends in an ellipsis after its last whole word (vision-build.css). */
+function CardWords({ text }: { text: string }) {
+  const words = text.trim().split(/\s+/);
+  return <span class="card-words">{words.map((w, n) => <span key={n}>{n ? ' ' + w : w}</span>)}</span>;
+}
 
 export function VisionLines({ page, interactive = true, card = false, onEditing, fresh }: {
   page: PlanPage; interactive?: boolean; card?: boolean; onEditing?: (active: boolean) => void;
@@ -96,6 +102,7 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
       const text = element?.text ?? '';
       const editing = edit?.element.key === key;
       const newWrite = reader.newWrites(key).at(-1) ?? fresh?.get(key);
+      const words = card && text ? <CardWords text={text}/> : <span>{text || '—'}</span>;
       return <div class="vision-line" key={key} data-vision={key}>
         <span class="vision-label">{card && key === 'purpose' && <Drawing name="board"/>}{label}</span>
         {editing ? <div class="vision-edit" onPointerDown={e => e.stopPropagation()} onKeyDown={e => {
@@ -123,8 +130,8 @@ export function VisionLines({ page, interactive = true, card = false, onEditing,
           onClick={e => { e.stopPropagation(); say(''); setEdit({
             element: element ?? { key, name: label, text: '', body: { kind: key === 'purpose' ? 'purpose' : 'vision' }, pictures: [] },
             text, rev: page.rev,
-          }); }}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"><DeliveryRings page={page} at={key}/></span></button>
-          : <span class="vision-value" title={text || label}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span><span>{text || '—'}</span><span class="entry-end"><DeliveryRings page={page} at={key}/></span></span>}
+          }); }}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span>{words}<span class="entry-end"><DeliveryRings page={page} at={key}/></span></button>
+          : <span class="vision-value" title={text || label}><span class="mark-column"><AuthorMark author={element?.author} fresh={!!newWrite}/></span>{words}<span class="entry-end"><DeliveryRings page={page} at={key}/></span></span>}
         {interactive && !editing && !card && newWrite && <span class="vision-keys">
           <TakeBackKey project={page.project_id} write={newWrite} name={label}/>
           <WhatChanged project={page.project_id} write={newWrite} now={text}/>

@@ -1,6 +1,6 @@
 // Only the board plane moves during wheel and native WebKit gesture events.
 // Layout and card rendering stay outside the pointer's hot path.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
 import { planFor } from './plan-reader.ts';
@@ -10,6 +10,22 @@ export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
 /** The zoom a board can take: the zoom control's bar runs over this range on a logarithmic scale. */
 export const ZOOM = { min: 0.1, max: 5 };
+/** The zoom at which the camera frames one place (`fit(key)`: Show on board, a place reached with the keyboard): its
+ *  words read comfortably, half again their size, while the room around shows its neighbours. A larger place takes the
+ *  zoom that fits it. */
+export const READ_ZOOM = 1.5;
+/** The room of the board that nothing lies over, in the port's own coordinates: the tool tray at its left and the task
+ *  field at its foot keep what stands under them. */
+function freeRoom(port: HTMLElement) {
+  const p = port.getBoundingClientRect(), gap = 8;
+  let left = 0, top = 0, right = port.clientWidth, bottom = port.clientHeight;
+  const over = (r?: DOMRect) => !!r && r.width > 0 && r.height > 0 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
+  const tray = port.parentElement?.querySelector('.tool-tray')?.getBoundingClientRect();
+  if (over(tray) && tray!.left < p.left + p.width / 2) left = Math.max(left, tray!.right - p.left + gap);
+  const task = port.closest('.pane, .project-page')?.querySelector('.project-composer')?.getBoundingClientRect();
+  if (over(task)) bottom = Math.min(bottom, task!.top - p.top - gap);
+  return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
+}
 /** The boards on screen, so the zoom shortcuts (⌘=, ⌘- and ⌘0, the window's own commands) reach the board in the
  *  focused project pane before they fall back to the terminal's text size. */
 const boards = new Set<{ port: HTMLElement; zoomBy: (factor: number | 0) => void }>();
@@ -30,6 +46,8 @@ export function useBoardView(project: string) {
   const camera = useRef({ x: 0, y: 0, z: 1 });
   const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
   const detailZoom = useRef<number | undefined>(undefined);
+  /** The place the camera frames (`fit(key)`) until the person moves the camera: the purpose card shows its lines whole. */
+  const [framed, setFramed] = useState<string>();
   const draw = (fitted = false) => {
     const { x, y, z } = camera.current;
     const el = plane.current;
@@ -67,7 +85,7 @@ export function useBoardView(project: string) {
     const c = camera.current;
     return { x: Math.round((p.x - c.x) / c.z), y: Math.round((p.y - c.y) / c.z) };
   };
-  const stopFollowing = () => { focusedPlace.current = undefined; framing.current = 'manual'; };
+  const stopFollowing = () => { focusedPlace.current = undefined; framing.current = 'manual'; setFramed(undefined); };
   /** The person zooms or pans: the zoom control appears for the gesture and a moment after it (section 1 of the
    *  owner's first try, 2026-11-28). A fit or a pointer's arrival is no gesture. */
   const gestured = () => port.current?.dispatchEvent(new Event('boardgesture'));
@@ -88,6 +106,7 @@ export function useBoardView(project: string) {
   const fit = (key?: string, opening = false) => {
     framing.current = key ? 'place' : opening ? 'opening' : 'all';
     focusedPlace.current = key;
+    setFramed(key);
     if (!port.current || !plane.current) return;
     const nodes = [...plane.current.querySelectorAll<HTMLElement>('[data-board-key]')].filter(
       (el) => !key || el.dataset.boardKey === key,
@@ -100,6 +119,15 @@ export function useBoardView(project: string) {
     const w = port.current.clientWidth,
       h = port.current.clientHeight;
     if (!w || !h) return;
+    // “Board order”: one place stands in the middle of the free room at a zoom where its words read comfortably, with
+    // its docked rows, clear of the tool tray and the task field.
+    if (key) {
+      const room = freeRoom(port.current), margin = 24;
+      const z = Math.min(READ_ZOOM, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
+      camera.current = { z, x: room.x + room.w / 2 - (left + width / 2) * z, y: room.y + room.h / 2 - (top + height / 2) * z };
+      draw(true);
+      return;
+    }
     // Change 12. Leave the controls clear of the cards. If seeing the whole
     // board would shrink the type, start at its purpose; F still fits everything.
     const innerWidth = Math.max(1, w - 32), innerHeight = Math.max(1, h - 96);
@@ -165,6 +193,10 @@ export function useBoardView(project: string) {
       }
     });
     resize.observe(el);
+    // The camera alone moves the view. A card reached with the keyboard outside the view would scroll the port (its
+    // overflow is hidden, not fixed) and shift the whole plane under the camera; the port stays at its origin.
+    const unscroll = () => (el.scrollLeft || el.scrollTop) && el.scrollTo(0, 0);
+    el.addEventListener('scroll', unscroll);
     const shortcut = { port: el, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
     boards.add(shortcut);
     el.addEventListener('wheel', wheel, { passive: false });
@@ -175,6 +207,7 @@ export function useBoardView(project: string) {
       boards.delete(shortcut);
       resize.disconnect();
       el.removeEventListener('wheel', wheel);
+      el.removeEventListener('scroll', unscroll);
       names.forEach((n) => el.removeEventListener(n, gesture));
     };
   }, [project]);
@@ -183,12 +216,13 @@ export function useBoardView(project: string) {
     if (framing.current === 'opening') fit(undefined, true);
     else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key);
   };
-  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured };
+  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured, framed };
 }
 
 /** “Outline”, Show on board: the List has handed its pane to the board. Once that board stands at its opening framing,
  *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane glides
- *  there, then the card wears a hairline ring for a moment (`board-marked`). A docked entry has no place of its own:
+ *  there, and the card wears a hairline ring for a moment (`data-ring`) from the glide's start, so that it stands when
+ *  the camera arrives and fades a moment later. A docked entry has no place of its own:
  *  the camera frames its part's card and the ring stands on the entry's row. With reduced motion the
  *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is. */
 export function showOnBoard(project: string, key: string) {
@@ -206,11 +240,12 @@ export function showOnBoard(project: string, key: string) {
     redraw();
   };
   // A row folded into its dock's count shows once the board has selected it.
-  const mark = (port: HTMLElement, tries = 0) => {
+  // While the camera glides (`data-ring="glide"`), the ring holds until the glide's end before its own time starts.
+  const mark = (port: HTMLElement, glide: boolean, tries = 0) => {
     const el = target(port);
-    if (!el) return void (tries < 30 && requestAnimationFrame(() => mark(port, tries + 1)));
-    el.classList.add('board-marked');
-    setTimeout(() => el.classList.remove('board-marked'), duration('--t-arrived'));
+    if (!el) return void (tries < 30 && requestAnimationFrame(() => mark(port, glide, tries + 1)));
+    el.dataset.ring = glide ? 'glide' : '';
+    setTimeout(() => delete el.dataset.ring, duration('--t-arrived') + (glide ? duration('--t-card') : 0));
   };
   if (!glide) point();
   let frames = 0;
@@ -220,7 +255,7 @@ export function showOnBoard(project: string, key: string) {
       if (++frames < 60) requestAnimationFrame(wait);
       return;
     }
-    if (!glide) return mark(port);
+    if (!glide) return mark(port, false);
     // The first frame shows where the board opens; the glide starts from there.
     requestAnimationFrame(() => {
       const stop = () => {
@@ -230,11 +265,8 @@ export function showOnBoard(project: string, key: string) {
       for (const name of ['wheel', 'pointerdown', 'gesturestart']) port.addEventListener(name, stop);
       port.dataset.travel = '';
       point();
-      setTimeout(() => {
-        const travelled = port.dataset.travel !== undefined;
-        stop();
-        if (travelled) mark(port);
-      }, duration('--t-card'));
+      mark(port, true);
+      setTimeout(stop, duration('--t-card'));
     });
   };
   requestAnimationFrame(wait);

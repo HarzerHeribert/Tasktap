@@ -68,6 +68,62 @@ async function whole(locator, token) {
   assert.ok(lines.lines === 1 || (lines.lines > 1 && !lines.room), token + ' breaks across lines although its line has room for it');
 }
 
+/** Fault of 1 December 2026 (the real project): Show on board framed a wide area with its target small at its middle.
+ *  The camera ends with the target's card (and its docked rows) at the reading zoom, or the zoom that fits it, in the
+ *  middle of the board's free room: clear of the tool tray at its left and the task field at its foot. */
+async function framedAtMiddle(page, key) {
+  // The camera has come to rest: a card that changed its size on selection is framed again in the frame after.
+  await page.evaluate(() => new Promise((done) => {
+    let last = '', still = 0;
+    const tick = () => {
+      const now = getComputedStyle(document.querySelector('.board-plane')).transform;
+      still = now === last && !document.querySelector('.project-board[data-travel]') ? still + 1 : 0;
+      last = now;
+      if (still >= 4) done(); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  const f = await page.evaluate((key) => {
+    const box = (e) => e && e.getBoundingClientRect().toJSON();
+    const port = document.querySelector('.project-board');
+    return { port: box(port), tray: box(port.parentElement.querySelector('.tool-tray')), task: box(document.querySelector('.project-composer')),
+      card: box(document.querySelector('.board-plane > [data-board-key="' + key + '"]')), zoom: Number(document.querySelector('.board-plane').dataset.zoom) };
+  }, key);
+  const meets = (a, b) => b && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const room = { left: f.port.left, top: f.port.top, right: f.port.right, bottom: f.port.bottom };
+  if (meets(f.port, f.tray) && f.tray.left < f.port.left + f.port.width / 2) room.left = f.tray.right + 8;
+  if (meets(f.port, f.task)) room.bottom = f.task.top - 8;
+  const fit = Math.min(1.5, (room.right - room.left - 48) / (f.card.width / f.zoom), (room.bottom - room.top - 48) / (f.card.height / f.zoom));
+  assert.ok(Math.abs(f.zoom - fit) < 0.01, 'The camera frames ' + key + ' at the reading zoom or the zoom that fits it: ' + f.zoom + ' for ' + fit);
+  const mid = (a, b) => (a + b) / 2;
+  assert.ok(Math.abs(mid(f.card.left, f.card.right) - mid(room.left, room.right)) < 1.5 && Math.abs(mid(f.card.top, f.card.bottom) - mid(room.top, room.bottom)) < 1.5,
+    key + ' stands in the middle of the free room: ' + JSON.stringify({ card: f.card, room }));
+  assert.ok(f.card.left >= room.left - 0.5 && f.card.right <= room.right + 0.5 && f.card.top >= room.top - 0.5 && f.card.bottom <= room.bottom + 0.5 &&
+    !meets(f.card, f.tray) && !meets(f.card, f.task), key + ' stands clear of the tool tray and the task field');
+}
+/** Whether the ring stands on `selector`: from the frame the glide starts, and at the frame the camera arrives. Without
+ *  motion the camera jumps (`start: 'jump'`) and the ring stands once the target is selected. */
+const ringWatch = (page, selector) => page.evaluate((selector) => new Promise((done) => {
+  const seen = { start: null, arrival: null }, t0 = performance.now();
+  // The ring's opacity, or 'none' while the target wears no ring (a pseudo-element that is not drawn reads as opaque).
+  const ring = () => {
+    const el = document.querySelector(selector);
+    if (!el?.hasAttribute('data-ring')) return 'none';
+    const style = getComputedStyle(el.matches('.dock-row') && el.querySelector(':scope > .entry-open') || el, '::after');
+    return style.content === 'none' ? 'none' : style.opacity;
+  };
+  const tick = () => {
+    const port = document.querySelector('.project-board');
+    if (seen.start === null && port?.hasAttribute('data-travel')) seen.start = ring();
+    // The jump: read the ring once this frame's callbacks have run, as the frame is painted.
+    if (seen.start === null && port && document.querySelector(selector)?.matches('.selected')) return void setTimeout(() => done({ start: 'jump', arrival: ring() }));
+    if (seen.start !== null && !port?.hasAttribute('data-travel')) return done({ ...seen, arrival: ring() });
+    if (performance.now() - t0 < 4000) requestAnimationFrame(tick);
+    else done(seen);
+  };
+  requestAnimationFrame(tick);
+}), selector);
+
 async function check(browser, url, width) {
   const page = await visit(browser, url, 'list', 'normal', (s) => outlinePlan(s.plan));
   const shot = async (state) => {
@@ -181,21 +237,23 @@ async function check(browser, url, width) {
     await nothingCut(page);
     await shot('detail');
 
-    // Show on board: the board takes the pane, frames the point's part at a readable zoom, selects it and rings it.
+    // Show on board: the board takes the pane, the camera glides to the point's part and frames it in the middle of the
+    // free room at the reading zoom, selects it, and the ring stands from the glide's start through the camera's arrival.
+    const watched = ringWatch(page, '.board-plane > [data-board-key="part/timer"]');
     await point.getByRole('button', { name: 'Show on board', exact: true }).click();
-    const ring = page.locator('.board-plane > .board-marked[data-board-key="part/timer"]');
+    const marked = await watched;
+    assert.ok(['1', 'jump'].includes(marked.start) && marked.arrival === '1', 'The ring stands as the glide starts and when the camera arrives: ' + JSON.stringify(marked));
+    const ring = page.locator('.board-plane > [data-ring][data-board-key="part/timer"]');
     await ring.waitFor();
     assert.match(await ring.getAttribute('class'), /\bselected\b/);
-    const port = await page.locator('.project-board').boundingBox(), card = await ring.locator('.board-card').boundingBox();
-    assert.ok(card.x >= port.x && card.y >= port.y && card.x + card.width <= port.x + port.width && card.y + card.height <= port.y + port.height, 'The marked card is in view');
-    assert.ok(Number(await page.locator('.board-plane').getAttribute('data-zoom')) >= 0.75, 'The camera stands at a zoom where the card is readable');
+    await framedAtMiddle(page, 'part/timer');
     // The ring stands outside the card, unclipped by it.
     assert.deepEqual(await ring.evaluate((e) => {
       const s = getComputedStyle(e, '::after'), card = e.querySelector('.board-card').getBoundingClientRect(), box = e.getBoundingClientRect();
       return [s.borderTopStyle, s.borderTopWidth, parseFloat(s.top) < 0 && box.width >= card.width - 0.5 && getComputedStyle(e).overflow === 'visible'];
     }), ['solid', '1px', true], 'A hairline ring marks the card');
     await shot('board');
-    await page.waitForFunction(() => !document.querySelector('.board-marked'), null, { timeout: 4000 });
+    await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
 
     // Back to the List: the rows that were open stand open and the point is still selected, its row has the keyboard.
     await page.getByRole('button', { name: 'List', exact: true }).click();
@@ -233,16 +291,20 @@ async function check(browser, url, width) {
 
     // Show on board for a docked note: the board frames its part's card, selects the note and rings its row.
     await note.locator('.plan-line').click();
+    const watchedRow = ringWatch(page, '.board-plane [data-dock-key="' + cueNote + '"]');
     await note.getByRole('button', { name: 'Show on board', exact: true }).click();
-    const docked = page.locator('.board-marked.selected[data-dock-key="' + cueNote + '"]');
+    const markedRow = await watchedRow;
+    assert.ok(['1', 'jump'].includes(markedRow.start) && markedRow.arrival === '1', 'The docked row\'s ring stands as the glide starts and when the camera arrives: ' + JSON.stringify(markedRow));
+    const docked = page.locator('[data-ring].selected[data-dock-key="' + cueNote + '"]');
     await docked.waitFor();
+    await framedAtMiddle(page, 'part/cues');
     const frameBox = await page.locator('.project-board').boundingBox(), cues = await page.locator('.board-plane > [data-board-key="part/cues"] .board-card').boundingBox();
     assert.ok(cues.x >= frameBox.x && cues.y >= frameBox.y && cues.x + cues.width <= frameBox.x + frameBox.width && cues.y + cues.height <= frameBox.y + frameBox.height, 'The note\'s part is in view');
     assert.deepEqual(await docked.evaluate((e) => {
       const s = getComputedStyle(e.querySelector(':scope > .entry-open') ?? e, '::after');
       return [s.borderTopStyle, s.borderTopWidth];
     }), ['solid', '1px'], 'A hairline ring marks the docked row');
-    await page.waitForFunction(() => !document.querySelector('.board-marked'), null, { timeout: 4000 });
+    await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
     await page.getByRole('button', { name: 'List', exact: true }).click();
     assert.equal(await focused(page), cueNote);
 
@@ -259,7 +321,7 @@ async function check(browser, url, width) {
     assert.ok(keyBox.x + keyBox.width <= rest.x + rest.width + 0.5 && keyBox.y >= rest.y && keyBox.y + keyBox.height <= rest.y + rest.height, 'The key stays inside its row');
     assert.equal(await focused(page), 'part/clock');
     await key.click();
-    await page.locator('.board-plane > .board-marked[data-board-key="part/clock"]').waitFor();
+    await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     assert.equal(await focused(page), 'part/clock');
     // A double press on a part's row opens its part view, also where the second press lands on the key.
@@ -280,8 +342,8 @@ async function check(browser, url, width) {
   }
 }
 
-/** With motion, the camera glides from where the board opens to the target before the ring; with reduced motion it
- *  stands there at once. */
+/** With motion, the camera glides from where the board opens to the target, the ring standing from the glide's start;
+ *  with reduced motion it stands there at once. */
 async function glide(browser, url, reduced) {
   const page = await visit(browser, url, 'list', 'normal', (s) => { outlinePlan(s.plan); breathing(s); });
   try {
@@ -299,8 +361,10 @@ async function glide(browser, url, reduced) {
       };
       requestAnimationFrame(tick);
     });
+    const watched = ringWatch(page, '.board-plane > [data-board-key="part/clock"]');
     await page.locator('.row-end-key .btn').click();
-    await page.locator('.board-plane > .board-marked[data-board-key="part/clock"]').waitFor();
+    assert.deepEqual(await watched, reduced ? { start: 'jump', arrival: '1' } : { start: '1', arrival: '1' }, 'The ring stands from the glide\'s start and when the camera arrives');
+    await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
     await page.waitForTimeout(800);
     const frames = await page.evaluate(() => window.__camera);
     const distinct = [...new Set(frames)];
@@ -308,7 +372,7 @@ async function glide(browser, url, reduced) {
     else assert.ok(distinct.length >= 4, 'The camera glides through the frames: ' + distinct.join(' | '));
     assert.equal(frames.at(-1), distinct.at(-1));
     assert.deepEqual(page.errors, []);
-    console.log(name, reduced ? 'reduced motion: the camera jumps and the ring stands' : 'the camera glides to the part, then the ring');
+    console.log(name, reduced ? 'reduced motion: the camera jumps and the ring stands' : 'the camera glides to the part, the ring standing from the glide start');
   } finally {
     await page.context().close();
   }

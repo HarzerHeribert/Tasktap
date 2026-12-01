@@ -132,7 +132,7 @@ async function photograph(browser, url, width, label, work) {
     // The ring stands without fading where motion is reduced, so the picture holds it.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await note.getByRole('button', { name: 'Show on board', exact: true }).click();
-    await page.locator('[data-dock-key="pin/c-waiting"].board-marked.selected').waitFor();
+    await page.locator('[data-dock-key="pin/c-waiting"][data-ring].selected').waitFor();
     await shoot('shown', ['[data-board-key="' + timer + '"] > .board-card', '[data-dock-key="pin/c-waiting"]', '[data-dock-key="pin/c-waiting"] .entry-open']);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 

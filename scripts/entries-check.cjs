@@ -8,6 +8,7 @@ const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { visit } = require('./state-pictures.cjs');
 const { serve } = require('./motion-pages.cjs');
+const { PNG } = require('playwright-core/lib/utilsBundle');
 
 const pictures = process.argv.includes('--pictures') ? process.argv[process.argv.indexOf('--pictures') + 1] : null;
 const timer = 'part/timer', list = 'part/list';
@@ -106,6 +107,192 @@ const start = (locator) => locator.evaluate((el) => {
   return { x: r.left, y: r.top };
 });
 
+/** A photograph of the page, decoded, with the device pixels per CSS pixel. */
+async function photograph(page) {
+  const png = PNG.sync.read(await page.screenshot());
+  return { png, scale: png.width / page.viewportSize().width };
+}
+/** Every pixel inside `box` (CSS px) is painted: none is left transparent. */
+function painted({ png, scale }, box, label) {
+  let n = 0;
+  for (let y = Math.max(0, Math.ceil(box.top * scale)); y < Math.min(png.height, Math.floor(box.bottom * scale)); y++)
+    for (let x = Math.max(0, Math.ceil(box.left * scale)); x < Math.min(png.width, Math.floor(box.right * scale)); x++)
+      if (png.data[(y * png.width + x) * 4 + 3] < 255) n++;
+  assert.equal(n, 0, label + ': ' + n + ' pixels of the board are transparent');
+}
+/** The pixels of `box` that differ from `ground` by more than `tolerance` in a channel, leaving out `skip`. */
+function strays({ png, scale }, box, ground, skip, tolerance = 6) {
+  let n = 0;
+  for (let y = Math.ceil((box.top + 1) * scale); y < Math.floor((box.bottom - 1) * scale); y++)
+    for (let x = Math.ceil((box.left + 1) * scale); x < Math.floor((box.right - 1) * scale); x++) {
+      if (x >= skip.left * scale && x <= skip.right * scale && y >= skip.top * scale && y <= skip.bottom * scale) continue;
+      const at = (y * png.width + x) * 4;
+      if (png.data[at + 3] < 255 || [0, 1, 2].some((c) => Math.abs(png.data[at + c] - ground[c]) > tolerance)) n++;
+    }
+  return n;
+}
+const pixel = ({ png, scale }, x, y) => { const at = (Math.round(y * scale) * png.width + Math.round(x * scale)) * 4; return [...png.data.subarray(at, at + 3)]; };
+
+// Fault of 1 December 2026, the real project in WebKit: an opaque square stood over the name "Core" on a card framed
+// large. WebKit paints an element with a CSS filter inside the board's scaled plane (a lit writer's mark glowed with a
+// drop shadow) as a transparent square at the plane's origin, which lay over that card's name. At every zoom a card can
+// be framed at, and for every part card: the board is painted everywhere, and with the name's letters and mark taken
+// away its place shows the card's own ground and nothing else.
+const ZOOMS = [0.5, 1, 1.5, 2.5, 5];
+async function namesClear(page, board) {
+  await page.mouse.move(0, 0);
+  // A filter inside a drawing (an SVG group's own filter) is the drawing's business; a box with a CSS filter is not.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.board-plane *')].filter((e) => !(e instanceof SVGElement) || e instanceof SVGSVGElement).flatMap((e) =>
+    [null, '::before', '::after'].filter((p) => getComputedStyle(e, p).filter !== 'none').map((p) => String(e.className?.baseVal ?? e.className) + (p ?? '')))),
+  [], 'Nothing inside the board plane carries a CSS filter');
+  await page.addStyleTag({ content: '.project-board[data-name-probe] .board-card[data-part] > .board-copy > strong { color: transparent !important; } .project-board[data-name-probe] .board-card[data-part] > .board-copy > strong .author-mark { visibility: hidden !important; }' });
+  const wheel = (init) => board.evaluate((port, init) => {
+    const v = port.getBoundingClientRect();
+    port.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: v.left + v.width / 2, clientY: v.top + v.height / 2, ...init }));
+  }, init);
+  const frame = () => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  // The camera's zoom about the board's middle, then the plane's origin or a card's name in the middle.
+  const zoom = async (z) => wheel({ ctrlKey: true, deltaY: -Math.log(z / Number(await page.locator('.board-plane').getAttribute('data-zoom'))) / 0.009 });
+  const centre = async (selector) => {
+    const d = await board.evaluate((port, selector) => {
+      // A name's own extent (its mark and letters), not the line it stands on.
+      const el = port.querySelector(selector), range = document.createRange();
+      range.selectNodeContents(el);
+      const v = port.getBoundingClientRect(), r = el.matches('strong') ? range.getBoundingClientRect() : el.getBoundingClientRect();
+      return { x: (r.left + r.right) / 2 - (v.left + v.width / 2), y: (r.top + r.bottom) / 2 - (v.top + v.height / 2) };
+    }, selector);
+    await wheel({ deltaX: d.x, deltaY: d.y });
+    await frame();
+  };
+  // The names in full view: the name's letters and its mark, not under the zoom bar or the tool tray.
+  const names = () => board.evaluate((port) => {
+    const v = port.getBoundingClientRect(), bar = port.querySelector('.board-zoom[data-shown]')?.getBoundingClientRect();
+    const tray = port.parentElement.querySelector('.tool-tray')?.getBoundingClientRect();
+    const meets = (a, b) => b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return [...port.querySelectorAll('.board-plane .board-card[data-part] > .board-copy > strong')].map((strong) => {
+      const range = document.createRange();
+      range.selectNodeContents(strong);
+      const r = range.getBoundingClientRect(), mark = strong.querySelector('.author-mark')?.getBoundingClientRect(), card = strong.closest('.board-card').getBoundingClientRect();
+      const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      const pad = 6;
+      return { key: strong.closest('.board-card').dataset.part, box, fits: r.width <= v.width - 8 && r.height <= v.height - 8,
+        mark: mark ? { left: mark.left - pad, top: mark.top - pad, right: mark.right + pad, bottom: mark.bottom + pad } : { left: 0, top: 0, right: 0, bottom: 0 },
+        // The card's own ground just before the name, in the card's padding.
+        ground: { x: r.left - 3, y: (r.top + r.bottom) / 2 },
+        shown: r.left - 3 >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom && card.left < r.left - 3 && !meets(r, bar) && !meets({ ...r, left: r.left - 3 }, tray) };
+    });
+  });
+  const view = await rect(board);
+  const keys = await page.locator('.board-plane .board-card[data-part]').evaluateAll((cs) => cs.map((c) => c.dataset.part));
+  const checked = [];
+  for (const z of ZOOMS) {
+    await zoom(z);
+    await page.evaluate(() => document.querySelector('.board-plane').dataset.zoom).then((now) => assert.ok(Math.abs(now - z) < 0.01, 'The camera stands at ' + z));
+    await centre('.board-plane');
+    painted(await photograph(page), view, 'The plane\'s origin in view at ' + z);
+    const seen = new Set();
+    for (const key of keys) {
+      if (seen.has(key)) continue;
+      await centre('.board-card[data-part="' + key + '"] > .board-copy > strong');
+      const before = await photograph(page);
+      painted(before, view, key + ' in view at ' + z);
+      const here = (await names()).filter((n) => n.shown);
+      const own = (await names()).find((n) => n.key === key);
+      if (own.fits) assert.ok(here.some((n) => n.key === key), key + '\'s name stands whole in view at ' + z + ': ' + JSON.stringify(own) + ' in ' + JSON.stringify(view));
+      await board.evaluate((port) => { port.dataset.nameProbe = ''; });
+      await frame();
+      const bare = await photograph(page);
+      await board.evaluate((port) => { delete port.dataset.nameProbe; });
+      for (const n of here) {
+        const stray = strays(bare, n.box, pixel(bare, n.ground.x, n.ground.y), n.mark);
+        assert.equal(stray, 0, 'Something lies over the name of ' + n.key + ' at ' + z + ': ' + stray + ' pixels');
+        seen.add(n.key);
+        checked.push(n.key + '@' + z);
+      }
+    }
+  }
+  await page.evaluate(() => __ws.command('reset'));
+  return checked;
+}
+
+// Fault of 1 December 2026: the purpose card cut its lines in the middle of a letter. A line too long for the card ends
+// in an ellipsis after its last whole word; selected, or framed by the camera, the card shows every line whole.
+async function purposeLines(browser, url, width) {
+  const page = await visit(browser, url, 'board', 'longest');
+  try {
+    await page.setViewportSize({ width, height: 820 });
+    const board = page.locator('.project-board');
+    const card = page.locator('.board-plane > [data-board-key="purpose"]');
+    await card.locator('.card-words').first().waitFor();
+    await page.mouse.move(0, 0);
+    await board.focus();
+    await page.evaluate(() => __ws.command('reset'));
+    await page.waitForTimeout(100);
+    const lines = () => card.locator('.card-words').evaluateAll((ws) => ws.map((w) => {
+      const b = w.getBoundingClientRect(), ruler = document.createElement('span');
+      ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + getComputedStyle(w).font;
+      ruler.textContent = '…';
+      document.body.append(ruler);
+      const ellipsis = ruler.getBoundingClientRect().width;
+      ruler.remove();
+      return { cut: w.scrollWidth > w.clientWidth + 1, box: { left: b.left, top: b.top, right: b.right, bottom: b.bottom }, ellipsis,
+        line: parseFloat(getComputedStyle(w).lineHeight), words: [...w.children].map((c) => [getComputedStyle(c).display, c.getBoundingClientRect().right]) };
+    }));
+    const rest = await lines();
+    assert.ok(rest.some((l) => l.cut), 'A line of the longest purpose is too long for the card');
+    const shot = await photograph(page);
+    const cardBox = await rect(card.locator('.board-card'));
+    for (const l of rest.filter((l) => l.cut)) {
+      assert.ok(l.words.every(([display]) => display === 'inline-block'), 'Each word is one piece the ellipsis hides whole');
+      // The ink of the line ends with the ellipsis right after a whole word, never with a letter cut at the card's edge.
+      const ground = pixel(shot, cardBox.left + 6, (l.box.top + l.box.bottom) / 2);
+      let ink = l.box.left;
+      for (let x = l.box.left; x < l.box.right; x += 1 / shot.scale) {
+        for (let y = l.box.top + 1; y < l.box.bottom - 1; y += 1 / shot.scale) {
+          const p = pixel(shot, x, y);
+          if (p.some((c, i) => Math.abs(c - ground[i]) > 40)) { ink = x; break; }
+        }
+      }
+      assert.ok(ink < l.box.right - 1, 'The line\'s ink stops before the card\'s edge: ' + ink + ' of ' + l.box.right);
+      const word = l.words.map(([, right]) => right).filter((right) => right + l.ellipsis <= l.box.right + 0.5);
+      assert.ok(word.some((right) => ink >= right + l.ellipsis * 0.3 && ink <= right + l.ellipsis + 1.5),
+        'The line ends with an ellipsis after a whole word: ink to ' + ink + ', words end at ' + word.join(', '));
+    }
+    // Selected, the card shows its lines whole.
+    const whole = async (label) => {
+      const shown = await lines();
+      for (const [i, l] of shown.entries()) {
+        assert.ok(!l.cut, label + ': line ' + i + ' shows whole');
+        if (rest[i].cut) assert.ok(l.box.bottom - l.box.top > l.line * 1.5, label + ': line ' + i + ' wraps');
+      }
+    };
+    const cardRect = await rect(card.locator('.board-card'));
+    await page.mouse.click(cardRect.left + 10, cardRect.top + 6);
+    await page.waitForFunction(() => document.querySelector('.board-plane > [data-board-key="purpose"]').classList.contains('selected'));
+    await whole('Selected');
+    await board.focus();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.board-plane > [data-board-key="purpose"]').classList.contains('selected'));
+    assert.ok((await lines()).some((l) => l.cut), 'Left again, the lines are cut');
+    // Reached with the keyboard from outside the view, the camera frames the card: its lines show whole, in the middle
+    // of the board, and the board itself has not scrolled.
+    await board.evaluate((port) => port.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 3000 })));
+    await board.focus();
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.querySelector('.board-plane > [data-board-key="purpose"]').hasAttribute('data-framed'));
+    await page.waitForTimeout(150);
+    await whole('Framed');
+    const framed = await board.evaluate((port) => {
+      const v = port.getBoundingClientRect(), r = port.querySelector('.board-plane > [data-board-key="purpose"]').getBoundingClientRect();
+      return { scroll: [port.scrollLeft, port.scrollTop], inside: r.top >= v.top - 0.5 && r.bottom <= v.bottom + 0.5 };
+    });
+    assert.deepEqual(framed, { scroll: [0, 0], inside: true }, 'The framed card stands whole in the board, which has not scrolled');
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await page.context().close();
+  }
+}
+
 async function check(browser, url, width) {
   const writes = [];
   const page = await visit(browser, url, 'board', 'normal', scene(writes));
@@ -176,6 +363,10 @@ async function check(browser, url, width) {
     const free = thing('pin/h-checks');
     assert.ok((await rect(free)).width <= 280.5);
     assert.equal(await page.locator('.board-tie').count(), 0, 'No hairline while neither end is selected');
+    // The docked rows' marks are lit (two new entries): nothing lies over a part's name at any zoom.
+    assert.ok((await page.locator('.board-plane .author-mark[data-new]').count()) > 0, 'Lit marks stand on the board');
+    const names = await namesClear(page, board);
+    assert.ok(names.length >= ZOOMS.length, 'Names checked: ' + names.join(' '));
     // The whole board at rest where it fits at a readable size, the timer and its dock where the window is narrow.
     if (width >= 720) {
       await board.focus();
@@ -336,6 +527,8 @@ async function main() {
     for (const width of [360, 720, 1180]) {
       await check(browser, server.url, width);
       console.log(engine.name(), width, 'entries on the board passed');
+      await purposeLines(browser, server.url, width);
+      console.log(engine.name(), width, 'purpose lines passed');
     }
   } finally {
     await browser.close();

@@ -335,8 +335,11 @@ function fixture(state, screen) {
   if (['challenge','board','list','part'].includes(screen)) {
     const lines = [longest ? long : 'The timer can ring while the window is closed.', 'Stopping a rehearsal has no saved state.', 'The flow and the clock show different start times.', 'Which cue ends the rehearsal?'];
     const kinds = ['assumption','gap','contradiction','unclear'];
+    const evidence = 'The bell is scheduled in ui/src/workspace/rehearsal/clock-service.ts:130 and the window listens in ui/src/workspace/rehearsal/bell-listener-with-a-long-name.tsx:42.\nClosing the window stops the listener.\nhttps://example.test/rehearsals/bell/schedule?cue=final&window=closed\n'+'The scheduler keeps no state of its own. '.repeat(40);
     plan.challenges = empty || failing ? [] : lines.slice(0, one ? 1 : 4).map((words,i)=>({
       part:'part/timer', at:'part/timer', id:(now-86400000).toString(16).padStart(12,'0').replace(/(.{8})(.{4})/,'$1-$2')+'-7000-8000-00000000000'+i, run:id, agent:'codex',kind:kinds[i],words,
+      // The evidence of the first point: lines, a path with its line that must not break, and an address.
+      detail:i===0?evidence:undefined,
       resolution:i>1?{state:'answered',words:'The conductor gives the final cue.'}:{state:'open'},
       // The drawing agent answered the settled points (lead's decision 5).
       resolved_by:i>1?{kind:'agent',agent:'claude'}:null,

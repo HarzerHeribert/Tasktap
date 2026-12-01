@@ -130,6 +130,34 @@ fn extension(s: &str) -> Result<&str, Error> {
         )),
     }
 }
+/// A pin made from a file that is not a picture holds the file's text.
+fn text_file(src: &Path) -> Result<String, Error> {
+    let refused = || {
+        invalid(
+            "Choose an image, a self-contained mock, a recording or a text file such as Markdown.",
+        )
+    };
+    let mut bytes = Vec::new();
+    {
+        use std::io::Read;
+        fs::File::open(src)
+            .map_err(files::read_err)?
+            .take(MAX_TEXT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(files::read_err)?;
+    }
+    if bytes.len() > MAX_TEXT {
+        return Err(invalid(format!(
+            "The text file is longer than {} KB.",
+            MAX_TEXT >> 10
+        )));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| refused())?;
+    if text.contains('\0') || nonblank("text file", &text).is_err() {
+        return Err(refused());
+    }
+    Ok(text)
+}
 pub(super) fn keep_image(root: &Path, source: &Path, ext: &str) -> Result<String, Error> {
     let ext = extension(ext)?;
     let dir = files::path(root, &format!("{DIR}/board/files"))?;
@@ -764,6 +792,22 @@ impl Plan {
         };
         self.add_pin(body, args.says, who, (0, 0), None)
     }
+    /// Take a pin or a note off the board with its file and its place.
+    pub(super) fn remove_pin(&self, key: &str, who: &PlanAuthor) -> Result<WriteReceipt, Error> {
+        let joined = |i: &&BoardItem| {
+            i.part.as_deref() == Some(key)
+                || matches!(i.pin.as_ref().map(|p| &p.body),
+                    Some(PinBody::Line { from, to, .. }) if from == key || to == key)
+        };
+        if let Some(other) = self.board.items.values().find(joined) {
+            return Err(Error::new(
+                Code::Conflict,
+                format!("{} still belongs to {key}. Remove it first.", other.key),
+            ));
+        }
+        self.edit_board_by(vec![], vec![key.into()], record::actor(who), None)
+            .map(|(_, receipt)| receipt)
+    }
     pub(crate) fn pin_at(&self, args: PinAt, who: PlanAuthor) -> Result<String, Error> {
         self.check(Some(args.if_rev))?;
         nonblank("sentence", &args.says)?;
@@ -776,12 +820,18 @@ impl Plan {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_lowercase();
-            let private = match &self.draft_root {
-                Some(draft) => draft.join("uploads"),
-                None => assets::standalone(&self.root, true)?.ok_or_else(conflict)?,
-            };
-            PinBody::Picture {
-                file: keep_image(&private, src, &ext)?,
+            if extension(&ext).is_ok() {
+                let private = match &self.draft_root {
+                    Some(draft) => draft.join("uploads"),
+                    None => assets::standalone(&self.root, true)?.ok_or_else(conflict)?,
+                };
+                PinBody::Picture {
+                    file: keep_image(&private, src, &ext)?,
+                }
+            } else {
+                PinBody::Note {
+                    words: text_file(src)?,
+                }
             }
         } else {
             PinBody::Note {

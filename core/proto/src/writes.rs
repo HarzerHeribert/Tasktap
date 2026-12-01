@@ -96,6 +96,20 @@ pub enum PointAction {
     Start {
         part: String,
     },
+    /// Raise a point outside a challenge run, from a terminal or with `--as`.
+    Raise {
+        at: String,
+        kind: ChallengeKind,
+        words: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        detail: Option<String>,
+    },
+    /// Replace the evidence of a point. An empty detail takes it away.
+    Detail {
+        point: PointId,
+        detail: Option<String>,
+    },
     Answer {
         point: PointId,
         words: String,

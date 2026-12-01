@@ -607,6 +607,7 @@ mod tests {
             kind: ChallengeKind::Gap,
             words: "Which hour?".into(),
             agent: "claude".into(),
+            detail: None,
             resolution: ChallengeState::Open,
         };
         let history = |point: &ChallengePoint| {

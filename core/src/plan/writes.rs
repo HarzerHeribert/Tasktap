@@ -227,6 +227,11 @@ impl Plan {
         edit: &PlanEdit,
         author: &PlanAuthor,
     ) -> Result<WriteReceipt, Error> {
+        if let PlanEdit::Remove { at } = edit
+            && self.board.items.get(at).is_some_and(|i| i.pin.is_some())
+        {
+            return self.remove_pin(at, author);
+        }
         self.apply_write(edit, author, None, None)
     }
 
@@ -458,15 +463,48 @@ impl Plan {
                 }
             }
         }
+        // A later change to an entry is no obstacle once each later change has
+        // itself been taken back, in reverse order, and the entry holds what
+        // this write left. Each file this write touched is compared by digest
+        // below; a file of the entry that this write did not touch must not
+        // hold the entry at all.
+        let covered: BTreeSet<_> = blocks
+            .iter()
+            .map(|b| (b.at.as_str(), b.file.as_str()))
+            .collect();
+        let mut open = BTreeMap::<(String, String), Vec<RecordedBlock>>::new();
         for name in names.iter().filter(|n| *n > &target) {
             let later = read(name)?;
-            if later
+            let took_back = later.action == "took back";
+            for b in later
                 .blocks
-                .iter()
+                .into_iter()
                 .flatten()
-                .any(|b| touched.contains(b.at.as_str()))
+                .filter(|b| touched.contains(b.at.as_str()))
             {
+                let pending = open.entry((b.at.clone(), b.file.clone())).or_default();
+                if !took_back {
+                    pending.push(b);
+                    continue;
+                }
+                let change = pending.pop().ok_or_else(changed)?;
+                let restored = change.previous.as_deref().map(|raw| digest(&b.file, raw));
+                if b.written_digest != restored {
+                    return Err(changed());
+                }
+            }
+        }
+        for ((at, file), pending) in &open {
+            if !pending.is_empty() {
                 return Err(changed());
+            }
+            if !covered.contains(&(at.as_str(), file.as_str())) {
+                let path = self.document(file)?;
+                let raw = files::optional(&path)?;
+                let now = Entries::parse(file, raw.as_deref())?.ok_or_else(changed)?;
+                if now.entries.iter().any(|(key, _)| key == at) {
+                    return Err(changed());
+                }
             }
         }
         let mut files = BTreeMap::<&str, Vec<&RecordedBlock>>::new();

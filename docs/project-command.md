@@ -7,7 +7,7 @@ An agent shows and changes a project's plan through `tasktap project`. Every wri
 ```text
 tasktap project where
 tasktap project read [--at <part or pin>]
-tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
+tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]
 tasktap project challenge finish
 tasktap project challenge finding <holds|fails> --says <observation>
 tasktap project purpose --says <sentence>
@@ -17,6 +17,7 @@ tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>]
 tasktap project state <name> --at <part> --says <sentence>
 tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
 tasktap project change <element> --says <sentence>
+tasktap project change <point> --detail <text> | --detail-file <path>
 tasktap project decide --at <element> <sentence>
 tasktap project question --at <element> <question>
 tasktap project remove <element>
@@ -33,7 +34,7 @@ tasktap project board <edit.json>
 tasktap project --as <agent> <command>
 tasktap project record [decisions]
 tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
-tasktap project pin --file <path> --at <part or pin> --says <sentence>
+tasktap project pin --file <path> --at <part or pin> --says <sentence>   A picture, a mock, a recording or a text file.
 tasktap project pin --text <words> --at <part or pin> --says <sentence>
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project note --at <element> <sentence>
@@ -67,11 +68,12 @@ Each success prints one line on stdout and ends with a newline. Quote a name, qu
 | `state NAME --at PART --says S` | `Wrote <name> (<key>).` |
 | `look NAME --at PART --says S [--tokens PATH]` | `Wrote <name> (<key>).` `--tokens` names the project-relative CSS file the look reads its theme from. |
 | `change KEY --says S` | `Wrote <name> (<key>).` The element keeps its name, key, links and place. |
+| `change POINT --detail TEXT` or `--detail-file PATH` | `Recorded the challenge action.` The point's detail is replaced; an empty text takes it away. Only the agent that raised the point, the agent that drew its part and the person may change it. |
 | `decide --at KEY S` | `Wrote <name> (<key>).` The decision stands at the element and in Record's Decisions. `note --at KEY S` is the same verb. |
 | `question --at KEY QUESTION` | `Wrote <name> (<key>).` The command returns at once. |
 | `package NAME --at PART --says OUTCOME [--left-out ITEM]... [--settled ITEM]... [--reuse ITEM]... [--depends PACKAGE]...` | `Wrote <name> (<key>).` The lists keep their argument order. |
 | `ready PACKAGE` | `Wrote <name> (<key>).` Only the package's state changes. |
-| `remove KEY` | `Removed <key>.` |
+| `remove KEY` | `Removed <key>.` Every entry that `read` lists with a key goes: an element, a pin, a note, a picture, a drawing, a connection. A pin or note leaves its file under `board/pins/` and its place. A pin that a connection or an attached entry still belongs to is refused until that one is removed. |
 | `take-back RECORD` | `Took back <record-id> (<key>).` |
 | `agree KEY [--clear]` | `Marked agreed on <key>.` or `Cleared agreement on <key>.` |
 | `board EDIT.json` | `Wrote the board (<record-id>).` The JSON uses the fields of `EditBoard`; the whole edit is one write. |
@@ -93,7 +95,7 @@ Outside a Tasktap terminal, the command credits the agent it can recognise from 
 
 Every write is a line in `.tasktap/project/record/` that keeps the previous block of each entry it touched. The board shows the written entry with the writer's mark and a "new" sign. The sign stays on each device until the person opens the entry's part or selects its card there. Reading the plan or repainting the board leaves the sign alone.
 
-`tasktap project record` prints the record ID of each write. `tasktap project take-back <record-id>` restores the previous block of every entry the write touched, or removes what the write added, in one step. The take-back is a write of its own, with its own record line. The person takes back the same write at the changed entry or on its Record line. A take-back is refused with `The entry changed after this write. Read its record.` when a later write or an edit changed the entry, and with `This record has no write to take back.` when the line holds no previous block, as with a run's line or an older line.
+`tasktap project record` prints the record ID of each write. `tasktap project take-back <record-id>` restores the previous block of every entry the write touched, or removes what the write added, in one step. The take-back is a write of its own, with its own record line. The person takes back the same write at the changed entry or on its Record line. A write can be taken back after later writes changed its entries when each of those later writes has itself been taken back: the take-back compares each entry as it stands now with the entry as the write left it. A take-back is refused with `The entry changed after this write. Read its record.` when an entry differs from what the write left, or has an entry in a file that the write did not touch, and with `This record has no write to take back.` when the line holds no previous block, as with a run's line or an older line.
 
 ## Agreed
 
@@ -129,7 +131,7 @@ Show a preview on `look/theme`, or place mood references on `look/mood` when tha
 
 A challenge is one agent testing another agent's plan. The agent that drew a part starts one when it considers the part drawn: `tasktap project challenge start --at <part>`. Any session of the project can start one too, and the person can use the Challenge tool. Nothing starts a challenge by itself. The core sends the agent set in Settings › Agents › Challenges the plan; that agent must not be the part's drawer. The challenger's run opens as a terminal pane beside the person's pane.
 
-The challenger reads a frozen copy of the part and reports each point with `tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>`, then `tasktap project challenge finish`. A point names its exact element key. Only the assigned challenge or trial session can report. A later challenge reads the entries added, changed and removed since the last finished reading. If the previous challenger has since drawn the part, the next independent challenger reads the whole part. An unchanged part with a current independent reading starts no run.
+The challenger reads a frozen copy of the part and reports each point with `tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]`, then `tasktap project challenge finish`. A point names its exact element key. Only the assigned challenge or trial session can report. A later challenge reads the entries added, changed and removed since the last finished reading. If the previous challenger has since drawn the part, the next independent challenger reads the whole part. An unchanged part with a current independent reading starts no run.
 
 The agent that drew the part answers each point through the command, using the point's UUID from `tasktap project read --at <part>`:
 
@@ -139,6 +141,10 @@ The agent that drew the part answers each point through the command, using the p
 | `aside POINT --says REASON` | The point is set aside with its reason. |
 | `try POINT` | A trial: an agent proves one assumption in a disposable copy of the project and reports `challenge finding <holds\|fails> --says <observation>`. No code of the trial is kept. |
 | `reopen POINT` | The point is open again and its resolution is cleared. |
+
+### Points without a challenge run
+
+A finding that needs work is an open point with its evidence. Any agent raises one at any time with the same command: in a Tasktap terminal, or outside it with `tasktap project --as <agent> challenge <kind> --at <element> --says <sentence> --detail-file <path>`. The sentence says the finding in one line; the detail holds the evidence (a file's lines, an observation, a command's output, up to 64 KB). `read --at <part>` prints the detail under the point's sentence, and the window shows it while the point is selected. A point raised outside a run prints `Raised the point <uuid>.`, belongs to the part of its element (a part, or a step, state, look, package, decision or question of that part) and is credited to the agent that raised it. Raising counts as no reading: it never makes a part Tested, and an open point keeps the part from becoming Tested. Answering, setting aside, trying and reopening keep their rules: the agent that drew the part, or the person, settles a point. Open points are the project's backlog.
 
 Each prints `Recorded the challenge action.` The challenger's reports keep their delivery receipt. A session that answers another drawer's point is denied. The person can answer, set aside, try or reopen any point on the board; the point shows who settled it. A part is Tested when an independent reading of its current material finished and every point is settled, whoever settled it.
 
@@ -180,7 +186,7 @@ A board reference is a command such as `tasktap project read --at pin/<id>`. Rea
 
 On an open board, a written entry lights its tool once at its card and the writer's name stands at the place: a step lights Flow, a state States, a look Look, a decision Decision, a package Package and a picture Picture. A new pin lights Note or Picture, and `tasktap project join` lights Connection at the first endpoint. Several writes seen together light one tool at a time. Using or fitting the board clears the remaining lights. Reading the plan or reopening a saved board leaves the tray at rest.
 
-The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection, and 1 to 6 for Flow, States, Look, Decision, Package and Challenge. Inside a part the same rail holds all eleven tools, and a tool writes to that part. Use `pin --file` when the argument names a file; a missing file stops the command. Use `pin --text` to pin the literal words, even when a file has that name. The shorthand treats an existing file as a picture and other input as text. A successful `pin` prints a pin key; pass that key to `point` to bring the pin into view beside the terminal. Use a word or two as a connection's label, such as “reads” or “starts”. Selecting the connection shows its author.
+The person's shortcuts are V, N, P, I and C for Select, Note, Pen, Picture and Connection, and 1 to 6 for Flow, States, Look, Decision, Package and Challenge. Inside a part the same rail holds all eleven tools, and a tool writes to that part. Use `pin --file` when the argument names a file; a missing file stops the command. A picture, a self-contained mock or a recording is kept as a picture. A text file (Markdown, plain text, source, up to 64 KB of UTF-8) is pinned as a note whose detail is the file's text. Any other file is refused with the sentence that names what is accepted. Use `pin --text` to pin the literal words, even when a file has that name. The shorthand treats an existing file as a picture and other input as text. A successful `pin` prints a pin key; pass that key to `point` to bring the pin into view beside the terminal. Use a word or two as a connection's label, such as “reads” or “starts”. Selecting the connection shows its author.
 
 `tasktap project point <place> --says <sentence>` leads the person to a place: an element, a picture, a package, the pad, Look, the registry or a page of Settings. The pointer stands as one line at the agent's task and above its terminal, opens nothing by itself and takes no keyboard.
 
@@ -215,6 +221,8 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 1 | A name, question, choice or sentence is blank | `The <field> is empty.` (Field is `name`, `question`, `answer` or `sentence`.) |
 | 1 | A take-back's entry changed after the write | `The entry changed after this write. Read its record.` |
 | 1 | A take-back's line holds no previous block | `This record has no write to take back.` |
+| 1 | A pinned file is neither a picture, a mock, a recording nor UTF-8 text | `Choose an image, a self-contained mock, a recording or a text file such as Markdown.` |
+| 1 | A pin or note that a connection or an attached entry still belongs to | `<key> still belongs to <pin>. Remove it first.` |
 | 1 | An unfinished dependency | `<package> waits for <dependency>.` |
 | 1 | The plan cannot be read or written | `Cannot read the plan: <reason>` or `Cannot write the plan: <reason>` |
 | 1 | Plan changed during the edit | `The plan changed. Read the plan and try again.` |
@@ -226,6 +234,7 @@ A refusal leaves stdout empty. Stderr contains one line beginning with `tasktap:
 | 64 | A write lacks its place or its sentence | `The entry needs --at.` or `The entry needs --says.` |
 | 64 | A step has neither anchor | `A step needs --at <part> or --after <step>.` |
 | 64 | A challenge point or result is not a UUID | `Use the challenge point’s UUID.` or `Use the package result’s UUID.` |
+| 64 | A point's detail is given twice, or `change` with a detail names an element | `Give the detail as --detail <text> or --detail-file <path>, not both.` or `Only a point has a detail. Use the point’s UUID from tasktap project read.` |
 | 64 | A turn index is not a number | `Use the turn’s zero-based index.` |
 | 64 | An outside write names no agent | `Name the outside agent with tasktap project --as <agent> <command>.` |
 | 69 | Core unavailable or timed out | `Cannot reach Tasktap at <folder>: <reason>. Retry from the task’s current Tasktap terminal.`, `this program cannot find itself: <reason>` or `the core did not answer within 5 s`. A socket permission refusal names the folder and asks for approval to retry. |
@@ -282,4 +291,4 @@ To update a package brief and its lists, pass the existing `package/<key>` to `t
 
 ## Receipts
 
-Pointers, challenge returns and package reports print “delivered” after the session core accepts them. A sandboxed Codex run may print “queued” when its Tasktap hook will submit the return. Run these commands inside the Tasktap task. A standalone Codex shell has no recipient.
+Pointers, a challenge run's returns and package reports print “delivered” after the session core accepts them. A sandboxed Codex run may print “queued” when its Tasktap hook will submit the return. Run these commands inside the Tasktap task. A standalone Codex shell has no recipient for these. A point raised with `challenge <kind>` needs no recipient outside a Tasktap terminal: it goes into the plan under the name given with `--as`.

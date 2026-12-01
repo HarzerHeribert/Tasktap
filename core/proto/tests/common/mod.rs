@@ -264,6 +264,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             kind: ChallengeKind::Assumption,
             words: "Will a paused timer ring?".into(),
             agent: "claude".into(),
+            detail: None,
             resolution: ChallengeState::Answered {
                 words: "Only a running timer rings.".into(),
             },

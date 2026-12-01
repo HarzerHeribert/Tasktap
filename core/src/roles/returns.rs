@@ -33,6 +33,11 @@ fn directory() -> Option<PathBuf> {
     std::env::var_os(ROUTE).map(PathBuf::from)
 }
 
+/// A Tasktap hook is listening for this shell's returns.
+pub(super) fn queued() -> bool {
+    directory().is_some_and(|d| d.join("listening").is_file())
+}
+
 pub(crate) fn close(dir: &Path) {
     // A shell left open after the task ends cannot queue another return. Keep
     // any unconfirmed payload for recovery, even if the agent exited abruptly.

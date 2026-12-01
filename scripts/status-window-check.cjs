@@ -63,12 +63,11 @@ async function check() {
           const step=part.locator('[data-step="'+key+'"]');
           await step.click();
           const detail=part.locator('.part-flow [data-element="'+key+'"] .plan-line');
+          // “Depth by rank”, the leftovers: a writer the plan does not know has no mark and no name, never a dot.
+          await detail.waitFor();
           for (const row of [step,detail]) {
-            const mark=row.getByRole('img',{name:/^Written by Unknown agent, (seen|new since your last visit)$/});
-            await mark.waitFor();
-            assert.equal(await mark.locator('svg circle').count(),1);
-            assert.equal(await mark.locator('svg text').count(),0);
-            assert.equal(await mark.innerText(),'');
+            assert.equal(await row.locator('.author-mark').count(),0,'a writer nobody knows wears a mark');
+            assert.equal(await row.getByRole('img',{name:/Unknown agent/}).count(),0,'a writer nobody knows is named');
           }
         }
         await shot(part,'authors');
@@ -76,10 +75,10 @@ async function check() {
           plan.board.push({key:'pin/unknown-writer',part:null,x:10,y:10,
             pin:{body:{kind:'note',words:'Keep the rehearsal cue.'},says:'',agent:'external'}});
         });
-        const pin=board.locator('[data-board-key="pin/unknown-writer"] .mark-column .author-mark').first();
-        assert.match(await pin.getAttribute('title'),/^Written by Unknown agent, (seen|new since your last visit)$/);
-        assert.equal(await pin.innerText(),'');
-        assert.equal(await pin.locator('circle').count(),1);
+        const pin=board.locator('[data-board-key="pin/unknown-writer"]').first();
+        await pin.locator('.mark-column').first().waitFor({state:'attached'});
+        assert.equal(await pin.locator('.author-mark').count(),0,'a note by a writer nobody knows wears a mark');
+        assert.ok(!(await pin.innerText()).includes('Unknown agent'),'a note by a writer nobody knows is named');
         await board.context().close();
         await part.context().close();
         const settings=await visit(browser,server.url,'settings-appearance','one');

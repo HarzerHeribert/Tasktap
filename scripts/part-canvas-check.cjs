@@ -674,7 +674,7 @@ async function readable(browser, url) {
     assert.ok(b.px >= 12, 'the badge ' + b.label + ' is ' + b.px + ' px');
     assert.ok(b.number.x >= b.glyph.r - 0.5 && Math.abs(b.number.y - b.glyph.y) < 2.5, 'the badge ' + b.label + ' does not stand its number beside its glyph');
     assert.ok(b.h <= 24, 'the badge ' + b.label + ' is ' + b.h + ' px high');
-    assert.match(b.label, new RegExp('^' + b.text + ' (decision|point|assumption)s? on '), 'the badge\'s name does not say what it counts');
+    assert.match(b.label, new RegExp('^' + b.text + ' (rule|point|assumption)s? on '), 'the badge\'s name does not say what it counts');
   }
   // Squeezed by a long caption, a badge keeps its number on one line beside its glyph (the page sets every span to
   // break anywhere, and the caption's badges were squeezed to one digit's width).

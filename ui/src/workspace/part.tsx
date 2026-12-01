@@ -2,9 +2,8 @@ import type { ComponentChildren } from 'preact';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
-import { PartMark } from './part-list.tsx';
 import { projectName, openPad } from './model.ts';
-import type { BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
+import type { BoardItem, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
 import { type ToolName } from '../drawings/index.tsx';
 import { Failed } from '../signs/index.tsx';
 import { DeliveryRings } from './delivery.tsx';
@@ -35,7 +34,6 @@ const sections = {
 } as const;
 export function Part({
   initialPackage,
-  stage,
   editing, change, stepName,
   part,
   page,
@@ -54,7 +52,6 @@ export function Part({
 }: {
   editingPackage?: string; changePin: (pin: BoardItem) => void; pinEditor?: ComponentChildren;
   initialPackage?: string;
-  stage?: PartStage;
   editing: Entry | null; change: (e: PlanElement) => void; stepName?: ComponentChildren;
   part: PlanElement;
   page: PlanPage;
@@ -163,9 +160,6 @@ export function Part({
           <button type="button" title={part.name || 'New part'} onClick={() => part.key && openPackage(part.key)}>{part.name || 'New part'}</button>
           {initialPackage && <><span aria-hidden="true">›</span><button title={packageName} onClick={() => openPackage(initialPackage)}>{packageName}</button></>}
         </h1>
-        {!fresh && <span class="part-marks">
-          <PartMark facts={stage}/>
-        </span>}
         <button class="path-up" type="button" onClick={initialPackage || challenge ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage || challenge ? 'Part' : 'Board'}</button>
       </header>
       <div class={'part-worktable' + (fresh ? ' fresh' : '')} ref={body}>

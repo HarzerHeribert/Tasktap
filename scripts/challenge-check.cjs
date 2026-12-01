@@ -202,24 +202,10 @@ async function check() {
     assert.equal((await stage()).tested,false);
     const first=(await view()).reviewed;
     await page.evaluate(() => { document.documentElement.dataset.effects='full'; });
-    await Promise.all([
-      page.waitForFunction(() => {
-        const bar = document.querySelector('.part-stage [aria-label*="tested yes"] rect:nth-of-type(3)');
-        const canvas = document.querySelector('canvas.prism-sparks');
-        if (!bar || !canvas) return false;
-        const r = bar.getBoundingClientRect(), scale = canvas.width / innerWidth;
-        const region = canvas.getContext('2d').getImageData(
-          Math.round((r.left - 8)*scale), Math.round((r.top - 14)*scale),
-          Math.ceil((r.width + 16)*scale), Math.ceil((r.height + 20)*scale));
-        return region.data.some((value,index) => index % 4 === 3 && value > 0);
-      }, null, {polling:'raf', timeout:30000}),
-      // The reading ends in the stage mark above the conversation. Bring the mark into view to observe its burst.
-      key('Challenge changes').click().then(() => page.locator('.part-stage').scrollIntoViewIfNeeded()),
-    ]);
+    await key('Challenge changes').click();
     await until('Tested after just the changed entry',async()=>(await stage()).tested);
     const second=(await view()).reviewed;
     assert.notEqual(second,first);
-    await page.locator('.part-stage').getByText('Tested',{exact:true}).waitFor();
     await section.getByText('Steep timer has no open challenges.').waitFor();
     await capture('challenge-resolved');
     await act({do:'start'});

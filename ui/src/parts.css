@@ -261,13 +261,6 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 /* “The picture panel”: Draw accompanies the Composer in the workspace window. */
 .cap-draw{height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
 
-/* “Tools” and “Three stages”. Keep drawn geometry in drawings/index.tsx. */
-.stage-line{display:flex;align-items:stretch;gap:var(--sp3);height:100%}
-.stage-line button{position:relative;display:flex;align-items:center;gap:var(--sp1);white-space:nowrap;color:var(--fg2)}
-.stage-line button[aria-current=step]{color:var(--fg)}
-.stage-line button[aria-current=step]::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--lit)}
-.stage-line b{font:var(--f-title)}
-.stage-line span{font:var(--f-small);font-variant-numeric:tabular-nums;color:var(--fg3)}
 
 
 :root:is([data-effects=still],[data-effects=off]) *, :root:is([data-effects=still],[data-effects=off]) ::before, :root:is([data-effects=still],[data-effects=off]) ::after{animation:none!important;transition:none!important}

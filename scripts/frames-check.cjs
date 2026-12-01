@@ -70,13 +70,11 @@ async function check(browser, url, record) {
     await field.press('Escape');
     await page.waitForFunction(()=>document.activeElement.closest('.xterm'));
     await page.evaluate(()=>__ws.command('project-tab'));
-    const stages = page.getByRole('navigation',{name:'Project stages'});
-    await stages.getByRole('button',{name:'Plan 0 of 1 part tested'}).waitFor();
+    const facts = page.getByRole('group',{name:'The project'});
+    await facts.getByText('1 part, 0 drawn').waitFor();
     await page.locator('.side-stage').getByText('plan',{exact:true}).first().waitFor();
     assert.equal(await page.locator('.spark').count(),0);
-    await stages.getByRole('button',{name:/Vision/}).click();
-    await page.getByRole('region',{name:'Vision',exact:true}).getByText(plan.items[0].element.text).waitFor();
-    await stages.getByRole('button',{name:/Build/}).click();
+    await facts.getByRole('button',{name:/packages?$/}).click();
     await page.getByRole('region',{name:'Build',exact:true}).getByRole('button',{name:plan.items.find(i=>i.element.body.kind==='package').element.name,exact:true}).click();
     const part = plan.items[1].element;
     await page.getByRole('tab',{name:part.name,exact:true}).waitFor();

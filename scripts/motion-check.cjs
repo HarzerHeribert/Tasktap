@@ -96,7 +96,7 @@ async function main() {
     for (const still of ['full', 'os', 'app']) {
       await page.emulateMedia({ reducedMotion: still === 'os' ? 'reduce' : 'no-preference' });
       await page.evaluate((s) => (document.documentElement.dataset.effects = s === 'app' ? 'still' : 'full'), still);
-      for (const name of [...signs, ...tools, 'needs-you', 'failed', 'stages', 'board']) {
+      for (const name of [...signs, ...tools, 'needs-you', 'failed', 'board']) {
         await show(name);
         await page.clock.runFor(name.startsWith('loading') ? 1120 : 32);
         const animations = await names();
@@ -115,7 +115,6 @@ async function main() {
           assert.deepEqual(moved.slice(1).filter((k) => !may.includes(k)), [], name + ' moves only what a play may move');
         }
         if (name.startsWith('loading')) assert(await page.getByRole('status').isVisible());
-        if (name === 'stages') assert(await page.getByRole('img', { name: /tested no, building yes/ }).isVisible());
         if (name === 'arrived') {
           await page.clock.runFor(1700);
           assert(await page.getByRole('img', { name: 'Changed' }).isVisible());

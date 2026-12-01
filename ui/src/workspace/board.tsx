@@ -22,7 +22,6 @@ import { BoardFailure, boardError } from './board-failure.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
-import { PartMark } from './part-list.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged, authorName, isTakeBackKey, takeBackWrite } from './authored.tsx';
 import { BoardPinView, EntryLine, EntryOpen, docks, entryKinds, entryOf, hasDetail, writerOf } from './board-pin.tsx';
 import { FacePicture } from './picture.tsx';
@@ -33,7 +32,7 @@ import { useBoardView, type XY } from './board-view.ts';
 import { openPad } from './model.ts';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
-import { facesFor, PartFace } from './part-face.tsx';
+import { PartGlance } from './part-face.tsx';
 import { planFor, boardOf } from './plan-reader.ts';
 import { useBoardHands } from './board-hands.tsx';
 import { groupOf, origin } from './board-clipboard.ts';
@@ -85,7 +84,6 @@ const shapeOf = (i?: BoardItem): ShapeBody | undefined => (i?.pin?.body.kind ===
 
 const title = (n: string) => n[0]!.toUpperCase() + n.slice(1);
 type Props = {
-  stages?: StageFacts['parts'];
   page: PlanPage;
   openPart: (key: string) => void;
   addPart: (then?: PlanTool) => void;
@@ -95,7 +93,7 @@ type Props = {
   children?: ComponentChildren;
 };
 export function ProjectBoard(props: Props) {
-  const { stages, page, openPart, addPart, usePlanTool, status, children } = props;
+  const { page, openPart, addPart, usePlanTool, status, children } = props;
   const project = page.project_id,
     reader = planFor(project);
   const { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured, framed } = useBoardView(project);
@@ -128,7 +126,6 @@ export function ProjectBoard(props: Props) {
     const key = port.current?.parentElement?.querySelector('.tool-tray [data-tool=challenge]');
     if (label && key) return travel(key, label, label);
   }, [arrival?.id]);
-  const [faceIndex, showFace] = useState<Record<string, number>>({});
   const selected = selection(project);
   const lastFocus = useRef<Element | null>(null);
   useLayoutEffect(() => {
@@ -1131,24 +1128,24 @@ export function ProjectBoard(props: Props) {
                 onClick={choose(i)}
               >
                 {e ? (
-                  <>
-                    {e.body.kind === 'part' && (
-                      <PartFace page={page} part={e} card index={faceIndex[e.key]} />
-                    )}
+                  e.body.kind === 'part' ? (
+                    <PartGlance page={page} part={e} open={challenges.get(i.key) ?? 0}>
+                      {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Tasktap' || undefined}>{status(i.key)}</small>}
+                    </PartGlance>
+                  ) : (
                     <div class="board-copy">
                       {e.body.kind === 'purpose' ? (
                         <VisionLines page={page} card interactive={chosen && tool === 'select'}/>
                       ) : (
                         <>
                           <strong><AuthorMark author={e.author} fresh={fresh}/>{e.name}</strong>
-                          {e.body.kind === 'part' && <PartMark facts={stages?.[e.key]} agreement={page.items.find((item) => item.element.key === e.key)?.agreement} />}
                           <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                           <span>{e.text}</span>
                         </>
                       )}
                       {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Tasktap' || undefined}>{status(i.key)}</small>}
                     </div>
-                  </>
+                  )
                 ) : body?.kind === 'shape' && r ? (
                   <>
                     <span class="shape-author"><AuthorMark fresh={fresh} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
@@ -1266,19 +1263,16 @@ export function ProjectBoard(props: Props) {
         // The keys of a selection stand at the selection. Opening a part or a pin is a double-click or Return on it,
         // so no key repeats that; what is left is what only the selection can do.
         if (edit || ink !== null || preview?.drag.mode === 'move') return null;
-        const faces = onlyElement?.body.kind === 'part' ? facesFor(onlyElement, page, true) : [];
         const manyPins = selected.length > 1 && selectedPins.length > 0;
-        const partKeys = tool === 'select' && onlyItem && faces.length > 1;
         const details = props.details && tool === 'select' && onlyItem &&
           (onlyElement?.body.kind === 'purpose' || (onlyElement?.body.kind === 'part' && !byKey.has('purpose')));
         // A selected shape is recoloured and reweighted at the selection, with the drawing bar's own keys.
         const shape = tool === 'select' && onlyItem ? shapeOf(onlyItem) : undefined;
         const taken = tool === 'select' && onlyItem ? seenHere.get(onlyItem.key) : undefined;
-        if (!manyPins && !partKeys && !details && !shape && !taken) return null;
+        if (!manyPins && !details && !shape && !taken) return null;
         return (
           <SelectionKeys keys={selected} label="Selection actions">
             {manyPins && <button class="btn" onClick={erase}><span>{deleteLabel}</span><kbd>⌫</kbd></button>}
-            {partKeys && <button class="btn" onClick={() => showFace({...faceIndex, [onlyItem!.key]: ((faceIndex[onlyItem!.key] ?? 0) + 1) % faces.length})}>Next picture</button>}
             {taken && <><TakeBackKey project={project} write={taken} name={onlyElement?.name ?? onlyItem?.pin?.says} />
               {onlyElement && onlyElement.body.kind !== 'purpose' && <WhatChanged project={project} write={taken} now={onlyElement.text} />}</>}
             {details && <button class="btn" onClick={props.details}>Project details</button>}

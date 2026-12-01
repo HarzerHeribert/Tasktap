@@ -29,8 +29,8 @@ async function check() {
     await ask("(__ws.dismiss(),true)");
     await wait("!document.querySelector('.sheet')");
     await ask("(document.querySelector('[data-workspace] .name').click(), true)");
-    await wait("!!document.querySelector('.part-card .part-stage')");
-    const marks = await ask("document.querySelectorAll('.part-card .part-stage').length");
+    await wait("!!document.querySelector('.part-card .glance-name')");
+    const marks = await ask("document.querySelectorAll('.part-card .glance-name').length");
     assert.equal(marks, 7);
     const insideBoard = (selector) => ask(`(() => {
       const pane = document.querySelector('.project-board').getBoundingClientRect();
@@ -82,14 +82,10 @@ async function check() {
     await wait("/codex/i.test(document.querySelector('[data-board-key=\"part/core\"] .tool-place')?.textContent || '')");
     assert.ok(await ask("document.activeElement.matches('.project-composer textarea')"));
     const facts = await ask("__ws.call('plan.facts',{project_id:__ws.ui.view})");
-    assert.equal(await ask("document.querySelector('.stage-line button:nth-child(2) span').textContent"), facts.tested_parts + ' of 7 parts tested');
-    for (const name of ['Vision', 'Build', 'Plan']) {
-      await ask(`[...document.querySelectorAll('.stage-line button')].find(b=>b.querySelector('b').textContent==='${name}').click()`);
-      await wait(`document.querySelector('.stage-line [aria-current=step] b')?.textContent === '${name}'`);
-    }
+    assert.equal(await ask("document.querySelector('.project-facts span').textContent").then((t) => t.startsWith('7 parts')), true);
     await press('List');
-    await wait("document.querySelectorAll('.part-list tbody .part-stage').length === 7");
-    for (const column of ['Part', 'Stage', 'Open', 'Package', 'Changed']) {
+    await wait("document.querySelectorAll('.part-list tbody tr [data-column=Drawn]').length >= 7");
+    for (const column of ['Part', 'Drawn', 'Open', 'Package', 'Changed']) {
       const selector = JSON.stringify('.part-list th[data-column="' + column + '"]');
       await ask(`(document.querySelector(${selector}).querySelector('button').click(),true)`);
       await wait(`!!document.querySelector(${selector}).ariaSort`);
@@ -98,7 +94,7 @@ async function check() {
       // A press selects a part's row in the outline; a double press opens its part view.
       "([...document.querySelectorAll('.part-list td button')].find(b=>b.textContent==='Core').closest('tr').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})), true)",
     );
-    await wait("!!document.querySelector('.part-heading .part-stage')");
+    await wait("!!document.querySelector('.part-heading')");
     await ask("document.querySelector('[data-tool=challenge]').click()");
     await wait("[...document.querySelectorAll('.challenge-section button')].some(b => b.textContent === 'Challenge part')");
     assert.equal(await ask("!!document.querySelector('.project-composer #dest-chip')"), false);

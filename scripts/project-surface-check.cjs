@@ -162,10 +162,8 @@ async function main() {
     await resting.locator(`[data-workspace="${id}"] .name`).click();
     await resting.locator('[data-part="part/core"]').waitFor();
     const facts = await core.rpc('plan.facts', {project_id:id});
-    const line = resting.getByRole('navigation', {name:'Project stages'});
-    await line.getByText(facts.vision_lines_written + ' of 4 lines written').waitFor();
-    await line.getByText(facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested')).waitFor();
-    await line.getByText(facts.building_packages + ' building, ' + facts.returned_packages + ' returned').waitFor();
+    const line = resting.getByRole('group', {name:'The project'});
+    await line.getByText(/^\d+ parts?, \d+ drawn$/).waitFor();
     assert.equal(await resting.locator('.tab').count(), 1);
     assert.equal(await resting.locator('.xterm').count(), 0);
     await resting.locator('.bar').getByRole('button', {name:'Draw',exact:true}).click();
@@ -295,9 +293,9 @@ async function main() {
     await page.evaluate(() => window.__fake.emit({ do: 'where', front: false, window: 'workspace' }));
     execFileSync(core.exe,['project','--as','codex','part','Delivery','--says','Delivery publishes the result.'],{cwd:projectRoot,env:outside});
     await page.locator('[data-part="part/delivery"]').waitFor();
-    const arrived = page.locator('[data-part="part/delivery"] .author-mark[data-new]');
+    const arrived = page.locator('[data-part="part/delivery"] .glance-new');
     await arrived.waitFor();
-    assert.match(await arrived.getAttribute('aria-label'),/Codex.*new/);
+    assert.equal(await arrived.textContent(), '1 new');
     assert.equal(await page.locator('.rail').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.ok(await focused(), 'file change kept the terminal keyboard');
     await projectTab.hover();

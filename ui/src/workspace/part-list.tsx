@@ -1,15 +1,13 @@
-// “The 23 changes”, 20. Board, List and the part page use the same five facts. “Realignment”, decision 13: the
-// facts say what was done (Sketched, Drawn, Tested, Building, Built); Agreed is a separate free mark.
+// “Same page”, 3.5. The List says what has been drawn for each part (the counts the board's cards give), not a stage.
 // A missing date stays blank until the core has observed an edit on this Mac.
 // “Board order”, D5: the List is the project's outline. A part's row opens in place to its entries in the part view's
 // closed counted rows; “Open points” above the parts opens to the backlog; a selected row leads to its place on the board.
 import { Fragment, type ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Agreement, BoardItem, ChallengePoint, PartStage, PlanAuthor, PlanElement, PlanPage, SeenWrite, StageFacts } from '../../../core/proto/protocol.ts';
-import { Drawing, StageMark, type ToolName } from '../drawings/index.tsx';
+import type { BoardItem, ChallengePoint, PlanAuthor, PlanElement, PlanPage, SeenWrite, StageFacts } from '../../../core/proto/protocol.ts';
+import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { records, serves } from '../page.ts';
-import { stageSteps } from '../drawings/index.tsx';
 import { usePackageActivity } from './package-activity.ts';
 import { changedPackage, packageLabels } from './packages.tsx';
 import { MenuChip } from './form.tsx';
@@ -18,36 +16,16 @@ import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
 import { DeliveryRings } from './delivery.tsx';
 import { BoardPinView, EntryDetail, detailOf, docks, entryOf, writerOf } from './board-pin.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
+import { countWords, glanceOf } from './part-glance.ts';
 import { readingOrder } from './part-order.ts';
 import { selection } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import './part-list.css';
 import { boardOf } from './plan-reader.ts';
 
-const steps = stageSteps;
-const columns = ['Part', 'Stage', 'Open', 'Package', 'Changed'] as const;
+const columns = ['Part', 'Drawn', 'Open', 'Package', 'Changed'] as const;
 type Column = (typeof columns)[number];
 const collate = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const rank = (facts?: PartStage) => (facts ? steps.reduce((n, s, i) => n + (facts[s] ? 1 << i : 0), 0) : -1);
-
-export function PartMark({ facts, agreement, compact = false }: { facts?: PartStage; agreement?: Agreement; compact?: boolean }) {
-  const last = steps.findLast((s) => facts?.[s]);
-  return (
-    <span class="part-stage">
-      <StageMark facts={facts} />
-      {last && <span>{last[0]!.toUpperCase() + last.slice(1)}</span>}
-      {agreement === 'agreed' && <AgreedMark state={agreement} compact={compact} />}
-    </span>
-  );
-}
-
-/** A saved agreement shows on the board card and in the stage column of the list. */
-function AgreedMark({ state, compact }: { state: Agreement; compact: boolean }) {
-  if (state !== 'agreed') return null;
-  return <span class="agreed-mark" data-on role={compact ? 'img' : undefined} aria-label={compact ? 'Agreed' : undefined} title="Agreed">
-    <svg class="agreed-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6"/></svg>{!compact && 'Agreed'}
-  </span>;
-}
 
 /** One entry of a part in the outline: a plan element, a pin on the board, or an open point. */
 type Entry =
@@ -220,13 +198,13 @@ export function PartList({
     .filter((e) => e.body.kind === 'part')
     .map((e) => {
       const stage = facts?.parts[e.key],
-        lines = packages.get(e.key) ?? [];
+        lines = packages.get(e.key) ?? [],
+        glance = glanceOf(page, e.key);
       return {
         key: e.key,
-        stage,
-        agreement: page.items.find((i) => i.element.key === e.key)?.agreement,
+        drawn: countWords(glance.counts, true),
         Part: e.name,
-        Stage: rank(stage),
+        Drawn: glance.counts.reduce((n, c) => n + c.n, 0),
         Open: stage?.open_challenges ?? 0,
         Package: lines.map((line) => line.state).join(', '),
         description: lines.map((line) => line.name + ' — ' + line.state).join('\n'),
@@ -459,12 +437,12 @@ export function PartList({
         <Failed>
           {error}{' '}
           <button class="btn" onClick={retry}>
-            Read stages again
+            Read the parts again
           </button>
         </Failed>
       )}
       {jobError && <Failed>{jobError} <button class="btn" onClick={reload}>Read package activity again</button></Failed>}
-      {serves('plan.facts') && !facts && !error && <Loading label="Reading part stages" />}
+      {serves('plan.facts') && !facts && !error && <Loading label="Reading the parts" />}
       {!!rows.length && (
         <>
           <div class="compact-sort">
@@ -506,7 +484,7 @@ export function PartList({
                       <Chevron/><span class="outline-name">Open points</span>
                     </button>
                   </td>
-                  <td data-column="Stage"/>
+                  <td data-column="Drawn"/>
                   <td data-column="Open"><span title={points.length + (points.length === 1 ? ' open point' : ' open points')}>{points.length}</span></td>
                   <td data-column="Package"/>
                   <td data-column="Changed"/>
@@ -527,8 +505,8 @@ export function PartList({
                         {has ? <Chevron/> : <span class="outline-chevron" aria-hidden="true"/>}<span class="outline-name">{r.Part}</span>
                       </button>
                     </td>
-                    <td data-column="Stage">
-                      <PartMark facts={r.stage} agreement={r.agreement} compact />
+                    <td data-column="Drawn" title={r.drawn}>
+                      {r.drawn}
                     </td>
                     <td data-column="Open">
                       {r.Open > 0 && <span title={r.Open + (r.Open === 1 ? ' open point' : ' open points')}>{r.Open}</span>}

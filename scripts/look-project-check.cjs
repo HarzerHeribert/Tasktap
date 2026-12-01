@@ -48,18 +48,10 @@ async function prepared(browser,url,screen,view,setup) {
 }
 cases.board = async (browser,url) => {
   const page = await visit(browser,url,'board','many');
-  const stages = page.locator('.stage-line');
   const board = page.locator('.project-board');
   const card = page.locator('[data-board-key=purpose] .board-card');
   await card.press('Space');
   await capture(page,'board','selected',async width => {
-    const facts = await stages.evaluate(nav => [...nav.children].map(b => {
-      const box = e => e.getBoundingClientRect();
-      return {left:box(b).left,right:box(b).right,inside:box(b.lastElementChild).left-box(b.firstElementChild).right,
-        label:b.getAttribute('aria-label'),hint:b.title,fact:b.lastElementChild.getClientRects().length};
-    }));
-    assert(facts.every(f => f.label === f.hint && Boolean(f.fact) === (width>720)));
-    if (width>720) for (let n=1;n<facts.length;n++) assert(facts[n].left-facts[n-1].right >= 24 + facts[n].inside);
     // Section 1 of the owner's first try: no standing row under the board; the selection's keys stand at the
     // selection on the floating ground, inside the board, and never over the selected card.
     const at = await page.evaluate(() => {

@@ -56,7 +56,7 @@ async function main() {
     await drop.screenshot({path:local('drop-refused')});
 
     const list = await visit(browser,server.url,'list','many');
-    const stage = list.locator('th[data-column=Stage]');
+    const stage = list.locator('th[data-column=Drawn]');
     await stage.getByRole('button').click();
     await stage.getByRole('button').click();
     assert.equal(await stage.getAttribute('aria-sort'), 'descending');

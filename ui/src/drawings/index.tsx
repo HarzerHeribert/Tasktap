@@ -1,11 +1,8 @@
-// “Tools”, “Three stages” and “Package 30. Prism, the picked hand”. One hand draws the eleven tools, the board,
-// the stage mark and the stage line: white light draws what is there, colour draws what a tool makes. A drawing
-// plays what its tool makes once per `play`, and rests on its last frame.
+// “Tools” and “Package 30. Prism, the picked hand”. One hand draws the tools and the board: white light draws what is
+// there, colour draws what a tool makes. A drawing plays what its tool makes once per `play`, and rests on its last frame.
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import type { PartStage, ProjectStage, StageFacts } from '../../../core/proto/protocol.ts';
 import { duration } from '../motion/timing.ts';
-import { curve, Scene } from '../prism/scene.ts';
-import { sparksAt } from '../prism/sparks.ts';
+import { Scene } from '../prism/scene.ts';
 import { defs, hand, layers, type DrawingName } from './hand.ts';
 import { plays } from './plays.ts';
 import '../prism/prism.css';
@@ -57,69 +54,5 @@ export function Drawing({ name, play = 0, large = false }: { name: DrawingName; 
     <svg {...frame} width="24" height="24" class="tool-drawing" data-drawing={name} ref={ref as never}>
       <g key={play} data-play={play || undefined} dangerouslySetInnerHTML={{ __html: s + l }} />
     </svg>
-  );
-}
-
-/** “Realignment”, decision 13: the five facts say what was done. Agreed is a separate mark (part-list.tsx). */
-export const stageSteps = ['sketched', 'drawn', 'tested', 'building', 'built'] as const;
-const steps = stageSteps;
-/** Five rising steps, 16 px high, filled from the ramp: a part further along shows more of it. A step that does
- *  not hold is dim; a step skipped on the way to a later one stays a hollow outline. */
-export function StageMark({ facts }: { facts?: PartStage }) {
-  shared();
-  const label = facts ? steps.map((s) => s + (facts[s] ? ' yes' : ' no')).join(', ') : 'Part stages unavailable';
-  const ref = useRef<SVGSVGElement>(null),
-    was = useRef(facts);
-  useLayoutEffect(() => {
-    const before = was.current;
-    was.current = facts;
-    const bars = ref.current?.querySelectorAll('rect');
-    if (!before || !facts || !bars) return;
-    // A step that begins to hold lands on the spring. Tested and Built each share the upward burst.
-    const scene = new Scene();
-    steps.forEach((s, i) => {
-      if (facts[s] && !before[s])
-        scene.a(bars[i], [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { ms: duration('--t-card'), curve: curve().spring });
-    });
-    const reached = facts.built && !before.built ? bars[4] : facts.tested && !before.tested ? bars[2] : undefined;
-    if (reached) sparksAt(reached, { n: 14, speed: 140, dir: -Math.PI / 2, arc: 2.6, g: 120 });
-    return () => scene.stop();
-  }, [facts?.sketched, facts?.drawn, facts?.tested, facts?.building, facts?.built]);
-  const last = facts ? steps.findLastIndex((s) => facts[s]) : -1;
-  return (
-    <svg ref={ref} class="stage-mark" width="28" height="16" viewBox="0 0 28 16" role="img" aria-label={label}>
-      <title>{label}</title>
-      {steps.map((s, i) => {
-        const h = 4 + i * 3,
-          x = i * 6;
-        return !facts?.[s] && i < last ? (
-          <rect key={s} class="skipped" x={x + 0.5} y={16 - h + 0.5} width="3" height={h - 1} rx=".8" />
-        ) : (
-          <rect key={s} class={facts?.[s] ? 'holds' : undefined} x={x} y={16 - h} width="4" height={h} rx="1" />
-        );
-      })}
-    </svg>
-  );
-}
-
-/** Each stage keeps its fact in its accessible name at every pane width. */
-export function StageLine({ facts, selected = facts.current, open }: { facts: StageFacts; selected?: ProjectStage; open: (stage: ProjectStage) => void }) {
-  const labels = {
-    // Decision 13: Vision counts the lines written, not lines the person took.
-    vision: (facts.vision_lines_written ?? 0) + ' of 4 lines written',
-    plan: facts.tested_parts + ' of ' + facts.total_parts + (facts.total_parts === 1 ? ' part tested' : ' parts tested'),
-    build: facts.building_packages + ' building, ' + facts.returned_packages + ' returned',
-  };
-  return (
-    <nav class="stage-line" aria-label="Project stages">
-      {(['vision', 'plan', 'build'] as const).map((stage) => {
-        const name = stage[0]!.toUpperCase() + stage.slice(1);
-        const description = name + ' ' + labels[stage];
-        return <button key={stage} title={description} aria-label={description} aria-current={selected === stage ? 'step' : undefined} onClick={() => open(stage)}>
-          <b>{name}</b>
-          <span>{labels[stage]}</span>
-        </button>;
-      })}
-    </nav>
   );
 }

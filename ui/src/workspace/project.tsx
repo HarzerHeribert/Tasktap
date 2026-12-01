@@ -15,7 +15,7 @@ import { ProjectRecordView } from './project-record.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
 import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
 import { selection, selectBoard } from './board-selection.ts';
-import { StageLine } from '../drawings/index.tsx';
+import { ProjectFacts } from './project-facts.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
 import './vision-build.css';
@@ -112,7 +112,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       const row = key ? root?.querySelector('[data-element="' + CSS.escape(key) + '"]') : null;
       // A package line gives the caret back to the line it was opened from.
       ((field && row?.querySelector<HTMLElement>('[aria-label="Edit ' + CSS.escape(field) + '"]')) || node || row?.querySelector<HTMLElement>('.plan-line,button') ||
-        root?.querySelector<HTMLElement>('.path-up,.stage-line button'))?.focus({preventScroll:true});
+        root?.querySelector<HTMLElement>('.path-up,.project-facts button'))?.focus({preventScroll:true});
     }
   }, [editing?.key, editing?.body.kind, editing?.field, !!editing]);
   const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); if (!entry.key) choose(''); edit(entry); };
@@ -494,11 +494,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     <h1 aria-label={name}><button onClick={back} title={projectName}>{projectName}</button><span aria-hidden="true">›</span><span class="path-name" title={name}>{name}</span></h1>
     <button class="path-up" onClick={leave}><kbd>esc</kbd>{parent}</button></header>;
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
-  // An empty project asks what it is for: that question is the Vision stage.
-  const firstVision = !reader.review && !onBoard && !parts.length && !purpose;
   const stageHead = atRoot && <header class="stage-head">
     <h1 class="sr">{projectName}</h1>
-    {stages.facts && <StageLine facts={stages.facts} selected={firstVision ? 'vision' : stage} open={s => to(s === 'plan' ? undefined : s)} />}
+    {page && <ProjectFacts page={page} building={stage === 'build'} openBuild={() => to('build')}/>}
     {(!!parts.length || page.record_version) && <nav class="plan-view-switch" aria-label="Plan view">
       {!!parts.length && <>{[false,true].map(asList => <button type="button" key={String(asList)}
         aria-pressed={stage === 'plan' && list === asList} onClick={() => { showList(asList); to(); }}>{asList ? 'List' : 'Board'}</button>)}</>}
@@ -531,7 +529,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
   }}>{stageHead}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
-    {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
+    {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read the parts again</button></Failed>}
     {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
     {stage === 'vision' ? <section aria-label="Vision">
@@ -550,7 +548,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     </> : single && !['part','package'].includes(single.body.kind) ? <>
       {path(single.name)}
       {row(single)}
-    </> : part ? <Part key={part.key || 'new'} stage={part.key ? stages.facts?.parts[part.key] : undefined}
+    </> : part ? <Part key={part.key || 'new'}
       editing={editing} change={editExisting}
       changePin={pin => {
         const entry = entryOf(pin);
@@ -578,7 +576,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {!onBoard && !purpose && <ProjectStart page={page}/>}
       {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}
         selected={selected} select={select} row={row} newWrite={newWrite} toBoard={() => { showList(false); to(); }}/>}
-      {onBoard && (!list || !parts.length) && <ProjectBoard stages={stages.facts?.parts} key={project} page={page} openPart={to}
+      {onBoard && (!list || !parts.length) && <ProjectBoard key={project} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':undefined}>

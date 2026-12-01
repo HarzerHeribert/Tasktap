@@ -1,6 +1,6 @@
 import { Difference } from './delivery.tsx';
 import { LiveMarks } from './live-work.tsx';
-import { Done, Failed, Loading } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: the preview and the Project page read the same asset. “Realignment”: a picture an agent
 // shows holds at once on its element with the agent's mark. Its numbered points are the agent's annotations; the
 // person may settle one as a decision or change the drawing view, and nothing waits for either.
@@ -446,7 +446,6 @@ export function Picture({
           {classify && onPart && <MenuChip name="Drawing view" value={view}
             options={Object.entries(viewNames).map(([value, label]) => ({value, label}))}
             choose={v => void moveTo(v as DrawingView)}/>}
-          {onPart && owner?.agreement === 'agreed' && <Done celebrate={false}>Agreed</Done>}
         </div>
       )}
       {failure && <Failed>{failure}</Failed>}

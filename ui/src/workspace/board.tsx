@@ -1166,7 +1166,9 @@ export function ProjectBoard(props: Props) {
       return t ? <TitleFace entry={t} fresh={fresh(i.key)} selected={chosen && selected.length === 1} back={() => backToBadge(i.key)} /> : null;
     }
     const b = canvas!.boards.get(i.key)!;
-    const drawn = (b.drawing?.nodes ?? []).flatMap((n) => page.items.find((x) => x.element.key === n.key)?.element ?? []);
+    // The board is new, and carries its writer, by what it draws itself: a neighbouring part an architecture shows
+    // changes on its own canvas.
+    const drawn = (b.drawing?.nodes ?? []).filter((n) => n.role === 'entry').flatMap((n) => page.items.find((x) => x.element.key === n.key)?.element ?? []);
     const own = page.items.find((x) => x.element.key === i.key)?.element;
     const isNew = fresh(i.key) || drawn.some((x) => fresh(x.key));
     const author = writerOf(i) ?? own?.author ?? (drawn.find((x) => fresh(x.key)) ?? drawn.at(-1))?.author;

@@ -90,7 +90,8 @@ export function holderOf(page: PlanPage, scope: string, at: string): string | un
   const canvas = canvasOf(page, scope);
   if (!canvas) return;
   if (canvas.boards.some((b) => b.key === at)) return at;
-  const drawn = canvas.boards.find((b) => b.drawing?.nodes.some((n) => n.key === at));
+  // A neighbouring part an architecture draws keeps its entries on its own canvas.
+  const drawn = canvas.boards.find((b) => b.drawing?.nodes.some((n) => n.key === at && n.role !== 'neighbour'));
   if (drawn) return drawn.key;
   const item = boardOf(page, scope).find((i) => i.key === at);
   if (item?.part && canvas.boards.some((b) => b.key === item.part)) return item.part;
@@ -274,7 +275,7 @@ export function scopeOfKey(page: PlanPage | undefined | null, key: string): stri
   const item = page.board?.find((i) => i.key === key);
   if (item) return item.scope ?? '';
   for (const c of page.canvases ?? []) {
-    if (c.boards.some((b) => b.key === key || b.drawing?.nodes.some((n) => n.key === key))) return c.part;
+    if (c.boards.some((b) => b.key === key || b.drawing?.nodes.some((n) => n.key === key && n.role === 'entry'))) return c.part;
   }
   const point = key.startsWith('challenge/') ? page.challenges?.find((p) => 'challenge/' + p.id === key) : undefined;
   if (point && canvasOf(page, point.part)) return point.part;

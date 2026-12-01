@@ -516,7 +516,8 @@ export type BesideAt = { key?: string; part?: string | null };
 export function besideAt(project: string, terminal: string | undefined): BesideAt {
   if (!terminal) return {};
   const first = putsOf(project, terminal)?.parts[0];
-  if (first) return { key: first.keys[0], part: first.part };
+  // The newest entry in the part, past the part's own key, which a picture shown on the part writes too.
+  if (first) return { key: first.keys.find((k) => k !== first.part) ?? first.keys[0], part: first.part };
   const s = agentIn(terminal);
   return { part: s ? lastPart(project, s.id) : undefined };
 }

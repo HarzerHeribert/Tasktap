@@ -571,9 +571,13 @@ export type ChallengePoint = {
 /**
  * “Challenge and roles”. Who supplied the current resolution.
  */
-resolved_by?: PlanAuthor, id: PointId, run: ThoughtId, part: string, at: string, kind: ChallengeKind, words: string, agent: string, resolution: ChallengeState, };
+resolved_by?: PlanAuthor, id: PointId, run: ThoughtId, part: string, at: string, kind: ChallengeKind, words: string, agent: string,
+/**
+ * The evidence of the point. The sentence says it, the detail proves it.
+ */
+detail?: string, resolution: ChallengeState, };
 
-export type ChallengeReport = { "do": "raise", at: string, kind: ChallengeKind, words: string, } | { "do": "finish" } | { "do": "finding", holds: boolean, words: string, };
+export type ChallengeReport = { "do": "raise", at: string, kind: ChallengeKind, words: string, detail?: string, } | { "do": "finish" } | { "do": "finding", holds: boolean, words: string, };
 
 export type ChallengeState = { "state": "open" } | { "state": "answered", words: string, } | { "state": "aside", reason: string, } | { "state": "tried", holds: boolean, finding: string, };
 
@@ -1707,7 +1711,7 @@ export type PlanPicture = { view?: DrawingView, file: string, sentence: string, 
  */
 export type PlanUsage = { run?: RunUsage, agent: string, plan: string, unit: string, used: number, limit: number | null, resets: Time | null, };
 
-export type PointAction = { "do": "start", part: string, } | { "do": "answer", point: PointId, words: string, } | { "do": "aside", point: PointId, reason: string, } | { "do": "try", point: PointId, } | { "do": "revise", point: PointId, expected: ChallengeState, resolution: ChallengeState, };
+export type PointAction = { "do": "start", part: string, } | { "do": "raise", at: string, kind: ChallengeKind, words: string, detail?: string, } | { "do": "detail", point: PointId, detail: string | null, } | { "do": "answer", point: PointId, words: string, } | { "do": "aside", point: PointId, reason: string, } | { "do": "try", point: PointId, } | { "do": "revise", point: PointId, expected: ChallengeState, resolution: ChallengeState, };
 
 /**
  * A UUID v7 in text, minted by whoever creates the record.

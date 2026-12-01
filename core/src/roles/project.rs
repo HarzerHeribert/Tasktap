@@ -16,7 +16,7 @@ use tasktap_proto::{
 pub const HELP: &str = "Usage:
   tasktap project where
   tasktap project read [--at <part or pin>]
-  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence>
+  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]
   tasktap project challenge finish
   tasktap project challenge finding <holds|fails> --says <observation>
   tasktap project purpose --says <sentence>
@@ -26,6 +26,7 @@ pub const HELP: &str = "Usage:
   tasktap project state <name> --at <part> --says <sentence>
   tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
   tasktap project change <element> --says <sentence>
+  tasktap project change <point> --detail <text> | --detail-file <path>
   tasktap project decide --at <element> <sentence>
   tasktap project question --at <element> <question>
   tasktap project remove <element>
@@ -42,7 +43,7 @@ pub const HELP: &str = "Usage:
   tasktap project --as <agent> <command>
   tasktap project record [decisions]
   tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
-  tasktap project pin --file <path> --at <part or pin> --says <sentence>
+  tasktap project pin --file <path> --at <part or pin> --says <sentence>   A picture, a mock, a recording or a text file.
   tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project note --at <element> <sentence>
@@ -148,6 +149,23 @@ fn needed(flags: &mut Flags, name: &str, what: &str) -> Result<String, Fail> {
         .ok_or_else(|| Fail(USAGE, format!("{what} needs {name}.")))
 }
 
+/// The evidence of a point, given as words or as a file.
+fn detail(flags: &mut Flags) -> Result<Option<String>, Fail> {
+    match (flags.take("--detail"), flags.take("--detail-file")) {
+        (words, None) => Ok(words),
+        (None, Some(path)) => std::fs::read_to_string(&path).map(Some).map_err(|e| {
+            Fail(
+                FAILED,
+                format!("The detail file {path} cannot be read: {e}"),
+            )
+        }),
+        _ => Err(Fail(
+            USAGE,
+            "Give the detail as --detail <text> or --detail-file <path>, not both.".into(),
+        )),
+    }
+}
+
 fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     let mut flags = Flags::parse(args, &["--clear"])?;
     let words = std::mem::take(&mut flags.words);
@@ -236,6 +254,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             words: flags
                 .take("--says")
                 .ok_or_else(|| Fail(USAGE, "A challenge needs --says <sentence>.".into()))?,
+            detail: detail(&mut flags)?,
         }),
         ["point", place] => Command::Point(proto::ProjectPointer {
             place: (*place).into(),
@@ -251,11 +270,23 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "Code needs --at <element>.".into()))?,
         },
-        ["change", at] => Command::Change {
-            at: (*at).into(),
-            says: flags
-                .take("--says")
-                .ok_or_else(|| Fail(USAGE, "A change needs --says <sentence>.".into()))?,
+        ["change", at] => match detail(&mut flags)? {
+            Some(text) => Command::PointAction(proto::PointAction::Detail {
+                point: serde_json::from_value(at.strip_prefix("challenge/").unwrap_or(at).into())
+                    .map_err(|_| {
+                        Fail(
+                            USAGE,
+                            "Only a point has a detail. Use the point’s UUID from tasktap project read.".into(),
+                        )
+                    })?,
+                detail: Some(text),
+            }),
+            None => Command::Change {
+                at: (*at).into(),
+                says: flags
+                    .take("--says")
+                    .ok_or_else(|| Fail(USAGE, "A change needs --says <sentence>.".into()))?,
+            },
         },
         ["note" | "decide", sentence] => Command::Note {
             at: flags
@@ -599,8 +630,10 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
         Command::Purpose(_) | Command::Vision { .. } => (Writing, vec!["purpose".into()]),
         Command::Challenge(proto::ChallengeReport::Raise { at, .. }) => (Testing, vec![at.clone()]),
         Command::PointAction(proto::PointAction::Start { part }) => (Testing, vec![part.clone()]),
+        Command::PointAction(proto::PointAction::Raise { at, .. }) => (Testing, vec![at.clone()]),
         Command::PointAction(
             proto::PointAction::Answer { point, .. }
+            | proto::PointAction::Detail { point, .. }
             | proto::PointAction::Aside { point, .. }
             | proto::PointAction::Revise { point, .. }
             | proto::PointAction::Try { point },
@@ -619,7 +652,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
 }
 
 fn perform(
-    command: Command,
+    mut command: Command,
     outside_name: Option<String>,
     signal: &mut super::passing::Signal,
 ) -> Result<(), Fail> {
@@ -640,6 +673,26 @@ fn perform(
             "The Tasktap session already names its agent.".into(),
         ));
     }
+    let in_terminal =
+        std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
+    // Outside a Tasktap terminal no run is waiting for a return: the named
+    // agent raises its point straight into the plan.
+    if !in_terminal
+        && !super::returns::queued()
+        && let Command::Challenge(proto::ChallengeReport::Raise {
+            at,
+            kind,
+            words,
+            detail,
+        }) = command
+    {
+        command = Command::PointAction(proto::PointAction::Raise {
+            at,
+            kind,
+            words,
+            detail,
+        });
+    }
     match command {
         Command::Challenge(report) => {
             return super::returns::send(super::returns::Return::Challenge(report));
@@ -649,8 +702,6 @@ fn perform(
         }
         _ => {}
     }
-    let in_terminal =
-        std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
     let _bound = in_terminal.then(|| Bound::new(super::UNREACHABLE.into()));
     let mut client = if in_terminal {
         Some(super::session("project", vec![])?)
@@ -820,12 +871,12 @@ fn perform(
             );
         }
         Command::Remove(at) => {
-            return write(
-                &mut client,
-                PlanEdit::Remove {
-                    at: resolve(&at)?.key.clone(),
-                },
-            );
+            // A pin or a note on the board is listed by its key like an element.
+            let key = match plan.board_place(&at) {
+                Ok(item) if item.pin.is_some() => item.key.clone(),
+                _ => resolve(&at)?.key.clone(),
+            };
+            return write(&mut client, PlanEdit::Remove { at: key });
         }
         Command::Ready(at) => {
             let mut element = resolve(&at)?.clone();
@@ -848,6 +899,17 @@ fn perform(
                         part: resolve(&part)?.key.clone(),
                     }
                 }
+                Command::PointAction(proto::PointAction::Raise {
+                    at,
+                    kind,
+                    words,
+                    detail,
+                }) => proto::PointAction::Raise {
+                    at: resolve(&at)?.key.clone(),
+                    kind,
+                    words,
+                    detail,
+                },
                 Command::PointAction(a) => a,
                 Command::Reopen(point) => {
                     let expected = plan.point_resolution(point).map_err(failure)?;
@@ -868,7 +930,12 @@ fn perform(
                     },
                 )?;
             } else {
-                plan::locked(&root, |p| p.change_point(action, &author)).map_err(failure)?;
+                let raised =
+                    plan::locked(&root, |p| p.change_point(action, &author)).map_err(failure)?;
+                if let Some(point) = raised {
+                    println!("Raised the point {}.", point.uuid());
+                    return Ok(());
+                }
             }
             println!("Recorded the challenge action.");
         }

@@ -457,7 +457,7 @@ impl Plan {
                             if *holds { "Holds" } else { "Does not hold" }
                         ),
                     };
-                    lines.push(format!(
+                    let mut line = format!(
                         "{part} — {} raised {} at {}: {} — {outcome} ({})",
                         point.agent,
                         match point.kind {
@@ -469,7 +469,12 @@ impl Plan {
                         point.at,
                         point.words,
                         point.id.uuid()
-                    ));
+                    );
+                    for detail in point.detail.iter().flat_map(|d| d.trim_end().lines()) {
+                        line.push_str("\n  ");
+                        line.push_str(detail);
+                    }
+                    lines.push(line);
                 }
             }
         }
@@ -503,6 +508,9 @@ impl Plan {
                 continue;
             }
             let (action, detail) = match &point.resolution {
+                _ if old.is_some_and(|o| o.resolution == point.resolution) => {
+                    ("changed the detail of", None)
+                }
                 ChallengeState::Open if old.is_some() => ("reopened", None),
                 ChallengeState::Open => ("raised", None),
                 ChallengeState::Answered { words } => ("answered", Some(words)),
@@ -606,6 +614,15 @@ fn correct_point(
     Ok(())
 }
 
+/// The evidence of a point: any text up to a page, or nothing.
+fn evidence(detail: Option<String>) -> Result<Option<String>, Error> {
+    match detail {
+        Some(text) if text.len() > MAX_TEXT => Err(invalid("The detail is too long.")),
+        Some(text) if !text.trim().is_empty() => Ok(Some(text)),
+        _ => Ok(None),
+    }
+}
+
 fn words(field: &str, s: &str) -> Result<String, Error> {
     let s = nonblank(field, s)?;
     if s.len() > MAX_LINE {
@@ -620,6 +637,24 @@ impl Plan {
             PointAction::Start { part } => {
                 self.element(part)?;
                 return Ok(part.clone());
+            }
+            PointAction::Raise { at, .. } => return self.raised_part(at),
+            PointAction::Detail { point, .. } => {
+                let found = self
+                    .challenges
+                    .points()
+                    .find(|p| p.id == *point)
+                    .ok_or_else(|| invalid("The challenge point is missing."))?;
+                if let PlanAuthor::Agent { agent } = who
+                    && found.agent != *agent
+                    && self.challenges.drawers.get(&found.part) != Some(agent)
+                {
+                    return Err(Error::new(
+                        Code::Denied,
+                        "Only the agent that raised this point or drew its part can change its detail.",
+                    ));
+                }
+                return Ok(found.part.clone());
             }
             PointAction::Answer { point, .. }
             | PointAction::Aside { point, .. }
@@ -642,9 +677,65 @@ impl Plan {
         }
         Ok(part.clone())
     }
-    pub(crate) fn change_point(&self, action: PointAction, who: &PlanAuthor) -> Result<(), Error> {
+    /// The part a point at this element belongs to: the element itself when
+    /// it is a part, otherwise the part it is attached to.
+    fn raised_part(&self, at: &str) -> Result<String, Error> {
+        let element = self.element(at)?;
+        match (&element.body, parent(&element.body)) {
+            (ElementBody::Part, _) => Ok(element.key.clone()),
+            (_, Some(part)) => Ok(part.into()),
+            _ => Err(invalid("Choose an element of a part.")),
+        }
+    }
+    /// Raise a point outside a challenge run. Nothing here counts as a
+    /// reading: only a finished independent reading makes a part Tested.
+    pub(crate) fn change_point(
+        &self,
+        action: PointAction,
+        who: &PlanAuthor,
+    ) -> Result<Option<PointId>, Error> {
         let part = self.action_part(&action, who)?;
+        let mut raised = None;
         self.update_review(&part, record::actor(who), |r| match action {
+            PointAction::Raise {
+                at,
+                kind,
+                words: line,
+                detail,
+            } => {
+                let line = words("challenge", &line)?;
+                let detail = evidence(detail)?;
+                let id = match r.points.iter().find(|p| {
+                    p.at == at
+                        && p.kind == kind
+                        && p.words == line
+                        && p.resolution == ChallengeState::Open
+                }) {
+                    Some(same) => same.id,
+                    None => {
+                        let id = PointId::mint();
+                        r.points.push(ChallengePoint {
+                            resolved_by: None,
+                            id,
+                            run: ThoughtId::mint(),
+                            part: part.clone(),
+                            at,
+                            kind,
+                            words: line,
+                            agent: record::actor(who).into(),
+                            detail,
+                            resolution: ChallengeState::Open,
+                        });
+                        id
+                    }
+                };
+                raised = Some(id);
+                Ok(())
+            }
+            PointAction::Detail { point, detail } => {
+                point_mut(r, point)?.detail = evidence(detail)?;
+                Ok(())
+            }
             PointAction::Answer {
                 point,
                 words: answer,
@@ -668,7 +759,8 @@ impl Plan {
                 resolution,
             } => correct_point(r, point, expected, resolution),
             _ => Err(invalid("Start the worker in a Tasktap project terminal.")),
-        })
+        })?;
+        Ok(raised)
     }
 }
 
@@ -798,7 +890,7 @@ fn prepare(
         }
         let delta = lines.join("\n\n");
         format!(
-            "Challenge {name}\n\nRead only these changed entries of {part}. Mark each specific gap, contradiction, assumption or unclear point with tasktap project challenge <kind> --at <key> --says \"sentence\". Use the part key for a removed entry. Finish with tasktap project challenge finish, including when nothing is open. Leave the project code alone.\n\n{delta}"
+            "Challenge {name}\n\nRead only these changed entries of {part}. Mark each specific gap, contradiction, assumption or unclear point with tasktap project challenge <kind> --at <key> --says \"sentence\" and the evidence as --detail \"text\". Use the part key for a removed entry. Finish with tasktap project challenge finish, including when nothing is open. Leave the project code alone.\n\n{delta}"
         )
     };
     fs::create_dir_all(cwd.parent().unwrap()).map_err(files::write_err)?;
@@ -942,17 +1034,46 @@ pub(crate) fn finished(core: &mut Core, change: &Change) {
 
 pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Error> {
     let session = crate::plan_runs::session(cx)?;
-    let id = session
-        .thought_id
-        .ok_or_else(|| invalid("Report from the challenge session."))?;
-    let job = effects::read(cx.core, |tx| {
-        if !still_running(tx, id)? {
-            return Ok(None);
-        }
-        tx.challenge_job(id)
-    })?
-    .filter(|j| j.agent == session.agent && j.project == session.project_id)
-    .ok_or_else(|| invalid("Raise points from the assigned challenge terminal."))?;
+    let job = match session.thought_id {
+        Some(id) => effects::read(cx.core, |tx| {
+            if !still_running(tx, id)? {
+                return Ok(None);
+            }
+            tx.challenge_job(id)
+        })?,
+        None => None,
+    }
+    .filter(|j| j.agent == session.agent && j.project == session.project_id);
+    let Some(job) = job else {
+        // Any other session raises a point of its own. Finishing a reading
+        // and recording a trial finding stay with the assigned run.
+        let ChallengeReport::Raise {
+            at,
+            kind,
+            words,
+            detail,
+        } = report
+        else {
+            return Err(invalid("Report from the assigned challenge terminal."));
+        };
+        let p = project(cx, None)?;
+        let who = author(cx)?;
+        locked(Path::new(&p.folder), |plan| {
+            let at = resolve(&plan.elements(), &at)?.key.clone();
+            plan.change_point(
+                PointAction::Raise {
+                    at,
+                    kind,
+                    words,
+                    detail,
+                },
+                &who,
+            )
+        })?;
+        cx.core.plans.signal(p.id);
+        return Ok(Empty {});
+    };
+    let id = job.id;
     let p = project(cx, None)?;
     let finishing = matches!(report, ChallengeReport::Finish);
     let read_back = locked(Path::new(&p.folder), |plan| {
@@ -970,10 +1091,12 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
                         at,
                         kind,
                         words: line,
+                        detail,
                     },
                     None,
                 ) => {
                     let line = words("challenge", &line)?;
+                    let detail = evidence(detail)?;
                     if reading.reviewed == Some(job.id) {
                         return Err(invalid("This reading has finished."));
                     }
@@ -997,6 +1120,7 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
                             kind,
                             words: line,
                             agent: job.agent.clone(),
+                            detail,
                             resolution: ChallengeState::Open,
                         });
                     }
@@ -1311,6 +1435,7 @@ fn a_challenge_change_counts_the_open_points_on_its_part() {
                 kind: ChallengeKind::Gap,
                 words: "Which hour?".into(),
                 agent: "fixture".into(),
+                detail: None,
                 resolution: ChallengeState::Open,
             });
         }
@@ -1335,6 +1460,7 @@ fn a_corrected_challenge_refuses_the_stale_answer_and_can_reopen() {
             kind: ChallengeKind::Unclear,
             words: "How?".into(),
             agent: "codex".into(),
+            detail: None,
             resolution: old.clone(),
         }],
         ..Default::default()

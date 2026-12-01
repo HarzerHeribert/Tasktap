@@ -562,6 +562,66 @@ fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
     );
 }
 
+#[test]
+fn an_ordinary_session_raises_a_point_with_its_evidence_and_no_reading_finishes() {
+    let mut s = Scene::new("tt-session-point");
+    let folder = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Clock\nKey: part/clock\n\nShow the hours.\n",
+    )
+    .unwrap();
+    let (_, session, _agent) = s.launch("Look at the clock");
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap()
+        .token;
+    let run = |args: &[&str]| {
+        Command::new(EXE)
+            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&token).unwrap().as_str().unwrap(),
+            )
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let raised = run(&[
+        "project",
+        "challenge",
+        "gap",
+        "--at",
+        "part/clock",
+        "--says",
+        "The clock has no hour for noon.",
+        "--detail",
+        "Seen in clock.rs:12.",
+    ]);
+    assert!(
+        raised.status.success(),
+        "{}",
+        String::from_utf8_lossy(&raised.stderr)
+    );
+    let finish = run(&["project", "challenge", "finish"]);
+    assert!(!finish.status.success());
+    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    let [point] = page.challenges.as_slice() else {
+        panic!("one point expected")
+    };
+    assert_eq!(point.detail.as_deref(), Some("Seen in clock.rs:12."));
+    assert_eq!(point.at, "part/clock");
+}
+
 #[cfg(unix)]
 fn adapter_start_prompt(agent: &str) -> String {
     use std::os::unix::fs::PermissionsExt;

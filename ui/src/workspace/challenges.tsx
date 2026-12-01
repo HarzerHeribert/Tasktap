@@ -34,6 +34,11 @@ function RunProgress({started,label,typical,stop,session}:{started:number;label:
   </div>;
 }
 
+// A file path, a file:line reference or an address moves to the next line whole; the browser would break it after a slash.
+const whole = /[\/\\]|:\d+$|\w\.\w/;
+function Evidence({ text }: { text: string }) {
+  return <>{text.split(/(\s+)/).map((word, i) => whole.test(word) ? <span class="evidence-whole" key={i}>{word}</span> : word)}</>;
+}
 const kinds = { gap:'Gap', assumption:'Assumption', contradiction:'Contradiction', unclear:'Unclear' };
 function resolution(point: ChallengePoint) {
   const value = point.resolution;
@@ -128,6 +133,10 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
           <Who author={{kind:'agent',agent:point.agent}} fresh={!!newWrite?.('challenge/' + point.id)}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>
           <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button><span class="entry-end"><DeliveryRings page={page} at={'challenge/' + point.id}/></span>
+          {expanded && point.detail && (
+            // Join: replace with EntryDetail from board-pin.tsx
+            <div class="challenge-evidence" role="region" tabIndex={0} aria-label={'Detail of ' + point.words}><Evidence text={point.detail}/></div>
+          )}
         </div>
         <div class="challenge-reply" data-open={!settled || undefined}>
           {answerer && <Who author={answerer}/>}

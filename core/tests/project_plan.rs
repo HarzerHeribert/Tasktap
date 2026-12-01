@@ -2284,3 +2284,248 @@ fn passing_work_is_visible_to_late_windows_without_changing_plan_or_record() {
     assert_eq!(after.record_version, initial.record_version);
     assert_eq!(bytes(&b.root.join(".tasktap/project")), before);
 }
+
+fn outside(b: &Bench, agent: &str, args: &[&str]) -> Output {
+    let mut all = vec!["--as", agent];
+    all.extend_from_slice(args);
+    cli(&b.root, &all)
+}
+fn latest_record(b: &Bench) -> ProjectRecord {
+    serde_json::from_str(stdout(cli(&b.root, &["record"])).lines().next().unwrap()).unwrap()
+}
+fn point_detail(point: &ChallengePoint) -> Option<String> {
+    point.detail.clone()
+}
+
+#[test]
+fn an_outside_agent_raises_a_point_and_only_the_drawer_answers_it() {
+    let mut b = Bench::new();
+    stdout(outside(
+        &b,
+        "claude",
+        &[
+            "challenge",
+            "assumption",
+            "--at",
+            "Core",
+            "--says",
+            "The socket is always there.",
+        ],
+    ));
+    let page = b.read();
+    let [point] = page.challenges.as_slice() else {
+        panic!("one point expected")
+    };
+    assert_eq!(point.agent, "claude");
+    assert_eq!(point.part, "part/core");
+    assert_eq!(point.at, "part/core");
+    assert_eq!(point.resolution, ChallengeState::Open);
+    let id = point.id.uuid().to_string();
+    let refused = outside(
+        &b,
+        "claude",
+        &[
+            "challenge",
+            "answer",
+            &id,
+            "--says",
+            "Answered by the raiser.",
+        ],
+    );
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("Only the agent that drew this part"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    let missing = outside(
+        &b,
+        "claude",
+        &[
+            "challenge",
+            "gap",
+            "--at",
+            "No such element",
+            "--says",
+            "Nothing.",
+        ],
+    );
+    assert!(!missing.status.success());
+    assert_eq!(b.read().challenges.len(), 1);
+}
+
+#[test]
+fn a_point_keeps_its_evidence_through_read_change_and_take_back() {
+    let mut b = Bench::new();
+    fs::write(b.root.join("evidence.md"), "Line one.\nLine two.\n").unwrap();
+    stdout(outside(
+        &b,
+        "claude",
+        &[
+            "challenge",
+            "gap",
+            "--at",
+            "Core",
+            "--says",
+            "The comment scan misses block comments.",
+            "--detail-file",
+            "evidence.md",
+        ],
+    ));
+    let raised = latest_record(&b);
+    let page = b.read();
+    let point = &page.challenges[0];
+    assert_eq!(
+        point_detail(point).as_deref(),
+        Some("Line one.\nLine two.\n")
+    );
+    let id = point.id.uuid().to_string();
+    let words = stdout(cli(&b.root, &["read", "--at", "Core"]));
+    let sentence = words
+        .find("The comment scan misses block comments.")
+        .unwrap();
+    assert!(words[sentence..].contains("Line two."), "{words}");
+    stdout(outside(
+        &b,
+        "claude",
+        &[
+            "change",
+            &id,
+            "--detail",
+            "Block comments start with a slash and a star.",
+        ],
+    ));
+    let changed = latest_record(&b);
+    assert_ne!(changed.id, raised.id);
+    assert_eq!(
+        point_detail(&b.read().challenges[0]).as_deref(),
+        Some("Block comments start with a slash and a star.")
+    );
+    stdout(cli(&b.root, &["take-back", &changed.id]));
+    assert_eq!(
+        point_detail(&b.read().challenges[0]).as_deref(),
+        Some("Line one.\nLine two.\n")
+    );
+    stdout(cli(&b.root, &["take-back", &raised.id]));
+    assert!(b.read().challenges.is_empty());
+}
+
+#[test]
+fn a_pinned_text_file_keeps_its_words_and_other_kinds_name_what_is_accepted() {
+    let b = Bench::new();
+    fs::write(b.root.join("backlog.md"), "# Findings\n\nNine of them.\n").unwrap();
+    fs::write(b.root.join("tool.bin"), [0u8, 159, 146, 150]).unwrap();
+    let key = stdout(cli(
+        &b.root,
+        &[
+            "pin",
+            "--file",
+            "backlog.md",
+            "--at",
+            "Core",
+            "--says",
+            "The backlog of the scan.",
+        ],
+    ));
+    let path = b
+        .root
+        .join(".tasktap/project/board/pins")
+        .join(format!("{}.json", key.trim().strip_prefix("pin/").unwrap()));
+    let pin: BoardPin = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        pin.body,
+        PinBody::Note {
+            words: "# Findings\n\nNine of them.\n".into()
+        }
+    );
+    let refused = cli(
+        &b.root,
+        &[
+            "pin",
+            "--file",
+            "tool.bin",
+            "--at",
+            "Core",
+            "--says",
+            "Unreadable.",
+        ],
+    );
+    assert!(!refused.status.success());
+    let words = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(
+        words.contains("image")
+            && words.contains("mock")
+            && words.contains("recording")
+            && words.contains("text"),
+        "{words}"
+    );
+}
+
+#[test]
+fn remove_takes_away_a_pin_and_a_note_that_read_lists() {
+    let mut b = Bench::new();
+    let key = stdout(cli(
+        &b.root,
+        &[
+            "pin",
+            "--text",
+            "Detail of the note",
+            "--at",
+            "Core",
+            "--says",
+            "A note.",
+        ],
+    ))
+    .trim()
+    .to_owned();
+    let file = b
+        .root
+        .join(".tasktap/project/board/pins")
+        .join(format!("{}.json", key.strip_prefix("pin/").unwrap()));
+    assert!(file.is_file());
+    assert!(stdout(cli(&b.root, &["read"])).contains(&key));
+    stdout(cli(&b.root, &["remove", &key]));
+    assert!(!file.exists());
+    assert!(!b.read().board.iter().any(|i| i.key == key));
+    assert!(!stdout(cli(&b.root, &["read"])).contains(&key));
+    let removed = latest_record(&b);
+    assert_eq!(removed.action, "removed");
+    stdout(cli(&b.root, &["take-back", &removed.id]));
+    assert!(file.is_file());
+    assert!(b.read().board.iter().any(|i| i.key == key));
+}
+
+#[test]
+fn a_creation_can_be_taken_back_after_its_later_changes_were_taken_back() {
+    let mut b = Bench::new();
+    let key = stdout(cli(
+        &b.root,
+        &["pin", "--text", "Words", "--at", "Core", "--says", "A pin."],
+    ))
+    .trim()
+    .to_owned();
+    let created = latest_record(&b);
+    let page = b.read();
+    let mut moved = page.board.iter().find(|i| i.key == key).unwrap().clone();
+    moved.x += 400;
+    moved.part = None;
+    ok::<call::BoardWrite>(
+        &mut b.device,
+        &EditBoard {
+            action: None,
+            restore_order: None,
+            plan: None,
+            project_id: b.id,
+            if_rev: page.rev,
+            put: vec![moved],
+            remove: vec![],
+        },
+    );
+    let move_record = latest_record(&b);
+    assert_ne!(move_record.id, created.id);
+    let refused = cli(&b.root, &["take-back", &created.id]);
+    assert!(!refused.status.success(), "a live move protects the pin");
+    stdout(cli(&b.root, &["take-back", &move_record.id]));
+    stdout(cli(&b.root, &["take-back", &created.id]));
+    assert!(!b.read().board.iter().any(|i| i.key == key));
+}

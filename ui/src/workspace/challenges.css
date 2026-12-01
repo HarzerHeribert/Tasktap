@@ -12,6 +12,11 @@
 .challenge-words,.challenge-result {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;min-height:var(--ctl-h)}
 .challenge-detail {padding:var(--sp3) 0 var(--sp4);overflow-wrap:anywhere}
 .challenge-detail p {margin:var(--sp1) 0 var(--sp2)}
+/* A point's evidence stands under its sentence while the row is selected, and scrolls inside itself. A path or an
+   address moves to the next line whole, never breaking in the middle; one longer than the block scrolls the block sideways. */
+.challenge-evidence {max-width:440px;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:normal;word-break:normal;color:var(--fg);font:var(--f-text);grid-column:2;margin:var(--sp2) 0 var(--sp1)}
+.evidence-whole {white-space:nowrap}
+.challenge-evidence:focus-visible {outline:1.5px solid var(--accent);outline-offset:2px}
 .challenge-detail textarea {width:100%;background:transparent;color:var(--fg);border:0;border-bottom:1px solid var(--line);font:var(--f-text)}
 .challenge-run {min-height:var(--row-h)}
 @container (max-width:420px) {
@@ -49,3 +54,6 @@
 /* The first line is the kind when it fits and the point's words in a narrow pane. */
 .challenge-says:has(.delivery-ring) :is(.challenge-kind,.challenge-words){align-self:start;align-content:start}
 .challenge-says>.entry-end{grid-column:3;grid-row:1;align-self:start}
+@container (max-width:420px){
+  .challenge-says .thread-who{grid-row:1}
+}

@@ -1082,6 +1082,10 @@ pub struct ChallengePoint {
     pub kind: ChallengeKind,
     pub words: String,
     pub agent: String,
+    /// The evidence of the point. The sentence says it, the detail proves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub detail: Option<String>,
     pub resolution: ChallengeState,
 }
 
@@ -1109,6 +1113,9 @@ pub enum ChallengeReport {
         at: String,
         kind: ChallengeKind,
         words: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        detail: Option<String>,
     },
     Finish,
     Finding {

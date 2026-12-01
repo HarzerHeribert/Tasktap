@@ -14,7 +14,9 @@ import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
 import { ui, open, openPad, focusSession } from './model.ts';
 import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
-import { selection, selectBoard } from './board-selection.ts';
+import { enterCanvas, selection, selectBoard } from './board-selection.ts';
+import { choosePartMode, partMode } from './part-canvas.ts';
+import { PartViewSwitch } from './part-canvas.tsx';
 import { StageLine } from '../drawings/index.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
@@ -190,11 +192,16 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const showLook = !destination && reader.review === 'look';
   // A part the person adds opens as its own page, its name and sentence written where they will stand.
   const freshPart = editing && !editing.key && editing.body.kind === 'part' ? editing : undefined;
-  const part: PlanElement | undefined = reader.boardPoint ? undefined : get(pointedPart || '') ??
+  // “Same page”: a point on the board of a part's canvas keeps that part open.
+  const part: PlanElement | undefined = reader.boardPoint && reader.review !== pointedPart ? undefined : get(pointedPart || '') ??
     (freshPart && { key: '', name: freshPart.name, text: freshPart.text, body: freshPart.body, pictures: [] });
   const stage = reader.review === 'vision' || reader.review === 'build' ? reader.review : 'plan';
   const live = useLivePlaces(project, page);
-  const boardKeys = !reader.review && !list ? selection(project) : [];
+  // “Same page”, 3.3: a part opens as its canvas, or as its List when the person chose it or nothing is drawn there. A
+  // selection belongs to the canvas it was made on.
+  const canvasView = !!part?.key && pointed?.key === part.key && challenge !== part.key && partMode(project, page, part.key) === 'canvas';
+  enterCanvas(project, part?.key ?? '');
+  const boardKeys = (!reader.review && !list) || canvasView ? selection(project) : [];
   const picture = reader.review?.startsWith('picture/') ? reader.review.slice('picture/'.length) : undefined;
   const entry = editing?.key || selected || picture || (pointed && pointed.body.kind !== 'part' ? pointed.key : '');
   const keys = entry ? [entry] : boardKeys;
@@ -219,6 +226,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       part!.key, ...elements.filter((e) => onPart(e, part!.key, page.items)).map((e) => e.key),
       ...(page.challenges ?? []).filter(p => p.part === part!.key).map(p => 'challenge/' + p.id),
       ...boardOf(page).filter((i) => i.part === part!.key).map((i) => i.key),
+      ...boardOf(page, part!.key).map((i) => i.key),
     ];
     const writes = reader.acknowledge(keys);
     setVisit((was) => {
@@ -490,9 +498,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const onBoard = !part && !showLook && !reader.review && (!!purpose || parts.length > 0 || !!boardOf(page).length);
   const back = () => to();
   const projectName = records.projects.get(project)?.name ?? 'Project';
-  const path = (name:string, parent='Board', leave=back) => <header class="part-heading path-heading">
+  const path = (name:string, parent='Board', leave=back, view?: ComponentChildren) => <header class="part-heading path-heading">
     <h1 aria-label={name}><button onClick={back} title={projectName}>{projectName}</button><span aria-hidden="true">›</span><span class="path-name" title={name}>{name}</span></h1>
-    <button class="path-up" onClick={leave}><kbd>esc</kbd>{parent}</button></header>;
+    {view}<button class="path-up" onClick={leave}><kbd>esc</kbd>{parent}</button></header>;
+  const chooseView = (key: string) => (mode: 'canvas' | 'list') => { choosePartMode(project, key, mode); redraw(); };
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   // An empty project asks what it is for: that question is the Vision stage.
   const firstVision = !reader.review && !onBoard && !parts.length && !purpose;
@@ -526,11 +535,11 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   const details = reader.review === 'details';
   const single = reader.review && !details ? get(reader.review) : undefined;
-  return <LivePlaces.Provider value={live}><div ref={scroller} class={'project-page'+(onBoard&&!list?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  return <LivePlaces.Provider value={live}><div ref={scroller} class={'project-page'+((onBoard&&!list)||canvasView?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
-  }}>{stageHead}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
+  }}>{stageHead}{canvasView && path(part!.name, 'Board', back, <PartViewSwitch mode="canvas" choose={chooseView(part!.key)}/>)}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read stages again</button></Failed>}
     {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
@@ -550,7 +559,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     </> : single && !['part','package'].includes(single.body.kind) ? <>
       {path(single.name)}
       {row(single)}
-    </> : part ? <Part key={part.key || 'new'} stage={part.key ? stages.facts?.parts[part.key] : undefined}
+    </> : canvasView ? <ProjectBoard key={project + '\n' + part!.key} scope={part!.key} caption={part} stages={stages.facts?.parts} page={page} openPart={to}
+        addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} status={() => undefined} fresh={key => !!newWrite(key)} leave={back}/>
+    : part ? <Part key={part.key || 'new'} stage={part.key ? stages.facts?.parts[part.key] : undefined} view={part.key ? chooseView(part.key) : undefined}
       editing={editing} change={editExisting}
       changePin={pin => {
         const entry = entryOf(pin);

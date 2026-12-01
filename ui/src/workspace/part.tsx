@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
-import { PartMark } from './part-list.tsx';
 import { projectName, openPad } from './model.ts';
 import type { BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
 import { type ToolName } from '../drawings/index.tsx';
@@ -25,6 +24,9 @@ import { Section, FlowPicture, InsertPlace } from './part-sections.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
 import { cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
+import { canvasOf, entriesOf } from './part-canvas.ts';
+import { PartGroups, PartViewSwitch } from './part-canvas.tsx';
+import { showOnBoard } from './board-view.ts';
 
 const sections = {
   flow: 'step',
@@ -50,8 +52,10 @@ export function Part({
   challenge,
   openPackage,
   newWrite,
-  editingPackage, changePin, pinEditor,
+  editingPackage, changePin, pinEditor, view,
 }: {
+  /** “Same page”: the List of a part offers its Canvas. */
+  view?: (mode: 'canvas' | 'list') => void;
   editingPackage?: string; changePin: (pin: BoardItem) => void; pinEditor?: ComponentChildren;
   initialPackage?: string;
   stage?: PartStage;
@@ -154,6 +158,9 @@ export function Part({
   const questions = (at: string) => scoped.filter((e) => e.body.kind === 'question' && e.body.at === at);
   const packageName = packages.find(e => e.key === initialPackage)?.name;
   const targets = elements.filter((e) => (e.body.kind === 'part' || e.body.kind === 'purpose') && e.key !== part.key && boardOf(page).some((i) => i.key === e.key));
+  // “Same page”, 3.3: the List of a part with a canvas starts with the canvas's groups, one short row per board; the
+  // flow and the states stand there as boards, and their sections show only while an entry is written in them.
+  const canvas = part.key ? canvasOf(page, part.key) : undefined;
   return (
     <>
       <header class="part-heading path-heading">
@@ -163,9 +170,7 @@ export function Part({
           <button type="button" title={part.name || 'New part'} onClick={() => part.key && openPackage(part.key)}>{part.name || 'New part'}</button>
           {initialPackage && <><span aria-hidden="true">›</span><button title={packageName} onClick={() => openPackage(initialPackage)}>{packageName}</button></>}
         </h1>
-        {!fresh && <span class="part-marks">
-          <PartMark facts={stage}/>
-        </span>}
+        {view && !initialPackage && !challenge && <PartViewSwitch mode="list" choose={view}/>}
         <button class="path-up" type="button" onClick={initialPackage || challenge ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage || challenge ? 'Part' : 'Board'}</button>
       </header>
       <div class={'part-worktable' + (fresh ? ' fresh' : '')} ref={body}>
@@ -211,7 +216,10 @@ export function Part({
             <>
               <PartFace part={part} page={page} />
               <div class="part-purpose" data-hinted={hinted === 'select' || undefined}>{row(part, [])}</div>
+              {canvas && <PartGroups page={page} project={page.project_id} groups={canvas.groups} boards={canvas.boards} entries={entriesOf(page, part.key)}
+                docked={(b) => boardOf(page, part.key).filter((i) => i.part === b && !i.title).length} open={(key) => showOnBoard(page.project_id, key)}/>}
               {planTools.map(t => {
+                if (canvas && (t === 'flow' || t === 'states') && !adding(sections[t], part.key)) return null;
                 if (t === 'challenge') return <Challenges key={t} page={page} part={part} select={select} requested={false}
                   addPoint={() => useNote(part.key, part.key)} newWrite={newWrite}/>;
                 const entries = entriesFor(t);

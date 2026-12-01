@@ -640,3 +640,106 @@
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-effects=still], [data-effects=off]) :is(.board-thing[data-ring=glide]:not(:has(> .tool-place)), .dock-row[data-ring=glide]:not(:has(> .entry-open)), .dock-row[data-ring=glide] > .entry-open)::after { animation-delay: var(--t-card); animation-fill-mode: both; }
 }
+
+/* “Same page”, 3.3: the inside of a part is a canvas of this board. It has no tool tray; its boards stand in named
+   groups the window lays out, each board's name over a frame of what it holds; the part's sentence is its caption. */
+.board-worktable[data-scope] { grid-template-columns: minmax(0, 1fr); }
+.board-worktable[data-scope] > .project-board { grid-column: 1; }
+.board-page > .path-heading { padding: var(--sp3) var(--sp4) 0; box-sizing: border-box; }
+.path-heading > .part-view-switch { margin-left: auto; height: var(--ctl-h); padding: 0; }
+.canvas-caption { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: var(--sp3); width: max-content; max-width: 760px;
+  color: var(--fg); cursor: default; outline: none; border-radius: var(--r1); }
+.canvas-caption-sentence { font: var(--f-thought); }
+.canvas-caption[aria-pressed=true] .canvas-caption-sentence { text-decoration: underline 1px var(--sketch-violet); text-underline-offset: 6px; }
+.canvas-caption:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.canvas-group-label { position: absolute; display: flex; align-items: center; gap: var(--sp2); height: 28px; white-space: nowrap; }
+.canvas-group-label h2 { margin: 0; font: var(--f-label); color: var(--fg); }
+.canvas-group-count { font: var(--f-small); color: var(--fg3); }
+.canvas-key { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp2); border-radius: var(--r1); font: var(--f-small);
+  color: var(--fg); background: var(--entry-key); white-space: nowrap; cursor: default; }
+.canvas-key:hover { background: var(--fill-hover); }
+.canvas-key[aria-pressed=true] { background: var(--sel); color: var(--fg); }
+.board-thing.canvas-board { width: max-content; }
+.board-thing.canvas-board > .board-card,
+.board-thing.canvas-board.selected > .board-card,
+.board-thing.canvas-board > .board-card:focus-visible { background: none; border: 0; box-shadow: none; padding: 0; }
+.canvas-board-name { display: flex; align-items: center; gap: var(--sp1); min-height: 24px; padding: 0 0 var(--sp1) 0; font: var(--f-small); color: var(--fg2); white-space: nowrap; }
+.canvas-board-name > .mark-column { display: inline-flex; width: 16px; justify-content: center; }
+.canvas-board-name strong { font: var(--f-small); color: var(--fg2); }
+.canvas-new { font: var(--f-small); font-style: normal; color: var(--writer-new); }
+.canvas-badges { display: inline-flex; gap: var(--sp1); margin-left: auto; padding-left: var(--sp3); }
+.canvas-badge { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px 0 3px; border-radius: 10px; font: var(--f-num);
+  color: var(--fg2); background: var(--entry-key); cursor: default; }
+.canvas-badge svg { width: 14px; height: 14px; }
+.canvas-badge[data-kind=decision] { color: var(--tool-decision); }
+.canvas-badge[data-kind=point] { color: var(--tool-challenge); }
+.canvas-badge[data-kind=assumption] { color: var(--fg2); }
+.canvas-badge:hover, .canvas-badge[aria-expanded=true] { background: var(--fill-hover); }
+.entry-glyph-assumed { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.canvas-board-frame { box-sizing: border-box; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r3); overflow: hidden; }
+.board-thing.canvas-board.selected .canvas-board-frame,
+.board-thing.canvas-board > .board-card:focus-visible .canvas-board-frame { border-color: var(--sketch-violet); box-shadow: inset 0 0 0 1px var(--sketch-violet); }
+.board-thing.canvas-board[data-ring] .canvas-board-frame { border-color: var(--fg2); }
+.canvas-board-frame[data-kind=mock] { width: 300px; height: 190px; display: grid; place-items: center; }
+.canvas-board-frame[data-kind=mock] .face-art { margin: 0; width: 100%; height: 100%; display: grid; place-items: center; }
+.canvas-board-frame[data-kind=mock] .face-art img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.canvas-board-frame[data-kind=flow] { width: 600px; padding: var(--sp3); }
+.canvas-board-frame[data-kind=flow][data-playing] .flow-node[aria-pressed=true] { background: var(--sel); box-shadow: inset 0 0 0 1px var(--tool-flow); }
+.canvas-board-frame:is([data-kind=states],[data-kind=architecture]) { padding: var(--sp3); max-width: 680px; }
+.canvas-board-frame[data-kind=proof] { width: 420px; display: grid; gap: var(--sp2); padding: var(--sp3) var(--sp4); }
+.canvas-proof-sentence { margin: 0; font: var(--f-text); color: var(--fg2); }
+.canvas-proof-run { display: flex; align-items: center; gap: var(--sp3); }
+.canvas-proof-run code { flex: 1; min-width: 0; font: var(--f-code); color: var(--fg); overflow-wrap: anywhere; }
+.canvas-board-frame[data-kind=text] { width: 300px; max-height: 200px; padding: var(--sp3) var(--sp4); display: grid; gap: var(--sp1); align-content: start; }
+.canvas-text-file { font: var(--f-num); color: var(--fg3); }
+.canvas-text-words { margin: 0; font: var(--f-small); color: var(--fg2); white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
+.canvas-diagram { display: block; max-width: 100%; height: auto; }
+.canvas-diagram .diagram-group { fill: var(--flow-fill); stroke: var(--line2); stroke-width: 1; }
+.canvas-diagram .diagram-group-name { font: var(--f-cap); fill: var(--fg3); }
+.canvas-diagram .diagram-lines path { fill: none; stroke: var(--fg3); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.canvas-diagram .diagram-node rect { fill: var(--fill); stroke: var(--line2); stroke-width: 1; }
+.canvas-diagram .diagram-node[data-role=subject] rect { fill: color-mix(in oklch, var(--bloom-steel) 16%, var(--bg)); stroke: var(--lit-steel); }
+.canvas-diagram .diagram-node[data-role=neighbour] rect { fill: none; stroke-dasharray: 3 3; }
+.canvas-diagram .diagram-node.movable { cursor: grab; }
+.canvas-diagram .diagram-node-text { font: var(--f-small); fill: var(--fg); }
+.canvas-diagram .diagram-node[data-role=neighbour] .diagram-node-text { fill: var(--fg2); }
+.canvas-diagram .diagram-subject-text { font: var(--f-title); fill: var(--fg); }
+.canvas-diagram .diagram-word text { font: var(--f-cap); fill: var(--fg2); }
+.canvas-diagram-wait { width: 320px; height: 160px; }
+.canvas-diagram-refused { margin: 0; max-width: 360px; font: var(--f-text); color: var(--fg2); }
+/* An entry opened from its badge: kind, writer, sentence, detail, ground and keys, in the free room beside its board. */
+.canvas-entry { position: absolute; z-index: var(--layer-bar); box-sizing: border-box; width: 340px; display: grid; gap: var(--sp2);
+  padding: var(--sp3) var(--sp4); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r3); cursor: default; user-select: text; -webkit-user-select: text; }
+.canvas-entry-head { display: flex; align-items: center; gap: var(--sp3); font: var(--f-small); color: var(--fg2); }
+.canvas-entry-kind, .canvas-entry-by { display: inline-flex; align-items: center; gap: var(--sp1); }
+.canvas-entry-kind svg { width: 14px; height: 14px; }
+.canvas-entry-sentence { margin: 0; font: var(--f-text); color: var(--fg); }
+.canvas-entry-detail { margin: 0; font: var(--f-small); color: var(--fg2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.canvas-entry-ground { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp1) var(--sp3); margin: 0; font: var(--f-small); }
+.canvas-entry-ground dt { color: var(--fg3); }
+.canvas-entry-ground dd { margin: 0; color: var(--fg2); }
+.canvas-entry-keys { display: flex; flex-wrap: wrap; gap: var(--sp1); }
+/* A sentence placed as a title stands large and free; its keys show while it is selected. */
+.board-thing.canvas-title { width: max-content; max-width: 420px; }
+.board-thing.canvas-title > .board-card { display: grid; gap: var(--sp1); padding: var(--sp2) 0; background: none; border: 0; box-shadow: none; }
+.board-thing.canvas-title.selected > .board-card .canvas-title-sentence { text-decoration: underline 1px var(--sketch-violet); text-underline-offset: 6px; }
+.canvas-title-kind { display: inline-flex; align-items: center; gap: var(--sp1); font: var(--f-small); color: var(--fg3); }
+.canvas-title-kind svg { width: 14px; height: 14px; }
+.canvas-title-sentence { font: var(--f-thought); color: var(--fg); }
+.board-thing.canvas-title .canvas-key { justify-self: start; margin-top: var(--sp1); }
+/* The List of a part: its canvas's groups as short rows between hairlines, a thumbnail of each board, its name and the
+   counts of what is tied to it. */
+.part-groups { display: grid; gap: var(--sp4); margin: var(--sp3) 0 var(--sp5); }
+.part-group > header { display: flex; align-items: baseline; gap: var(--sp2); padding: 0 0 var(--sp1); border-bottom: 1px solid var(--line); }
+.part-group > header h2 { margin: 0; font: var(--f-label); color: var(--fg); }
+.part-group-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: var(--sp3); width: 100%;
+  box-sizing: border-box; padding: var(--sp2) var(--entry-key-gap); border-bottom: 1px solid var(--line); text-align: start; color: var(--fg); }
+.part-group-row:hover { background: var(--hover); }
+.part-group-thumb { position: relative; display: block; width: 96px; height: 60px; overflow: hidden; border-radius: var(--r1); background: var(--raised); }
+.part-group-thumb-face { position: absolute; left: 0; top: 0; transform: scale(.16); transform-origin: 0 0; pointer-events: none; }
+.part-group-name { font: var(--f-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-group-counts { display: inline-flex; gap: var(--sp2); font: var(--f-num); color: var(--fg2); }
+.part-group-count { display: inline-flex; align-items: center; gap: 3px; }
+.part-group-count svg { width: 14px; height: 14px; }
+.part-group-count[data-kind=decision] { color: var(--tool-decision); }
+.part-group-count[data-kind=point] { color: var(--tool-challenge); }

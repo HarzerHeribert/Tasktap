@@ -6,6 +6,8 @@ import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
 import { planFor, boardOf } from './plan-reader.ts';
 import { docks } from './board-pin.tsx';
+import { choosePartMode, pointHolder, scopeOfKey } from './part-canvas.ts';
+import { selection } from './board-selection.ts';
 
 export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -15,9 +17,12 @@ export const ZOOM = { min: 0.1, max: 5 };
  *  words read comfortably, half again their size, while the room around shows its neighbours. A larger place takes the
  *  zoom that fits it. */
 export const READ_ZOOM = 1.5;
+/** “Same page”: the zoom below which a part's canvas does not open fitted. Its type would be too small to read beside a
+ *  terminal, so the canvas opens at this zoom on its caption and first groups instead; F still fits everything. */
+export const OPEN_ZOOM = 0.8;
 /** The room of the board that nothing lies over, in the port's own coordinates: the tool tray at its left and the task
  *  field at its foot keep what stands under them. */
-function freeRoom(port: HTMLElement) {
+export function freeRoom(port: HTMLElement) {
   const p = port.getBoundingClientRect(), gap = 8;
   let left = 0, top = 0, right = port.clientWidth, bottom = port.clientHeight;
   const over = (r?: DOMRect) => !!r && r.width > 0 && r.height > 0 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
@@ -29,7 +34,7 @@ function freeRoom(port: HTMLElement) {
 }
 /** The boards on screen, so the zoom shortcuts (⌘=, ⌘- and ⌘0, the window's own commands) reach the board in the
  *  focused project pane before they fall back to the terminal's text size. */
-const boards = new Set<{ port: HTMLElement; zoomBy: (factor: number | 0) => void }>();
+const boards = new Set<{ port: HTMLElement; scope: string; zoomBy: (factor: number | 0) => void }>();
 export function zoomFocusedBoard(step: 1 | -1 | 0) {
   const active = document.activeElement;
   for (const b of boards) {
@@ -40,10 +45,23 @@ export function zoomFocusedBoard(step: 1 | -1 | 0) {
   }
   return false;
 }
-export function useBoardView(project: string) {
+/** “Same page”: each canvas keeps its camera while the person is elsewhere, per project and scope; the project board
+ *  too. */
+const cameras = new Map<string, { x: number; y: number; z: number }>();
+/** The entry `showOnBoard` frames at reading size, per project, until the board has framed it. */
+const reading = new Map<string, string>();
+export const readsAt = (project: string, key: string) => {
+  if (reading.get(project) !== key) return false;
+  reading.delete(project);
+  return true;
+};
+export function useBoardView(project: string, scope = '') {
+  const kept = project + '\n' + scope;
   const port = useRef<HTMLDivElement>(null),
     plane = useRef<HTMLDivElement>(null);
   const focusedPlace = useRef<string | undefined>(undefined);
+  /** Whether the place in focus is framed at reading size, so that a refit keeps that size. */
+  const focusedReading = useRef(false);
   const camera = useRef({ x: 0, y: 0, z: 1 });
   const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
   const detailZoom = useRef<number | undefined>(undefined);
@@ -112,12 +130,13 @@ export function useBoardView(project: string) {
     const el = port.current;
     if (el) zoom({ x: el.clientWidth / 2, y: el.clientHeight / 2 }, scale);
   };
-  const fit = (key?: string, opening = false) => {
+  const fit = (key?: string, opening = false, read = false) => {
     framing.current = key ? 'place' : opening ? 'opening' : 'all';
     focusedPlace.current = key;
+    focusedReading.current = !!key && read;
     frameOn(key);
     if (!port.current || !plane.current) return;
-    const nodes = [...plane.current.querySelectorAll<HTMLElement>('[data-board-key]')].filter(
+    const nodes = [...plane.current.querySelectorAll<HTMLElement>(':scope > [data-board-key], :scope > [data-fits]')].filter(
       (el) => !key || el.dataset.boardKey === key,
     );
     if (!nodes.length) return;
@@ -130,16 +149,30 @@ export function useBoardView(project: string) {
     if (!w || !h) return;
     // “Board order”: one place stands in the middle of the free room at a zoom where its words read comfortably, with
     // its docked rows, clear of the tool tray and the task field.
+    // “Same page”: framed at reading size, a place shows at 100 % or the largest zoom at which it fits.
     if (key) {
       const room = freeRoom(port.current), margin = 24;
-      const z = Math.min(READ_ZOOM, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
+      const z = Math.min(read ? 1 : READ_ZOOM, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
       camera.current = { z, x: room.x + room.w / 2 - (left + width / 2) * z, y: room.y + room.h / 2 - (top + height / 2) * z };
+      draw(true);
+      return;
+    }
+    // “Same page”: everything is framed in the room the tool tray and the task field leave. A part's canvas that would
+    // open smaller than reading size opens at its caption and first groups instead.
+    const room = freeRoom(port.current);
+    if (scope) {
+      const margin = 32;
+      const fitted = Math.min(1, Math.max(1, room.w - 2 * margin) / width, Math.max(1, room.h - 2 * margin) / height);
+      if (opening && fitted < OPEN_ZOOM) {
+        const z = Math.min(1, Math.max(OPEN_ZOOM, Math.max(1, room.w - 2 * margin) / width));
+        camera.current = { z, x: room.x + margin - left * z, y: room.y + margin - top * z };
+      } else camera.current = { z: fitted, x: room.x + room.w / 2 - (left + width / 2) * fitted, y: room.y + room.h / 2 - (top + height / 2) * fitted };
       draw(true);
       return;
     }
     // Change 12. Leave the controls clear of the cards. If seeing the whole
     // board would shrink the type, start at its purpose; F still fits everything.
-    const innerWidth = Math.max(1, w - 32), innerHeight = Math.max(1, h - 96);
+    const innerWidth = Math.max(1, room.w - 32), innerHeight = Math.max(1, room.h - 48);
     let z = Math.min(1, innerWidth / width, innerHeight / height);
     let cx = left + width / 2, cy = top + height / 2;
     if (opening && w <= 460) {
@@ -157,7 +190,7 @@ export function useBoardView(project: string) {
       if (width*z < innerWidth) cx = left + width/2;
       if (height*z < innerHeight) cy = top + height/2;
     }
-    camera.current = { z, x: w / 2 - cx * z, y: h / 2 - cy * z };
+    camera.current = { z, x: room.x + room.w / 2 - cx * z, y: room.y + room.h / 2 - cy * z };
     draw(true);
   };
   useLayoutEffect(() => {
@@ -198,28 +231,34 @@ export function useBoardView(project: string) {
         const editor = plane.current?.querySelector('.vision-edit');
         const edited = editor?.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey;
         if (edited) fit(edited);
-        else if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening');
+        else if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening', focusedReading.current);
       }
     });
     resize.observe(el);
-    const shortcut = { port: el, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
+    const shortcut = { port: el, scope, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
     boards.add(shortcut);
     el.addEventListener('wheel', wheel, { passive: false });
     const names = ['gesturestart', 'gesturechange', 'gestureend'];
     names.forEach((n) => el.addEventListener(n, gesture, { passive: false }));
-    fit(undefined, true);
+    const was = cameras.get(kept);
+    if (was) {
+      camera.current = { ...was };
+      framing.current = 'manual';
+      draw(true);
+    } else fit(undefined, true);
     return () => {
+      cameras.set(kept, { ...camera.current });
       boards.delete(shortcut);
       showFramed.cancel();
       resize.disconnect();
       el.removeEventListener('wheel', wheel);
       names.forEach((n) => el.removeEventListener(n, gesture));
     };
-  }, [project]);
+  }, [project, scope]);
   const resized = (cards: HTMLElement[]) => {
     const key = focusedPlace.current;
     if (framing.current === 'opening') fit(undefined, true);
-    else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key);
+    else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key, false, focusedReading.current);
   };
   return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured, framed };
 }
@@ -229,19 +268,28 @@ export function useBoardView(project: string) {
  *  there, and the card wears a hairline ring for a moment (`data-ring`) from the glide's start, so that it stands when
  *  the camera arrives and fades a moment later. A docked entry has no place of its own:
  *  the camera frames its part's card and the ring stands on the entry's row. With reduced motion the
- *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is. */
-export function showOnBoard(project: string, key: string) {
+ *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is.
+ *  “Same page”: the camera travels to the canvas `key` lives on (a part's inside, or the project board); an entry
+ *  counted on a board brings that board. With `reading`, the place is framed at reading size: 100 % or the largest
+ *  zoom at which it fits. */
+export function showOnBoard(project: string, key: string, opts: { reading?: boolean } = {}) {
   const reader = planFor(project);
   const glide = motionAllowed();
-  const item = boardOf(reader.page).find((i) => i.key === key);
-  const holder = item && docks(item) && item.part ? item.part : key;
+  const scope = scopeOfKey(reader.page, key);
+  const item = boardOf(reader.page, scope || undefined).find((i) => i.key === key);
+  const docked = !!item && docks(item) && !!item.part;
+  const holder = docked ? item.part! : scope && reader.page ? pointHolder(reader.page, scope, key) : key;
   const card = (port: HTMLElement) => port.querySelector<HTMLElement>('.board-plane > [data-board-key="' + CSS.escape(holder) + '"]');
   const target = (port: HTMLElement) =>
-    holder === key ? card(port) : port.querySelector<HTMLElement>('.board-plane [data-dock-key="' + CSS.escape(key) + '"]');
-  const find = () => [...boards].map((b) => b.port).find((p) => p.isConnected && p.getClientRects().length > 0 && card(p));
+    docked ? port.querySelector<HTMLElement>('.board-plane [data-dock-key="' + CSS.escape(key) + '"]') : card(port);
+  const shown = (b: { port: HTMLElement; scope: string }) => b.scope === scope && b.port.isConnected && b.port.getClientRects().length > 0;
+  const find = () => [...boards].filter(shown).map((b) => b.port).find((p) => card(p));
   const point = () => {
-    reader.review = undefined;
+    reader.review = scope || undefined;
     reader.boardPoint = key;
+    if (opts.reading) reading.set(project, key);
+    else reading.delete(project);
+    if (scope) choosePartMode(project, scope, 'canvas');
     redraw();
   };
   // A row folded into its dock's count shows once the board has selected it.
@@ -252,7 +300,9 @@ export function showOnBoard(project: string, key: string) {
     el.dataset.ring = glide ? 'glide' : '';
     setTimeout(() => delete el.dataset.ring, duration('--t-arrived') + (glide ? duration('--t-card') : 0));
   };
-  if (!glide) point();
+  // Another canvas than the one on screen opens at once; the camera then frames the place there.
+  const here = [...boards].some(shown);
+  if (!glide || !here) point();
   let frames = 0;
   const wait = () => {
     const port = find();
@@ -260,7 +310,7 @@ export function showOnBoard(project: string, key: string) {
       if (++frames < 60) requestAnimationFrame(wait);
       return;
     }
-    if (!glide) return mark(port, false);
+    if (!glide || !here) return mark(port, false);
     // The first frame shows where the board opens; the glide starts from there.
     requestAnimationFrame(() => {
       const stop = () => {
@@ -276,3 +326,5 @@ export function showOnBoard(project: string, key: string) {
   };
   requestAnimationFrame(wait);
 }
+// Page checks travel as the List's rows and the terminal's strip do.
+Object.assign(globalThis, { __board: { showOnBoard, selection } });

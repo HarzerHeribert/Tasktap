@@ -1,0 +1,460 @@
+// “Same page”, 3.3: a part opens as a canvas of the same board. Its boards stand in named groups the window lays out;
+// a flow plays; states and architecture are drawn by the app without a fault; badges count decisions, points and
+// assumptions and open an entry in free room beside its board; an entry stands as a title; a text docked under a board
+// opens in place; a dragged board keeps its place and lands in free room while nothing else moves; ties follow it and
+// no key or badge lies on a tie; each canvas keeps its camera; Show on board travels to an entry's own canvas at
+// reading size; a selection belongs to its canvas; the List shows the groups as rows that travel to their boards.
+// node scripts/part-canvas-check.cjs [--webkit]; photographs go to output/same-page/canvas/.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const engine = require('./check-browser.cjs');
+const { open, serve } = require('./motion-pages.cjs');
+const { fixture, now } = require('./craft-scenes.cjs');
+const { canvasPlan, TIMER, CORE, FLOW, P } = require('./part-canvas-fixture.cjs');
+
+const name = engine.name();
+const out = path.join(__dirname, '../output/same-page/canvas');
+fs.mkdirSync(out, { recursive: true });
+const step = (s) => console.log(name + ': ' + s);
+
+async function start(browser, url, viewport = { width: 1440, height: 900 }) {
+  const scene = fixture('normal', 'board');
+  canvasPlan(scene.plan, scene.records, scene.project.folder);
+  const calls = { board: [], plan: [], challenge: [] };
+  const base = scene.fixtureCall;
+  const call = (n, a) => {
+    if (n === 'plan.board_write') calls.board.push(a);
+    if (n === 'plan.write') calls.plan.push(a);
+    if (n === 'challenge.change') calls.challenge.push(a);
+    return base(n, a);
+  };
+  const page = await open(browser, {
+    label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: call, dpr: 2,
+    fixed: new Date(now), viewport, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')',
+  });
+  page.setDefaultTimeout(15000);
+  return { page, scene, calls };
+}
+
+const thing = (page, key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
+const rect = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+const overlap = (a, b, pad = 0) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+const scale = (page) => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.board-plane')).transform).a);
+const camera = (page) => page.evaluate(() => getComputedStyle(document.querySelector('.board-plane')).transform);
+/** The plane stands still for six frames, every picture has loaded and every diagram is drawn. */
+const settle = (page) => page.evaluate(() => new Promise((done) => {
+  let last = '', still = 0, n = 0;
+  const tick = () => {
+    const plane = document.querySelector('.board-plane');
+    const now = plane ? getComputedStyle(plane).transform + '|' + [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.style.left + e.style.top).join() : '';
+    const ready = [...document.querySelectorAll('.board-plane img')].every((i) => i.complete) && !document.querySelector('.canvas-diagram-wait');
+    still = now === last && ready ? still + 1 : 0;
+    last = now;
+    if (still >= 6 || ++n > 400) done();
+    else requestAnimationFrame(tick);
+  };
+  tick();
+}));
+const shot = async (page, label) => {
+  await settle(page);
+  const file = path.join(out, `${label}-${name}.png`);
+  await page.screenshot({ path: file });
+  console.log(file);
+};
+async function waitFor(fn, what, tries = 100) {
+  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
+  throw new Error('waited in vain: ' + what);
+}
+/** The boards, the group labels and the caption as they stand on screen. */
+const layoutNow = (page) => page.evaluate(() => {
+  const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
+  return {
+    boards: [...document.querySelectorAll('.board-plane > .canvas-board')].map((e) => ({ key: e.dataset.boardKey, ...r(e) })),
+    labels: [...document.querySelectorAll('.board-plane > .canvas-group-label')].map((e) => ({ key: e.dataset.group, text: e.textContent, ...r(e) })),
+    titles: [...document.querySelectorAll('.board-plane > .canvas-title')].map((e) => ({ key: e.dataset.boardKey, ...r(e) })),
+    caption: [...document.querySelectorAll('.board-plane > .canvas-caption')].map((e) => ({ key: 'caption', ...r(e) }))[0],
+  };
+});
+/** Every point along the ties and the boxes of their arrow heads and words, on screen. */
+const tieGeometry = (page) => page.evaluate(() => {
+  const pts = [], words = [];
+  for (const p of document.querySelectorAll('.board-plane .board-wires [data-edge] path.wire, .board-plane .board-wires path.board-tie')) {
+    const len = p.getTotalLength(), m = p.getScreenCTM();
+    for (let s = 0; s <= len; s += 2) { const q = p.getPointAtLength(s); pts.push({ x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }); }
+  }
+  for (const e of document.querySelectorAll('.board-plane .board-wires .connection-head, .board-plane .board-wires [data-caption] text')) {
+    const b = e.getBoundingClientRect();
+    if (b.width && b.height) words.push({ x: b.left, y: b.top, w: b.width, h: b.height });
+  }
+  return { pts, words };
+});
+/** No key and no badge lies over a tie's line, its arrow head or its words. */
+async function keysClearOfTies(page, what) {
+  const { pts, words } = await tieGeometry(page);
+  assert.ok(pts.length > 0, what + ': no tie drawn');
+  const keys = await page.$$eval('.board-plane :is(.canvas-badge, .canvas-key, .canvas-entry, .canvas-group-label)', (els) => els.map((e) => {
+    const b = e.getBoundingClientRect();
+    return { what: e.className + ' ' + e.textContent, x: b.left, y: b.top, w: b.width, h: b.height };
+  }).filter((b) => b.w > 0));
+  for (const k of keys) {
+    const p = pts.find((q) => q.x > k.x + 1 && q.x < k.x + k.w - 1 && q.y > k.y + 1 && q.y < k.y + k.h - 1);
+    assert.ok(!p, what + ': ' + k.what + ' lies over a tie at ' + JSON.stringify(p));
+    const w = words.find((b) => overlap(b, k, -1));
+    assert.ok(!w, what + ': ' + k.what + ' lies over a tie\'s words or arrow');
+  }
+}
+/** The fault checks of the diagram module's proof (poc/draw/src/check.js), on the diagrams as the engine drew them. */
+const diagramFaults = (page) => page.evaluate(() => {
+  const shapeOf = (g) => {
+    const r = g.querySelector('rect');
+    const x = +r.getAttribute('x'), y = +r.getAttribute('y'), w = +r.getAttribute('width'), h = +r.getAttribute('height');
+    return { id: g.dataset.node, x: x + w / 2, y: y + h / 2, w, h, rx: +r.getAttribute('rx') };
+  };
+  const inside = (p, n, s) => {
+    const x0 = n.x - n.w / 2 + s, x1 = n.x + n.w / 2 - s, y0 = n.y - n.h / 2 + s, y1 = n.y + n.h / 2 - s;
+    if (p.x <= x0 || p.x >= x1 || p.y <= y0 || p.y >= y1) return false;
+    const r = Math.max(0, Math.min(n.rx, n.w / 2, n.h / 2) - s);
+    const cx = Math.min(Math.max(p.x, x0 + r), x1 - r), cy = Math.min(Math.max(p.y, y0 + r), y1 - r);
+    if (cx === p.x || cy === p.y) return true;
+    return Math.hypot(p.x - cx, p.y - cy) < r;
+  };
+  const overlap = (a, b, pad = 0) => a.x - pad < b.x + b.w && b.x - pad < a.x + a.w && a.y - pad < b.y + b.h && b.y - pad < a.y + a.h
+    && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 - 2 * pad && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5 - 2 * pad;
+  const union = (bs) => {
+    const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y));
+    return { x, y, w: Math.max(...bs.map((b) => b.x + b.width)) - x, h: Math.max(...bs.map((b) => b.y + b.height)) - y };
+  };
+  return [...document.querySelectorAll('.board-plane svg.canvas-diagram')].map((svg) => {
+    const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height;
+    const found = { textOverflow: [], wordOnNode: [], wordOnWord: [], lineThroughNode: [], outside: [] };
+    const nodes = [...svg.querySelectorAll('[data-node]')].map((g) => ({ ...shapeOf(g), texts: [...g.querySelectorAll('text')].map((t) => t.getBBox()) }));
+    const words = [...svg.querySelectorAll('[data-word]')].map((g) => ({ id: g.dataset.word, box: union([...g.querySelectorAll('text')].map((t) => t.getBBox())) }));
+    const lines = [...svg.querySelectorAll('path[data-line]')].map((p) => {
+      const len = p.getTotalLength(), pts = [];
+      for (let s = 0; s <= len; s += 1.5) pts.push(p.getPointAtLength(s));
+      pts.push(p.getPointAtLength(len));
+      return { id: p.dataset.line, from: p.dataset.from, to: p.dataset.to, pts, box: p.getBBox() };
+    });
+    for (const n of nodes) for (const b of n.texts) {
+      const corners = [{ x: b.x, y: b.y + b.height * 0.2 }, { x: b.x + b.width, y: b.y + b.height * 0.2 }, { x: b.x, y: b.y + b.height * 0.8 }, { x: b.x + b.width, y: b.y + b.height * 0.8 }];
+      if (b.x < n.x - n.w / 2 + 2 || b.x + b.width > n.x + n.w / 2 - 2 || corners.some((c) => !inside(c, n, 2))) found.textOverflow.push(n.id);
+    }
+    for (const w of words) {
+      for (const n of nodes) if (overlap(w.box, { x: n.x - n.w / 2, y: n.y - n.h / 2, w: n.w, h: n.h }, 1)) found.wordOnNode.push(w.id + '>' + n.id);
+      for (const v of words) if (v.id < w.id && overlap(w.box, v.box, 1)) found.wordOnWord.push(w.id + '>' + v.id);
+    }
+    for (const l of lines) for (const n of nodes) {
+      const own = n.id === l.from || n.id === l.to;
+      if (l.pts.some((p) => inside(p, n, own ? 1.5 : 0))) found.lineThroughNode.push(l.id + '>' + n.id);
+    }
+    const all = [
+      ...nodes.map((n) => ({ what: n.id, x: n.x - n.w / 2 - 0.5, y: n.y - n.h / 2 - 0.5, w: n.w + 1, h: n.h + 1 })),
+      ...nodes.flatMap((n) => n.texts.map((b) => ({ what: n.id + ' text', x: b.x, y: b.y, w: b.width, h: b.height }))),
+      ...words.map((w) => ({ what: w.id + ' word', ...w.box })),
+      ...lines.map((l) => ({ what: l.id, x: l.box.x - 0.7, y: l.box.y - 0.7, w: l.box.width + 1.4, h: l.box.height + 1.4 })),
+    ];
+    for (const b of all) if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > W + 0.5 || b.y + b.h > H + 0.5) found.outside.push(b.what);
+    return { board: svg.closest('[data-board-key]')?.dataset.boardKey, title: svg.querySelector('title')?.textContent, sentences: svg.querySelector('desc')?.textContent.split('\n'),
+      nodes: nodes.length, counts: Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.length])), found };
+  });
+});
+const drag = async (page, from, by) => {
+  const a = await rect(from);
+  await page.mouse.move(a.x + 40, a.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 40 + by.x / 2, a.y + 10 + by.y / 2, { steps: 6 });
+  await page.mouse.move(a.x + 40 + by.x, a.y + 10 + by.y, { steps: 6 });
+  await page.mouse.up();
+};
+const openPart = async (page, part, boards) => {
+  await thing(page, part).locator('.board-card').dblclick();
+  await page.waitForFunction((n) => document.querySelectorAll('.board-plane > .canvas-board').length === n, boards);
+  await settle(page);
+};
+const leave = async (page) => {
+  await page.locator('.path-heading .path-up').click();
+  await page.locator('.board-plane > [data-board-key="part/cues"]').waitFor();
+  await settle(page);
+};
+
+async function timer(browser, url) {
+  const { page, scene, calls } = await start(browser, url);
+  const project = scene.id;
+  await page.locator('.project-board').waitFor();
+  await settle(page);
+  assert.equal(await page.locator('.canvas-board').count(), 0, 'boards of a part stand on the project board');
+
+  // The part opens as its canvas: caption, three groups laid out, nothing over anything.
+  await openPart(page, TIMER, 7);
+  let now = await layoutNow(page);
+  assert.deepEqual(now.labels.map((l) => l.text), ['Faces3', 'Flow1Play', 'Inside3']);
+  assert.equal(await page.locator('.canvas-caption-sentence').textContent(), 'Keep the remaining scene time visible.');
+  const things = [now.caption, ...now.boards, ...now.labels, ...now.titles];
+  for (const a of things) for (const b of things) if (a !== b) assert.ok(!overlap(a, b), a.key + ' lies over ' + b.key);
+  for (const l of now.labels) {
+    const own = now.boards.filter((b) => Math.abs(b.y - (l.y + l.h)) < 16 && b.x >= l.x - 1);
+    assert.ok(own.length > 0, 'the label ' + l.text + ' stands over none of its boards');
+  }
+  assert.equal(await page.locator('.part-view-switch [aria-pressed=true]').textContent(), 'Canvas');
+  assert.equal(await page.locator('.tool-tray').count(), 0, 'a part\'s canvas shows the tool tray');
+  const port = await rect(page.locator('.project-board'));
+  const z0 = await scale(page);
+  const composer = await rect(page.locator('.project-composer'));
+  for (const b of now.boards) if (z0 >= 0.8 - 1e-6 && b.y < composer.y) assert.ok(b.x >= port.x && b.x + b.w <= port.x + port.w, b.key + ' is cut by the pane');
+  step('the part opens as its canvas: caption, groups Faces, Flow and Inside, nothing over anything, at ' + z0.toFixed(2));
+
+  // The word “new” after the name of what this device has not seen.
+  assert.equal(await thing(page, P('202')).locator('.canvas-new').count(), 1, 'the new mock carries no “new”');
+  assert.equal(await thing(page, P('201')).locator('.canvas-new').count(), 0, 'a seen mock carries “new”');
+  assert.equal(await thing(page, 'states/timer').locator('.canvas-new').count(), 1, 'the states board with a new state carries no “new”');
+
+  // Badges: decisions, points and assumptions, counted on their boards and on the caption.
+  const badges = async (sel) => page.locator(sel + ' .canvas-badge').evaluateAll((els) => els.map((e) => e.dataset.kind + e.textContent));
+  assert.deepEqual(await badges('.board-plane > [data-board-key="' + FLOW + '"]'), ['decision1', 'point1']);
+  assert.deepEqual(await badges('.board-plane > [data-board-key="states/timer"]'), ['assumption1']);
+  assert.deepEqual(await badges('.board-plane > [data-board-key="' + P('201') + '"]'), ['point1']);
+  assert.deepEqual(await badges('.canvas-caption'), ['decision2', 'point2']);
+  step('badges count a decision and a point on the flow, an assumption on the states, a point on a face, and the part\'s own on its caption');
+
+  // The diagrams: drawn without a fault, each with a title and one sentence per line.
+  const drawn = await diagramFaults(page);
+  assert.equal(drawn.length, 2);
+  for (const d of drawn) {
+    assert.deepEqual(d.counts, { textOverflow: 0, wordOnNode: 0, wordOnWord: 0, lineThroughNode: 0, outside: 0 }, d.board + ': ' + JSON.stringify(d.found));
+    assert.ok(d.title && d.sentences.length >= 2, d.board + ' has no title or sentences');
+  }
+  assert.deepEqual(drawn.find((d) => d.board === 'states/timer').sentences, ['Running becomes Paused when pause.', 'Running becomes Over time when zero passes.', 'Paused becomes Running when resume.']);
+  step('the states and the architecture are drawn without a fault, with a title and one sentence per line');
+  await keysClearOfTies(page, 'fitted');
+  await shot(page, '1-canvas-fitted');
+
+  // A flow plays: each step lights in turn.
+  await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').click();
+  const lit = () => page.locator('[data-board-key="' + FLOW + '"] .flow-node[aria-pressed=true]').getAttribute('data-step').catch(() => null);
+  await waitFor(async () => (await lit()) === 'flow/timer/start', 'the first step lit');
+  await waitFor(async () => (await lit()) === 'flow/timer/count', 'the second step lit', 60);
+  await shot(page, '3-flow-playing');
+  await waitFor(async () => (await page.locator('[data-board-key="' + FLOW + '"] .flow-node[aria-pressed=true]').count()) === 0, 'the flow done playing', 150);
+  step('Play lights each step of the flow in turn');
+
+  // A badge opens its entry in free room beside the board; Escape closes it; another badge closes the first.
+  await thing(page, P('201')).locator('.canvas-badge[data-kind=point]').click();
+  const entry = page.locator('.canvas-entry');
+  await entry.waitFor();
+  assert.equal(await entry.locator('.canvas-entry-sentence').textContent(), 'Nothing says how the face reads from the back row.');
+  assert.equal(await entry.locator('.canvas-entry-detail').textContent(), 'The digits are 62 px on the mock; the hall is 24 m deep.');
+  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Place as title', 'Tell an agent', 'Set aside']);
+  assert.equal(await entry.locator('textarea, input').count(), 0, 'an opened point has an answer field');
+  now = await layoutNow(page);
+  const opened = await rect(entry);
+  for (const b of [...now.boards, ...now.labels, now.caption]) assert.ok(!overlap(opened, b), 'the opened entry lies over ' + b.key);
+  await keysClearOfTies(page, 'a badge open');
+  await shot(page, '5-badge-open');
+  await page.keyboard.press('Escape');
+  await waitFor(async () => (await entry.count()) === 0, 'Escape closing the entry');
+  await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
+  await entry.waitFor();
+  await thing(page, FLOW).locator('.canvas-badge[data-kind=point]').click();
+  await page.waitForFunction(() => document.querySelectorAll('.canvas-entry').length === 1 && document.querySelector('.canvas-entry').dataset.entry.startsWith('challenge/'));
+  await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
+  await page.waitForFunction(() => document.querySelector('.canvas-entry')?.dataset.entry === 'decided/timer/warn-tone');
+  assert.equal(await entry.locator('.canvas-entry-ground dt').textContent(), 'Said');
+  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Place as title', 'Tell an agent', 'Take back']);
+  await entry.getByRole('button', { name: 'Tell an agent' }).click();
+  assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
+  await entry.getByRole('button', { name: 'Take back' }).click();
+  await waitFor(() => calls.plan.length > 0, 'the rule taken back');
+  assert.deepEqual(calls.plan.at(-1).edit, { kind: 'remove', at: 'decided/timer/warn-tone' });
+  step('a badge opens its entry beside the board, clear of boards and ties; Escape and another badge close it; Tell an agent selects it; Take back removes the rule');
+
+  // Set aside a point: the person's key, with no answer.
+  await thing(page, P('201')).locator('.canvas-badge[data-kind=point]').click();
+  await entry.getByRole('button', { name: 'Set aside' }).click();
+  await waitFor(() => calls.challenge.length > 0, 'the point set aside');
+  assert.equal(calls.challenge.at(-1).action.do, 'aside');
+
+  // An assumption placed as a title stands freely, tied by a hairline while selected; Back to badge returns it.
+  await thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]').click();
+  await entry.getByRole('button', { name: 'Place as title' }).click();
+  await waitFor(() => calls.board.some((w) => w.put.some((i) => i.key === 'assumed/the-hall-is-quiet')), 'the title written');
+  assert.deepEqual(calls.board.at(-1).put, [{ key: 'assumed/the-hall-is-quiet', x: 0, y: 0, part: null, scope: TIMER, title: true, pin: null }]);
+  const title = thing(page, 'assumed/the-hall-is-quiet');
+  await title.waitFor();
+  await settle(page);
+  assert.equal(await title.locator('.canvas-title-sentence').textContent(), 'The hall is quiet enough to hear the bell after zero.');
+  assert.equal(await thing(page, 'states/timer').locator('.canvas-badge').count(), 0, 'the titled assumption still counts on its board');
+  now = await layoutNow(page);
+  const placed = now.titles.find((t) => t.key === 'assumed/the-hall-is-quiet');
+  for (const b of [...now.boards, ...now.labels, now.caption, ...now.titles.filter((t) => t !== placed)]) assert.ok(!overlap(placed, b), 'the title lies over ' + b.key);
+  assert.equal(await page.locator('path.board-tie').count(), 1, 'the selected title has no hairline to its board');
+  await title.getByRole('button', { name: 'Back to badge' }).waitFor();
+  await shot(page, '6-title-placed');
+  await title.getByRole('button', { name: 'Back to badge' }).click();
+  await waitFor(() => calls.board.at(-1).remove?.includes('assumed/the-hall-is-quiet'), 'the title taken back to its badge');
+  await thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]').waitFor();
+  step('an entry placed as a title stands free with a hairline while selected, and goes back to its badge');
+
+  // A text docked under its board opens in place.
+  await page.locator('[data-dock-key="' + P('204') + '"] .dock-entry').click();
+  await page.locator('[data-dock-key="' + P('204') + '"] .entry-detail').waitFor();
+  await shot(page, '7-text-open');
+  step('a text docked under the flow opens in place');
+  await page.locator('.project-board').click({ position: { x: 20, y: 20 } });
+
+  // A dragged board keeps the place it was dropped at, in free room; nothing else moves; the tie follows.
+  await settle(page);
+  const before = await layoutNow(page);
+  const tieBefore = await page.locator('[data-edge="' + P('206') + '"] path.wire').getAttribute('d');
+  const architecture = before.boards.find((b) => b.key === 'architecture/timer'), dragged = before.boards.find((b) => b.key === 'proofs/timer/digits');
+  const writes = calls.board.length;
+  await drag(page, thing(page, 'proofs/timer/digits').locator('.canvas-board-name'), { x: architecture.x - dragged.x + 30, y: architecture.y - dragged.y + 20 });
+  await waitFor(() => calls.board.length > writes, 'the drop written');
+  const put = calls.board.at(-1).put.find((i) => i.key === 'proofs/timer/digits');
+  assert.ok(put && put.by_person === true && put.scope === TIMER && put.pin === null, 'the dragged board is not kept as placed by the person: ' + JSON.stringify(put));
+  await settle(page);
+  const after = await layoutNow(page);
+  const moved = after.boards.find((b) => b.key === 'proofs/timer/digits');
+  for (const b of after.boards.filter((x) => x.key !== 'proofs/timer/digits')) {
+    const was = before.boards.find((x) => x.key === b.key);
+    assert.deepEqual([Math.round(b.x), Math.round(b.y)], [Math.round(was.x), Math.round(was.y)], b.key + ' moved when another board was dragged');
+    assert.ok(!overlap(moved, b), 'the dropped board lies over ' + b.key);
+  }
+  for (const l of after.labels) assert.ok(!overlap(moved, l), 'the dropped board lies over the label ' + l.text);
+  assert.notEqual(await page.locator('[data-edge="' + P('206') + '"] path.wire').getAttribute('d'), tieBefore, 'the tie did not follow the dragged board');
+  // The only board of a group carries its label along: no label stays behind alone.
+  const flowWas = after.boards.find((b) => b.key === FLOW);
+  await drag(page, thing(page, FLOW).locator('.canvas-board-name'), { x: 0, y: 420 });
+  await waitFor(() => calls.board.at(-1).put.some((i) => i.key === FLOW), 'the flow dropped');
+  await settle(page);
+  const last = await layoutNow(page);
+  const flow = last.boards.find((b) => b.key === FLOW), label = last.labels.find((l) => l.key === 'Flow');
+  assert.ok(flow.y > flowWas.y + 100, 'the flow did not move');
+  assert.ok(Math.abs(label.y + label.h - flow.y) < 12 && Math.abs(label.x - flow.x) < 2, 'the Flow label stayed behind its moved board');
+  await keysClearOfTies(page, 'a board dragged');
+  await shot(page, '4-board-dragged');
+  step('a dragged board keeps its place in free room, the others hold still, the tie follows, a lone board\'s label goes with it');
+
+  // Each canvas keeps its own camera; going in and out starts the selection empty.
+  await thing(page, P('202')).locator('.canvas-board-name').click();
+  assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), [P('202')]);
+  await page.mouse.move(port.x + port.w / 2, port.y + port.h / 2);
+  await page.mouse.wheel(-140, 90);
+  await settle(page);
+  const inner = await camera(page);
+  await leave(page);
+  assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), [], 'the part\'s selection followed out to the project board');
+  await page.mouse.wheel(200, -80);
+  await settle(page);
+  const outer = await camera(page);
+  await thing(page, 'part/cues').locator('.board-card').click();
+  await openPart(page, TIMER, 7);
+  assert.equal(await camera(page), inner, 'the part\'s canvas lost its camera');
+  assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), [], 'the project board\'s selection followed into the part');
+  await page.locator('.project-board').focus();
+  await page.keyboard.press('Escape');
+  await page.locator('.board-plane > [data-board-key="part/cues"]').waitFor();
+  await settle(page);
+  assert.equal(await camera(page), outer, 'the project board lost its camera');
+  step('each canvas keeps its camera on the way out and in, and the selection stays with its canvas');
+
+  // Fit all frames everything in the room the tool tray and the task field leave.
+  await page.locator('.project-board').focus();
+  await page.keyboard.press('f');
+  await settle(page);
+  const tray = await rect(page.locator('.tool-tray'));
+  const field = await rect(page.locator('.project-composer'));
+  for (const c of await page.$$eval('.board-plane > [data-board-key]', (els) => els.map((e) => { const b = e.getBoundingClientRect(); return { key: e.dataset.boardKey, x: b.left, y: b.top, w: b.width, h: b.height }; })))
+    assert.ok(c.x >= tray.x + tray.w - 1 && c.y + c.h <= field.y + 1, c.key + ' stands under the tool tray or the task field after F');
+
+  // Show on board travels to an entry's own canvas and frames it at reading size.
+  await page.evaluate((p) => __board.showOnBoard(p, 'decided/timer/warn-tone', { reading: true }), project);
+  await page.waitForFunction(() => document.querySelector('.canvas-entry')?.dataset.entry === 'decided/timer/warn-tone');
+  await settle(page);
+  const z = await scale(page);
+  assert.ok(Math.abs(z - 1) < 1e-6, 'the entry is not framed at reading size: ' + z);
+  const framed = await rect(thing(page, FLOW));
+  const room = await rect(page.locator('.project-board'));
+  assert.ok(framed.x >= room.x && framed.x + framed.w <= room.x + room.w && framed.y >= room.y, 'the travelled-to board is out of view');
+  assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
+  step('Show on board opens the entry\'s canvas and frames its board at 100 %');
+
+  // The List: the same groups as rows with a thumbnail and counts; a row travels to its board.
+  await page.locator('.part-view-switch button', { hasText: 'List' }).click();
+  await page.locator('.part-group-row').first().waitFor();
+  assert.deepEqual(await page.locator('.part-group > header').allTextContents(), ['Faces3', 'Flow1', 'Inside3']);
+  assert.deepEqual(await page.locator('.part-group-row .part-group-name').allTextContents(),
+    ['Counting down', 'Over time', 'Hall measurements', 'From the cue to the bell', 'States', 'Architecture', 'Digits keep their width']);
+  assert.deepEqual(await page.locator('.part-group-row[data-board="' + FLOW + '"] .part-group-count').evaluateAll((els) => els.map((e) => e.dataset.kind + e.textContent)), ['decision1', 'point1', 'text1']);
+  await page.locator('.part-group-row .part-group-thumb').first().waitFor();
+  await shot(page, '8-list');
+  await page.locator('.part-group-row[data-board="proofs/timer/digits"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 7);
+  await settle(page);
+  assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['proofs/timer/digits']);
+  const proof = await rect(thing(page, 'proofs/timer/digits'));
+  const view = await rect(page.locator('.project-board'));
+  assert.ok(proof.x >= view.x && proof.x + proof.w <= view.x + view.w && proof.y >= view.y && proof.y + proof.h <= view.y + view.h, 'the row did not travel to its board');
+  step('the List shows the groups as rows with counts, and a row travels to its board on the canvas');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+
+async function core(browser, url) {
+  const { page } = await start(browser, url);
+  await page.locator('.project-board').waitFor();
+  await settle(page);
+  await openPart(page, CORE, 3);
+  const drawn = await diagramFaults(page);
+  assert.deepEqual(drawn.map((d) => d.board), ['states/core', 'architecture/core'].filter((k) => drawn.some((d) => d.board === k)));
+  for (const d of drawn) assert.deepEqual(d.counts, { textOverflow: 0, wordOnNode: 0, wordOnWord: 0, lineThroughNode: 0, outside: 0 }, d.board + ': ' + JSON.stringify(d.found));
+  assert.equal(await page.locator('[data-board-key="architecture/core"] [data-node="part/core"]').getAttribute('data-role'), 'subject');
+  assert.equal(await page.locator('[data-board-key="proofs/core/reconnect"] code').textContent(), 'cargo test reconnect');
+  assert.equal(await page.locator('[data-dock-key="' + P('301') + '"]').count(), 1, 'the protocol is not docked under the architecture');
+  const arch = await rect(thing(page, 'architecture/core'));
+  const doc = await rect(page.locator('[data-dock-key="' + P('301') + '"]'));
+  assert.ok(doc.y >= arch.y + arch.h - doc.h - 2 && doc.x >= arch.x - 1, 'the protocol does not stand under its board');
+  await shot(page, '2-backend');
+  // Run starts a terminal beside with the proof's command.
+  const tabs = await page.evaluate(() => [...__ws.ui.typing.values()]);
+  await page.locator('[data-board-key="proofs/core/reconnect"] .canvas-key', { hasText: 'Run' }).click();
+  await waitFor(async () => (await page.evaluate(() => [...__ws.ui.typing.values(), ...[...__ws.ui.starting.values()].map((s) => s.title)])).includes('cargo test reconnect'), 'the proof\'s terminal', 50)
+    .catch(async () => assert.fail('Run started no terminal with the command: ' + JSON.stringify(tabs)));
+  step('the backend part draws its architecture with the Core as subject and its lifetime without a fault, docks its protocol, and Run starts the proof');
+  assert.deepEqual(page.errors.filter((e) => !/terminal|attach|session/i.test(e)), []);
+  await page.context().close();
+}
+
+async function narrow(browser, url) {
+  const { page } = await start(browser, url, { width: 560, height: 900 });
+  await page.locator('.project-board').waitFor();
+  await settle(page);
+  await openPart(page, TIMER, 7);
+  const z = await scale(page);
+  const port = await rect(page.locator('.project-board'));
+  assert.ok(z >= 0.8 - 1e-6, 'the canvas opened at an unreadable size beside a terminal: ' + z);
+  const caption = await rect(page.locator('.canvas-caption'));
+  assert.ok(caption.x >= port.x && caption.y >= port.y, 'the caption is out of view');
+  const first = await rect(thing(page, P('201')));
+  assert.ok(first.x >= port.x && first.x + first.w <= port.x + port.w, 'the first board is cut by the pane');
+  await shot(page, '9-narrow-560');
+  step('at ' + Math.round(port.w) + ' px the canvas opens at ' + z.toFixed(2) + ' on its caption and first group');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+
+(async () => {
+  const server = await serve(path.join(__dirname, '../ui/dist'));
+  const browser = await engine.launch();
+  try {
+    for (const run of [timer, core, narrow])
+      await run(browser, server.url).catch(async (e) => {
+        for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, 'fail-' + run.name + '-' + name + '.png') }).catch(() => {});
+        throw e;
+      });
+    console.log(name + ': the part canvas check passed.');
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

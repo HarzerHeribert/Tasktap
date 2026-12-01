@@ -143,6 +143,7 @@ export function useConnectionEdit(
   select: (keys: string[]) => void,
   history: ReturnType<typeof useBoardHistory>,
   say: (s: unknown) => void,
+  scope?: string,
 ) {
   const [drag, show] = useState<LooseEnd>();
   const active = useRef<LooseEnd | undefined>(undefined);
@@ -183,6 +184,7 @@ export function useConnectionEdit(
       x: 0,
       y: 0,
       part: null,
+      ...(scope ? { scope } : {}),
       pin: { says: '', agent: null, body: { kind: 'line', from, to, relation } },
     };
     save(async () => {

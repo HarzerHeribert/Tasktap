@@ -1339,6 +1339,9 @@ pub struct Glance {
     pub question: Option<QuestionId>,
     /// `core.retire {when: idle}` was called: the core exits when its last terminal ends.
     pub retiring: bool,
+    /// When the usage figures (`usage.read`) last changed; zero before.
+    #[serde(default)]
+    pub usage: Time,
 }
 
 /// A dictation that is under way or has ended without becoming a thought

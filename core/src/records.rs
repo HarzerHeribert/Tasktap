@@ -130,6 +130,7 @@ impl Default for Memory {
                 failed: 0,
                 question: None,
                 retiring: false,
+                usage: tasktap_proto::Time::ZERO,
             },
             agents: Vec::new(),
             dictations: Vec::new(),

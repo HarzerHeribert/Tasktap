@@ -260,6 +260,7 @@ fn glance(working: u32) -> Glance {
         failed: 0,
         question: None,
         retiring: false,
+        usage: tasktap_proto::Time::ZERO,
     }
 }
 

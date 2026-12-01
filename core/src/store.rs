@@ -89,6 +89,7 @@ pub const MIGRATIONS: &[&str] = &[
     "DELETE FROM prefs WHERE id IN ('motion_style','motion_palette','motion_hue','motion_lumen');",
     "CREATE TABLE plan_sources (project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
      session TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(session,kind)) STRICT;",
+    SCHEMA_USAGE,
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -2535,3 +2536,232 @@ impl Tx<'_> {
     }
 }
 const SCHEMA_HOME: &str = "CREATE TABLE plan_usage (agent TEXT NOT NULL, plan TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(agent,plan)) STRICT;";
+
+/// “Usage” (`usage.rs`): each followed file of an agent's with where its
+/// reading stopped, the largest counts of each Claude Code message read, the
+/// sessions and their turns, and each agent's limits. The readings these
+/// agents' hooks gave before, one of which showed the size of one request
+/// as usage, go.
+const SCHEMA_USAGE: &str = "
+CREATE TABLE usage_files (key TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
+CREATE TABLE usage_seen (key TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(key, id)) STRICT;
+CREATE TABLE usage_sessions (agent TEXT NOT NULL, session TEXT NOT NULL, last INTEGER NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(agent, session)) STRICT;
+CREATE INDEX usage_session_last ON usage_sessions(agent, last);
+CREATE TABLE usage_turns (agent TEXT NOT NULL, session TEXT NOT NULL, turn TEXT NOT NULL, time INTEGER NOT NULL,
+  data TEXT NOT NULL, PRIMARY KEY(agent, session, turn)) STRICT;
+CREATE INDEX usage_turn_time ON usage_turns(time);
+CREATE TABLE usage_limits (agent TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
+DELETE FROM plan_usage WHERE agent IN ('claude', 'codex', 'agy');
+";
+
+type Follows = std::collections::HashMap<String, crate::usage::read::Follow>;
+type MessagesSeen = std::collections::HashMap<String, crate::usage::read::Count>;
+/// A turn's part: its agent, session, key and figures.
+pub(crate) type UsageTurnRow = (String, String, String, tasktap_proto::UsageTurn);
+
+/// “Usage”: what the service keeps of the agents' own files. None of it is
+/// a record clients subscribe to; `glance.usage` says when it changed.
+impl Tx<'_> {
+    pub(crate) fn usage_follows(&self) -> Result<Follows> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT key, data FROM usage_files")?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = Follows::new();
+        for row in rows {
+            let (key, data) = row?;
+            // A document this build cannot read is read again from the file's start.
+            if let Ok(follow) = serde_json::from_str(&data) {
+                out.insert(key, follow);
+            }
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn usage_put_follow(
+        &self,
+        key: &str,
+        follow: &crate::usage::read::Follow,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO usage_files(key, data) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+            params![key, serde_json::to_string(follow)?],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn usage_seen(&self, key: &str) -> Result<MessagesSeen> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT id, data FROM usage_seen WHERE key=?1")?;
+        let rows = q.query_map([key], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut out = MessagesSeen::new();
+        for row in rows {
+            let (id, data) = row?;
+            out.insert(id, serde_json::from_str(&data)?);
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn usage_put_seen(
+        &self,
+        key: &str,
+        seen: &[(String, crate::usage::read::Count)],
+    ) -> Result<()> {
+        let mut q = self.db.prepare_cached(
+            "INSERT INTO usage_seen(key, id, data) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key, id) DO UPDATE SET data=excluded.data",
+        )?;
+        for (id, count) in seen {
+            q.execute(params![key, id, serde_json::to_string(count)?])?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn usage_session(
+        &self,
+        agent: &str,
+        session: &str,
+    ) -> Result<Option<tasktap_proto::UsageSession>> {
+        let data: Option<String> = self
+            .db
+            .query_row(
+                "SELECT data FROM usage_sessions WHERE agent=?1 AND session=?2",
+                [agent, session],
+                |r| r.get(0),
+            )
+            .optional()?;
+        data.map(|d| Ok(serde_json::from_str(&d)?)).transpose()
+    }
+
+    pub(crate) fn usage_put_session(&self, s: &tasktap_proto::UsageSession) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO usage_sessions(agent, session, last, data) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(agent, session) DO UPDATE SET last=excluded.last, data=excluded.data",
+            params![
+                s.agent,
+                s.session,
+                s.last.get() as i64,
+                serde_json::to_string(s)?
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The session of `agent` that last had a turn.
+    pub(crate) fn usage_latest(&self, agent: &str) -> Result<Option<tasktap_proto::UsageSession>> {
+        let data: Option<String> = self
+            .db
+            .query_row(
+                "SELECT data FROM usage_sessions WHERE agent=?1 ORDER BY last DESC LIMIT 1",
+                [agent],
+                |r| r.get(0),
+            )
+            .optional()?;
+        data.map(|d| Ok(serde_json::from_str(&d)?)).transpose()
+    }
+
+    /// Sessions whose last turn ended at or after `since`.
+    pub(crate) fn usage_sessions_since(
+        &self,
+        since: u64,
+    ) -> Result<Vec<tasktap_proto::UsageSession>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT data FROM usage_sessions WHERE last >= ?1")?;
+        let rows = q.query_map([since as i64], |r| r.get::<_, String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+
+    /// Adds `add` to a turn, which it creates the first time.
+    pub(crate) fn usage_add_turn(
+        &self,
+        agent: &str,
+        session: &str,
+        turn: &str,
+        add: &tasktap_proto::UsageTurn,
+    ) -> Result<()> {
+        let old: Option<String> = self
+            .db
+            .query_row(
+                "SELECT data FROM usage_turns WHERE agent=?1 AND session=?2 AND turn=?3",
+                [agent, session, turn],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let mut t = add.clone();
+        if let Some(old) = old {
+            let old: tasktap_proto::UsageTurn = serde_json::from_str(&old)?;
+            t.tokens.add(&old.tokens);
+            t.time = t.time.min(old.time);
+            t.end = t.end.max(old.end);
+        }
+        self.db.execute(
+            "INSERT INTO usage_turns(agent, session, turn, time, data) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(agent, session, turn) DO UPDATE SET time=excluded.time, data=excluded.data",
+            params![agent, session, turn, t.time.get() as i64, serde_json::to_string(&t)?],
+        )?;
+        Ok(())
+    }
+
+    /// Every part of a turn that began in `[from, to)`, with its agent,
+    /// session and turn.
+    pub(crate) fn usage_turns(&self, from: u64, to: u64) -> Result<Vec<UsageTurnRow>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT agent, session, turn, data FROM usage_turns WHERE time >= ?1 AND time < ?2 ORDER BY time",
+        )?;
+        let rows = q.query_map([from as i64, to as i64], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        rows.map(|r| {
+            let (agent, session, turn, data) = r?;
+            Ok((agent, session, turn, serde_json::from_str(&data)?))
+        })
+        .collect()
+    }
+
+    pub(crate) fn usage_limits(&self) -> Result<Vec<tasktap_proto::AgentLimits>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT data FROM usage_limits ORDER BY agent")?;
+        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+
+    pub(crate) fn usage_put_limits(&self, l: &tasktap_proto::AgentLimits) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO usage_limits(agent, data) VALUES (?1, ?2)
+             ON CONFLICT(agent) DO UPDATE SET data=excluded.data",
+            params![l.agent, serde_json::to_string(l)?],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets turns and sessions that ended before `turns`, and the files
+    /// last read before `files`, which is earlier: a file not read since
+    /// then has no turn left to count twice.
+    pub(crate) fn usage_prune(&self, turns: u64, files: u64) -> Result<()> {
+        self.db
+            .execute("DELETE FROM usage_turns WHERE time < ?1", [turns as i64])?;
+        self.db
+            .execute("DELETE FROM usage_sessions WHERE last < ?1", [turns as i64])?;
+        self.db.execute(
+            "DELETE FROM usage_files WHERE data->>'read' < ?1",
+            [files as i64],
+        )?;
+        self.db.execute(
+            "DELETE FROM usage_seen WHERE key NOT IN (SELECT key FROM usage_files)",
+            [],
+        )?;
+        Ok(())
+    }
+}

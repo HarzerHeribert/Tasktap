@@ -285,7 +285,7 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
   const needs = questions.length, working = thoughts.filter((t) => t.status === 'working').length;
   return {
     thoughts, projects, sessions, terminals, questions, results, layouts, prefs: [], devices: [], agents,
-    glance: { rev: 44, working, needs_you: needs, done: thoughts.filter((t) => t.status === 'done' && !t.read).length, failed: thoughts.filter((t) => t.status === 'failed' && !t.read).length, question: questions[0]?.id ?? null, retiring: false },
+    glance: { rev: 44, working, needs_you: needs, done: thoughts.filter((t) => t.status === 'done' && !t.read).length, failed: thoughts.filter((t) => t.status === 'failed' && !t.read).length, question: questions[0]?.id ?? null, retiring: false, usage: 0 },
     // The paths its terminals print that exist, as the host would say: what each really is.
     files: Object.fromEntries(['src/rehearsal/Timer.tsx', 'src/rehearsal/timer.css', 'notes/rehearsal-05.md', 'src/export/pdf.ts', 'src/menu.ts'].map((p) => [p, `/Users/example/projects/cuegrid/${p}`])),
     ...(beside ? { projectPlan: besidePlan(P.cuegrid, T) } : {}),

@@ -58,7 +58,7 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild calls use the typed contract in `core/proto/src/project.rs`. Their implementations are listed below.
 
-| Area | Core calls (122: 107 built, 0 contract only, 9 retired, 6 not built) |
+| Area | Core calls (124: 109 built, 0 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
 | Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
@@ -72,11 +72,11 @@ Calls without a mark are built in Phase 1; (2) and (3) name the phase that added
 | Runs and Behaviour | `session.plan_hook`, `session.plan_changes` |
 | Models | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result`, `settings.models`, `models.agents` |
 | Retired wire names | `look.add`, `projects.offer`, `projects.look`, `projects.find`, `route.guess`, `route.preview`, `route.terms`, `placings.count`, `placings.clear` |
-| Written plan and workspace | `plan.facts`, `agents.usage`, `package.read_result`, `project.startup`, `settings.sentences` |
+| Written plan and workspace | `plan.facts`, `agents.usage`, `usage.read`, `package.read_result`, `project.startup`, `settings.sentences` |
 | Plan writes | `plan.write`, `plan.seen`, `plan.take_back`, `plan.mark`, `plan.write_draft`, `picture.write`, `picture.present`, `registry.write_review`, `challenge.change`, `package.launch`, `package.revert_turn`, `plan.board_write` |
 | Code registry | `registry.read`, `registry.map`, `registry.show`, `registry.watch`, `registry.suggest` |
 | Packages | `package.summary`, `package.activity`, `package.messages`, `package.report`, `package.post`, `package.review` |
-| Usage | `session.usage` |
+| Usage | `session.usage`, `session.turn_usage` |
 | Files | `preview.open` (4: a file or a web address of this machine beside a terminal, §9 "Previews"), `file.read` (4: a file's bytes as a stream, §9 "Previews"), `result.export` (not built) |
 | Input and voice | `input` (affirm and deny now; hold in 3), `dictation.start` (3), `dictation.report` (3), `dictation.finish` (3), `dictation.cancel` (3), `speech.terms` (3: what a speech service is sent, §8) |
 | Agent and model connections | `route.hint` (open project names), `key.set` (3), `key.remove` (3: a server's key, §8), `connection.login` (not built), `connection.models` (not built), `agents.detect` (2), `agents.login` (not built), `chatgpt.sign_in` (3), `chatgpt.sign_out` (3: the sign-in with ChatGPT, §8), `own_model.set` (3), `own_model.remove` (3), `own_model.list` (3: the model at an address the person names, §8) |
@@ -120,6 +120,8 @@ The types in `core/proto/src/project.rs` and the request and reply pairs in `cor
 | `helper.draft`, `helper.part`, `helper.picture`, `helper.review`, `helper.result` | Ask on the event that needs the job. The core obtains project, code and result inputs from their references. A draft supplies purpose and parts, loose code gets suggested parts, picture checks return an optional mark, fresh eyes return marks, and a result gets one line. A null reply means there is nothing to show. The recipient can present or propose the answer. A helper call alone applies no edit. |
 | `agents.usage` | Returns current readings in Settings. The sidebar and notch count waiting terminal sessions from subscribed questions. |
 | `session.usage` | A session may report a usage reading for its own agent. Repeated observations replace the same period. Stored on this machine only. |
+| `session.turn_usage` | A session's hook says its turn ended, naming its agent's session file, or passes on the limits its payload carries. The core reads the file on from where it stopped, after the answer (`docs/build/usage-service.md`). |
+| `usage.read` | Everything a usage view draws: each agent's limits, the tokens per day of the last 30 days by agent, model and project, a day's sessions with their turns, and how each figure is known. `glance.usage` says when the figures changed. |
 | `settings.sentences`, `settings.models`, `settings.project` | Omit set to read. Supply the section's writable values to update. Projects scopes both switches to one project. The Models reply includes the existing credential-free connection records. Sign-in, sign-out, local server and key changes still use the existing connection calls. The five job switches start on. The two Projects switches start on. Behaviour's first values are in its reply sample. |
 
 The local run history, queues and results use the store. Plan text, proposals, agreements and portable code mappings use the folder described in [the project command](project-command.md).

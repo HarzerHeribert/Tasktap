@@ -152,6 +152,7 @@ table! {
     HelperReview "helper.review" Device (FreshEyes) -> Option<Vec<PlanMark>>;
     HelperResult "helper.result" Device (Ref<crate::ResultId>) -> Option<String>;
     SessionUsage "session.usage" Session (crate::PlanUsage) -> ();
+    SessionTurnUsage "session.turn_usage" Session (crate::TurnUsage) -> ();
     SettingsModels "settings.models" Device (SettingsValues<ModelChoices>) -> ModelSettings;
     LocalAgents "models.agents" Device (Empty) -> Vec<String>;
     SettingsProject "settings.project" Device (ProjectOptions) -> ProjectSettings;
@@ -168,6 +169,7 @@ table! {
     PackageLaunch "package.launch" Either (LaunchPackage) -> ThoughtId;
     PackageRevertTurn "package.revert_turn" Either (RevertTurn) -> ();
     AgentsUsage "agents.usage" Device (Empty) -> Vec<crate::PlanUsage>;
+    UsageRead "usage.read" Device (crate::ReadUsage) -> crate::UsageView;
     BoardWrite "plan.board_write" Either (EditBoard) -> WriteReceipt;
     PackageReadResult "package.read_result" Either (Ref<crate::ResultId>) -> crate::PackageResult;
     ProjectStartup "project.startup" Device (StartupProject) -> Option<ProjectId>;

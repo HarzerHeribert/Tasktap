@@ -374,6 +374,7 @@ pub fn refresh(core: &mut Core) {
                 .map(|(id, _)| *id)
         }),
         retiring: core.retire == Some(When::Idle),
+        usage: core.usage.changed,
     };
     // Memory only: a failure to take a revision leaves the old row.
     let _ = core.set_glance(glance);

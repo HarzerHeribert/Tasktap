@@ -1,0 +1,1 @@
+{"t":"call","id":1,"name":"session.turn_usage","args":{"limits":[{"kind":"five_hour","name":"five_hour","read":1794873600300,"source":"status_line","state":{"state":"absent"}}],"session":null,"transcript":"/Users/a/.claude/projects/-w-p/0c9e.jsonl"}}

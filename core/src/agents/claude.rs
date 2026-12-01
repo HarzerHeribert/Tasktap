@@ -78,8 +78,12 @@ const HOOKS: &[(&str, u32)] = &[
 const QUESTION: &str = "AskUserQuestion";
 
 impl Claude {
-    /// `--settings` with the hooks.
-    fn settings(exe: &Path) -> String {
+    /// `--settings` with the hooks. When Claude Code did not answer
+    /// `get_usage` (`usage.rs`), also a status line that passes its limits
+    /// on, unless the person has a status line of their own in their
+    /// settings or the project's (`home` is Tasktap's folder for it, `cwd`
+    /// where it runs).
+    fn settings(exe: &Path, home: &Path, cwd: Option<&Path>) -> String {
         let command = format!("{} hook claude", quoted(exe));
         let hooks: serde_json::Map<String, Value> = (HOOKS.iter())
             .map(|(name, timeout)| {
@@ -87,7 +91,12 @@ impl Claude {
                 ((*name).to_owned(), json!([{ "hooks": [hook] }]))
             })
             .collect();
-        json!({ "hooks": hooks }).to_string()
+        let mut settings = json!({ "hooks": hooks });
+        if home.join(crate::usage::STATUS_LINE).is_file() && !crate::usage::own_status_line(cwd) {
+            let line = format!("{command} status-line");
+            settings["statusLine"] = json!({ "type": "command", "command": line });
+        }
+        settings.to_string()
     }
 
     /// The question `AskUserQuestion` asks, when the hook can wait on it:
@@ -208,8 +217,10 @@ impl Agent for Claude {
                     .flat_map(|e| ["--effort".into(), e.into()]),
             );
         }
-        let attached = self.attach(run.hook, run.home).into_iter();
-        argv.extend(attached.map(|a| a.to_string_lossy().into_owned()));
+        argv.extend([
+            "--settings".into(),
+            Self::settings(run.hook, run.home, Some(run.cwd)),
+        ]);
         match run.resume {
             Some(handle) => argv.extend(["--resume".into(), handle.into()]),
             None => argv.extend(["--session-id".into(), run.session.uuid().to_string()]),
@@ -221,8 +232,13 @@ impl Agent for Claude {
         argv
     }
 
-    fn attach(&self, exe: &Path, _: &Path) -> Vec<OsString> {
-        vec!["--settings".into(), Self::settings(exe).into()]
+    /// The run a shim adopts runs where the shim was started.
+    fn attach(&self, exe: &Path, home: &Path) -> Vec<OsString> {
+        let cwd = std::env::current_dir().ok();
+        vec![
+            "--settings".into(),
+            Self::settings(exe, home, cwd.as_deref()).into(),
+        ]
     }
 
     /// The person's words in a tag, which Claude reads as a quoted document.

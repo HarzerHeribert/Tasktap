@@ -200,6 +200,24 @@ questions: ReplyVia | null,
 passes: Passes | null, };
 
 /**
+ * An agent's limits.
+ */
+export type AgentLimits = { agent: string,
+/**
+ * The plan of the account, as the agent names it.
+ */
+plan: string | null,
+/**
+ * Whether the account has a subscription's limits at all; absent
+ * while not known.
+ */
+limited: boolean | null, windows: Array<UsageLimit>,
+/**
+ * A reading is under way.
+ */
+reading: boolean, };
+
+/**
  * Something an agent does only when the person lets it: a switch in its
  * row, off until they turn it on.
  */
@@ -1191,7 +1209,11 @@ question: QuestionId | null,
 /**
  * `core.retire {when: idle}` was called: the core exits when its last terminal ends.
  */
-retiring: boolean, };
+retiring: boolean,
+/**
+ * When the usage figures (`usage.read`) last changed; zero before.
+ */
+usage: Time, };
 
 /**
  * `route.guess`: where a task being written would go by the core's ranking
@@ -1288,6 +1310,11 @@ export type Isolate = "busy" | "always" | "never";
 
 export type JoinBoard = { from: string, to: string, relation: ConnectionKind, says: string, if_rev: Rev, };
 
+/**
+ * How a figure is known.
+ */
+export type Known = "measured" | "estimated" | "unknown";
+
 export type LaunchPackage = { project_id?: ProjectId | null, package: string, attempt: AttemptId, };
 
 /**
@@ -1307,6 +1334,21 @@ export type LikelyPart = { code: CodePiece, part: string, };
  * A page size from 1 to 100, which bounds every history reply.
  */
 export type Limit = number;
+
+/**
+ * The window a limit counts over.
+ */
+export type LimitKind = "five_hour" | "weekly" | "model" | "spend" | "other";
+
+/**
+ * Where a limit was read.
+ */
+export type LimitSource = "get_usage" | "status_line" | "rollout" | "status_payload";
+
+/**
+ * What the provider said of one window.
+ */
+export type LimitState = { "state": "used", percent: number, resets: Time | null, } | { "state": "absent" } | { "state": "unknown", why: string, };
 
 /**
  * `own_model.list`: the models the server at `address` lists. No key is
@@ -2148,6 +2190,23 @@ export type ReadRegistry = { project_id: ProjectId, cursor?: string | null, };
 export type ReadStages = { project_id?: ProjectId | null, after?: string | null, };
 
 /**
+ * `usage.read`: everything a usage view draws.
+ */
+export type ReadUsage = {
+/**
+ * The day whose sessions to give, `YYYY-MM-DD` in `zone`; today when absent.
+ */
+day: string | null,
+/**
+ * The caller's offset from UTC in minutes, east positive.
+ */
+zone: number,
+/**
+ * Read the limits again now, where an agent allows it.
+ */
+refresh: boolean, };
+
+/**
  * Why a thought failed.
  */
 export type Reason = "launch" | "turn_failed" | "interrupted" | "exited" | "stopped";
@@ -2745,11 +2804,173 @@ export type ThoughtId = string;
 export type Time = number;
 
 /**
+ * Token counters. A counter the agent does not record is absent.
+ */
+export type Tokens = {
+/**
+ * Input not read from a cache.
+ */
+input: number | null, output: number | null, cache_read: number | null, cache_write: number | null,
+/**
+ * The part of `output` the agent counts as reasoning.
+ */
+reasoning: number | null,
+/**
+ * Every token the agent counted: input, output and both caches, as
+ * the agent itself totals them where it does.
+ */
+total: number, };
+
+/**
  * A result of a turn.
  */
 export type TurnResult = { id: ResultId, rev: Rev, thought_id: ThoughtId, session_id: SessionId | null, turn: number | null, kind: ResultKind, summary: string, };
 
+/**
+ * `session.turn_usage`: a session's turn ended, or its agent reported
+ * limits. The service reads the session's files from where it stopped.
+ */
+export type TurnUsage = {
+/**
+ * The file the agent keeps the session in, as its hook names it.
+ */
+transcript: string | null,
+/**
+ * The agent's own id of the session, where its file is found by it.
+ */
+session: string | null,
+/**
+ * Limits the hook's payload carried.
+ */
+limits: Array<UsageLimit>, };
+
 export type UpdateFailureOperation = "check" | "download" | "install";
+
+/**
+ * The tokens of one agent, model and project on one day.
+ */
+export type UsageDay = {
+/**
+ * `YYYY-MM-DD` in the zone asked for, by when each turn began.
+ */
+day: string, agent: string, model: string | null, project: ProjectId | null, tokens: Tokens,
+/**
+ * The part of `tokens` sub-agents used.
+ */
+sub_agents: Tokens, known: Known, };
+
+/**
+ * One window of an agent's limits, as last read.
+ */
+export type UsageLimit = { kind: LimitKind,
+/**
+ * The provider's own name of the window: a limit id, a model, a bucket.
+ */
+name: string, state: LimitState,
+/**
+ * When the provider said it.
+ */
+read: Time, source: LimitSource, };
+
+/**
+ * One session of an agent on this machine, with its sub-agents.
+ */
+export type UsageSession = { agent: string,
+/**
+ * The agent's own id of the session.
+ */
+session: string,
+/**
+ * The terminal of Tasktap's that ran it, when one did.
+ */
+terminal: TerminalId | null,
+/**
+ * The folder it worked in, when the agent records one.
+ */
+folder: string | null,
+/**
+ * The project of Tasktap's that holds `folder`.
+ */
+project: ProjectId | null, models: Array<string>, first: Time, last: Time, tokens: Tokens,
+/**
+ * The part of `tokens` its sub-agents used.
+ */
+sub_agents: Tokens,
+/**
+ * What the agent itself estimated the session cost, in US dollars:
+ * its own estimate, never a bill. Absent where the agent records none.
+ */
+agent_cost_usd: number | null, known: Known,
+/**
+ * Why its figures can be short.
+ */
+note: string | null,
+/**
+ * Its records that should have named their counts and did not; they
+ * are not in these figures.
+ */
+unread: number,
+/**
+ * When the service last read its files.
+ */
+read: Time,
+/**
+ * Its turns on the day asked for, newest last; empty in a stored row.
+ */
+turns: Array<UsageTurn>,
+/**
+ * Turns on that day left out of `turns` to keep the answer small.
+ */
+more_turns: number, };
+
+/**
+ * How the service knows one agent's figures.
+ */
+export type UsageSource = { agent: string, tokens: Known,
+/**
+ * Its figures come per turn.
+ */
+turns: boolean, limits: Known,
+/**
+ * What a reader of its figures should know.
+ */
+note: string | null, };
+
+/**
+ * One turn of a session, or one part of it on one model: for Copilot,
+ * which records its counts only when a run of it ends, one run.
+ */
+export type UsageTurn = {
+/**
+ * When its first counted record was written.
+ */
+time: Time,
+/**
+ * When its last counted record was written.
+ */
+end: Time, model: string | null,
+/**
+ * A sub-agent's turn, counted in its parent session.
+ */
+sub_agent: boolean, tokens: Tokens, };
+
+export type UsageView = {
+/**
+ * When the service last finished reading the agents' folders.
+ */
+read: Time | null,
+/**
+ * A reading of the agents' folders is under way.
+ */
+reading: boolean, sources: Array<UsageSource>, limits: Array<AgentLimits>,
+/**
+ * The last 30 days, oldest first.
+ */
+days: Array<UsageDay>,
+/**
+ * The sessions with turns on the day asked for.
+ */
+sessions: Array<UsageSession>, };
 
 /**
  * `[min, max]`, both inclusive.
@@ -2917,6 +3138,7 @@ export type Calls = {
   "helper.review": { args: FreshEyes; result: Array<PlanMark> | null; access: "device" };
   "helper.result": { args: Ref<ResultId>; result: string | null; access: "device" };
   "session.usage": { args: PlanUsage; result: null; access: "session" };
+  "session.turn_usage": { args: TurnUsage; result: null; access: "session" };
   "settings.models": { args: SettingsValues<ModelChoices>; result: ModelSettings; access: "device" };
   "models.agents": { args: Empty; result: Array<string>; access: "device" };
   "settings.project": { args: ProjectOptions; result: ProjectSettings; access: "device" };
@@ -2933,6 +3155,7 @@ export type Calls = {
   "package.launch": { args: LaunchPackage; result: ThoughtId; access: "either" };
   "package.revert_turn": { args: RevertTurn; result: null; access: "either" };
   "agents.usage": { args: Empty; result: Array<PlanUsage>; access: "device" };
+  "usage.read": { args: ReadUsage; result: UsageView; access: "device" };
   "plan.board_write": { args: EditBoard; result: WriteReceipt; access: "either" };
   "package.read_result": { args: Ref<ResultId>; result: PackageResult; access: "either" };
   "project.startup": { args: StartupProject; result: ProjectId | null; access: "device" };

@@ -14,7 +14,7 @@ const thought = (id: string, rev: number, status: 'working' | 'done' = 'working'
   project_id: null, session_id: null, brief: null, agent: 'claude', model: null, workdir: null, hold_until: null, read: false,
   created: 1, updated: 1,
 });
-const glance = { rev: 4, working: 1, needs_you: 0, done: 0, failed: 0, question: null, retiring: false };
+const glance = { rev: 4, working: 1, needs_you: 0, done: 0, failed: 0, question: null, retiring: false, usage: 0 };
 
 const welcome: Control = { t: 'welcome', v: 1, core: '019a8b6c-0000-7000-8000-000000000000', build: 'test', as: 'device', calls: ['sub'] };
 

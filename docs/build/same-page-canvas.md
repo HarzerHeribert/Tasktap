@@ -145,7 +145,8 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 
 ## Photographs
 
-`node scripts/part-canvas-check.cjs` and `node scripts/part-canvas-check.cjs --webkit` write them, 1440 by 900 at
+`node scripts/part-canvas-check.cjs --pictures <dir>` and the same with `--webkit` write them (since the join only when
+asked, so that a lane leaves the tree as it was; `scripts/same-page-shots.cjs` writes them into `output/same-page/join/canvas/`), 1440 by 900 at
 device scale 2 (the last at 560 by 900): `1-canvas-fitted`, `2-backend` (against target 3), `3-flow-playing`,
 `4-board-dragged`, `5-badge-open`, `6-title-placed`, `7-text-open`, `8-list`, `9-narrow-560`, each `-chromium` and
 `-webkit`, in `output/same-page/canvas/`.

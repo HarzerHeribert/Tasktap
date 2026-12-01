@@ -273,7 +273,9 @@ function PutsStrip({ project, terminal, width }: { project: string; terminal: st
   const fits = (...w: number[]) => !!room && w.reduce((a, b) => a + b, 0) + room.gap * (w.length - 1) <= width - room.chrome;
   const thumbs = !room || fits(room.thumbs, room.full, room.key);
   const others = thumbs || fits(room!.full, room!.key);
-  const tiles = keys.map((key) => <KindThumb key={key} class="put-thumb" page={page!} thumb={thumbOf(page, key)} glyph={entryOf(page, key).glyph}/>);
+  // One picture per thing: two steps of one flow are its one flow, a part's own key its newest picture.
+  const pictured = keys.map((key) => ({ key, thumb: thumbOf(page, key) })).filter((t, i, all) => all.findIndex((u) => (u.thumb?.key ?? u.key) === (t.thumb?.key ?? t.key)) === i);
+  const tiles = pictured.map(({ key, thumb }) => <KindThumb key={key} class="put-thumb" page={page!} thumb={thumb} glyph={entryOf(page, key).glyph}/>);
   const sentence = (more: boolean) => <>{words.lead}<b>{words.part}</b>{more && words.others}</>;
   const label = <><span>Open beside</span><Key k={COMMANDS['open-beside']!} /></>;
   return (

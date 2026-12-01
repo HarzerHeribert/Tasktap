@@ -71,6 +71,10 @@ export function thumbOf(page: PlanPage | undefined, key: string): Thumb | undefi
     if (b) return boardThumb(boardOf(page, c.part), b);
   }
   if (key.startsWith('picture/')) return { key, kind: 'mock', name: key.slice(8), file: key.slice(8) };
+  // A part changes when a picture is shown on it: its newest picture is what was put there.
+  const part = page.items.find(i => i.element.key === key && i.element.body.kind === 'part')?.element;
+  const shown = part?.pictures.at(-1);
+  if (shown) return { key: 'picture/' + shown.file, kind: 'mock', name: shown.sentence, file: shown.file };
   const scopes = [undefined, ...(page.canvases ?? []).map(c => c.part)];
   for (const scope of scopes) {
     const pin = boardOf(page, scope).find(i => i.key === key)?.pin;

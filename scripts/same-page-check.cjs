@@ -353,11 +353,14 @@ async function terminalAndBeside(browser, url, ctx) {
     assert.match(ctx.words.A, /^Claude Code put \d+ things, set 1 rule and made 1 assumption in Menu bar icon$/);
     assert.equal(await text(page.locator(`[data-puts="${B_t}"] p.put-words`)), ctx.words.B);
     assert.match(ctx.words.B, /^Codex put 3 things in Workspace window$/);
-    // Small pictures of the newest entries past the part's own key: the newest step its flow, the mock before it its picture.
+    // Small pictures of the newest entries: the newest step its flow, the part and the mock shown on it that picture once.
     const tiles = await strip.locator(':scope > .put-thumbs .put-thumb').evaluateAll((els) => els.map((e) => ({
       kind: e.dataset.kind, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height,
       svg: e.querySelector(':scope > svg')?.outerHTML ?? null, img: !!e.querySelector('img') })));
     assert.deepEqual(tiles.map((t) => [t.kind, t.img]), [['flow', false], ['mock', true]], 'the strip\'s pictures ' + JSON.stringify(tiles));
+    // Codex's two steps of one flow are that flow once; the part its picture was shown on, that picture.
+    assert.deepEqual(await page.locator(`[data-puts="${B_t}"] > .put-thumbs .put-thumb`).evaluateAll((els) => els.map((e) => [e.dataset.kind, !!e.querySelector('img')])),
+      [['flow', false], ['mock', true]], 'Codex\'s strip shows its flow and its mock once each');
     step('the strip under Claude Code\'s terminal says "' + ctx.words.A + '" with the pictures of a flow and a mock; Codex\'s says "' + ctx.words.B + '"');
     await photograph(page, 'target-1');
 
@@ -504,7 +507,15 @@ async function planAlone(browser, url, ctx, tiles) {
     assert.equal(await board('architecture/core').locator('.canvas-new').count(), 0, 'Codex\'s change to Workspace window makes Core\'s architecture new');
     assert.equal(await text(page.locator('.canvas-caption .canvas-badge[data-kind=decision]')), '3', 'the part\'s rules count on its caption, the one without a ground too');
     await noStages(page, 'the part\'s canvas');
-    step('Core opens as its canvas: the architecture with Core as subject, the states with their transitions, the proof with Run, the protocol docked, and the badges');
+    // Without a terminal beside it, the task field's chip on a canvas is the part while nothing is selected there and
+    // the selected board otherwise.
+    const chip = page.locator('.board-task-chip .selection-name');
+    assert.equal(await chip.textContent(), 'Core');
+    await page.evaluate(([p, k]) => __ws.selectBoard(p, [k]), [project, 'states/core']);
+    await page.waitForFunction(() => document.querySelector('.board-task-chip .selection-name')?.textContent === 'States');
+    await page.evaluate((p) => __ws.selectBoard(p, []), project);
+    await page.waitForFunction(() => document.querySelector('.board-task-chip .selection-name')?.textContent === 'Core');
+    step('Core opens as its canvas: the architecture with Core as subject, the states with their transitions, the proof with Run, the protocol docked, and the badges; the task field\'s chip follows the canvas\'s selection');
     await photograph(page, 'target-3');
     await require('./part-list.cjs')(page);
     await page.locator('.part-worktable').waitFor();

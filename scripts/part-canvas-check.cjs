@@ -14,8 +14,10 @@ const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, CORE, FLOW, P } = require('./part-canvas-fixture.cjs');
 
 const name = engine.name();
-const out = path.join(__dirname, '../output/same-page/canvas');
-fs.mkdirSync(out, { recursive: true });
+// Photographs only when asked: --pictures <dir> (scripts/same-page-shots.cjs), so a lane leaves the tree as it was.
+const flag = process.argv.indexOf('--pictures');
+const out = flag > 0 ? path.resolve(process.argv[flag + 1]) : '';
+if (out) fs.mkdirSync(out, { recursive: true });
 const step = (s) => console.log(name + ': ' + s);
 
 async function start(browser, url, viewport = { width: 1440, height: 900 }) {
@@ -59,6 +61,7 @@ const settle = (page) => page.evaluate(() => new Promise((done) => {
 const shot = async (page, label) => {
   await settle(page);
   const file = path.join(out, `${label}-${name}.png`);
+  if (!out) return;
   await page.screenshot({ path: file });
   console.log(file);
 };
@@ -488,7 +491,7 @@ async function narrow(browser, url) {
   try {
     for (const run of [timer, core, narrow])
       await run(browser, server.url).catch(async (e) => {
-        for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, 'fail-' + run.name + '-' + name + '.png') }).catch(() => {});
+        if (out) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, 'fail-' + run.name + '-' + name + '.png') }).catch(() => {});
         throw e;
       });
     console.log(name + ': the part canvas check passed.');

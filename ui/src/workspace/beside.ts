@@ -30,9 +30,8 @@ export function putWords(agent: string, puts: SessionPuts, place: (part: string 
   };
 }
 
-/** The newest keys a session put there, across its parts, newest part first: at most `n`. A part's own key (a picture
- *  shown on the part changes the part) is no thing put in it. */
-export const newestKeys = (puts: SessionPuts, n = 3) => puts.parts.flatMap((p) => p.keys.filter((k) => k !== p.part)).slice(0, n);
+/** The newest keys a session put there, across its parts, newest part first: at most `n`. */
+export const newestKeys = (puts: SessionPuts, n = 3) => puts.parts.flatMap((p) => p.keys).slice(0, n);
 
 const elementGlyph: Record<ElementBody['kind'], DrawingName> = {
   other: 'note', purpose: 'note', vision: 'note', part: 'board', question: 'challenge', decision: 'decision', step: 'flow',

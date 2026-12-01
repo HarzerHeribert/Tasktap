@@ -168,7 +168,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
         <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
       </button>
-      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line, planFor(project).page) + '  ' + spell(TAKE_BACK_KEY)}
+      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
         onClick={() => void takeLineBack(line)}>
         <span>Take back</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
       </button>}

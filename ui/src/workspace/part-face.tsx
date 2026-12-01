@@ -75,7 +75,7 @@ export function PartGlance({ page, part, open = 0, children }: { page: PlanPage;
     </div>}
     {(g.working.length > 0 || g.fresh > 0) && <div class="glance-live">
       {g.working.length > 0 && <span class="glance-working">
-        <span class="glance-marks">{g.working.slice(0, 2).map(a => <Glyph key={a} agent={a} size={14} working/>)}</span>
+        <span class="glance-marks">{g.working.slice(0, 2).map(a => <Glyph key={a} agent={a} size={14}/>)}</span>
         <span>{workingWords(names)}</span>
       </span>}
       {g.fresh > 0 && <span class="glance-new" title={g.fresh + (g.fresh === 1 ? ' entry' : ' entries') + ' you have not seen'}>{g.fresh} new</span>}

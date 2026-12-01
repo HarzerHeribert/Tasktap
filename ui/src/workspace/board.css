@@ -681,7 +681,7 @@
 /* A badge: its glyph and its number side by side, one per kind, never wrapped. */
 .canvas-badges { flex: none; display: inline-flex; gap: var(--sp1); margin-left: auto; padding-left: var(--sp3); }
 .canvas-caption > .canvas-badges { margin-left: 0; padding-left: 0; align-self: center; }
-.canvas-badge { flex: none; display: inline-flex; align-items: center; gap: var(--sp1); height: 20px; padding: 0 var(--sp2) 0 6px; border-radius: var(--r1);
+.canvas-badge { flex: none; display: inline-flex; align-items: center; gap: var(--sp1); height: 20px; padding: 0 var(--sp2) 0 var(--sp1); border-radius: var(--r1);
   font: var(--f-small); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); background: var(--entry-key); cursor: default; }
 .canvas-badge svg { flex: none; width: 14px; height: 14px; }
 .canvas-badge[data-kind=decision] svg { color: var(--tool-decision); }
@@ -735,7 +735,7 @@
 .canvas-title-held { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-effects=still], [data-effects=off]) :is(.canvas-group-block, .canvas-block-label, .canvas-board .canvas-board-frame, .canvas-board .board-dock, .canvas-badges, .canvas-new, .board-thing.canvas-title, .canvas-group-label, .canvas-entry) {
-    transition: opacity var(--t-switch) var(--ease), visibility var(--t-switch) var(--ease); }
+    transition: opacity var(--t-switch) var(--ease); }
 }
 .project-board[data-detail=middle] .canvas-board :is(.canvas-badges, .canvas-new),
 .project-board[data-detail=middle] .canvas-board :is(.canvas-diagram text, .flow-node > *, .canvas-proof-sentence, .canvas-proof-run > *, .canvas-board-frame[data-kind=text] > *, .board-dock .dock-row > *),
@@ -748,13 +748,18 @@
 /* In the middle a title is its sentence on one line at the size of a name. */
 .project-board[data-detail=middle] .canvas-title-held { display: block; position: absolute; left: 0; top: var(--sp2); box-sizing: border-box; width: calc(100% / var(--hold, 1));
   font: var(--f-label); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
-/* The project board below near: a part's card is its name, held on the screen; its pictures and counts step back, and
-   every other card and docked row is its outline and its pictures, without small text. */
+/* The project board: a part's name holds its size on the screen below 100 %. A copy of the name in the card's flow
+   (.glance-room, never shown) keeps the card's layout at every zoom; the name stands over it, held, and may reach past
+   the card into free ground (board.tsx steps it back where it would reach another card). Below near a part's card is its name; its
+   pictures and counts step back, and every other card and docked row is its outline and its pictures, without small
+   text. */
+.part-card .glance { position: relative; }
+.part-card .glance .glance-room { visibility: hidden; }
+.part-card .glance .glance-name { position: absolute; left: var(--sp3); top: var(--sp3); box-sizing: border-box; width: calc((100% - 2 * var(--sp3)) / var(--hold, 1));
+  overflow-wrap: normal; word-break: normal; pointer-events: none; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing:not(:has(.part-card)) > .board-card :is(span, strong, p, small, em, dt, dd, li, h2, h3, svg:not(.face-art svg)),
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-dock :is(.dock-entry, .dock-more) > :not(.face-art) { visibility: hidden; }
-.part-card .glance .glance-name { justify-self: start; box-sizing: border-box; width: calc(100% / var(--hold, 1)); transform: scale(var(--hold, 1)); transform-origin: 0 0; }
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance > :not(.glance-name) { visibility: hidden; }
-.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance .glance-name { overflow-wrap: normal; word-break: normal; }
 .board-worktable:not([data-scope]) > .project-board .part-card .glance .glance-name[data-crowded] { visibility: hidden; }
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing > .part-card { overflow: visible; }
 /* An entry opened from its badge: kind, writer, sentence, detail, ground and keys, in the free room beside its board. */

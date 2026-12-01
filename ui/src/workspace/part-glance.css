@@ -1,7 +1,7 @@
 /* “Same page”, 3.5: a part's card at a glance. Name, thumbnails, one line of counts, and the live line; every row has
    its own line, so the working words and the new count never push the name. Words wrap at spaces, never inside a word. */
 .glance { display: grid; gap: var(--sp2); padding: var(--sp3); min-width: 0; align-content: start; }
-.part-card .glance .glance-name { font: var(--f-title); letter-spacing: -0.02em; color: var(--fg); min-width: 0; overflow-wrap: break-word; hyphens: none; }
+.part-card .glance :is(.glance-name, .glance-room) { font: var(--f-title); letter-spacing: -0.02em; color: var(--fg); min-width: 0; overflow-wrap: break-word; hyphens: none; }
 .part-card .glance :is(strong, span) { overflow-wrap: break-word; margin: 0; font: inherit; color: inherit; }
 .glance-thumbs { display: flex; gap: var(--sp2); height: 28px; min-width: 0; }
 .part-card .glance .glance-counts, .part-card .glance .glance-live { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp1) var(--sp2); min-width: 0; font: var(--f-small); color: var(--fg2); }
@@ -13,4 +13,4 @@
 .glance-live:not(:has(.glance-working)) { justify-content: flex-end; }
 /* A part nobody has drawn for: its name alone, quieter, with no slot and no invitation. */
 .part-card:has(.glance[data-bare]) { border-style: dashed; background: transparent; }
-.part-card .glance[data-bare] .glance-name { font-weight: 500; color: var(--fg); }
+.part-card .glance[data-bare] :is(.glance-name, .glance-room) { font-weight: 500; color: var(--fg); }

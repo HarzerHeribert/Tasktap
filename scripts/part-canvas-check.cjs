@@ -628,6 +628,16 @@ async function readable(browser, url) {
     assert.ok(b.h <= 24, 'the badge ' + b.label + ' is ' + b.h + ' px high');
     assert.match(b.label, new RegExp('^' + b.text + ' (decision|point|assumption)s? on '), 'the badge\'s name does not say what it counts');
   }
+  // Squeezed by a long caption, a badge keeps its number on one line beside its glyph (the page sets every span to
+  // break anywhere, and the caption's badges were squeezed to one digit's width).
+  const squeezed = await page.evaluate(() => {
+    const caption = document.querySelector('.canvas-caption'), was = caption.style.maxWidth;
+    caption.style.maxWidth = '120px';
+    const out = [...caption.querySelectorAll('.canvas-badge')].map((b) => { const r = document.createRange(); r.selectNodeContents([...b.childNodes].find((n) => n.nodeType === 3)); return r.getClientRects().length; });
+    caption.style.maxWidth = was;
+    return out;
+  });
+  assert.deepEqual(squeezed, squeezed.map(() => 1), 'a squeezed caption breaks a badge\'s number over lines');
   const kinds = badges.filter((b) => b.parent === CUES).map((b) => b.kind);
   assert.equal(new Set(kinds).size, kinds.length, 'a kind has two badges on the caption');
   step('the badges read at a glance: ' + badges.map((b) => b.label).join('; '));
@@ -706,7 +716,7 @@ async function readable(browser, url) {
           broken: (() => { const r = document.createRange(); r.selectNodeContents(e); const lines = [...r.getClientRects()]; return e.textContent.split(/\s+/).length < lines.length; })() })),
         words: [...document.querySelectorAll('.board-plane .board-wires [data-caption] text')].filter(shown).map((e) => box('words ' + e.textContent, e)),
         cards: [...document.querySelectorAll('.board-plane > [data-board-key^="part/"]')].map((e) => box('card ' + e.dataset.boardKey, e)),
-        parts: [...document.querySelectorAll('.board-plane .part-card .glance > :not(.glance-name)')].filter(shown).map((e) => box('inside ' + e.className, e)),
+        parts: [...document.querySelectorAll('.board-plane .part-card .glance > :not(.glance-name, .glance-room)')].filter(shown).map((e) => box('inside ' + e.className, e)),
       };
     });
     assert.ok(top.names.length >= 4 && top.words.length >= 1, 'at ' + z + ' the board shows no names or no words');

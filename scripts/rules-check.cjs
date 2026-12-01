@@ -76,13 +76,14 @@ async function checkRules(browser, url) {
     assert.equal((await measure()).open, 'false');
     assert.equal(await row(RULES.short).locator('.rule-quote').getAttribute('aria-expanded'), null, 'A short quote has nothing to open');
 
-    // Rules without a ground stand last and quieter.
+    // Rules without a ground stand last under their own heading; their sentence reads in the bright tone as every
+    // other (“Readable at every zoom”: what a person reads is never the quiet tone).
     assert.deepEqual(await view.locator('[data-ground=none] .rule-select').evaluateAll((els) => els.map((e) => e.closest('.rule-group').getAttribute('aria-label'))), ['No ground', 'No ground']);
     const grey = await page.evaluate(() => {
       const luminance = (el) => getComputedStyle(el).color.match(/\d+(\.\d+)?/g).slice(0, 3).reduce((a, b) => a + Number(b), 0);
       return [luminance(document.querySelector('[data-ground=none] .rule-select')), luminance(document.querySelector('[data-ground=you] .rule-select'))];
     });
-    assert.ok(grey[0] < grey[1], 'A rule without a ground is drawn quieter: ' + grey);
+    assert.equal(grey[0], grey[1], 'A rule without a ground is drawn in a quieter tone: ' + grey);
 
     // One column for sentences and one for grounds.
     const lefts = async (selector) => (await view.locator(selector).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left))));

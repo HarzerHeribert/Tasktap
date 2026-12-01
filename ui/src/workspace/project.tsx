@@ -12,7 +12,7 @@ import { records, redraw } from '../page.ts';
 import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
-import { ui, open, openPad, focusSession } from './model.ts';
+import { ui, open, openPad, focusSession, besideOf, label } from './model.ts';
 import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
 import { selection, selectBoard } from './board-selection.ts';
 import { StageLine } from '../drawings/index.tsx';
@@ -594,9 +594,17 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       <RegistryRows page={page} registry={registry} changes /></>}
     </>}
   </article></div>
-    {(onBoard || (part && part.key)) && !editing && !ui.sheet && <div class="project-composer">
-      {/* Asking an agent about a thing is the Composer with that thing selected. */}
-      <Capture key={part?.key ?? 'board'} raised weights line="Task" part={part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined} project={project} shortcut={COMPOSER_KEY}
-        agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
-    </div>}</LivePlaces.Provider>;
+    {(onBoard || (part && part.key)) && !editing && !ui.sheet && (() => {
+      // Asking an agent about a thing is the Composer with that thing selected. Beside the terminal Open beside paired
+      // it with, the Composer addresses that terminal's session, about the entries selected here: with nothing
+      // selected inside a part, the part itself.
+      const at = part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined;
+      const paired = besideOf(project), picked = selection(project);
+      const about = picked.length ? picked : at ? [at] : list && selected ? [selected] : [];
+      return <div class="project-composer">
+        <Capture key={(part?.key ?? 'board') + (paired ? ' ' + paired.session : '')} raised weights line="Task" part={at} project={project} shortcut={COMPOSER_KEY}
+          session={paired?.session} beside={paired && { title: label(paired.terminal), about }}
+          agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
+      </div>;
+    })()}</LivePlaces.Provider>;
 }

@@ -36,8 +36,9 @@ function facts(a: AgentHealth, s: { n: number; s: string }) {
 export const AGENT_KEY = '⌘J';
 
 /** Foundry change 13. Name the agent beside its product mark before the task.
- * The menu owns the shortcut and weight. A follow-up keeps its session's agent. */
-export function AgentControl({ session }: { session?: string }) {
+ * The menu owns the shortcut and weight. A follow-up keeps its session's agent. “Same page”: a field paired with a
+ * terminal names that terminal's `title` after the agent, so the person sees where the words go. */
+export function AgentControl({ session, title }: { session?: string; title?: string }) {
   const { a, fixed } = chosen(session);
   // Before the core has answered no agent is known: the place the usual one's control takes, empty (parts.css), so that
   // nothing in the row moves when it comes.
@@ -46,7 +47,7 @@ export function AgentControl({ session }: { session?: string }) {
   const s = says().get(a.id) ?? { n: 0, s: '' as const };
   const off = !cap.local && s.s === 'off';
   const displayName = agentName(a.id) + (!fixed && cap.local ? ' on ' + cap.local.model : '');
-  const words = (fixed ? 'Session agent: ' : 'Agent for the next task: ') + displayName;
+  const words = (fixed ? 'Session agent: ' : 'Agent for the next task: ') + displayName + (fixed && title ? ' in ' + title : '');
   return (
     <button type="button" class="cap-agent" data-agent={a.id} data-s={s.s || undefined} aria-haspopup={fixed ? undefined : 'listbox'} aria-expanded={fixed ? undefined : cap.agents} aria-disabled={fixed || undefined}
       title={words} aria-label={fixed ? words : `Choose agent, ${displayName}`} aria-keyshortcuts={fixed ? undefined : shortcut(AGENT_KEY)}
@@ -54,6 +55,7 @@ export function AgentControl({ session }: { session?: string }) {
       onKeyDown={(e) => !fixed && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true,e.currentTarget))}>
       <Glyph agent={a.id} size={16} />
       <span class="nm">{displayName}</span>
+      {fixed && title && <span class="tt">{title}</span>}
       {off && <span class="fix">signed out</span>}
       {!fixed && <I n="chev" />}
 

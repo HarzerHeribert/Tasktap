@@ -241,14 +241,27 @@ export function ProjectBoard(props: Props) {
     if (scope && port.current) setRowWidth(Math.min(1680, Math.max(560, (freeRoom(port.current).w - 64) / OPEN_ZOOM)));
   }, [scope]);
   const visitLaid = useRef(new Set<string>());
+  // Titles of the part itself stand on the caption's line while it has room, else under it, before the groups.
+  const heads = useMemo(() => {
+    const at = new Map<string, XY>(), caption = sizes[scope ?? ''] ?? { x: 600, y: 40 };
+    let x = caption.x + GAP.title, bottom = caption.y;
+    if (!scope) return { at, bottom };
+    for (const t of titles) {
+      if (t.by_person || titleEntry(page, scope, t)?.holder) continue;
+      const s = size(t.key);
+      if (x + s.x <= (rowWidth || 1280)) { at.set(t.key, { x, y: 0 }); x += s.x + GAP.title; bottom = Math.max(bottom, s.y); }
+      else { at.set(t.key, { x: 0, y: bottom + GAP.board / 2 }); bottom += GAP.board / 2 + s.y; }
+    }
+    return { at, bottom };
+  }, [scope, page.board, sizes, rowWidth]);
   const laid = useMemo(() => {
     if (!scope || !canvas) return undefined;
     for (const i of canvas.items) if (!i.by_person) visitLaid.current.add(i.key);
     const boards = canvas.items.map((i) => ({ key: i.key, group: i.group ?? '', kind: canvas.boards.get(i.key)!.kind, moved: i.by_person ? { x: i.x, y: i.y } : undefined }));
     return layoutGroups(canvasOf(page, scope)?.groups ?? [], boards, size, {
-      top: (sizes[scope]?.y ?? 40) + GAP.caption, width: rowWidth || 1280, laid: (key) => visitLaid.current.has(key),
+      top: heads.bottom + GAP.caption, width: rowWidth || 1280, laid: (key) => visitLaid.current.has(key),
     });
-  }, [scope, page.board, page.canvases, sizes, rowWidth]);
+  }, [scope, page.board, page.canvases, sizes, rowWidth, heads]);
   const labelBox = (l: { name: string; x: number; y: number; flows: string[] }): CanvasBox =>
     ({ x: l.x, y: l.y, w: sizes['label:' + l.name]?.x ?? 40 + l.name.length * 9 + (l.flows.length ? 64 : 0), h: 28 });
   /** A board's place inside a part: where the person put it, else where the window lays it out. */
@@ -263,8 +276,9 @@ export function ProjectBoard(props: Props) {
       ...laid.labels.map(labelBox),
       ...titles.filter((t) => t.by_person).map((t) => ({ x: t.x, y: t.y, w: size(t.key).x, h: size(t.key).y })),
     ];
+    for (const t of titles) if (heads.at.has(t.key)) taken.push({ ...heads.at.get(t.key)!, w: size(t.key).x, h: size(t.key).y });
     for (const t of titles) {
-      if (t.by_person) continue;
+      if (t.by_person || heads.at.has(t.key)) continue;
       const holder = titleEntry(page, scope, t)?.holder;
       const thing = holder && byKey.get(holder) ? { ...boardPlace(byKey.get(holder)!), w: size(holder).x, h: size(holder).y } : taken[0]!;
       const p = titleSpot(thing, size(t.key), taken, [], rowWidth || 1280);
@@ -277,7 +291,7 @@ export function ProjectBoard(props: Props) {
   useLayoutEffect(() => {
     if (laid && plane.current) resized([...plane.current.querySelectorAll<HTMLElement>(':scope > [data-board-key]')]);
   }, [laid, titlePlaces]);
-  const home = (i: BoardItem): XY => (!scope ? i : i.title ? (i.by_person ? i : titlePlaces.get(i.key) ?? i) : boardPlace(i));
+  const home = (i: BoardItem): XY => (!scope ? i : i.title ? (i.by_person ? i : heads.at.get(i.key) ?? titlePlaces.get(i.key) ?? i) : boardPlace(i));
   /** A shape's place and size, as saved or as it is being resized. */
   const geometry = (i: BoardItem, at: XY = i): Geometry | undefined => {
     const b = shapeOf(i);

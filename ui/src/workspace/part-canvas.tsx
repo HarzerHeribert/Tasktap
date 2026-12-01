@@ -58,8 +58,10 @@ export function BoardName({ name, author, fresh, children }: { name: string; aut
 }
 
 /** What a board holds. `lit`: the step a playing flow shows; `movable`: a diagram's nodes can be dragged. */
-export function BoardFace({ page, project, board, item, lit, movable = false, run }: {
+export function BoardFace({ page, project, board, item, lit, movable = false, run, thumb = false }: {
   page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; lit?: string; movable?: boolean; run?: (command: string, name: string) => void;
+  /** A List row's thumbnail: a flow is drawn as its steps alone, with no step a key. */
+  thumb?: boolean;
 }) {
   const body = item?.pin?.body;
   switch (board.kind) {
@@ -68,6 +70,12 @@ export function BoardFace({ page, project, board, item, lit, movable = false, ru
       return <div class="canvas-board-frame" data-kind="mock">{file && <FacePicture project={project} rev={page.rev} picture={{ file, sentence: board.name }} />}</div>;
     }
     case 'flow': {
+      if (thumb)
+        return (
+          <div class="canvas-board-frame canvas-flow-thumb" data-kind="flow">
+            {(board.drawing?.nodes ?? []).map((n) => <span key={n.key}>{n.name}</span>)}
+          </div>
+        );
       const byKey = new Map(page.items.map((i) => [i.element.key, i.element]));
       const steps = (board.drawing?.nodes ?? []).flatMap((n) => byKey.get(n.key) ?? []);
       return (
@@ -216,12 +224,12 @@ export function PartGroups({ page, project, groups, boards, entries, docked, ope
 }) {
   const names = [...groups, ...boards.map((b) => b.group)].filter((g, i, all) => all.indexOf(g) === i);
   return (
-    <div class="part-groups">
+    <div class="part-groups" role="group" aria-label="Boards">
       {names.map((name) => {
         const members = boards.filter((b) => b.group === name);
         if (!members.length) return null;
         return (
-          <section key={name} class="part-group" aria-label={name}>
+          <section key={name} class="part-group" data-group={name}>
             <header><h2>{name}</h2><span class="section-count">{members.length}</span></header>
             {members.map((b) => {
               const tied = entries.filter((e) => e.holder === b.key);
@@ -230,7 +238,7 @@ export function PartGroups({ page, project, groups, boards, entries, docked, ope
               const item = page.board?.find((i) => i.key === b.key);
               return (
                 <button type="button" key={b.key} class="part-group-row" data-board={b.key} onClick={() => open(b.key)}>
-                  <Thumb><BoardFace page={page} project={project} board={b} item={item} /></Thumb>
+                  <Thumb><BoardFace page={page} project={project} board={b} item={item} thumb /></Thumb>
                   <span class="part-group-name">{b.name}</span>
                   <span class="part-group-counts">
                     {counts.map(([k, n]) => <span key={k} class="part-group-count" data-kind={k} aria-label={n + ' ' + KIND_NAME[k].toLowerCase() + (n === 1 ? '' : 's')}><EntryGlyph kind={k} />{n}</span>)}

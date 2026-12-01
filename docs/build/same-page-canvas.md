@@ -78,8 +78,8 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - **List.** `part.tsx` is the part's List. For a part with a canvas it starts with the canvas's groups as rows
   (`PartGroups`): a thumbnail of the board's face fitted to 96 by 60, the name, and counts of decisions, points,
   assumptions and docked texts; a row travels to its board on the canvas (`showOnBoard`). The part view's sections stay
-  under the rows, so every entry can still be read and changed by hand there. The stage mark left its
-  heading. The switch "Canvas / List" stands in both headings.
+  under the rows, so every entry can still be read and changed by hand there. The switch "Canvas / List"
+  stands in both headings.
 
 ## Decisions where the specification was silent
 
@@ -112,15 +112,17 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
   beside the terminal; it switches to the part's canvas by itself. Checks reach it as `__board.showOnBoard` and the
   selection as `__board.selection`.
 - **Package 5:** the part card's branch of `board.tsx` is untouched; my branch stands before it (`board || i.title ?
-  canvasFace(i) : e ? …`). `part.tsx` no longer draws `PartMark` in its heading.
-- **Integration checks (the `board` lane, which needs a service build):** `challenge-check.cjs` is rewritten where
-  the person sets a point aside (one key, no reason field) and its "Draw answer" draw-back is gone with the key.
-  Checks that open a part whose real plan has steps or states now land on its canvas, not on the List
-  (`part-view-check`, `entries-check`, `tools-check`, `flow-check`, `packages-check` if they open such a part by a
-  double-click): they need `choosePartMode` to List or a click on "List" first. I could not run that lane here.
-- Checks rewritten to the design without an answer field or a stage mark in the part's heading: `plan-control-check`
-  (a settled point's "Reopen point" against a resolution changed underneath), `rows-check` (the heading's switch),
-  `challenge-check`, `part-view-check` and `tools-check` (as above). Scripts outside the lanes still describe the
-  answer field and were left alone: `join-surface-check`, `points-sheets`, `join-4-native`, `challenge-signed-native`.
+  canvasFace(i) : e ? …`). The stage mark in the List's heading (`part.tsx`, `<PartMark facts={stage}/>` in
+  `.part-marks`) stays for package 5 to take out with the other stage marks (3.5), together with the checks that read
+  it (`rows-check` waits for `.part-heading .part-stage`, `challenge-check` watches its Tested burst).
+- **Checks that open a part.** With the real service a part with steps, states or a picture has a canvas, so it
+  opens as its canvas. The checks that read or edit the part view turn it to its List first with
+  `scripts/part-list.cjs` (or the switch): `part-view-check`, `tools-check`, `project-picture-check`,
+  `project-start-check`, `project-surface-check`, `project-registry-check`, `packages-check`, `surface-shots`. A tool
+  used on a part turns that part to its List by itself. `challenge-check` sets a point aside with one key and no
+  longer draws an answer; `plan-control-check` checks "Reopen point" against a resolution changed underneath.
+  Scripts outside the lanes still describe the answer field and were left alone: `join-surface-check`,
+  `points-sheets`, `join-4-native`, `challenge-signed-native`; native checks that open a part by a double-click
+  (`z-join-native`, `zp-live-native`, `native-flat-check`) were not run.
 - The real service's `canvases` drive everything; the page fixture (`scripts/part-canvas-fixture.cjs`) imitates its
   shapes from `docs/build/same-page.md`.

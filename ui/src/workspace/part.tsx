@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
+import { PartMark } from './part-list.tsx';
 import { projectName, openPad } from './model.ts';
 import type { BoardItem, PartStage, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
 import { type ToolName } from '../drawings/index.tsx';
@@ -170,6 +171,9 @@ export function Part({
           <button type="button" title={part.name || 'New part'} onClick={() => part.key && openPackage(part.key)}>{part.name || 'New part'}</button>
           {initialPackage && <><span aria-hidden="true">›</span><button title={packageName} onClick={() => openPackage(initialPackage)}>{packageName}</button></>}
         </h1>
+        {!fresh && <span class="part-marks">
+          <PartMark facts={stage}/>
+        </span>}
         {view && !initialPackage && !challenge && <PartViewSwitch mode="list" choose={view}/>}
         <button class="path-up" type="button" onClick={initialPackage || challenge ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage || challenge ? 'Part' : 'Board'}</button>
       </header>

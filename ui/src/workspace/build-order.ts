@@ -1,7 +1,7 @@
 // “Vision and Build”. Walk the board backwards to the preceding packages.
 // A pin or a part without a package can carry the connection on to another part.
 import type { PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
-import { boardOf } from './plan-reader.ts';
+import { boardOf } from './board-scope.ts';
 
 export function buildOrder(page: PlanPage) {
   const names = new Map(page.items.map(({element}) => [element.key, element.name]));

@@ -274,6 +274,7 @@ async function main() {
     await time.waitFor();
     assert.ok(await time.evaluate(el => el.scrollWidth <= el.clientWidth), 'Two-digit hour fits in full');
     await page.locator('[data-part="part/tide-clock"]').dblclick();
+    await require('./part-list.cjs')(page);
     const receipts = fs.readdirSync(path.join(code,'.tasktap/project/record'))
       .map(file => JSON.parse(fs.readFileSync(path.join(code,'.tasktap/project/record',file),'utf8')));
     assert.equal(receipts.filter(draftRun).length, 1);
@@ -346,6 +347,7 @@ async function main() {
     await shot('registry-unmapped-after');
     await click('esc Board');
     await part.dblclick();
+    await require('./part-list.cjs')(page);
     for (const kind of ['Flow','States','Look','Decision','Package']) {
       assert.equal(await page.locator('.part-section').count(),0);
       await click(kind);

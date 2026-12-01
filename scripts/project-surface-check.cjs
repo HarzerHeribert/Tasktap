@@ -215,6 +215,7 @@ async function main() {
     await picture('project', resting);
     await resting.context().close();
     await page.locator('[data-part="part/core"]').dblclick();
+    await require('./part-list.cjs')(page);
     await page.locator('section[data-tool=package] .section-toggle').click();
     await page.locator('section[data-tool=package] .plan-line').first().click();
     await page.getByRole('button',{name:'Open package',exact:true}).click();
@@ -225,7 +226,8 @@ async function main() {
     // The converted entry stands in the part's flow as an ordinary row with Codex's mark. Opening the part tells the
     // core that this device has seen the entry (lead's decision 1).
     await page.locator('[data-part="part/project-surface"]').dblclick();
-    await page.locator('[data-step="' + legacy.edit.element.key + '"]').click();
+    await require('./part-list.cjs')(page);
+    await page.locator('.part-flow [data-step="' + legacy.edit.element.key + '"]').click();
     const written = page.locator('[data-element="' + legacy.edit.element.key + '"]');
     await written.getByText(legacy.edit.element.text).waitFor();
     assert.ok(await written.evaluate((el) => /Codex/.test(el.innerText + ' ' + [...el.querySelectorAll('[aria-label],[title]')].map((n) => n.getAttribute('aria-label') ?? n.title).join(' '))), 'the entry names its agent');

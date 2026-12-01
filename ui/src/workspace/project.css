@@ -97,6 +97,8 @@
 .plan-group[aria-label="Purpose"] .plan-row,.part-purpose .plan-row{border:0}
 .plan-group[aria-label="Purpose"] .plan-line{padding:0}
 .part-card{position:relative;min-height:60px;gap:var(--sp1);padding:var(--sp2) var(--sp3);box-shadow:none}
+/* Depth by rank: a part's card on the board stands in the plane: its ring and one tight shadow, no border (board.css). */
+.board-card.part-card{border:0;box-shadow:var(--depth-plane)}
 .part-card strong{color:var(--fg)}
 .part-card>span:last-child{margin:0}
 .plan-decisions .plan-line{padding:var(--sp1) 0}
@@ -386,8 +388,15 @@
 /* The way back after a removal or an undo: what happened in the quiet tone, and the key that puts it back. */
 .way-back{display:flex;align-items:center;gap:var(--sp2);padding:0 var(--sp1) 0 var(--sp3);min-height:var(--ctl-h)}
 .way-back-said{font:var(--f-small);color:var(--fg2);white-space:nowrap}
-.way-back .way-back-key{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
-.way-back .way-back-key:hover{background:var(--flow-edge)}
+.way-back .way-back-key{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small)}
+.way-back .way-back-key:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
+/* Depth by rank: every ordinary key of the Project views, the strip and the task field (tokens.css). Pressed, the
+   recipe turns over: the highlight goes, a shade falls along its top, and it shrinks a little. */
+:is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.selection-keys .btn,.canvas-key,.strip .put-key):active:not(:disabled){
+  box-shadow:var(--depth-key-down);transform:scale(var(--press-scale))}
+@media (prefers-reduced-motion:no-preference){
+  :is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.selection-keys .btn,.canvas-key,.strip .put-key){
+    transition:transform var(--t-switch) var(--ease)}}
 .way-back kbd{font:var(--f-small);color:var(--fg3);background:none;padding:0}
 .view-foot{position:sticky;bottom:var(--sp3);display:flex;margin-top:var(--sp3);pointer-events:none}
 .view-foot:empty{display:none}
@@ -481,8 +490,8 @@
 .part-flow>.plan-row,.part-flow>.entry-editor{margin-top:var(--flow-detail-space);border-block:1px solid var(--line)}
 .project-page .row-keys,.entry-editor .plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--entry-key-gap)}
 .project-page .row-keys{margin:0;padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-key-gap) var(--entry-text-inset)}
-.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
-.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn:hover{background:var(--flow-edge)}
+.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small)}
+.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
 .entry-editor{display:flex;flex-wrap:wrap;align-items:start;gap:var(--entry-key-gap);padding:var(--entry-editor-pad) var(--entry-key-gap) var(--entry-editor-pad) var(--entry-editor-inset)}
 .entry-editor :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;padding:var(--entry-key-gap) var(--sp2);font:inherit}
 .entry-editor textarea{flex:1 1 320px;min-height:30px;field-sizing:content;resize:none}
@@ -537,3 +546,4 @@ a.entry-token:hover{text-decoration-color:currentColor}
 .summary-row.selected>.row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
 .summary-row.selected>:not(.plan-line,.row-keys){flex-basis:100%}
 .part-worktable .part-flow{margin-top:var(--sp6)}
+

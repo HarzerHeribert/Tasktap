@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const engine = require('./check-browser.cjs');
+const { rank } = require('./depth.cjs');
 const { serve, open } = require('./motion-pages.cjs');
 const { now } = require('./craft-scenes.cjs');
 const { rulesScene } = require('./rules-fixtures.cjs');
@@ -251,10 +252,11 @@ async function checkRecord(browser, url) {
     await heads.nth(1).click();
     assert.equal(await view.locator('.record-run-lines').count(), 0, 'and the run closes again');
 
-    // Earlier entries continue a run of the page before. Its key is borderless and tinted, as the house's keys are.
+    // Earlier entries continue a run of the page before. Its key is borderless and tinted, as the house's keys are, and
+    // wears the depth of an ordinary key: its ring, top highlight and contact shadow (tokens.css, Depth by rank).
     const earlier = page.getByRole('button', { name: 'Earlier entries' });
     const look = await earlier.evaluate((b) => { const s = getComputedStyle(b); return { shadow: s.boxShadow, border: s.borderTopWidth, ground: s.backgroundColor }; });
-    assert.deepEqual([look.shadow, look.border], ['none', '0px'], 'Earlier entries has an outline ' + JSON.stringify(look));
+    assert.deepEqual([rank(look.shadow), look.border], ['key', '0px'], 'Earlier entries is not an ordinary key ' + JSON.stringify(look));
     assert.notEqual(look.ground, 'rgba(0, 0, 0, 0)', 'Earlier entries is tinted');
     await earlier.click();
     await view.locator('.record-run[data-count="10"]').waitFor();

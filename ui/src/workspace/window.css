@@ -823,8 +823,8 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .put-thumbs{display:flex;gap:var(--sp2);flex:none}
 .put-words{flex:1 1 0;min-width:0;margin:0;font:var(--f-small);color:var(--fg);overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:pretty}
 .put-words b{font-weight:600;color:var(--fg)}
-.strip .put-key{flex:none;margin-left:auto;gap:var(--sp2);border:0;box-shadow:none;background:var(--entry-key)}
-.strip .put-key:hover{background:var(--hover)}
+.strip .put-key{flex:none;margin-left:auto;gap:var(--sp2);border:0;box-shadow:var(--depth-key);background:var(--entry-key)}
+.strip .put-key:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
 .put-key kbd{font:var(--f-key);color:var(--fg2)}
 
 /* “Same page”: the task field paired with a terminal (capture.tsx): the terminal's title after the agent's name, one
@@ -834,6 +834,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .cap-agent .tt{min-width:0;max-width:18ch;overflow:hidden;text-overflow:ellipsis;opacity:.6}
 .task-actions .about-chips{display:flex;flex-wrap:wrap;gap:var(--sp1);flex:0 1 auto;min-width:0}
 .task-actions .about-chip{height:auto;min-height:var(--ctl-h);max-width:100%;padding:var(--sp1) var(--sp2);gap:var(--sp1);border:0;box-shadow:none;background:var(--entry-key);color:var(--lit-ice);text-align:left;justify-content:flex-start;flex:0 1 auto}
+.task-actions .about-chip:hover{background:var(--hover);box-shadow:none}
 .about-chip .about-name{min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .about-chip>span:last-child{flex:none;color:var(--fg3)}
 .cap-waits{flex:0 1 auto;min-width:0;margin:0 var(--sp2) 0 var(--sp1);font:var(--f-small);color:var(--asks);text-wrap:pretty}

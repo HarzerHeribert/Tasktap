@@ -72,9 +72,8 @@
   position: absolute;
   z-index: var(--layer-menu);
   background: var(--raised);
-  border: 1px solid var(--line2);
   border-radius: var(--r2);
-  box-shadow: var(--floating-edge), var(--floating-shadow);
+  box-shadow: var(--depth-surface);
   color: var(--fg);
 }
 /* The zoom control: the zoom as a bar to drag, the percentage, and Fit with its key. It appears while the person
@@ -165,7 +164,9 @@
   white-space: nowrap;
 }
 .selection-keys[hidden] { display: none; }
-.selection-keys .btn { box-shadow: none; min-height: var(--ctl-h); display: flex; align-items: center; gap: var(--sp2); }
+/* Depth by rank: the keys on the floating ground are ordinary keys (project.css). */
+.selection-keys .btn { min-height: var(--ctl-h); display: flex; align-items: center; gap: var(--sp2); border: 0; background: var(--entry-key); box-shadow: var(--depth-key); }
+.selection-keys .btn:hover { background: var(--flow-edge); box-shadow: var(--depth-key-hover); }
 .selection-keys .btn kbd { font: var(--f-small); color: var(--fg3); background: none; padding: 0; }
 .selection-keys .plan-actions { display: contents; }
 /* Undo after an edit and a failed action's line share the board's lower left. */
@@ -190,6 +191,7 @@
   position: relative;
   min-height: var(--ctl-h);
   padding: 0 var(--sp2);
+  box-shadow: var(--depth-surface);
 }
 /* Signs. The sentence stays at the failed action. Details opens within the same ground. */
 .board-failure, .board-refusal {
@@ -232,23 +234,23 @@
   position: relative;
   box-sizing: border-box;
   background: var(--raised);
-  border: 1px solid var(--line2);
+  border: 0;
   border-radius: var(--r3);
   color: var(--fg);
   text-align: left;
   cursor: grab;
   user-select: text;
   -webkit-user-select: text;
-  box-shadow: none;
+  /* Depth by rank: inside the plane a card is its ring and one tight shadow (tokens.css, --depth-plane). */
+  box-shadow: var(--depth-plane);
 }
 .board-thing.selected {
   z-index:var(--layer-bar);
 }
 .board-thing.selected .board-card,
 .board-card:focus-visible {
-  border-color: var(--sketch-violet);
   outline: none;
-  box-shadow: inset 0 0 0 1px var(--sketch-violet);
+  box-shadow: 0 0 0 1px var(--sketch-violet), inset 0 0 0 1px var(--sketch-violet), var(--shadow-plane);
 }
 .board-copy, .board-caption {
   overflow-wrap: anywhere;
@@ -305,7 +307,6 @@
 }
 .board-thing.drawing .board-card {
   background: transparent;
-  border-color: transparent;
   box-shadow: none;
 }
 .board-sketch {
@@ -395,7 +396,7 @@
   padding: var(--entry-row-pad) var(--sp2) var(--sp3) var(--sp4);
   background: var(--raised);
   border-radius: var(--r2);
-  box-shadow: var(--floating-edge), var(--floating-shadow);
+  box-shadow: var(--depth-surface);
   cursor: default;
 }
 .entry-open > .entry-line > .entry-sentence { display: block; overflow: visible; -webkit-line-clamp: none; line-clamp: none; }
@@ -403,9 +404,8 @@
 /* On a free entry the opened face is the selected card grown: the same edge, the same padding. */
 .board-thing > .entry-open {
   padding: var(--sp2) var(--sp3) var(--sp3);
-  border: 1px solid var(--sketch-violet);
   border-radius: var(--r3);
-  box-shadow: inset 0 0 0 1px var(--sketch-violet), var(--floating-shadow);
+  box-shadow: 0 0 0 1px var(--sketch-violet), inset 0 0 0 1px var(--sketch-violet), var(--soft-surface);
 }
 .board-thing > .entry-open[data-picture-first] { width: 100%; max-width: none; padding: 0; overflow: hidden; }
 .entry-open[data-picture-first] > .entry-line { padding: var(--sp2) var(--sp3); }
@@ -564,7 +564,10 @@
 .board-thing.picture .face-art { height:auto; }
 .board-thing.picture .face-art :is(img,iframe) { display:block; width:100%; max-height:148px; }
 .project-page .board-card .changing { border-radius:0; }
-.board-thing.selected.drawing .board-card { border-color:var(--sketch-violet); }
+.board-thing.selected.drawing .board-card { box-shadow: 0 0 0 1px var(--sketch-violet); }
+/* At the far level a card is its ring alone: no shadow under anything in the plane there. */
+.board-worktable:not([data-scope]) > .project-board[data-detail=far] .board-plane > .board-thing:not(.selected, .drawing, .shape) > .board-card { box-shadow: var(--ring-plane); }
+.board-worktable:not([data-scope]) > .project-board[data-detail=far] .board-plane > .board-thing.selected:not(.drawing, .shape) > .board-card { box-shadow: 0 0 0 1px var(--sketch-violet), inset 0 0 0 1px var(--sketch-violet); }
 
 /* A sketch can cross a card. Only ink receives the pointer in that area. */
 .board-thing.drawing,
@@ -662,8 +665,8 @@
 .board-plane .canvas-group-label h2 { margin: 0; font: var(--f-label); color: var(--fg); }
 .canvas-group-count { font: var(--f-small); color: var(--fg2); font-variant-numeric: tabular-nums; }
 .canvas-key { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp2); border-radius: var(--r1); font: var(--f-small);
-  color: var(--fg); background: var(--entry-key); white-space: nowrap; cursor: default; }
-.canvas-key:hover { background: var(--fill-hover); }
+  color: var(--fg); background: var(--entry-key); box-shadow: var(--depth-key); white-space: nowrap; cursor: default; }
+.canvas-key:hover { background: var(--flow-edge); box-shadow: var(--depth-key-hover); }
 .canvas-key[aria-pressed=true] { background: var(--sel); color: var(--fg); }
 .board-thing.canvas-board { width: max-content; }
 .board-thing.canvas-board > .board-card,
@@ -763,7 +766,7 @@
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing > .part-card { overflow: visible; }
 /* An entry opened from its badge: kind, writer, sentence, detail, ground and keys, in the free room beside its board. */
 .canvas-entry { position: absolute; z-index: var(--layer-bar); box-sizing: border-box; width: 340px; display: grid; gap: var(--sp2); transform: scale(var(--hold, 1)); transform-origin: 0 0;
-  padding: var(--sp3) var(--sp4); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r3); cursor: default; user-select: text; -webkit-user-select: text; }
+  padding: var(--sp3) var(--sp4); background: var(--raised); border-radius: var(--r3); box-shadow: var(--depth-surface); cursor: default; user-select: text; -webkit-user-select: text; }
 .canvas-entry-head { display: flex; align-items: center; gap: var(--sp3); font: var(--f-small); color: var(--fg2); }
 .canvas-entry-kind, .canvas-entry-by { display: inline-flex; align-items: center; gap: var(--sp1); }
 .canvas-entry-kind svg { width: 14px; height: 14px; }

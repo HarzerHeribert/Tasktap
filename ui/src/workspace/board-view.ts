@@ -1,6 +1,7 @@
 // Only the board plane moves during wheel and native WebKit gesture events.
 // Layout and card rendering stay outside the pointer's hot path.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { nextFrame } from '../frame.ts';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
 import { planFor } from './plan-reader.ts';
@@ -46,8 +47,16 @@ export function useBoardView(project: string) {
   const camera = useRef({ x: 0, y: 0, z: 1 });
   const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
   const detailZoom = useRef<number | undefined>(undefined);
-  /** The place the camera frames (`fit(key)`) until the person moves the camera: the purpose card shows its lines whole. */
+  /** The place the camera frames (`fit(key)`) until the person moves the camera: the purpose card shows its lines whole.
+   *  `fit` also runs in the port's size observer, so the state follows in the next frame (ui/src/frame.ts). */
   const [framed, setFramed] = useState<string>();
+  const framedNext = useRef<string | undefined>(undefined);
+  const showFramed = useMemo(() => nextFrame(() => setFramed(framedNext.current)), []);
+  const frameOn = (key?: string) => {
+    if (framedNext.current === key) return;
+    framedNext.current = key;
+    showFramed();
+  };
   const draw = (fitted = false) => {
     const { x, y, z } = camera.current;
     const el = plane.current;
@@ -85,7 +94,7 @@ export function useBoardView(project: string) {
     const c = camera.current;
     return { x: Math.round((p.x - c.x) / c.z), y: Math.round((p.y - c.y) / c.z) };
   };
-  const stopFollowing = () => { focusedPlace.current = undefined; framing.current = 'manual'; setFramed(undefined); };
+  const stopFollowing = () => { focusedPlace.current = undefined; framing.current = 'manual'; frameOn(undefined); };
   /** The person zooms or pans: the zoom control appears for the gesture and a moment after it (section 1 of the
    *  owner's first try, 2026-11-28). A fit or a pointer's arrival is no gesture. */
   const gestured = () => port.current?.dispatchEvent(new Event('boardgesture'));
@@ -106,7 +115,7 @@ export function useBoardView(project: string) {
   const fit = (key?: string, opening = false) => {
     framing.current = key ? 'place' : opening ? 'opening' : 'all';
     focusedPlace.current = key;
-    setFramed(key);
+    frameOn(key);
     if (!port.current || !plane.current) return;
     const nodes = [...plane.current.querySelectorAll<HTMLElement>('[data-board-key]')].filter(
       (el) => !key || el.dataset.boardKey === key,
@@ -193,10 +202,6 @@ export function useBoardView(project: string) {
       }
     });
     resize.observe(el);
-    // The camera alone moves the view. A card reached with the keyboard outside the view would scroll the port (its
-    // overflow is hidden, not fixed) and shift the whole plane under the camera; the port stays at its origin.
-    const unscroll = () => (el.scrollLeft || el.scrollTop) && el.scrollTo(0, 0);
-    el.addEventListener('scroll', unscroll);
     const shortcut = { port: el, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
     boards.add(shortcut);
     el.addEventListener('wheel', wheel, { passive: false });
@@ -205,9 +210,9 @@ export function useBoardView(project: string) {
     fit(undefined, true);
     return () => {
       boards.delete(shortcut);
+      showFramed.cancel();
       resize.disconnect();
       el.removeEventListener('wheel', wheel);
-      el.removeEventListener('scroll', unscroll);
       names.forEach((n) => el.removeEventListener(n, gesture));
     };
   }, [project]);

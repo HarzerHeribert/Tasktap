@@ -280,7 +280,17 @@ async function purposeLines(browser, url, width) {
     await board.focus();
     await page.keyboard.press('Tab');
     await page.waitForFunction(() => document.querySelector('.board-plane > [data-board-key="purpose"]').hasAttribute('data-framed'));
-    await page.waitForTimeout(150);
+    // The card grows whole and the camera frames it again: wait until the camera rests.
+    await page.evaluate(() => new Promise((done) => {
+      let last = '', still = 0;
+      const tick = () => {
+        const now = getComputedStyle(document.querySelector('.board-plane')).transform;
+        still = now === last ? still + 1 : 0;
+        last = now;
+        if (still >= 4) done(); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
     await whole('Framed');
     const framed = await board.evaluate((port) => {
       const v = port.getBoundingClientRect(), r = port.querySelector('.board-plane > [data-board-key="purpose"]').getBoundingClientRect();

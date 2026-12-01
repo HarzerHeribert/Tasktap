@@ -872,9 +872,16 @@ export function ProjectBoard(props: Props) {
   const reveal = (key: string) => (event: FocusEvent) => {
     const el = event.currentTarget as HTMLElement;
     if (!el.matches(':focus-visible')) return;
-    const r = el.getBoundingClientRect(),
-      v = port.current!.getBoundingClientRect();
-    if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) fit(key);
+    const p = port.current!, r = el.getBoundingClientRect(), v = p.getBoundingClientRect();
+    if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) {
+      fit(key);
+      // The camera alone moves the view. The browser also scrolls the port (its overflow is hidden, not fixed) to the
+      // card it saw outside the view, which would shift the plane the camera has just framed: the port goes back to its
+      // origin.
+      const unscroll = () => (p.scrollLeft || p.scrollTop) && p.scrollTo(0, 0);
+      p.addEventListener('scroll', unscroll, { once: true });
+      requestAnimationFrame(() => requestAnimationFrame(() => p.removeEventListener('scroll', unscroll)));
+    }
   };
   // “Board order”, D1: the selected entry whose sentence is cut at two lines opens with the whole sentence.
   const [cut, setCut] = useState<string>();
@@ -1094,7 +1101,7 @@ export function ProjectBoard(props: Props) {
               data-element={e?.key}
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
-              data-framed={framed === i.key || undefined}
+              data-framed={(framed === i.key && (!selected.length || selected.includes(i.key))) || undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
               class={'board-thing ' + (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '') +
                 (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +

@@ -57,8 +57,8 @@ async function check() {
     assert.equal(fs.existsSync(kept), false);
     assert.equal(fs.readFileSync(path.join(dir, 'project-key.svg'), 'utf8'), xml);
     await ask("(__ws.command('project-tab'),1)");
-    await wait("!!document.querySelector('.stage-line button:nth-child(3)')");
-    await ask("document.querySelector('.stage-line button:nth-child(3)').click()");
+    await wait("!!document.querySelector('.project-facts button')");
+    await ask("document.querySelector('.project-facts button').click()");
     await wait("!!document.querySelector('.stage-packages button')");
     await wait("document.querySelector('.stage-packages td[data-column=Used]')?.textContent.trim()==='180k'");
     await wait("document.querySelector('.stage-packages td[data-column=Agent]')?.textContent.includes('Fixture')");

@@ -1,5 +1,5 @@
 // “Package 30. Prism, the picked hand”, Done when. Put the app beside its source page, docs/design/prism-hand.html:
-// the tray at 24 px, a tool's example and large drawing, the signs, the stage marks and the stage line, in Chromium
+// the tray at 24 px, a tool's example and large drawing, the signs, in Chromium
 // and in WebKit. Writes output/rebuild/prism/compare-<engine>-<n>.png. Run after `npm run build` in ui.
 //   node scripts/prism-compare.cjs [chromium|webkit]
 const fs = require('node:fs'),
@@ -48,17 +48,6 @@ async function run(name) {
       one += pair('Example: ' + tool, await shot(app.getByRole('tooltip')), p.ex);
     }
     sheets.push(one);
-    // Stage line and stage marks: the app's board head and List beside the page's stage section.
-    await app.mouse.move(700, 500);
-    let two = pair('Stage line', await shot(app.locator('.stage-line')), await shot(page.locator('#proj')));
-    two += pair('Board with stage marks', await shot(app.locator('.project-board')), await shot(page.locator('#bd')));
-    const list = await visit(browser, server.url, 'list', 'many');
-    await list.emulateMedia({ reducedMotion: 'reduce' });
-    await list.locator('.part-list').waitFor();
-    two += pair('List with stage marks', await shot(list.locator('.part-list')), await shot(page.locator('#parts')));
-    const marks = await list.locator('.part-list .part-stage').first().boundingBox();
-    two += pair('A stage mark, four times enlarged', await shot(list.locator('.part-list .stage-mark').nth(1)), await shot(page.locator('#parts .stg').nth(3)), 4);
-    sheets.push(two);
     // The signs: the app's parts in the craft specimen beside the page's table.
     const sample = await still.newPage();
     await sample.goto(example.url);
@@ -70,8 +59,6 @@ async function run(name) {
       await sample.waitForTimeout(sign === 'loading' ? 1200 : 120);
       three += pair('Sign: ' + sign, await shot(sample.locator('main')), await shot(page.locator('.sr[data-s=' + row + '] .smp')));
     }
-    await sample.evaluate(() => craft('stages'));
-    three += pair('Stage line and mark in the specimen', await shot(sample.locator('main')), await shot(page.locator('#proj')));
     sheets.push(three);
     const board = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     for (const [i, html] of sheets.entries()) {

@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { Arrived, Done, Failed, Loading, NeedsYou, Refused, Working } from '../../ui/src/signs';
 import { MARKS } from '../../ui/src/marks.ts';
-import { Drawing, StageLine, StageMark, tools, type ToolName } from '../../ui/src/drawings';
+import { Drawing, tools, type ToolName } from '../../ui/src/drawings';
 import '../../ui/src/tokens.css';
 import '../../ui/src/parts.css';
 import '../../ui/src/workspace/board.css';
@@ -75,33 +75,6 @@ function sample(name: string) {
       <button>
         <NeedsYou /> Answer
       </button>
-    );
-  if (name === 'stages')
-    return (
-      <>
-        <StageLine
-          facts={{
-            current: 'plan',
-            vision_lines_taken: 1,
-            tested_parts: 0,
-            total_parts: 1,
-            built_parts: 0,
-            building_packages: 0,
-            returned_packages: 0,
-            parts: {},
-            next: null,
-          }}
-          open={() => {}}
-        />
-        <StageMark facts={{ sketched: true, agreed: true, tested: false, building: true, built: false }} />
-      </>
-    );
-  // “Package 30”. A part reaching Built, and a thing kept at the press that kept it.
-  if (name === 'built' || name === 'building')
-    return (
-      <span>
-        <StageMark facts={{ sketched: true, agreed: true, tested: true, building: true, built: name === 'built' }} /> Steep timer
-      </span>
     );
   if (name === 'keep' || name === 'kept')
     return (

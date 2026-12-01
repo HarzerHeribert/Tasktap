@@ -30,8 +30,7 @@ async function run() {
   try {
     const small = { width: 440, height: 180 };
     for (const [name, first, then] of [
-      ['built', 'building', (page) => page.evaluate(() => craft('built'))],
-      ['kept', 'building', (page) => page.evaluate(() => craft('kept'))],
+      ['kept', 'keep', (page) => page.evaluate(() => craft('kept'))],
     ]) {
       const context = await browser.newContext({ viewport: small, recordVideo: { dir: out, size: small } });
       const page = await context.newPage();

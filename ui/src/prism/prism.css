@@ -24,11 +24,6 @@
 
 /* The example a tool shows. */
 
-/* The stage mark and the stage line: more of the ramp the further along. */
-.stage-mark{display:block;flex:none;overflow:visible}
-.stage-mark rect{fill:var(--line2);transform-box:fill-box;transform-origin:50% 100%}
-.stage-mark rect.holds{fill:url(#prism-g-stage)}
-.stage-mark rect.skipped{fill:none;stroke:var(--fg2);stroke-width:1}
 
 /* The lamp under the pointer. On the board it lies under the cards; on the tray it adds light over the keys. */
 .prism-lamp{position:absolute;left:0;top:0;width:320px;height:320px;translate:-50% -50%;border-radius:var(--r-round);background:radial-gradient(closest-side,color-mix(in srgb,var(--lit-ice) 13%,transparent),transparent);opacity:0;pointer-events:none;mix-blend-mode:screen}

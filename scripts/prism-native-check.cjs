@@ -25,7 +25,7 @@ async function check() {
     await app.prepare();
     await wait("!!document.querySelector('[data-workspace] .name')");
     await ask("(document.querySelector('[data-workspace] .name').click(), true)");
-    await wait("!!document.querySelector('.part-card .part-stage')");
+    await wait("!!document.querySelector('.part-card .glance-name')");
     // The tray: eleven drawings, each a line and a light, in the tokens' colours.
     const tray = await ask(
       "[...document.querySelectorAll('.tool-tray button')].map(b => [b.dataset.tool, !!b.querySelector('svg.tool-drawing .S'), !!b.querySelector('svg.tool-drawing .L')])",
@@ -45,19 +45,15 @@ async function check() {
       tokens.map((t) => Math.round(parseFloat(t) * (t.endsWith('ms') ? 1 : 1000))),
       [220, 140, 440, 560, 1200, 1600, 2800],
     );
-    // Stage marks have five steps. The toolbar names all three stages and exposes their facts.
-    const marks = await ask(
-      "[...document.querySelectorAll('.part-card .stage-mark')].map(m => [m.querySelectorAll('rect').length, m.querySelectorAll('rect.holds').length, m.getBoundingClientRect().height])",
-    );
-    assert.equal(marks.length, 7);
-    assert.ok(marks.every((m) => m[0] === 5 && m[2] === 16), 'five steps, 16 px high');
-    await wait("document.querySelectorAll('.stage-line button[title]').length === 3");
+    // The board's cards state facts; the head states what exists.
+    assert.equal(await ask("document.querySelectorAll('.part-card .glance-name').length"), 7);
+    assert.equal(await ask("document.querySelectorAll('.stage-mark,.stage-line').length"), 0);
     assert.equal(await ask("document.querySelector('.stage-head').getBoundingClientRect().height"), 28);
     await sleep(600);
     await shot('board');
     if (process.argv.includes('--toolbar')) {
       const top = await ask("document.querySelector('.stage-head').getBoundingClientRect().bottom");
-      for (const [name, selector] of [['List', '.part-list tbody'], ['Vision', '[aria-label="Vision"]'], ['Build', '.stage-line button[aria-current=step]']]) {
+      for (const [name, selector] of [['List', '.part-list tbody']]) {
         await ask(`([...document.querySelectorAll('.stage-head button')].find(b => b.textContent.startsWith('${name}')).click(), true)`);
         await wait(`!!document.querySelector('${selector}') && document.querySelector('.stage-head button[aria-current=step]').textContent.startsWith('${name === 'List' ? 'Plan' : name}')`);
         assert.equal(await ask("document.querySelector('.stage-head').getBoundingClientRect().bottom"), top);
@@ -169,9 +165,9 @@ async function check() {
       await wait("!document.querySelector('.sheet[role=dialog]') && (!document.querySelector('.sheet') || document.querySelector('.sheet').inert)");
       console.log('SKIP elapsed popup exit on suspended display; its live dialog and controls closed');
     } else await wait("!document.querySelector('.sheet')");
-    // The List with its stage marks.
+    // The List with its Drawn column.
     await ask("([...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'List').click(), true)");
-    await wait("document.querySelectorAll('.part-list tbody .stage-mark').length === 7");
+    await wait("document.querySelectorAll('.part-list tbody tr [data-column=Drawn]').length >= 7");
     await sleep(300);
     await shot('list');
     console.log(

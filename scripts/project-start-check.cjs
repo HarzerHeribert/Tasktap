@@ -224,7 +224,7 @@ async function main() {
     const id = await open(empty);
     const field = page.getByLabel('What is this project for?');
     await field.waitFor();
-    await page.locator('.stage-line button[aria-current=step]').filter({hasText:'Vision'}).waitFor();
+    await page.locator('[aria-label="Vision"]').waitFor();
     assert.deepEqual(snapshot(empty), untouched);
     assert.ok(await page.getByRole('button',{name:'Draft vision and parts'}).isVisible());
     await shot('start-empty-after');
@@ -326,13 +326,11 @@ async function main() {
       env:{HOME:path.join(temp,'home'),PATH:process.env.PATH}});
     for (const line of [...changedVision.map(([,value])=>value),'4 of 4 lines written'])
       assert(read.includes(line),line);
-    await page.locator('.stage-line').getByRole('button',{name:/Vision/}).click();
     await page.getByRole('button',{name:'Edit For whom'}).filter({hasText:'Harbour pilots.'}).waitFor();
     await page.getByRole('button',{name:'Edit Left out'}).click();
     await page.getByRole('textbox',{name:'Left out'}).fill('Never saved.');
     await page.getByRole('textbox',{name:'Left out'}).press('Escape');
     await page.getByText('Weather routing.',{exact:true}).waitFor();
-    await page.locator('.stage-line').getByRole('button',{name:/Plan/}).click();
     const part = page.locator('[data-part="part/tide-clock"]');
     await part.waitFor();
     await shot('board-code-taken-after');

@@ -41,8 +41,6 @@ async function pointer(page,key) {
 }
 
 async function toolbar(page) {
-  const stages = page.locator('.stage-line button');
-  for (const key of await stages.all()) await ring(page,key);
   for (const key of await page.locator('.stage-head button, .part-list th button:visible').all()) await pointer(page,key);
   const chip = page.locator('.compact-sort .surface-chip');
   const menu = page.locator('.compact-sort .surface-menu');
@@ -88,8 +86,8 @@ async function toolbar(page) {
   await page.keyboard.press('Enter');
   await menu.waitFor({state:'hidden'});
   await chip.click();
-  await menu.getByRole('menuitemradio',{name:'Stage',exact:true}).click();
-  assert.match(await chip.innerText(),/Stage/);
+  await menu.getByRole('menuitemradio',{name:'Drawn',exact:true}).click();
+  assert.match(await chip.innerText(),/Drawn/);
   await page.emulateMedia({reducedMotion:'reduce'});
   await chip.press('ArrowDown');
   assert.equal(await menu.evaluate(el=>el.getAnimations().length),0);

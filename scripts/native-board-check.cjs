@@ -63,7 +63,7 @@ async function main() {
     await until('document.querySelector(".pane").clientHeight<=document.querySelector(".deck").clientHeight+1',5,'Pane follows the resized window');
     const rail = await ask(`(()=>{
       const last=document.querySelector('[data-tool=challenge]'), tray=last.closest('.tool-tray');
-      const stage=document.querySelector('.stage-line'), before=stage.getBoundingClientRect().top;
+      const stage=document.querySelector('.stage-head'), before=stage.getBoundingClientRect().top;
       tray.scrollTop=tray.scrollHeight;last.focus();
       const r=last.getBoundingClientRect();
       return {scroll:tray.scrollTop,before,after:stage.getBoundingClientRect().top,

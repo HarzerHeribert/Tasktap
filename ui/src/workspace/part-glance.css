@@ -1,0 +1,23 @@
+/* “Same page”, 3.5: a part's card at a glance. Name, thumbnails, one line of counts, and the live line; every row has
+   its own line, so the working words and the new count never push the name. Words wrap at spaces, never inside a word. */
+.glance { display: grid; gap: var(--sp2); padding: var(--sp3); min-width: 0; align-content: start; }
+.part-card .glance .glance-name { font: var(--f-title); letter-spacing: -0.02em; color: var(--fg); min-width: 0; overflow-wrap: break-word; hyphens: none; }
+.part-card .glance :is(strong, span) { overflow-wrap: break-word; margin: 0; font: inherit; color: inherit; }
+.glance-thumbs { display: flex; gap: var(--sp2); height: 28px; min-width: 0; }
+.part-card .glance .glance-thumb { flex: none; width: 46px; height: 28px; box-sizing: border-box; display: grid; place-items: center; overflow: hidden;
+  border: 1px solid var(--line2); border-radius: var(--r1); background: var(--fill); color: var(--fg3); }
+.glance-thumb .lit { stroke: var(--bloom-steel); }
+.part-card .glance .glance-thumb .face-art { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; display: block; }
+.part-card .glance .glance-thumb .face-art :is(img, iframe, div) { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.part-card .glance .glance-thumb [data-sign] { display: none; }
+.part-card .glance .glance-counts, .part-card .glance .glance-live { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp1) var(--sp2); min-width: 0; font: var(--f-small); color: var(--fg2); }
+.part-card .glance .glance-words { display: block; flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; hyphens: none; }
+.glance-counts > .challenge-count { flex: none; margin-left: auto; }
+.part-card .glance .glance-working { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: var(--sp2); }
+.part-card .glance .glance-working > span:last-child { display: block; min-width: 0; overflow-wrap: break-word; hyphens: none; }
+.part-card .glance .glance-marks { flex: none; display: inline-flex; gap: var(--sp1); align-items: center; height: 1lh; }
+.part-card .glance .glance-new { flex: none; margin-left: auto; white-space: nowrap; color: var(--bloom-ice); font-variant-numeric: tabular-nums; }
+.glance-live:not(:has(.glance-working)) { justify-content: flex-end; }
+/* A part nobody has drawn for: its name alone, quieter, with no slot and no invitation. */
+.part-card:has(.glance[data-bare]) { border-style: dashed; background: transparent; }
+.part-card .glance[data-bare] .glance-name { font-weight: 500; color: var(--fg2); }

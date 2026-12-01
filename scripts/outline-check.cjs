@@ -312,7 +312,7 @@ async function check(browser, url, width) {
     const clock = page.locator('tr.outline-row').filter({ has: part('part/clock') });
     await clock.scrollIntoViewIfNeeded();
     const rest = await clock.boundingBox();
-    await clock.locator('td[data-column=Stage]').click();
+    await clock.locator('td[data-column=Drawn]').click();
     assert.match(await clock.getAttribute('class'), /\bselected\b/);
     assert.deepEqual(await clock.boundingBox(), rest, 'Selecting a part row moves nothing');
     const key = clock.locator('.row-end-key .btn');

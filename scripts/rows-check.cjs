@@ -52,7 +52,7 @@ async function check(browser, url) {
   try {
     page.setDefaultTimeout(5000);
     await page.waitForFunction(
-      () => document.querySelectorAll('.part-card .part-stage svg[aria-label*="yes"]').length === 5,
+      () => document.querySelectorAll('.part-card .glance-name').length === 5,
     );
     await page.getByRole('button', { name: 'List', exact: true }).click();
     // The parts' rows of the outline; the open points row above them and opened rows are not parts.
@@ -64,7 +64,7 @@ async function check(browser, url) {
     const by = async (col) => page.locator('th[data-column="' + col + '"] button').click();
     await by('Part');
     assert.deepEqual(await ordered(), az.toReversed());
-    for (const col of ['Open', 'Stage', 'Package']) {
+    for (const col of ['Open', 'Package']) {
       await by(col);
       assert.equal((await ordered()).at(-1), names[0], col + ' ascending');
       await by(col);
@@ -89,10 +89,9 @@ async function check(browser, url) {
     await page.getByRole('menuitemradio', { name: 'Package', exact: true }).click();
     assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });
-    assert.match(await timer.locator('svg[aria-label]').getAttribute('aria-label'), /tested no, building yes, built no/);
     // A press selects a part's row; a double press opens its part view.
     await timer.locator('[data-column=Open]').dblclick();
-    await page.locator('.part-heading .part-stage').waitFor();
+    await page.locator('.part-heading').waitFor();
     const chip = page.locator('.board-task-chip');
     for (const width of [360, 768, 1280]) {
       await page.setViewportSize({ width, height: 760 });

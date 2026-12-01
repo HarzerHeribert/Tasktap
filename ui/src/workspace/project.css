@@ -248,31 +248,30 @@
 
 /* “Frames”. The head stays with its pane when a project shares the window. */
 .stage-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--sp2);height:var(--row-h);padding-inline:var(--sp3);border-bottom:1px solid var(--line)}
-.stage-head .stage-line{gap:var(--sp6);min-width:0}
-.stage-head .stage-line button{min-width:0;padding-inline:var(--sp1)}
-.stage-head .stage-line button[aria-current=step]::after{inset-inline:var(--sp1)}
+.project-facts{display:flex;align-items:center;gap:var(--sp4);min-width:0;font:var(--f-small);font-variant-numeric:tabular-nums;color:var(--fg2);white-space:nowrap}
+.project-facts>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.project-facts button{min-height:var(--ctl-h);padding-inline:var(--sp1);border-radius:var(--r1);color:var(--fg2)}
+.project-facts button[aria-current=page]{color:var(--fg);background:var(--sel)}
 /* Foundry rules 1 and 10. Controls against a pane or clipping cell carry
    their focus line inside the hit area. Each path button clips its own text. */
-.project-page :is(.stage-line button,.part-list th button,.part-list td button,.stage-packages td button):focus-visible{outline-offset:-2px}
+.project-page :is(.project-facts button,.part-list th button,.part-list td button,.stage-packages td button):focus-visible{outline-offset:-2px}
 /* Flat plan keys use the same immediate feedback as the window’s quiet keys. */
-.project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path):enabled:hover{background:var(--hover);color:var(--fg)}
-.project-page :is(.stage-line button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.flow-node):enabled:active,
+.project-page :is(.project-facts button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path):enabled:hover{background:var(--hover);color:var(--fg)}
+.project-page :is(.project-facts button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.flow-node):enabled:active,
 .project-page :is(.part-list,.stage-packages) tbody tr:active{background:var(--sel)}
 .project-page .plan-view-switch button[aria-pressed=true]:active{background:var(--fill-hover)}
-.stage-head .stage-line span{overflow:hidden;text-overflow:ellipsis}
 .stage-head .plan-view-switch{margin-left:auto;height:var(--ctl-h);padding:0}
 .path-heading h1{font:var(--f-question)}
 .empty-home h1{font:600 18px/24px var(--ui)}
-@container(max-width:720px){.stage-head .stage-line span{display:none}}
 @container(max-width:420px){
   .stage-head{padding-inline:var(--sp2)}
-  .stage-head .stage-line{gap:var(--sp2)}
+  .project-facts{gap:var(--sp2)}
   .stage-head .plan-view-switch button{padding-inline:var(--sp1)}
 }
-/* “Frames”. In a split, wrap the view keys before the stage names run together. */
+/* “Frames”. In a split, wrap the view keys before the facts run together. */
 @container(max-width:300px){
   .stage-head{height:auto;min-height:var(--row-h);flex-wrap:wrap;row-gap:0}
-  .stage-head .stage-line{flex:none;height:var(--row-h)}
+  .project-facts{flex:none;height:var(--row-h)}
 }
 .project-page.board-page{display:flex;flex-direction:column}
 .project-page.board-page>article{flex:1;min-height:0}
@@ -311,13 +310,7 @@
 .package-browser.single-package nav{border:0;padding:0}
 .package-compare>*{min-width:0}
 @container(max-width:620px){.package-browser{grid-template-columns:minmax(0,1fr)}}
-@container(max-width:420px){.part-heading .part-stage>span{display:none}}
 .project-composer .capture.raised .cap:has(.task-actions):not(:has(>.cap-agent)) textarea{grid-column:1/3;grid-row:1}
-/* Foundry rule 1. Leave the mark and the part's keys on the same line at
-   every width. The full part name is available on its heading. */
-.part-heading:has(.part-stage){flex-wrap:nowrap}
-.part-heading:has(.part-stage)>:not(h1){flex:none}
-.part-heading:has(.part-stage) h1{min-width:0;max-width:100%;white-space:nowrap}
 /* Foundry rule 1. A split Result tab measures its own pane. When the two
    columns become too short to read, the agreed picture follows the brief. */
 .result-pane{container:result/inline-size;min-width:0}
@@ -368,12 +361,6 @@
 .change-words ins{text-decoration:none;color:var(--fg)}
 .question-words{color:var(--fg2)}
 .plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
-.part-marks{display:flex;align-items:center;gap:var(--sp3);flex:none}
-.agreed-mark{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg3);white-space:nowrap}
-.agreed-mark[data-on]{color:var(--fg2)}
-.agreed-check{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.45}
-.agreed-mark[data-on] .agreed-check{opacity:1;stroke:var(--tool-decision)}
-.part-stage .agreed-mark{margin-left:var(--sp1)}
 /* A section lights while the person rests on the tool that adds to it, so the rail and the page read as one. */
 .part-section .section-count{font:var(--f-num);color:var(--fg3)}
 .part-section[data-hinted]>.part-tool-heading,.part-purpose[data-hinted]{color:var(--fg)}
@@ -391,7 +378,6 @@
 .fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
 .package-working{gap:var(--sp2)}
 .part-card strong .author-mark{display:inline-flex}
-.part-card .agreed-mark{display:inline-flex}
 
 /* Each sentence has the same gutter, including sentences written by the person. */
 .project-page article:has(.part-worktable){max-width:1040px}

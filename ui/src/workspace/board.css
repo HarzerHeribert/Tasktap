@@ -708,7 +708,7 @@
 .canvas-board-frame[data-kind=proof] { width: 420px; display: grid; gap: var(--sp2); }
 .canvas-proof-sentence { margin: 0; font: var(--f-text); color: var(--fg); }
 .canvas-proof-run { display: flex; align-items: center; gap: var(--sp3); padding: var(--sp2) 0; border-block: 1px solid var(--line2); }
-.canvas-proof-run code { flex: 1; min-width: 0; font: var(--f-code); color: var(--fg); overflow-wrap: anywhere; }
+.board-plane .canvas-proof-run code { flex: 1; min-width: 0; font: var(--f-code); color: var(--fg); overflow-wrap: anywhere; }
 .canvas-board-frame[data-kind=text] { width: 300px; max-height: 200px; display: grid; gap: var(--sp1); align-content: start; overflow: hidden; }
 .canvas-text-file { font: var(--f-code); color: var(--fg2); }
 .canvas-text-words { margin: 0; font: var(--f-small); color: var(--fg); white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
@@ -729,8 +729,8 @@
 /* Far: each group is one block with its name and count; the boards, the titles and the ties step back. */
 .canvas-group-block { position: absolute; box-sizing: border-box; visibility: hidden; opacity: 0; pointer-events: none; overflow: hidden;
   background: var(--fill); box-shadow: inset 0 0 0 1px var(--line2); border-radius: calc(var(--r2) * var(--hold, 1)); }
-.canvas-block-label { position: absolute; box-sizing: border-box; display: flex; align-items: baseline; gap: var(--sp2); width: max-content; visibility: hidden; opacity: 0;
-  padding: var(--sp2) var(--sp3); white-space: nowrap; pointer-events: none; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
+.canvas-block-label { position: absolute; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp2); row-gap: 0; width: max-content;
+  visibility: hidden; opacity: 0; padding: var(--sp2); white-space: nowrap; pointer-events: none; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
 .canvas-block-label strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--f-label); color: var(--fg); }
 .canvas-title-held { display: none; }
 @media (prefers-reduced-motion: no-preference) {

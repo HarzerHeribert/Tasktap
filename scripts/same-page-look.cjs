@@ -111,10 +111,14 @@ async function main() {
           await settle(tab);
           for (const part of parts) {
             const slug = part.key.slice(5);
-            await tab.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, part.key]);
-            await tab.waitForTimeout(800);
-            await settle(tab);
-            await tab.locator('.board-plane > [data-board-key="' + part.key + '"] .board-card').first().dblclick();
+            // The part's card is framed on the project board and opened with a double-click, as a person does.
+            for (let attempt = 0; ; attempt++) {
+              await tab.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, part.key]);
+              await tab.waitForTimeout(800);
+              await settle(tab);
+              try { await tab.locator('.board-plane > [data-board-key="' + part.key + '"] .board-card').first().dblclick({ timeout: 8000 }); break; }
+              catch (e) { if (attempt) throw e; await tab.keyboard.press('Escape'); await tab.locator('.project-board').first().click({ position: { x: 4, y: 4 } }).catch(() => {}); }
+            }
             await tab.locator('.board-worktable[data-scope="' + part.key + '"]').waitFor({ timeout: 5000 }).catch(() => {});
             await settle(tab);
             if (!(await tab.locator('.board-worktable[data-scope="' + part.key + '"]').count())) { console.log(part.name + ' opens as its List'); await shot(slug + '-list'); await tab.keyboard.press('Escape'); continue; }

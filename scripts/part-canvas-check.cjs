@@ -210,7 +210,9 @@ async function timer(browser, url) {
   const composer = await rect(page.locator('.project-composer'));
   assert.equal(z0, 1, 'the part did not open at 100 %');
   for (const b of now.boards) if (b.y < composer.y) assert.ok(b.x >= port.x && b.x + b.w <= port.x + port.w, b.key + ' is cut by the pane');
-  step('the part opens as its canvas: caption, groups Faces, Flow and Inside, nothing over anything, at ' + z0.toFixed(2));
+  const timerTexts = await readsAt100(page, 'the timer');
+  assert.ok(timerTexts.some((t) => t.role === 'dock'), 'the timer\'s docked text was not measured');
+  step('the part opens as its canvas: caption, groups Faces, Flow and Inside, nothing over anything, at ' + z0.toFixed(2) + '; its smallest text, docked rows included, is ' + Math.min(...timerTexts.map((t) => t.px)) + ' px');
 
   // The word “new” after the name of what this device has not seen.
   assert.equal(await thing(page, P('202')).locator('.canvas-new').count(), 1, 'the new mock carries no “new”');
@@ -436,6 +438,8 @@ async function core(browser, url) {
   await page.locator('.project-board').waitFor();
   await settle(page);
   await openPart(page, CORE, 3);
+  const coreTexts = await readsAt100(page, 'the Core');
+  assert.ok(coreTexts.some((t) => t.role === 'dock') && coreTexts.some((t) => t.role === 'code') && coreTexts.some((t) => t.role === 'word'), 'the Core\'s docked protocol, proof or diagram words were not measured');
   const drawn = await diagramFaults(page);
   assert.deepEqual(drawn.map((d) => d.board), ['states/core', 'architecture/core'].filter((k) => drawn.some((d) => d.board === k)));
   for (const d of drawn) assert.deepEqual(d.counts, { textOverflow: 0, wordOnNode: 0, wordOnWord: 0, lineThroughNode: 0, outside: 0 }, d.board + ': ' + JSON.stringify(d.found));
@@ -511,6 +515,13 @@ const reading = (page) => page.evaluate(() => {
   for (const [role, sel] of Object.entries(roles)) for (const el of document.querySelectorAll('.board-plane ' + sel)) out.push(one(role, el));
   return out;
 });
+/** At 100 % no text a canvas shows is under 12 px, and the docked rows are measured too. */
+async function readsAt100(page, where) {
+  assert.equal(await scale(page), 1, where + ' is not at 100 %');
+  const all = (await reading(page)).filter((t) => t.shown);
+  for (const t of all) assert.ok(t.px >= 12 - 0.01, where + ': ' + t.role + ' "' + t.text + '" is ' + t.px + ' px at 100 %');
+  return all;
+}
 /** The boxes that must not lie over each other at a level: what shows of the caption, labels, names, boards, titles,
  *  blocks and tie words. */
 const standing = (page) => page.evaluate(() => {

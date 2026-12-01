@@ -2,7 +2,7 @@
 // chosen filter so a page of ordinary work cannot hide an older decision. “Realignment”, decision 2: a line that
 // kept the previous blocks offers Take back while the pointer or the keyboard is on it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
+import type { PlanPage, ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
 import { agentName, call, redraw } from '../page.ts';
 import { DeliveryRings } from './delivery.tsx';
 import { spell } from '../keys.ts';
@@ -10,13 +10,19 @@ import { planFor, takeBack } from './plan-reader.ts';
 import { AuthorMark, TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
+import { canvasName } from './part-canvas.ts';
 import './project-record.css';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Tasktap', external: 'External agent' };
-const actionText = (line: ProjectRecord) =>
-  ['Decision','Run','Package','Question','Note'].includes(line.tool) ? line.action + ' “' + line.thing + '”' : line.action + ' ' + line.thing;
+// “Readable at every zoom”: a board inside a part that the service names by its key (a picture's file, a flow's or a
+// diagram's place) is named as its canvas names it, in quotes like a sentence.
+const actionText = (line: ProjectRecord, page?: PlanPage | null) => {
+  const board = line.thing === line.place && page ? canvasName(page, line.place)?.name : undefined;
+  if (board) return line.action + ' “' + board + '”';
+  return ['Decision','Run','Package','Question','Note'].includes(line.tool) ? line.action + ' “' + line.thing + '”' : line.action + ' ' + line.thing;
+};
 const otherTools: Record<string, ToolName | 'board'> = { vision:'board', part:'select', board:'board', question:'note', drawing:'pen', run:'package' };
 function RecordTool({ name }: { name: string }) {
   const kind = name.toLowerCase();
@@ -148,7 +154,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   const row = (line: ProjectRecord, inRun = false) => {
     const who = speaker(line.who);
     const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
-    const words = who + ' ' + actionText(line) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
+    const words = who + ' ' + actionText(line, planFor(project).page) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
     const author = line.who === 'helper' ? {kind:'helper' as const}
       : line.who === 'you' || line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
     const undoable = !!line.blocks?.length;
@@ -157,12 +163,12 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
         onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
         <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span>{!inRun && <span>{who}</span>}</span>
-        <span class="record-action">{actionText(line)}</span>
+        <span class="record-action">{actionText(line, planFor(project).page)}</span>
         <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
         {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
         <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
       </button>
-      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
+      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line, planFor(project).page) + '  ' + spell(TAKE_BACK_KEY)}
         onClick={() => void takeLineBack(line)}>
         <span>Take back</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
       </button>}
@@ -202,7 +208,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
     {historical ? <div class="record-entry">
-      <h2>{speaker(historical.who)} {actionText(historical)}</h2>
+      <h2>{speaker(historical.who)} {actionText(historical, planFor(project).page)}</h2>
       <p class="record-tool"><RecordTool name={historical.tool}/>{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
       {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
       <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>

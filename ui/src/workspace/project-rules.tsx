@@ -13,6 +13,9 @@ import { selectBoard } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import { planFor, takeBack, writePlan } from './plan-reader.ts';
 import { openRecordAt, recordWords } from './project-record.tsx';
+import { OfferKey } from './board-keys.tsx';
+import { changeAt, nounOf, removes } from './change-words.ts';
+import { Foretold, foretell, putBack, sentenceCase, setEarlier, undoLabel, writerName } from './outcome.tsx';
 import './project-rules.css';
 
 export type Ground =
@@ -145,24 +148,50 @@ export function RulesView({ project, name, page, back }: { project: string; name
   useEffect(() => { if (selected && !rows.some(r => r.element.key === selected)) select(''); });
   const unseen = (key: string) => !!page.unseen?.some(w => w.at === key);
 
+  // “Keys that say their outcome”: the selected agent's rule is taken back through its newest write, read as soon as
+  // the rule is selected, so the key can say whether that removes the rule or undoes the writer's change.
+  const [newest, setNewest] = useState<{ key: string; line: ProjectRecord | null }>();
+  const chosen = rows.find(r => r.element.key === selected);
+  const agents = !!chosen && chosen.element.author?.kind !== 'person';
+  useEffect(() => {
+    if (!selected || !agents) return;
+    let here = true;
+    (async () => {
+      let before: string | undefined;
+      for (let hop = 0; hop < 20; hop++) {
+        const read = await call('plan.record', { project_id: project, before, decisions: false });
+        const line = read.lines.find(l => l.place === selected && l.blocks?.length);
+        if (line) return line;
+        if (!read.next) break;
+        before = read.next;
+      }
+      return null;
+    })().then(line => here && setNewest({ key: selected, line }), () => here && setNewest({ key: selected, line: null }));
+    return () => { here = false; };
+  }, [selected, agents, page.record_version, page.rev]);
+  const write = agents && newest?.key === selected ? newest.line : agents ? undefined : null;
+  const undoes = !!write && !removes(write.blocks!.filter(b => b.at === selected));
+  const was = undoes && chosen ? changeAt(write!.blocks!.filter(b => b.at === selected), { sentence: chosen.element.text, element: chosen.element }).was : undefined;
+  useEffect(() => {
+    if (!selected) return;
+    setEarlier(project, selected, was);
+    return () => setEarlier(project, selected, undefined);
+  }, [selected, was]);
+
   const takeRuleBack = async (row: Row) => {
     const key = row.element.key;
-    if (taking) return;
+    if (taking || (key === selected && write === undefined)) return;
     setTaking(key); refuse(undefined);
+    const noun = nounOf(page, key);
     try {
-      // The person's own rule is removed; an agent's is taken back through the write that made it.
-      let record: string | undefined;
-      if (row.element.author?.kind !== 'person') {
-        let before: string | undefined;
-        for (let hop = 0; hop < 20 && !record; hop++) {
-          const read = await call('plan.record', { project_id: project, before, decisions: false });
-          record = read.lines.find(l => l.place === key && l.blocks?.length)?.id;
-          if (!read.next) break;
-          before = read.next;
-        }
+      // The person's own rule is removed; an agent's is taken back through its newest write.
+      if (write) {
+        const receipt = await takeBack(project, write.id);
+        putBack(project, receipt.record, undoes ? 'Change undone' : sentenceCase(noun) + ' removed', undoes ? 'Put back the change' : 'Put back the ' + noun);
+      } else {
+        const receipt = await writePlan(project, { kind: 'remove', at: key }, planFor(project).page?.rev);
+        putBack(project, receipt.record, sentenceCase(noun) + ' removed', 'Put back the ' + noun);
       }
-      if (record) await takeBack(project, record);
-      else await writePlan(project, { kind: 'remove', at: key }, planFor(project).page?.rev);
     } catch (e) {
       refuse({ key, words: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -210,12 +239,15 @@ export function RulesView({ project, name, page, back }: { project: string; name
           move(ev);
           if (ev.key === 'Escape' && on) { ev.preventDefault(); select(''); }
           if (on && isTakeBackKey(ev)) { ev.preventDefault(); void takeRuleBack(row); }
-        }}>{sentence}</button>
+        }}><Foretold project={project} at={key}>{sentence}</Foretold></button>
       <div class="rule-ground">{ground(row)}</div>
       {on && <div class="row-keys rule-keys">
-        <button type="button" class="btn" disabled={!!taking} aria-keyshortcuts={mine ? undefined : 'Alt+Meta+Z'}
-          onClick={() => void takeRuleBack(row)}><span>Take back</span>{!mine && <kbd>{spell(TAKE_BACK_KEY)}</kbd>}</button>
-        <button type="button" class="btn" onClick={() => tell(row)}>Tell an agent</button>
+        {write !== undefined && <button type="button" class="btn rule-take-back" disabled={!!taking} aria-keyshortcuts={mine ? undefined : 'Alt+Meta+Z'}
+          data-outcome-key={undoes ? 'returns' : 'leaves'}
+          title={undoes ? (was !== undefined ? 'Brings back “' + was + '”' : 'Brings back the ' + nounOf(page, key) + ' as it was') : 'Removes “' + sentence + '”'}
+          {...foretell(() => [[key, undoes ? 'returns' : 'leaves']])}
+          onClick={() => void takeRuleBack(row)}><span>{undoes ? undoLabel(writerName(e.author)) : 'Remove this ' + nounOf(page, key)}</span>{!mine && <kbd>{spell(TAKE_BACK_KEY)}</kbd>}</button>}
+        <button type="button" class="btn" onClick={() => tell(row)}>Add to my message</button>
       </div>}
       {refusal?.key === key && <Failed>{refusal.words}</Failed>}
     </li>;
@@ -234,5 +266,6 @@ export function RulesView({ project, name, page, back }: { project: string; name
       <header><h2>{group.name}</h2><span>{group.rows.length}</span></header>
       <ul>{group.rows.map(item)}</ul>
     </section>)}
+    <div class="view-foot"><OfferKey project={project}/></div>
   </section>;
 }

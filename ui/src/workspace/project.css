@@ -355,10 +355,44 @@
 .plan-row .row-keys{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin:var(--sp1) 0 var(--sp2)}
 .take-back{display:inline-flex;align-items:center;gap:var(--sp2)}
 .take-back kbd,.what-changed kbd{font:var(--f-small);color:var(--fg3);background:none;padding:0}
-.what-changed{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp2);min-width:0}
-.change-words{display:inline-flex;flex-wrap:wrap;gap:var(--sp2);font:var(--f-small)}
-.change-words del{color:var(--fg3)}
+/* “Keys that say their outcome”: What changed opens on its own line under the keys, at most 440 px wide, and wraps;
+   it never widens the keys' ground. Whose change and to what is one statement; a changed sentence stands once, its
+   unchanged words plain, the removed words struck in the quiet tone, the added words in the bright tone. */
+.what-changed{display:contents}
+.change-panel{flex:1 1 100%;display:flex;flex-direction:column;gap:var(--sp1);box-sizing:border-box;max-width:440px;min-width:0;padding:var(--sp1) var(--sp2) var(--sp2);white-space:normal;overflow-wrap:break-word;font:var(--f-small);color:var(--fg2)}
+.change-heading{color:var(--fg2)}
+/* Opened over a selection, the keys' ground takes the panel's width so the panel stands on its own line under them. */
+.selection-keys:has(.change-panel){width:calc(440px + 2 * var(--sp1))}
+.selection-keys .change-panel{max-width:none}
+.change-words{font:var(--f-text);color:var(--fg2)}
+.change-words del{color:var(--fg3);text-decoration:line-through;text-decoration-color:var(--fg3)}
 .change-words ins{text-decoration:none;color:var(--fg)}
+/* While a removing key has the pointer or the keyboard, what it removes shows as about to go: dimmed, its words struck;
+   the keys beside it stay as they are. While an undo key has them, the earlier sentence stands where it will return,
+   in the room the sentence kept for it, so nothing moves. */
+:not(.board-thing)[data-outcome=leaves]>:not(.row-keys,.rule-keys,.canvas-entry-keys,.challenge-detail),
+.board-thing[data-outcome=leaves]>:is(.board-card,.entry-open)>*{opacity:.42}
+/* An opened face lies over the card: the card beneath it does not show through the faded face. */
+.board-thing[data-outcome=leaves]:has(>.entry-open)>.board-card{visibility:hidden}
+[data-outcome=leaves] :is(.sentence,.entry-sentence,.canvas-entry-sentence,.canvas-title-sentence,.rule-select,.challenge-words,.board-card strong,.glance-name,.canvas-board-name strong,.record-action){text-decoration:line-through;text-decoration-color:var(--fg2)}
+@media (prefers-reduced-motion:no-preference){[data-outcome=leaves]>*{transition:opacity var(--t-fast) var(--ease)}}
+.foretold{display:inline-grid}
+.foretold>*{grid-area:1/1;min-width:0}
+.foretold-was{visibility:hidden}
+.foretold[data-outcome=returns]>.foretold-now{visibility:hidden}
+.foretold[data-outcome=returns]>.foretold-was{visibility:visible;color:var(--fg);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+/* A card that shows no sentence is marked as the one that returns. */
+.board-thing[data-outcome=returns]:not(:has(.foretold))>.board-card,.board-thing.selected[data-outcome=returns]:not(:has(.foretold))>.board-card{outline:1px dashed var(--fg3);outline-offset:2px}
+/* The way back after a removal or an undo: what happened in the quiet tone, and the key that puts it back. */
+.way-back{display:flex;align-items:center;gap:var(--sp2);padding:0 var(--sp1) 0 var(--sp3);min-height:var(--ctl-h)}
+.way-back-said{font:var(--f-small);color:var(--fg2);white-space:nowrap}
+.way-back .way-back-key{display:inline-flex;align-items:center;gap:var(--sp2);min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}
+.way-back .way-back-key:hover{background:var(--flow-edge)}
+.way-back kbd{font:var(--f-small);color:var(--fg3);background:none;padding:0}
+.view-foot{position:sticky;bottom:var(--sp3);display:flex;margin-top:var(--sp3);pointer-events:none}
+.view-foot:empty{display:none}
+.view-foot>*{pointer-events:auto}
+.view-foot>.board-offer{position:static}
 .question-words{color:var(--fg2)}
 .plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
 /* A section lights while the person rests on the tool that adds to it, so the rail and the page read as one. */

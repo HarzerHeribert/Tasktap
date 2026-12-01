@@ -21,7 +21,9 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 **Visible workers.** Every run the core starts with an agent (a package, a challenge, a trial, a draft, a read-back, a reviewer) opens as a terminal pane beside the pane the person is in, from its first second, and as the selected tab in a narrow window. No agent works behind the board. A helper-model call without an agent shows only its mark.
 
-**Marked until seen.** An agent’s write stands in its place at once with its writer’s mark lit. The light stays until the person opens the part or selects its card. Selecting a new entry shows Take back with its shortcut, and the Record line offers the same.
+**Marked until seen.** An agent’s write stands in its place at once with its writer’s mark lit. The light stays until the person opens the part or selects its card. Selecting a new entry shows its take-back key with its shortcut, and the Record line offers the same.
+
+**A key says its outcome.** A key names its thing and its result in two to four words: Remove this rule, Undo Codex’s change, Add to my message, Close this point unanswered, Show as title, Run in a terminal. Nothing asks to confirm, so while a key that removes or undoes has the pointer or the keyboard, what it removes shows as about to go (faded, its words struck) and what an undo brings back stands where it returns, in room the entry kept for it so nothing moves. After the press, the way back stands at the lower left for a few seconds with ⌘Z: what happened in the quiet tone and the key that puts it back. Show what changed is one statement of whose change and to what, and a changed sentence once, whole and wrapped, with only the words that differ marked.
 
 **Passing signals.** Place the agent’s own working mark and activity word at the entry and its board card. Three agents fit side by side. A number gives access to further agents. A refusal carries its reason. Keep the card’s position and words clear. Reduced motion leaves the mark still. The running core owns these signals until three seconds after work ends.
 

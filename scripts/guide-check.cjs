@@ -62,7 +62,8 @@ test('the guide says what a person does with Tasktap now', () => {
   assert.match(how, /unattended mode/);
   assert.match(section('first-package'), /terminal pane beside/);
   assert.match(section('first-package'), /Discard.{1,40}take the kept build back/);
-  assert.match(section('workspace'), /Take back.{1,80}restores the previous wording or removes the added entry/);
+  assert.match(section('workspace'), /Undo with the writer’s name restores the previous wording, and Remove takes away an added entry/);
+  assert.match(how, /Remove this rule takes back an entry an agent added, and Undo Codex’s change restores the previous wording/);
   assert.match(section('workspace'), /Amber marks a terminal that waits at its agent’s prompt, and nothing else/);
   assert.match(section('questions'), /<code>tasktap project question<\/code>|tasktap project question/);
   assert.match(section('questions'), /waits for nobody/);
@@ -153,9 +154,12 @@ test('the window, guide and overview use the same names for plan work', () => {
     assert.ok(words(guide).includes(name), name);
     assert.ok(readme.includes(name), name);
   }
-  // “Same page”: the window draws no stage ladder; a part opens as a canvas of boards, Open beside brings the plan next
-  // to the terminal, and the Rules view lists the rules with their grounds.
-  for (const name of ['a canvas of boards', 'Open beside', 'No ground']) assert.ok(words(guide).includes(name), name);
+  // “Same page”: the window draws no stage ladder; a part opens as a canvas of boards, Open the plan beside brings the
+  // plan next to the terminal, and the Rules view lists the rules with their grounds. “Keys that say their outcome”: the
+  // guide names the keys as the window does.
+  for (const name of ['a canvas of boards', 'Open the plan beside', 'No ground', 'Add to my message', 'Close this point unanswered', 'Show what changed'])
+    assert.ok(words(guide).includes(name), name);
+  assert.doesNotMatch(words(guide), /Tell an agent|Place as title|Back to badge|offers Take back/);
   assert.doesNotMatch(words(guide), /Sketched, Drawn, Tested, Building and Built|Next picture|Draw answer|Tested stroke/);
   assert.doesNotMatch(words(guide) + readme, /\b(?:Try it|Just do it|Do it and note it|Show first|Not handling|Cleared first|Pieces to reuse|in Looks|lines taken|Sketched, Agreed)\b/);
 });

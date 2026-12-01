@@ -23,12 +23,13 @@ const step = (s) => console.log(name + ': ' + s);
 async function start(browser, url, viewport = { width: 1440, height: 900 }) {
   const scene = fixture('normal', 'board');
   canvasPlan(scene.plan, scene.records, scene.project.folder);
-  const calls = { board: [], plan: [], challenge: [] };
+  const calls = { board: [], plan: [], challenge: [], takeBack: [] };
   const base = scene.fixtureCall;
   const call = (n, a) => {
     if (n === 'plan.board_write') calls.board.push(a);
     if (n === 'plan.write') calls.plan.push(a);
     if (n === 'challenge.change') calls.challenge.push(a);
+    if (n === 'plan.take_back') calls.takeBack.push(a);
     return base(n, a);
   };
   const page = await open(browser, {
@@ -195,7 +196,7 @@ async function timer(browser, url) {
   // The part opens as its canvas: caption, three groups laid out, nothing over anything.
   await openPart(page, TIMER, 7);
   let now = await layoutNow(page);
-  assert.deepEqual(now.labels.map((l) => l.text), ['Faces3', 'Flow1Play', 'Inside3']);
+  assert.deepEqual(now.labels.map((l) => l.text), ['Faces3', 'Flow1Play the flow', 'Inside3']);
   assert.equal(await page.locator('.canvas-caption-sentence').textContent(), 'Keep the remaining scene time visible.');
   const things = [now.caption, ...now.boards, ...now.labels, ...now.titles];
   for (const a of things) for (const b of things) if (a !== b) assert.ok(!overlap(a, b), a.key + ' lies over ' + b.key);
@@ -240,10 +241,11 @@ async function timer(browser, url) {
   await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').click();
   const lit = () => page.locator('[data-board-key="' + FLOW + '"] .flow-node[aria-pressed=true]').getAttribute('data-step').catch(() => null);
   await waitFor(async () => (await lit()) === 'flow/timer/start', 'the first step lit');
+  assert.equal(await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').textContent(), 'Playing the flow');
   await waitFor(async () => (await lit()) === 'flow/timer/count', 'the second step lit', 60);
   await shot(page, '3-flow-playing');
   await waitFor(async () => (await page.locator('[data-board-key="' + FLOW + '"] .flow-node[aria-pressed=true]').count()) === 0, 'the flow done playing', 150);
-  step('Play lights each step of the flow in turn');
+  step('Play the flow lights each step of the flow in turn');
 
   // A badge opens its entry in free room beside the board; Escape closes it; another badge closes the first.
   await thing(page, P('201')).locator('.canvas-badge[data-kind=point]').click();
@@ -251,7 +253,7 @@ async function timer(browser, url) {
   await entry.waitFor();
   assert.equal(await entry.locator('.canvas-entry-sentence').textContent(), 'Nothing says how the face reads from the back row.');
   assert.equal(await entry.locator('.canvas-entry-detail').textContent(), 'The digits are 62 px on the mock; the hall is 24 m deep.');
-  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Place as title', 'Tell an agent', 'Set aside']);
+  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Show as title', 'Add to my message', 'Close this point unanswered']);
   assert.equal(await entry.locator('textarea, input').count(), 0, 'an opened point has an answer field');
   now = await layoutNow(page);
   const opened = await rect(entry);
@@ -267,23 +269,56 @@ async function timer(browser, url) {
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
   await page.waitForFunction(() => document.querySelector('.canvas-entry')?.dataset.entry === 'decided/timer/warn-tone');
   assert.equal(await entry.locator('.canvas-entry-ground dt').textContent(), 'Said');
-  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Place as title', 'Tell an agent', 'Take back']);
-  await entry.getByRole('button', { name: 'Tell an agent' }).click();
+  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Show as title', 'Add to my message', 'Remove this rule']);
+  // “Keys that say their outcome”: Add to my message puts the entry in the task field as a chip and sends nothing.
+  await entry.getByRole('button', { name: 'Add to my message' }).click();
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
-  await entry.getByRole('button', { name: 'Take back' }).click();
-  await waitFor(() => calls.plan.length > 0, 'the rule taken back');
+  assert.match(await page.locator('.board-task-chip').textContent(), /^Warning tone/, 'Add to my message put no chip in the task field');
+  assert.equal(calls.plan.length + calls.board.length, 0, 'Add to my message wrote to the plan');
+  // Remove this rule: the opened rule shows as about to go while the key has the pointer or the keyboard.
+  const remove = entry.getByRole('button', { name: 'Remove this rule' });
+  const leaving = () => entry.evaluate((e) => ({ outcome: e.dataset.outcome ?? null, struck: getComputedStyle(e.querySelector('.canvas-entry-sentence')).textDecorationLine,
+    faded: Number(getComputedStyle(e.querySelector('.canvas-entry-sentence')).opacity) < 0.6 }));
+  assert.deepEqual(await leaving(), { outcome: null, struck: 'none', faded: false });
+  await remove.hover();
+  assert.deepEqual(await leaving(), { outcome: 'leaves', struck: 'line-through', faded: true });
+  await page.mouse.move(2, 2);
+  assert.equal((await leaving()).outcome, null);
+  await remove.focus();
+  assert.equal((await leaving()).outcome, 'leaves', 'the keyboard on Remove this rule shows no preview');
+  await remove.blur();
+  await remove.click();
+  await waitFor(() => calls.plan.length > 0, 'the rule removed');
   assert.deepEqual(calls.plan.at(-1).edit, { kind: 'remove', at: 'decided/timer/warn-tone' });
-  step('a badge opens its entry beside the board, clear of boards and ties; Escape and another badge close it; Tell an agent selects it; Take back removes the rule');
+  // The way back: what happened and the key that puts the rule back, with ⌘Z, at the board's lower left.
+  const back = page.locator('.board-foot .way-back');
+  await back.waitFor();
+  assert.equal(await back.locator('.way-back-said').textContent(), 'Rule removed');
+  assert.equal(await back.locator('.way-back-key').textContent(), 'Put back the rule' + (await back.locator('.way-back-key kbd').textContent()));
+  await back.locator('.way-back-key').click();
+  await waitFor(() => calls.takeBack.length > 0, 'the rule put back');
+  assert.equal(calls.takeBack.at(-1).record, 'record-plan.write', 'Put back the rule took back another write than the removal');
+  step('a badge opens its entry beside the board, clear of boards and ties; Escape and another badge close it; Add to my message puts it in the task field and writes nothing; Remove this rule shows the rule as about to go, removes it and offers Put back the rule');
 
-  // Set aside a point: the person's key, with no answer.
+  // Close this point unanswered: the person's key, with no answer; the point shows as about to go; Reopen the point.
   await thing(page, P('201')).locator('.canvas-badge[data-kind=point]').click();
-  await entry.getByRole('button', { name: 'Set aside' }).click();
-  await waitFor(() => calls.challenge.length > 0, 'the point set aside');
+  const close = entry.getByRole('button', { name: 'Close this point unanswered' });
+  await close.hover();
+  assert.equal(await entry.getAttribute('data-outcome'), 'leaves');
+  await close.click();
+  await waitFor(() => calls.challenge.length > 0, 'the point closed');
   assert.equal(calls.challenge.at(-1).action.do, 'aside');
+  const point = calls.challenge.at(-1).action.point;
+  await back.waitFor();
+  assert.equal(await back.locator('.way-back-said').textContent(), 'Point closed unanswered');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+  await waitFor(() => calls.challenge.length > 1, 'the point reopened with ⌘Z');
+  assert.deepEqual(calls.challenge.at(-1).action, { do: 'revise', point, expected: { state: 'aside', reason: 'by the person' }, resolution: { state: 'open' } });
+  step('Close this point unanswered shows the point as about to go, closes it without an answer and ⌘Z reopens it');
 
-  // An assumption placed as a title stands freely, tied by a hairline while selected; Back to badge returns it.
+  // An assumption shown as a title stands freely, tied by a hairline while selected; Show as badge returns it.
   await thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]').click();
-  await entry.getByRole('button', { name: 'Place as title' }).click();
+  await entry.getByRole('button', { name: 'Show as title' }).click();
   await waitFor(() => calls.board.some((w) => w.put.some((i) => i.key === 'assumed/the-hall-is-quiet')), 'the title written');
   assert.deepEqual(calls.board.at(-1).put, [{ key: 'assumed/the-hall-is-quiet', x: 0, y: 0, part: null, scope: TIMER, title: true, pin: null }]);
   const title = thing(page, 'assumed/the-hall-is-quiet');
@@ -295,9 +330,9 @@ async function timer(browser, url) {
   const placed = now.titles.find((t) => t.key === 'assumed/the-hall-is-quiet');
   for (const b of [...now.boards, ...now.labels, now.caption, ...now.titles.filter((t) => t !== placed)]) assert.ok(!overlap(placed, b), 'the title lies over ' + b.key);
   assert.equal(await page.locator('path.board-tie').count(), 1, 'the selected title has no hairline to its board');
-  await title.getByRole('button', { name: 'Back to badge' }).waitFor();
+  await title.getByRole('button', { name: 'Show as badge' }).waitFor();
   await shot(page, '6-title-placed');
-  await title.getByRole('button', { name: 'Back to badge' }).click();
+  await title.getByRole('button', { name: 'Show as badge' }).click();
   await waitFor(() => calls.board.at(-1).remove?.includes('assumed/the-hall-is-quiet'), 'the title taken back to its badge');
   await thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]').waitFor();
   step('an entry placed as a title stands free with a hairline while selected, and goes back to its badge');
@@ -455,14 +490,16 @@ async function core(browser, url) {
   // Run starts a terminal beside with the proof's command.
   const tabs = await page.evaluate(() => [...__ws.ui.typing.values()]);
   await page.locator('.board-plane > [data-board-key="proofs/core/reconnect"] .canvas-board-name').click();
-  await page.locator('[data-board-key="proofs/core/reconnect"] .canvas-key', { hasText: 'Run' }).click();
+  const run = page.locator('[data-board-key="proofs/core/reconnect"] .canvas-key', { hasText: 'Run in a terminal' });
+  assert.equal(await run.getAttribute('title'), 'Runs cargo test reconnect in a new terminal beside the plan');
+  await run.click();
   await waitFor(async () => (await page.evaluate(() => [...__ws.ui.typing.values(), ...[...__ws.ui.starting.values()].map((s) => s.title)])).includes('cargo test reconnect'), 'the proof\'s terminal', 50)
     .catch(async () => assert.fail('Run started no terminal with the command: ' + JSON.stringify(tabs)));
   // A diagram above the limits is refused in one sentence.
   await leave(page);
   await openPart(page, 'part/clock', 1);
   assert.equal(await page.locator('.canvas-diagram-refused').textContent(), 'This diagram holds 26 things and 25 lines; the app draws up to 24 things and 40 lines, so it reads best split into parts.');
-  step('the backend part draws its architecture with the Core as subject and its lifetime without a fault, docks its protocol, keeps a dragged node where it was put, Run starts the proof, and a diagram above the limits is refused in one sentence');
+  step('the backend part draws its architecture with the Core as subject and its lifetime without a fault, docks its protocol, keeps a dragged node where it was put, Run in a terminal starts the proof, and a diagram above the limits is refused in one sentence');
   assert.deepEqual(page.errors.filter((e) => !/terminal|attach|session/i.test(e)), []);
   await page.context().close();
 }

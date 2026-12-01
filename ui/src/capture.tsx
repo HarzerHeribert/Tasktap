@@ -438,11 +438,11 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
         {hearing ? <Hearing d={d} raised={raised} said={said} /> : (
           // Foundry changes 13–14 keep the selected place beside the task and leave its full name on the chip.
           <div key="foot" class="cap-row task-actions">
-            {board && <button type="button" class="btn board-task-chip" title={board.label + " — Remove board selection from task"}
+            {board && <button type="button" class="btn board-task-chip" title={'Takes ' + board.label + ' out of my message'} aria-label={'Take ' + board.label + ' out of my message'}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
             {about.length > 0 && <span class="about-chips">{about.map((key) => {
               const name = entryOf(planFor(w).page, key).name;
-              return <button type="button" class="btn about-chip" key={key} data-about={key} title={'Remove ' + name} aria-label={'Remove ' + name}
+              return <button type="button" class="btn about-chip" key={key} data-about={key} title={'Takes ' + name + ' out of my message'} aria-label={'Take ' + name + ' out of my message'}
                 onClick={() => unpick(key)}><span class="about-name">{name}</span><span aria-hidden="true">×</span></button>;
             })}</span>}
             {!session && (later || w !== visibleProject) && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}

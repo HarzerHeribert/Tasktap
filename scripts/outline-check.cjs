@@ -229,13 +229,30 @@ async function check(browser, url, width) {
     const detail = point.locator('.entry-detail');
     assert.match(await detail.innerText(), /^Count down reads the stage clock/);
     await whole(detail, 'src/stage/clock.rs:88');
-    assert.deepEqual(await point.locator('.row-keys button').allTextContents(), ['Take back⌥⌘Z', 'Show on board']);
+    // “Keys that say their outcome”: the point Claude Code raised is removed by its key, and shows as about to go while
+    // the key has the pointer or the keyboard.
+    assert.deepEqual(await point.locator('.row-keys button').allTextContents(), ['Remove this point⌥⌘Z', 'Show on board']);
+    const remove = point.locator('.row-keys .take-back');
+    await remove.hover();
+    assert.equal(await point.getAttribute('data-outcome'), 'leaves');
+    assert.equal(await point.locator('.plan-line .sentence').evaluate((e) => getComputedStyle(e).textDecorationLine), 'line-through');
+    assert.equal(await remove.evaluate((e) => getComputedStyle(e).opacity), '1', 'the key fades with its point');
+    await page.mouse.move(2, 2);
+    assert.equal(await point.getAttribute('data-outcome'), null);
+    await remove.focus();
+    assert.equal(await point.getAttribute('data-outcome'), 'leaves', 'the keyboard on the key shows no preview');
+    await remove.blur();
     const box = await point.locator('.entry-detail').boundingBox();
     assert.ok(box.width <= 440.5, 'The detail block is at most 440 px wide');
     const said = await point.locator('.plan-line .sentence').boundingBox();
     assert.ok(box.y >= said.y + said.height - 1 && Math.abs(box.x - said.x) < 1, 'The detail stands under its sentence, where the sentence starts');
     await nothingCut(page);
     await shot('detail');
+    // The press takes the point back; the way back stands under the List with its key.
+    await remove.click();
+    const back = page.locator('.view-foot .way-back');
+    await back.waitFor();
+    assert.deepEqual(await back.evaluate((b) => [b.querySelector('.way-back-said').textContent, b.querySelector('.way-back-key').textContent]), ['Point removed', 'Put back the point⌘Z']);
 
     // Show on board: the board takes the pane, the camera glides to the point's part and frames it in the middle of the
     // free room at the reading zoom, selects it, and the ring stands from the glide's start through the camera's arrival.

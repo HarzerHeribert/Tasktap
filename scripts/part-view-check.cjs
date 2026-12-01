@@ -233,7 +233,17 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal((await readOrder('step')).at(-1),'Serve');
     await section.locator('.section-toggle').click();
     const rows=section.locator('.plan-line');
-    await rows.nth(1).click();await button('What changed').click();await shot('selected-row');
+    await rows.nth(1).click();
+    // “Keys that say their outcome”: the rule an agent added is removed by its key and has nothing to compare; while
+    // the key has the pointer, the row shows as about to go.
+    const added=rows.nth(1).locator('..');
+    assert.deepEqual(await added.locator('.row-keys .btn').evaluateAll(b=>b.map(e=>e.textContent)),['Change','Remove this rule⌥⌘Z']);
+    assert.equal(await button('Show what changed').count(),0,'an added rule offers a comparison');
+    await added.locator('.take-back').hover();
+    assert.equal(await added.getAttribute('data-outcome'),'leaves');
+    assert.equal(await added.locator('.plan-line .sentence').evaluate(e=>getComputedStyle(e).textDecorationLine),'line-through');
+    await page.mouse.move(0,0);
+    await shot('selected-row');
     const starts=await page.locator('.part-body .plan-line .sentence').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().left));
     assert.ok(Math.max(...starts)-Math.min(...starts)<1, 'The mark gutter aligns every sentence');
     if (out) {
@@ -276,7 +286,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     await nodes.nth(1).waitFor();
     const mark=nodes.nth(1).getByRole('img',{name:'Written by Codex, seen',exact:true});
     await mark.waitFor();assert.equal(await mark.getAttribute('data-new'),null);
-    await nodes.nth(1).click();assert.equal(await button('What changed').count(),0);
+    await nodes.nth(1).click();assert.equal(await button('Show what changed').count(),0);
     await nodes.nth(1).press('Enter');assert.equal(await detail.count(),0);
     await boardFields(page,engine,width,out);
     assert.deepEqual(page.errors,[]);

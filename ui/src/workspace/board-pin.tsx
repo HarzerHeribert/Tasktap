@@ -8,6 +8,7 @@ import type { BoardItem, PlanAuthor, PlanPage } from '../../../core/proto/protoc
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { call, fail } from '../page.ts';
 import { AuthorMark, authorName } from './authored.tsx';
+import { Foretold } from './outcome.tsx';
 import { inline, type Inline } from './markdown.ts';
 import { FacePicture } from './picture.tsx';
 import { PadShapes, inkColors, line } from './scratch-canvas.tsx';
@@ -127,16 +128,17 @@ export function EntryWords({ text }: { text: string }) {
 }
 
 /** An entry's sentence. A link whose sentence is its address opens from it. */
-export function EntrySentence({ entry }: { entry: Entry }) {
-  return <span class="entry-sentence">{entry.address && entry.address === entry.sentence ? <Address to={entry.address} /> : <Line s={inline(entry.sentence)} />}</span>;
+export function EntrySentence({ entry, project, at }: { entry: Entry; project?: string; at?: string }) {
+  const words = entry.address && entry.address === entry.sentence ? <Address to={entry.address} /> : <Line s={inline(entry.sentence)} />;
+  return <span class="entry-sentence">{project && at ? <Foretold project={project} at={at}>{words}</Foretold> : words}</span>;
 }
 
 /** Mark, kind and sentence in three columns, so that sentences start at the same place. */
-export function EntryLine({ item, entry, fresh = false, hidden, draggable }: { item: BoardItem; entry: Entry; fresh?: boolean; hidden?: boolean; draggable?: boolean }) {
+export function EntryLine({ item, entry, fresh = false, hidden, draggable, project }: { item: BoardItem; entry: Entry; fresh?: boolean; hidden?: boolean; draggable?: boolean; project?: string }) {
   return <span class="entry-line" aria-hidden={hidden || undefined} draggable={draggable || undefined}>
     <span class="mark-column"><AuthorMark author={writerOf(item)} fresh={fresh} /></span>
     <span class="entry-glyph"><Drawing name={entry.glyph} /></span>
-    <EntrySentence entry={entry} />
+    <EntrySentence entry={entry} project={project} at={item.key} />
   </span>;
 }
 
@@ -205,7 +207,7 @@ export function EntryOpen({ item, page, fresh, pictureFirst = false }: { item: B
     <div class="entry-open" ref={ref} data-picture-first={pictureFirst || undefined}>
       {pictureFirst && entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }} />}
       {/* The opened line lies over the entry's own line and is dragged like it: onto the board, a terminal or the Composer. */}
-      <EntryLine item={item} entry={entry} fresh={fresh} hidden draggable />
+      <EntryLine item={item} entry={entry} fresh={fresh} hidden draggable project={page.project_id} />
       <EntryDetail {...detailOf(entry, !pictureFirst)} project={page.project_id} rev={page.rev} />
     </div>
   );
@@ -220,7 +222,7 @@ export function BoardPinView({ item, page, showAuthor = true, caption = true, fr
   if (entry)
     return <>
       {entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }} />}
-      <EntryLine item={item} entry={entry} fresh={fresh} />
+      <EntryLine item={item} entry={entry} fresh={fresh} project={page.project_id} />
     </>;
   const author = writerOf(item);
   const name = authorName(author);

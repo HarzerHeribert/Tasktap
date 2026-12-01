@@ -140,7 +140,9 @@ async function check(browser, url) {
   const a = await whole(page, A.terminal, 'Claude Code at full width');
   assert.equal(a.text, 'Claude Code put 3 things, set 1 rule and made 1 assumption in Rehearsal timer');
   assert.equal(a.thumbs, 3, 'three thumbnails of the newest entries');
-  assert.equal(a.key, 'Open beside' + chord);
+  // “Keys that say their outcome”: the key names what opens and where.
+  assert.equal(a.key, 'Open the plan beside' + chord);
+  assert.equal(await strip(page, A.terminal).locator('button.put-key').getAttribute('title'), 'Opens Rehearsal timer in the plan beside this terminal');
   const b = await whole(page, B.terminal, 'Codex at full width');
   assert.equal(b.text, 'Codex put 3 things in Cue sheet export and 1 other part');
   assert.equal(await strip(page, s.zsh).count(), 0, 'a shell has no strip');
@@ -326,7 +328,7 @@ async function check(browser, url) {
   const browser = await engine.launch();
   try {
     await check(browser, server.url);
-    console.log(name + ' passed the strip under a terminal, Open beside, the pairing and the task field addressed to the paired terminal.');
+    console.log(name + ' passed the strip under a terminal, Open the plan beside, the pairing and the task field addressed to the paired terminal.');
   } finally {
     await browser.close();
     await server.close();

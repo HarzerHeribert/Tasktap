@@ -7,7 +7,7 @@ import { DeliveryRings } from './delivery.tsx';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, SeenWrite, PointAction } from '../../../core/proto/protocol.ts';
-import { agentName, call, records, serves } from '../page.ts';
+import { agentName, call, fail, records, redraw, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
 import { Failed, Working, Loading } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
@@ -15,6 +15,7 @@ import { focusSession } from './model.ts';
 import { changeChallenge } from './plan-reader.ts';
 import { Section } from './part-sections.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
+import { foretell, wayBack } from './outcome.tsx';
 import { EntryDetail } from './board-pin.tsx';
 import './challenges.css';
 
@@ -86,11 +87,12 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
   }, [page.project_id, part.key, page.rev, page.record_version, run?.status, refresh, requested]);
   const active = run && run.live && run.status !== 'done' && run.status !== 'failed';
   const act = async (action: PointAction) => {
-    if (busy) return;
+    if (busy) return false;
     wait(true); say('');
     try {
       await changeChallenge(page.project_id, action);
       edit(''); select?.(''); observe(undefined); again(n=>n+1);
+      return true;
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));
     } finally {wait(false);}
@@ -122,7 +124,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
       const title=page.items.find(i=>i.element.key===point.at)?.element.name ?? point.at;
       const toggle=()=>{ select?.(expanded?'':point.id); edit(expanded?'':point.id); observe(point.resolution); };
       const state = settledState(point);
-      return <li class={'challenge-point' + (expanded ? ' selected' : '')} key={point.id} data-state={point.resolution.state}><LiveMarks at={point.id}/>
+      return <li class={'challenge-point' + (expanded ? ' selected' : '')} key={point.id} data-state={point.resolution.state} data-point={'challenge/' + point.id}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
           <Who author={{kind:'agent',agent:point.agent}} fresh={!!newWrite?.('challenge/' + point.id)}/>
           <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>
@@ -139,7 +141,10 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
         {expanded && <div class="challenge-detail">
           {stale && <Failed>The saved resolution changed. <button class="btn" onClick={()=>{ observe(point.resolution); say(''); }}>Read current resolution</button></Failed>}
           <div class="row-keys">
-            {!settled && <button type="button" class="btn" disabled={busy} onClick={()=>void act({do:'aside',point:point.id,reason:SET_ASIDE})}>Set aside</button>}
+            {!settled && <button type="button" class="btn" disabled={busy} data-outcome-key="leaves" title={'Closes “' + point.words + '” without an answer'}
+              {...foretell(() => [['challenge/' + point.id, 'leaves']])}
+              onClick={()=>void act({do:'aside',point:point.id,reason:SET_ASIDE}).then(done => done && wayBack(page.project_id, 'Point closed unanswered', 'Reopen the point',
+                () => changeChallenge(page.project_id, {do:'revise',point:point.id,expected:{state:'aside',reason:SET_ASIDE},resolution:{state:'open'}}).catch(fail).finally(redraw)))}>Close this point unanswered</button>}
             {!settled && point.kind==='assumption' && <button type="button" class="btn" disabled={busy || !!active} onClick={()=>void act({do:'try',point:point.id})}>Test assumption</button>}
             {settled && <button type="button" class="btn" disabled={busy || stale} onClick={()=>revise(point,{state:'open'})}>Reopen point</button>}
           </div>

@@ -12,7 +12,8 @@ import type {
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
 import type { ToolName } from '../drawings/index.tsx';
-import { records } from '../page.ts';
+import { fail, records, redraw } from '../page.ts';
+import { putBack, sentenceCase, wayBack } from './outcome.tsx';
 import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
 import { Lamp, settle, travel } from '../prism/effects.tsx';
@@ -809,15 +810,21 @@ export function ProjectBoard(props: Props) {
       } else await write([], [key]);
       select([]);
     });
+  // “Keys that say their outcome”: after a removal or a closed point, the way back stands at the lower left with ⌘Z.
   const takeBackEntry = (e: CanvasEntry) =>
     attempt(async () => {
-      await writePlan(project, { kind: 'remove', at: e.key }, page.rev);
+      const noun = e.kind === 'decision' ? 'rule' : e.kind;
+      const receipt = await writePlan(project, { kind: 'remove', at: e.key }, page.rev);
       setOpened(undefined);
+      putBack(project, receipt.record, sentenceCase(noun) + ' removed', 'Put back the ' + noun);
     });
   const setAside = (e: CanvasEntry) =>
     attempt(async () => {
-      await changeChallenge(project, { do: 'aside', point: e.point!.id, reason: SET_ASIDE });
+      const point = e.point!.id;
+      await changeChallenge(project, { do: 'aside', point, reason: SET_ASIDE });
       setOpened(undefined);
+      wayBack(project, 'Point closed unanswered', 'Reopen the point', () =>
+        changeChallenge(project, { do: 'revise', point, expected: { state: 'aside', reason: SET_ASIDE }, resolution: { state: 'open' } }).catch(fail).finally(redraw));
     });
   /** A proof's command runs in a terminal of its own beside the project. */
   const runProof = (command: string, name: string) =>
@@ -1146,7 +1153,7 @@ export function ProjectBoard(props: Props) {
             onDblClick={() => open(r.key)}
             onClick={choose(r)}
           >
-            <EntryLine item={r} entry={entry} fresh={fresh}/>
+            <EntryLine item={r} entry={entry} fresh={fresh} project={project}/>
             {entry.picture && <FacePicture project={project} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/>}
             <ChallengeCount count={challenges.get(r.key) ?? 0}/>
           </div>
@@ -1518,7 +1525,8 @@ export function ProjectBoard(props: Props) {
           <SelectionKeys keys={selected} label="Selection actions">
             {manyPins && <button class="btn" onClick={erase}><span>{deleteLabel}</span><kbd>⌫</kbd></button>}
             {taken && <><TakeBackKey project={project} write={taken} name={onlyElement?.name ?? onlyItem?.pin?.says} />
-              {onlyElement && onlyElement.body.kind !== 'purpose' && <WhatChanged project={project} write={taken} now={onlyElement.text} />}</>}
+              {onlyElement ? onlyElement.body.kind !== 'purpose' && <WhatChanged project={project} write={taken} now={onlyElement.text} />
+                : onlyItem?.pin && <WhatChanged project={project} write={taken} now={onlyItem.pin.says} />}</>}
             {details && <button class="btn" onClick={props.details}>Project details</button>}
             {shape && <>
               {palette.map((c, i) => (

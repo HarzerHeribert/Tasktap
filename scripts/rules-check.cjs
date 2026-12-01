@@ -12,6 +12,10 @@ const said = (el) => {
   return spoken(el);
 };
 const text = (locator) => locator.evaluate(said);
+async function waitFor(fn, what, tries = 100) {
+  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
+  throw new Error('waited in vain: ' + what);
+}
 const texts = (locator) => locator.evaluateAll((els) => els.map((el) => {
   const spoken = (e) => (e.children.length > 1 ? [...e.children].map(spoken).join(' ') : e.textContent).replace(/\s+/g, ' ').trim();
   return spoken(el);
@@ -113,30 +117,68 @@ async function checkRules(browser, url) {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
     assert.equal(await row(RULES.own).getAttribute('data-selected'), 'true');
-    assert.deepEqual(await texts(row(RULES.own).locator('.rule-keys .btn')), ['Take back', 'Tell an agent']);
+    assert.deepEqual(await texts(row(RULES.own).locator('.rule-keys .btn')), ['Remove this rule', 'Add to my message']);
     assert.equal(await row(RULES.own).locator('input,textarea').count(), 0, 'A selected rule asks for nothing');
     await page.keyboard.press('Escape');
     assert.equal(await row(RULES.own).getAttribute('data-selected'), null, 'Escape lets go of the row');
     assert.equal(await view.count(), 1, 'and keeps the view');
 
-    // Tell an agent: the entry becomes the chip in the task field.
+    // Add to my message: the entry becomes the chip in the task field; nothing is written or sent.
     await row(RULES.proof).locator('.rule-select').click();
     assert.equal(await view.locator('.rule-keys').count(), 1, 'One rule is selected at a time');
-    await row(RULES.proof).getByRole('button', { name: 'Tell an agent' }).click();
+    const writes = scene.calls.length;
+    await row(RULES.proof).getByRole('button', { name: 'Add to my message' }).click();
     const chip = page.locator('.board-task-chip');
     await chip.waitFor();
     assert.match(await text(chip), /Bundle edge/);
+    assert.equal(scene.calls.length, writes, 'Add to my message wrote to the plan');
 
-    // Take back: the person's own rule is removed, an agent's rule is taken back through its write.
+    // “Keys that say their outcome”. Claude Code changed the bundle's rule: its key undoes that change, and while the
+    // key has the pointer or the keyboard the earlier sentence stands in the rule's place without moving the row.
+    const undo = row(RULES.proof).locator('.rule-take-back');
+    await undo.waitFor();
+    assert.equal(await text(undo), 'Undo Claude Code’s change ' + (await undo.locator('kbd').textContent()).trim());
+    const was = row(RULES.proof).locator('.foretold-was');
+    await was.waitFor({ state: 'attached' });
+    const height = (await row(RULES.proof).boundingBox()).height;
+    assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'hidden');
+    await undo.hover();
+    assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'visible', 'the earlier sentence does not stand in place on hover');
+    assert.equal(await text(was), 'The notarised bundle stays under 10 MB.');
+    assert.equal((await row(RULES.proof).boundingBox()).height, height, 'the row moved while the earlier sentence showed');
+    await page.mouse.move(2, 2);
+    assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'hidden');
+    await undo.focus();
+    assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'visible', 'the keyboard on the undo key shows no earlier sentence');
+    await undo.blur();
+    await undo.click();
+    await waitFor(() => scene.calls.some((c) => c.name === 'plan.take_back'), 'the change undone');
+    assert.equal(scene.calls.filter((c) => c.name === 'plan.take_back').at(-1).args.record, 'record-bundle', 'The undo took back another write than the change');
+    const back = view.locator('.view-foot .way-back');
+    await back.waitFor();
+    assert.equal(await text(back.locator('.way-back-said')), 'Change undone');
+    assert.equal(await text(back.locator('.way-back-key')), 'Put back the change ' + (await back.locator('kbd').textContent()).trim());
+
+    // The person's own rule is removed; an agent's new rule is removed through the write that made it. While the key
+    // has the pointer, the rule shows as about to go; after the press the way back stands and ⌘Z takes it.
     await row(RULES.own).locator('.rule-select').click();
-    await row(RULES.own).getByRole('button', { name: 'Take back' }).click();
+    const remove = row(RULES.own).getByRole('button', { name: 'Remove this rule' });
+    await remove.hover();
+    assert.equal(await row(RULES.own).getAttribute('data-outcome'), 'leaves');
+    assert.equal(await row(RULES.own).locator('.rule-select').evaluate((e) => getComputedStyle(e).textDecorationLine), 'line-through');
+    assert.ok(Number(await row(RULES.own).locator('.rule-select').evaluate((e) => getComputedStyle(e).opacity)) < 0.6, 'the rule does not fade');
+    await remove.click();
     const removal = scene.calls.find((c) => c.name === 'plan.write');
     assert.deepEqual(removal?.args.edit, { kind: 'remove', at: RULES.own }, 'The person\'s own rule is removed');
+    await waitFor(async () => (await text(back.locator('.way-back-said')).catch(() => '')) === 'Rule removed', 'the way back after the removal');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    await waitFor(() => scene.calls.filter((c) => c.name === 'plan.take_back').at(-1).args.record === 'record-plan.write', 'Put back the rule with ⌘Z');
     await row(RULES.line).locator('.rule-select').click();
-    await row(RULES.line).getByRole('button', { name: 'Take back' }).click();
-    await page.waitForTimeout(100);
-    const taken = scene.calls.find((c) => c.name === 'plan.take_back');
-    assert.equal(taken?.args.record, 'record-rule', 'An agent\'s rule is taken back through the write that made it');
+    const agents = row(RULES.line).locator('.rule-take-back');
+    await agents.waitFor();
+    assert.equal(await text(agents), 'Remove this rule ' + (await agents.locator('kbd').textContent()).trim());
+    await agents.click();
+    await waitFor(() => scene.calls.filter((c) => c.name === 'plan.take_back').at(-1).args.record === 'record-rule', 'An agent\'s rule is taken back through the write that made it');
 
     // A proof travels to its board; a record line opens the Record at that line, reading on to it.
     await row(RULES.line).locator('.ground-link').click();
@@ -190,10 +232,18 @@ async function checkRecord(browser, url) {
     assert.equal(await lines.locator('.record-line:not(.record-more) .record-who .mark-column svg').count(), 3, 'each line of a run keeps its writer\'s mark');
     const key = lines.locator('.record-line').first();
     await key.hover();
-    assert.equal(await text(key.locator('.take-back')), 'Take back ' + (await key.locator('.take-back kbd').textContent()).trim());
+    // A line that changed a point's detail undoes Claude Code's change; while the key has the pointer, the line shows
+    // as the one taken back; after the press the way back stands.
+    assert.equal(await text(key.locator('.take-back')), 'Undo Claude Code’s change ' + (await key.locator('.take-back kbd').textContent()).trim());
+    await key.locator('.take-back').hover();
+    assert.equal(await key.getAttribute('data-outcome'), 'leaves');
+    assert.equal(await key.locator('.record-action').evaluate((e) => getComputedStyle(e).textDecorationLine), 'line-through');
     await key.locator('.take-back').click();
     await page.waitForTimeout(100);
     assert.equal(scene.calls.filter((c) => c.name === 'plan.take_back').at(-1).args.record, 'record-3', 'A line in a run takes back its own write');
+    const recordBack = view.locator('.view-foot .way-back');
+    await recordBack.waitFor();
+    assert.equal(await text(recordBack.locator('.way-back-said')), 'Change undone');
     await lines.locator('.record-more .record-row').click();
     assert.equal(await lines.locator('.record-line:not(.record-more)').count(), 9, 'The rest opens in place');
     assert.equal(await lines.locator('.record-more').count(), 0);
@@ -214,8 +264,8 @@ async function checkRecord(browser, url) {
     const names = await texts(view.locator('.plan-view-switch button'));
     assert.deepEqual(names, ['All', 'Rules']);
     await view.getByRole('button', { name: 'Rules', exact: true }).click();
-    await page.waitForFunction(() => document.querySelectorAll('.record-row').length === 1);
-    assert.equal(await view.locator('.record-run').count(), 0, 'One rule line is one row');
+    await page.waitForFunction(() => document.querySelectorAll('.record-row').length === 2);
+    assert.equal(await view.locator('.record-run').count(), 0, 'Each rule line is one row');
     await view.getByRole('button', { name: 'All', exact: true }).click();
     await view.locator('.record-run').first().waitFor();
 

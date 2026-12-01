@@ -33,10 +33,11 @@ import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
 import { rememberPosition } from './part-order.ts';
 import { editKey, newKey, planFor, takeBack, write, writePlan, boardOf } from './plan-reader.ts';
-import { offer } from './board-keys.tsx';
+import { OfferKey, offer } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
+import { Foretold } from './outcome.tsx';
 import { uuid7 } from '../client.ts';
 import { entryOf } from './board-pin.tsx';
 import './project.css';
@@ -476,7 +477,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
         onKeyDown={keys}>
         <span class="mark-column"><AuthorMark author={e.author} fresh={!!fresh}/></span>
-        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && [...(outline ? ['step'] : []),'state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : e.text) : e.name}</span>
+        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && [...(outline ? ['step'] : []),'state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : <Foretold project={project} at={e.key}>{e.text}</Foretold>) : e.name}</span>
         <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end">
           {!(summary && !outline && e.body.kind === 'step') && <DeliveryRings page={page} at={e.key}/>}</span></span>
       </button>
@@ -550,6 +551,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
     {stage === 'vision' ? <section aria-label="Vision">
       {page.items.length ? <VisionLines page={page} fresh={visit.writes}/> : <ProjectStart page={page}/>}
+      <div class="view-foot"><OfferKey project={project}/></div>
     </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} name={projectName} page={page} back={back}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
       version={page.record_version} back={back} historical={historical} visit={openRecord}/> : showLook ? <>
       {path('Look')}
@@ -594,6 +596,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {!onBoard && !purpose && <ProjectStart page={page}/>}
       {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}
         selected={selected} select={select} row={row} newWrite={newWrite} toBoard={() => { showList(false); to(); }}/>}
+      {onBoard && list && !!parts.length && <div class="view-foot"><OfferKey project={project}/></div>}
       {onBoard && (!list || !parts.length) && <ProjectBoard key={project} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool}
         details={()=>{reader.review='details';selectBoard(project,[]);}}

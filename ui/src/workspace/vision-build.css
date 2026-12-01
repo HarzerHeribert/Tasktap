@@ -56,4 +56,4 @@ button.vision-value:hover, button.vision-value:focus-visible { background: var(-
 .vision-line{position:relative}
 .vision-keys{position:absolute;right:0;top:calc(100% - var(--sp1));display:flex;gap:var(--sp2);padding:var(--sp1);background:var(--raised);border-radius:var(--r2);box-shadow:var(--floating-edge),var(--floating-shadow);z-index:var(--layer-menu)}
 .vision-line:not(:hover,:focus-within)>.vision-keys{visibility:hidden}
-.vision-keys .change-words{position:absolute;right:0;top:calc(100% + var(--sp1));background:var(--raised);padding:var(--sp2);border-radius:var(--r2);box-shadow:var(--floating-edge),var(--floating-shadow);width:max-content;max-width:min(480px,80vw)}
+.vision-keys .change-panel{position:absolute;right:0;top:calc(100% + var(--sp1));background:var(--raised);padding:var(--sp2);border-radius:var(--r2);box-shadow:var(--floating-edge),var(--floating-shadow);width:max-content;max-width:min(480px,80vw)}

@@ -183,9 +183,25 @@ async function check() {
     await row('unclear').locator('.challenge-words').click();
     assert.equal(await section.locator('textarea').count(),0,'an open point offers an answer field');
     await beat();
-    await key('Set aside').click();
+    // “Keys that say their outcome”: the key says the point is closed without an answer, and the point shows as about to
+    // go while the key has the pointer.
+    const close=key('Close this point unanswered');
+    await close.hover();
+    assert.equal(await row('unclear').getAttribute('data-outcome'),'leaves');
+    assert.equal(await row('unclear').locator('.challenge-words').evaluate(e=>getComputedStyle(e).textDecorationLine),'line-through');
+    await close.click();
     await row('unclear').getByText(/Set aside/).waitFor();
     assert.equal((await point('unclear')).resolved_by?.kind,'person');
+    // The way back reopens the point in the service; the person then closes it again.
+    const back=page.locator('.way-back');
+    await back.waitFor();
+    assert.equal(await back.locator('.way-back-said').textContent(),'Point closed unanswered');
+    assert.equal(await back.locator('.way-back-key').textContent(),'Reopen the point'+(await back.locator('.way-back-key kbd').textContent()));
+    await back.locator('.way-back-key').click();
+    await until('the point reopened by its way back',async()=>(await point('unclear')).resolution.state==='open');
+    await row('unclear').locator('.challenge-words').click();
+    await key('Close this point unanswered').click();
+    await row('unclear').getByText(/Set aside/).waitFor();
     assert.equal(fs.readFileSync(path.join(folder,'bell.txt'),'utf8'),'ring');
     assert.equal(fs.existsSync(path.join(folder,'trial-only.txt')),false);
     const copies=path.join(temp,'data/challenge-runs');

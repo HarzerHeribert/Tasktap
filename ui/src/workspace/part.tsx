@@ -313,7 +313,7 @@ export function Part({
                           <span class="mark-column"><AuthorMark fresh={!!write} author={writerOf(i)}/></span>
                           <div>{entry ? <>
                             {entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/>}
-                            <EntrySentence entry={entry}/>
+                            <EntrySentence entry={entry} project={page.project_id} at={i.key}/>
                           </> : <BoardPinView item={i} page={page} showAuthor={false}/>}</div><span class="entry-end"><DeliveryRings page={page} at={i.key}/></span>
                         </div>}
                         {selected === i.key && editing?.key !== i.key && entry && <EntryDetail {...detailOf(entry, false)} project={page.project_id} rev={page.rev}/>}

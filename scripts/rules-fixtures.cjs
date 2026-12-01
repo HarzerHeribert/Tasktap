@@ -59,8 +59,15 @@ function recordLines() {
   for (let i = 0; i < 10; i++) lines.push(line(lines.length, 'codex', 's-codex', 'raised', 'Gap ' + (i + 1), 'Challenge', 'challenge/g' + i, 2400000 + 60000 * i));
   lines.push(line(lines.length, 'codex', 's-codex', 'decided', 'Pause keeps the remaining time when the window closes.', 'Decision', RULES.line, 3600000 * 2));
   lines[lines.length - 1].id = 'record-rule';
+  // The rule was new: taking its write back removes it.
+  lines[lines.length - 1].blocks[0].previous = null;
   lines.push(line(lines.length, 'you', undefined, 'changed', 'Cue sheet', 'Part', 'part/cues', 86400000));
   lines.push(line(lines.length, 'claude', 's-claude', 'added', 'the first rehearsal cue', 'Board', 'part/timer', 90000000));
+  // Claude Code changed the bundle's rule from 10 MB to 9 MB: taking that write back brings the earlier sentence back.
+  lines.push(line(lines.length, 'claude', 's-claude', 'decided', 'The notarised bundle stays under 9 MB.', 'Decision', RULES.proof, 90060000, {
+    blocks: [{ at: RULES.proof, file: 'decided.md', previous: '## Bundle edge\nKey: decided/bundle-edge\nBy: claude\nAt: part/timer\nBecause: proof/timer/bundle\n\nThe notarised bundle stays under 10 MB.\n',
+      previous_after: null, written_digest: '0'.repeat(64) }] }));
+  lines[lines.length - 1].id = 'record-bundle';
   return lines;
 }
 const PAGE = 20;

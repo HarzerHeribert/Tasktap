@@ -27,7 +27,7 @@ How to use this file: give it to the agent that designs or builds a screen, and 
 1. Lead with what the person gets, in words a stranger to the product uses. Mechanics second.
 2. Every sentence, heading and label names its thing. No "another", "that one", "this" or "it" whose thing stands in a different sentence.
 3. Short is good. Cryptic is not.
-4. A key says what happens ("Take back", "Read again", "Find folder…"). After the action the key names the outcome.
+4. A key says what happens to which thing ("Remove this rule", "Undo Codex’s change", "Read again", "Find folder…"). After the action the key names the outcome.
 5. A failure is one plain sentence without "Error:", a red mark, and one key for the next step, at the place of the failure.
 
 ## 3. Rows, space and type

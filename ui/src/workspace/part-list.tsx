@@ -13,6 +13,7 @@ import { changedPackage, packageLabels } from './packages.tsx';
 import { MenuChip } from './form.tsx';
 import { Section } from './part-sections.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
+import { Foretold } from './outcome.tsx';
 import { DeliveryRings } from './delivery.tsx';
 import { BoardPinView, EntryDetail, detailOf, docks, entryOf, writerOf } from './board-pin.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
@@ -319,7 +320,7 @@ export function PartList({
         <button type="button" class="plan-line" data-glyph={glyph || undefined} title={point.words} aria-expanded={current} onClick={toggle}>
           {glyph && <span class="mark-column outline-glyph"><Drawing name="challenge"/></span>}
           <span class="mark-column"><AuthorMark author={{ kind: 'agent', agent: point.agent }} fresh={!!fresh}/></span>
-          <span class="sentence">{point.words}</span>
+          <span class="sentence"><Foretold project={project} at={entry.key}>{point.words}</Foretold></span>
           <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
         </button>
         {current && <EntryDetail words={point.detail}/>}
@@ -333,7 +334,7 @@ export function PartList({
     return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row outline-pin' + (current ? ' selected' : '')}>
       <button type="button" class="plan-line" title={sentence} aria-expanded={current} onClick={toggle}>
         <span class="mark-column"><AuthorMark author={writerOf(item)} fresh={!!fresh}/></span>
-        <span class="sentence">{sentence}</span>
+        <span class="sentence"><Foretold project={project} at={entry.key}>{sentence}</Foretold></span>
         <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
       </button>
       {current && (shown ? <EntryDetail {...detailOf(shown)} address={shown.address} project={project} rev={page.rev}/>

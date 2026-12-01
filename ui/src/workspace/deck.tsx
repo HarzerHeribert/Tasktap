@@ -277,7 +277,8 @@ function PutsStrip({ project, terminal, width }: { project: string; terminal: st
   const pictured = keys.map((key) => ({ key, thumb: thumbOf(page, key) })).filter((t, i, all) => all.findIndex((u) => (u.thumb?.key ?? u.key) === (t.thumb?.key ?? t.key)) === i);
   const tiles = pictured.map(({ key, thumb }) => <KindThumb key={key} class="put-thumb" page={page!} thumb={thumb} glyph={entryOf(page, key).glyph}/>);
   const sentence = (more: boolean) => <>{words.lead}<b>{words.part}</b>{more && words.others}</>;
-  const label = <><span>Open beside</span><Key k={COMMANDS['open-beside']!} /></>;
+  // “Keys that say their outcome”: the key names what opens and where: the plan, beside this terminal.
+  const label = <><span>Open the plan beside</span><Key k={COMMANDS['open-beside']!} /></>;
   return (
     <div class="strip put-strip" ref={strip} role="status" data-puts={terminal}>
       <span class="put-ruler" ref={ruler} aria-hidden="true">
@@ -285,7 +286,7 @@ function PutsStrip({ project, terminal, width }: { project: string; terminal: st
       </span>
       {thumbs && keys.length > 0 && <span class="put-thumbs" aria-hidden="true">{tiles}</span>}
       <p class="put-words">{sentence(others)}</p>
-      <button type="button" class="btn put-key" aria-keyshortcuts={COMMANDS['open-beside']} onClick={() => openBeside(project, terminal)}>{label}</button>
+      <button type="button" class="btn put-key" aria-keyshortcuts={COMMANDS['open-beside']} title={'Opens ' + words.part + ' in the plan beside this terminal'} onClick={() => openBeside(project, terminal)}>{label}</button>
     </div>
   );
 }

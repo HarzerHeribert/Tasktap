@@ -66,7 +66,7 @@ function outlinePlan(plan) {
   plan.unseen = [
     { at: 'decided/timer/source', record: 'record-outline-1' },
     { at: 'pin/0193a4b2-7c00-7000-8000-000000000101', record: 'record-outline-2' },
-    { at: 'challenge/' + point(1), record: 'record-outline-3' },
+    { at: 'challenge/' + point(1), record: 'record-outline-3', added: true },
     { at: 'flow/clock/sync', record: 'record-outline-4' },
   ];
   plan.activity = undefined;

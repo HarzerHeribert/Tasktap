@@ -49,6 +49,7 @@ lane() {
       both part-canvas-check
       both beside-check
       both rules-check
+      both keys-check
       check look-project-check
       ;;
     countdown) both countdown-check ;;

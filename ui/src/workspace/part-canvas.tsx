@@ -7,12 +7,13 @@ import type { BoardItem, CanvasBoard, PlanAuthor, PlanPage } from '../../../core
 import { Diagram } from '../draw/diagram.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
+import { foretell } from './outcome.tsx';
 import { entryOf } from './board-pin.tsx';
 import { FlowPicture } from './part-sections.tsx';
 import { FacePicture } from './picture.tsx';
 import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
 
-const KIND_NAME: Record<EntryKind, string> = { decision: 'Decision', point: 'Point', assumption: 'Assumption' };
+const KIND_NAME: Record<EntryKind, string> = { decision: 'Rule', point: 'Point', assumption: 'Assumption' };
 const POINT_NAME = { gap: 'Gap', contradiction: 'Contradiction', assumption: 'Assumption', unclear: 'Unclear' } as const;
 export const entryKindName = (e: CanvasEntry) => (e.point ? POINT_NAME[e.point.kind] ?? KIND_NAME.point : KIND_NAME[e.kind]);
 
@@ -95,7 +96,8 @@ export function BoardFace({ page, project, board, item, lit, movable = false, ru
           {e?.text && <p class="canvas-proof-sentence">{e.text}</p>}
           <div class="canvas-proof-run">
             <code>{command}</code>
-            {run && command && <button type="button" class="canvas-key" onClick={(ev) => { ev.stopPropagation(); run(command, board.name); }}>Run</button>}
+            {run && command && <button type="button" class="canvas-key" title={'Runs ' + command + ' in a new terminal beside the plan'}
+              onClick={(ev) => { ev.stopPropagation(); run(command, board.name); }}>Run in a terminal</button>}
           </div>
         </div>
       );
@@ -120,12 +122,15 @@ export function GroupLabelView({ label, playing, play }: { label: GroupLabel; pl
     <div class="canvas-group-label" data-fits data-group={label.name} style={{ left: label.x + 'px', top: label.y + 'px' }}>
       <h2>{label.name}</h2>
       <span class="canvas-group-count">{label.count}</span>
-      {label.flows.length > 0 && <button type="button" class="canvas-key" aria-pressed={playing} onClick={play}>{playing ? 'Playing' : 'Play'}</button>}
+      {label.flows.length > 0 && <button type="button" class="canvas-key" aria-pressed={playing} onClick={play}>
+        {(playing ? 'Playing the ' : 'Play the ') + (label.flows.length > 1 ? 'flows' : 'flow')}</button>}
     </div>
   );
 }
 
-/** An entry opened from its badge, lying in the free room beside its board. */
+/** An entry opened from its badge, lying in the free room beside its board. Its keys name their thing and their result:
+ *  it shows as a title, goes into the person's message as a chip (nothing is sent), is removed, or, a point, is closed
+ *  without an answer; while a removing key has the pointer or the keyboard, the entry shows as about to go. */
 export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
   entry: CanvasEntry; at: { x: number; y: number }; fresh: boolean; close: () => void;
   keys: { title: () => void; tell: () => void; takeBack?: () => void; setAside?: () => void };
@@ -164,23 +169,25 @@ export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
         </dl>
       )}
       <div class="canvas-entry-keys">
-        <button type="button" class="canvas-key" onClick={keys.title}>Place as title</button>
-        <button type="button" class="canvas-key" onClick={keys.tell}>Tell an agent</button>
-        {keys.takeBack && <button type="button" class="canvas-key" onClick={keys.takeBack}>Take back</button>}
-        {keys.setAside && <button type="button" class="canvas-key" onClick={keys.setAside}>Set aside</button>}
+        <button type="button" class="canvas-key" onClick={keys.title}>Show as title</button>
+        <button type="button" class="canvas-key" onClick={keys.tell}>Add to my message</button>
+        {keys.takeBack && <button type="button" class="canvas-key" data-outcome-key="leaves" title={'Removes “' + entry.sentence + '”'}
+          {...foretell(() => [[entry.key, 'leaves']])} onClick={keys.takeBack}>Remove this {KIND_NAME[entry.kind].toLowerCase()}</button>}
+        {keys.setAside && <button type="button" class="canvas-key" data-outcome-key="leaves" title={'Closes “' + entry.sentence + '” without an answer'}
+          {...foretell(() => [[entry.key, 'leaves']])} onClick={keys.setAside}>Close this point unanswered</button>}
       </div>
     </div>
   );
 }
 
-/** A decision, a point or a note standing freely as a large sentence. Selected, it offers “Back to badge”. */
+/** A decision, a point or a note standing freely as a large sentence. Selected, it offers “Show as badge”. */
 export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry; fresh: boolean; selected: boolean; back: () => void }) {
   return (
     <>
       <span class="canvas-title-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}<AuthorMark author={entry.author} fresh={fresh} />{fresh && <em class="canvas-new">new</em>}</span>
       <span class="canvas-title-sentence">{entry.sentence}</span>
       {selected && <button type="button" class="canvas-key" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => { e.stopPropagation(); back(); }}>Back to badge</button>}
+        onClick={(e) => { e.stopPropagation(); back(); }}>Show as badge</button>}
     </>
   );
 }

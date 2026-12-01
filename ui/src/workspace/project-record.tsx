@@ -8,6 +8,9 @@ import { DeliveryRings } from './delivery.tsx';
 import { spell } from '../keys.ts';
 import { planFor, takeBack } from './plan-reader.ts';
 import { AuthorMark, TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
+import { OfferKey } from './board-keys.tsx';
+import { nounOfTool } from './change-words.ts';
+import { foretell, putBack, sentenceCase, undoLabel } from './outcome.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import './project-record.css';
@@ -24,6 +27,15 @@ function RecordTool({ name }: { name: string }) {
   return <Drawing name={drawing}/>;
 }
 const speaker = (id: string) => actors[id] ?? agentName(id);
+/** “Keys that say their outcome”: what taking a line back does, in the key's words, and its way back. A line that
+ *  added an entry removes it; one that removed an entry puts it back; a change, or a take-back of one, is undone. */
+export function lineOutcome(line: ProjectRecord) {
+  const blocks = line.blocks ?? [], noun = nounOfTool(line.tool);
+  if (blocks.every(b => b.previous == null)) return { label: 'Remove this ' + noun, said: sentenceCase(noun) + ' removed', back: 'Put back the ' + noun };
+  if (blocks.every(b => b.written_digest == null)) return { label: 'Put back this ' + noun, said: sentenceCase(noun) + ' put back', back: 'Remove the ' + noun + ' again' };
+  if (line.action === 'took back') return { label: 'Put back the change', said: 'Change put back', back: 'Undo the change again' };
+  return { label: undoLabel(speaker(line.who)), said: 'Change undone', back: 'Put back the change' };
+}
 /** A line in words: who did what to which thing. */
 export const recordWords = (line: ProjectRecord) => speaker(line.who) + ' ' + actionText(line);
 
@@ -88,7 +100,11 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     const page = planFor(project).page;
     if (!page || taking) return;
     setTaking(line.id); refuse(undefined);
-    try { await takeBack(project, line.id); retry(n => n + 1); }
+    try {
+      const receipt = await takeBack(project, line.id), outcome = lineOutcome(line);
+      putBack(project, receipt.record, outcome.said, outcome.back);
+      retry(n => n + 1);
+    }
     catch (e) { refuse({ line: line.id, words: e instanceof Error ? e.message : String(e) }); }
     finally { setTaking(''); }
   };
@@ -162,9 +178,10 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
         <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
       </button>
-      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={'Take back ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
+      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={lineOutcome(line).label + ': ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
+        {...foretell(() => [], (key) => [key.closest('.record-line')!])}
         onClick={() => void takeLineBack(line)}>
-        <span>Take back</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
+        <span>{lineOutcome(line).label}</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
       </button>}
       {refusal?.line === line.id && <Failed>{refusal.words}</Failed>}
     </div>;
@@ -215,5 +232,6 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       </section>)}
       {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries{reading && <Loading local label="Reading project record"/>}</button>}
     </>}
+    <div class="view-foot"><OfferKey project={project}/></div>
   </section>;
 }

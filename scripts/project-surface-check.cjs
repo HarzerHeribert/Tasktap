@@ -278,9 +278,11 @@ async function main() {
     assert.match(await recorded.innerText(), /codex|Codex/);
     if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
     await recorded.focus();
-    await recorded.locator('..').getByRole('button', {name:/^Take back/}).click();
+    // The line added the rule, so its key removes the rule; the way back stands under the Record.
+    await recorded.locator('..').getByRole('button', {name:/^Remove this rule/}).click();
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).items.some((i) => i.element.key === decided), 'the decision to be taken back');
     assert.doesNotMatch(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /Decide from an agent\./);
+    await page.locator('.view-foot .way-back').getByRole('button', {name:/^Put back the rule/}).waitFor();
     await page.keyboard.press('Escape');
 
     // Drag Project onto its terminal. An external file write must reach the

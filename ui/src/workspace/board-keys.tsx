@@ -74,13 +74,15 @@ export function ZoomControl({ port, camera, zoomTo, fit }: {
 }
 
 /** “Undo after an edit”: one offer per project, the latest edit's, shown at the board's lower left for `--t-offer`.
- *  ⌘Z on the board takes the offer while it stands; the board's own history answers ⌘Z at any time. */
-type Offer = { id: number; label: string; keys?: string; run: () => unknown; until: number };
+ *  ⌘Z on the board takes the offer while it stands; the board's own history answers ⌘Z at any time.
+ *  “Keys that say their outcome”: the way back after a removal or an undo states what happened (`said`) beside its
+ *  key, and ⌘Z takes it wherever the keyboard is but in a field or a terminal (`undo`). */
+type Offer = { id: number; label: string; keys?: string; run: () => unknown; until: number; said?: string; undo?: boolean };
 const offers = new Map<string, Offer>();
 let serial = 0;
-export function offer(project: string, label: string, run: () => unknown, keys?: string) {
+export function offer(project: string, label: string, run: () => unknown, keys?: string, more: { said?: string; undo?: boolean } = {}) {
   const until = performance.now() + duration('--t-offer');
-  offers.set(project, { id: ++serial, label, keys, run, until });
+  offers.set(project, { id: ++serial, label, keys, run, until, ...more });
   setTimeout(redraw, duration('--t-offer') + 20);
   redraw();
 }
@@ -94,6 +96,25 @@ export function withdraw(project: string, label?: string) {
 }
 export function OfferKey({ project }: { project: string }) {
   const o = standingOffer(project);
+  const take = () => {
+    if (!o || offers.get(project) !== o) return;
+    offers.delete(project);
+    redraw();
+    void o.run();
+  };
+  // ⌘Z takes a way back while it stands; a field and a terminal keep their own ⌘Z.
+  useLayoutEffect(() => {
+    if (!o?.undo) return;
+    const press = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.code !== 'KeyZ' || e.defaultPrevented || !standingOffer(project)) return;
+      if ((e.target as Element | null)?.closest?.('input,textarea,[contenteditable=true],.xterm')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      take();
+    };
+    window.addEventListener('keydown', press, true);
+    return () => window.removeEventListener('keydown', press, true);
+  }, [o?.id]);
   if (!o) return null;
   // The pointer or the keyboard on the key keeps it; it leaves `--t-linger` after they do, as the zoom control does.
   const keep = () => (o.until = Infinity);
@@ -101,18 +122,16 @@ export function OfferKey({ project }: { project: string }) {
     o.until = performance.now() + duration('--t-linger');
     setTimeout(redraw, duration('--t-linger') + 20);
   };
-  return (
-    <button type="button" class="btn board-offer" key={o.id}
+  const key = (
+    <button type="button" class={o.said ? 'btn way-back-key' : 'btn board-offer'} key={o.id}
+      aria-keyshortcuts={o.undo ? 'Meta+Z' : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerEnter={keep} onPointerLeave={release} onFocus={keep} onBlur={release}
-      onClick={() => {
-        offers.delete(project);
-        redraw();
-        void o.run();
-      }}>
+      onClick={take}>
       <span>{o.label}</span>{o.keys && <kbd>{o.keys}</kbd>}
     </button>
   );
+  return o.said ? <div class="board-offer way-back" key={o.id} role="status"><span class="way-back-said">{o.said}</span>{key}</div> : key;
 }
 
 /** The keys of what is selected, on the floating ground a selected connection's keys use, placed above the selection

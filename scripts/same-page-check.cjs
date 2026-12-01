@@ -7,7 +7,7 @@
 // boards, a rule on the person's words and an assumption. Codex draws in a third part. Then the built window, beside
 // those sessions' terminals: the strip under Claude Code's terminal says where it put things, Open beside opens that
 // part as a canvas drawn from the service's own `canvases` at reading size, the paired task field's chip follows the
-// canvas's selection and a badge's and a rule's Tell an agent, a follow-up reaches the session as the person's words
+// canvas's selection and a badge's and a rule's Add to my message, a follow-up reaches the session as the person's words
 // and one reference line, each board kind and the badges show, the Rules view shows each ground and its proof travels
 // to its board, the cards show facts, the strip and the cards draw the same small pictures, and no stage word stands
 // anywhere. --webkit runs WebKit; --pictures <dir> keeps the five situations of the target pictures, 1440 by 900 at
@@ -409,14 +409,14 @@ async function terminalAndBeside(browser, url, ctx) {
     await input.fill('show the level and keep the amber point beside it');
     assert.equal(await field.locator('button[type=submit] .capture-action').textContent(), 'Send to terminal');
     await photograph(page, 'target-2');
-    // Tell an agent from a badge puts its entry in the field. The whole canvas comes into view first (F).
+    // Add to my message from a badge puts its entry in the field. The whole canvas comes into view first (F).
     await pane.locator('.project-board').focus();
     await page.keyboard.press('f');
     await settle(page);
     await pane.locator('.canvas-caption .canvas-badge[data-kind=assumption]').click();
-    await pane.locator(`.canvas-entry[data-entry="${ctx.amber}"]`).getByRole('button', { name: 'Tell an agent', exact: true }).click();
+    await pane.locator(`.canvas-entry[data-entry="${ctx.amber}"]`).getByRole('button', { name: 'Add to my message', exact: true }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('.project-composer .about-chip .about-name')].map((e) => e.textContent).join() === 'The amber point stays while the person records.');
-    step('the paired field names Claude Code and its terminal; its chip is the selected board, the part with nothing selected, and the entry a badge tells an agent about');
+    step('the paired field names Claude Code and its terminal; its chip is the selected board, the part with nothing selected, and the entry a badge adds to the person’s message');
 
     // A follow-up about a selected board: the session receives the person's words and one reference line.
     const thoughts = new Map();
@@ -497,7 +497,7 @@ async function planAlone(browser, url, ctx, tiles) {
       assert.ok((await text(board('states/core'))).includes(words), 'the states draw ' + words);
     assert.equal(await board('architecture/core').locator('svg title').first().textContent(), 'Architecture');
     assert.equal(await board(ctx.proof).locator('code').textContent(), 'cargo test reconnect');
-    assert.equal(await board(ctx.proof).locator('.canvas-key', { hasText: 'Run' }).count(), 1);
+    assert.equal(await board(ctx.proof).locator('.canvas-key', { hasText: 'Run in a terminal' }).count(), 1);
     assert.equal(await page.locator('[data-dock-key="' + ctx.protocol + '"]').count(), 1, 'the protocol docks under the architecture');
     const badge = (key, kind) => board(key).locator('.canvas-badge[data-kind=' + kind + ']');
     assert.equal(await text(badge('states/core', 'assumption')), '1');
@@ -515,13 +515,14 @@ async function planAlone(browser, url, ctx, tiles) {
     await page.waitForFunction(() => document.querySelector('.board-task-chip .selection-name')?.textContent === 'States');
     await page.evaluate((p) => __ws.selectBoard(p, []), project);
     await page.waitForFunction(() => document.querySelector('.board-task-chip .selection-name')?.textContent === 'Core');
-    step('Core opens as its canvas: the architecture with Core as subject, the states with their transitions, the proof with Run, the protocol docked, and the badges; the task field\'s chip follows the canvas\'s selection');
+    step('Core opens as its canvas: the architecture with Core as subject, the states with their transitions, the proof with Run in a terminal, the protocol docked, and the badges; the task field\'s chip follows the canvas\'s selection');
     await photograph(page, 'target-3');
     await require('./part-list.cjs')(page);
     await page.locator('.part-worktable').waitFor();
     await noStages(page, 'the part\'s List');
 
-    // 3.4: the Rules view, grouped by what each rule binds, with each ground; Tell an agent; a proof travels to its board.
+    // 3.4: the Rules view, grouped by what each rule binds, with each ground; Add to my message; a proof travels to its
+    // board.
     await page.keyboard.press('Escape');
     await page.locator('.project-board').waitFor();
     await page.locator('nav.plan-view-switch').getByRole('button', { name: 'Rules', exact: true }).click();
@@ -540,16 +541,36 @@ async function planAlone(browser, url, ctx, tiles) {
     await noStages(page, 'the Rules view');
     await photograph(page, 'target-4');
     await row(ctx.onLine).locator('.rule-select').click();
-    await row(ctx.onLine).getByRole('button', { name: 'Tell an agent', exact: true }).click();
+    await row(ctx.onLine).getByRole('button', { name: 'Add to my message', exact: true }).click();
     await page.locator('.board-task-chip').waitFor();
-    assert.match(await text(page.locator('.board-task-chip')), /On Windows only Claude Code and Codex start\./, 'Tell an agent puts the rule in the task field');
+    assert.match(await text(page.locator('.board-task-chip')), /On Windows only Claude Code and Codex start\./, 'Add to my message puts the rule in the task field');
+    // “Keys that say their outcome”, against the service: Claude Code's new rule is removed by its key, and the way back
+    // puts it back as it was, from the record.
+    const ruleNow = async () => (await ctx.device('plan.read', { project_id: project })).items.find((i) => i.element.key === ctx.onLine)?.element;
+    const before = await ruleNow();
+    const remove = row(ctx.onLine).locator('.rule-take-back');
+    await remove.waitFor();
+    assert.equal(await text(remove.locator('span')), 'Remove this rule');
+    await remove.hover();
+    assert.equal(await row(ctx.onLine).getAttribute('data-outcome'), 'leaves');
+    await remove.click();
+    const back = view.locator('.view-foot .way-back');
+    await back.waitFor();
+    assert.equal(await text(back.locator('.way-back-said')), 'Rule removed');
+    assert.equal(await text(back.locator('.way-back-key span')), 'Put back the rule');
+    await page.waitForFunction((k) => !document.querySelector('.rule-row[data-key="' + k + '"]'), ctx.onLine);
+    assert.equal(await ruleNow(), undefined, 'the service still holds the removed rule');
+    await back.locator('.way-back-key').click();
+    await row(ctx.onLine).waitFor();
+    assert.deepEqual(await ruleNow(), before, 'Put back the rule did not bring the rule back as it was');
+    step('Remove this rule removes Claude Code\'s rule in the service and Put back the rule brings it back as it was');
     await row(ctx.onProof).locator('.ground-link').click();
     await page.locator('.board-worktable[data-scope="part/core"]').waitFor();
     await page.waitForFunction(([p, k]) => __board.selection(p).join() === k, [project, ctx.proof]);
     await settle(page);
     const proofAt = await rect(board(ctx.proof)), port = await rect(page.locator('.project-board'));
     assert.ok(proofAt.x >= port.x - 1 && proofAt.x + proofAt.w <= port.x + port.w + 1 && proofAt.y >= port.y - 1 && proofAt.y + proofAt.h <= port.y + port.h + 1, 'the proof\'s board is in view');
-    step('the Rules view groups the rules with each ground, Tell an agent puts a rule in the task field, and a proof travels to its board on Core\'s canvas');
+    step('the Rules view groups the rules with each ground, Add to my message puts a rule in the task field, and a proof travels to its board on Core\'s canvas');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.locator('nav.plan-view-switch').getByRole('button', { name: 'List', exact: true }).click();

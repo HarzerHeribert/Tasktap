@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { buildFixtureCore } = require('./fixture-core.cjs');
 const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
@@ -23,18 +24,13 @@ const legacy = {
 // Only the shell and its terminal records are simulated. Each page has its own
 // device connection, as it would in a separate workspace window.
 async function planService(temp, programs, environment = process.env, executable, signedIn = false, deviceKey) {
-  const { spawn, execFileSync } = require('node:child_process');
+  const { spawn } = require('node:child_process');
   const { once } = require('node:events');
   const { randomBytes, createHash } = require('node:crypto');
   const net = require('node:net');
   const data = path.join(temp, 'data'), home = path.join(temp, 'home');
   fs.mkdirSync(home, { recursive: true });
-  const manifest = path.join(root, 'core/Cargo.toml');
-  const build = !executable && execFileSync('cargo', ['build', '--locked', '--features', 'fixtures', '--manifest-path', manifest,
-    '--message-format=json-render-diagnostics'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-  const exe = executable || build.trim().split('\n').map((line) => JSON.parse(line))
-    .find((event) => event.target?.name === 'tasktap' && event.executable)?.executable;
-  assert.ok(exe, 'Cargo produced the tasktap binary');
+  const exe = executable || process.env.TASKTAP_FIXTURE_CORE || buildFixtureCore();
   // “Working in parallel”. A fixture core may discover a reviewer even when
   // the test only launches a builder. Resolve agents from the fixture programs.
   let agentPath = environment.PATH;

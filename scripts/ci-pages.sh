@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Independent lanes on each hosted Mac share the built pages and Cargo's locked target.
+# Independent lanes on each hosted Mac share the built pages.
 # Run a single named lane at a desk, or the same group used by the workflow.
 set -euo pipefail
 out="${RUNNER_TEMP:?}/pages"
@@ -87,6 +87,8 @@ alone() {
 case "${1:-}" in
   integration)
     case "${2:-}" in true|false) ;; *) echo "The path plan must select or skip default-text pictures." >&2; exit 2 ;; esac
+    TASKTAP_FIXTURE_CORE=$(node scripts/fixture-core.cjs)
+    export TASKTAP_FIXTURE_CORE
     pair flat board
     if [[ $2 == true ]]; then alone craft-default; fi
     alone countdown

@@ -267,7 +267,16 @@ class WorkflowTest < Minitest::Test
       %w[ci-pages.sh ui-check.sh test-folder.sh].each { |name| FileUtils.cp(File.join(__dir__, name), File.join(dir, 'scripts')) }
       File.write(File.join(dir, 'node'), <<~'SH')
         #!/bin/sh
-        echo "$(basename "$1") ${TEXT:-} $2 $3" >> "$INVENTORY"
+        if [ "$1" = scripts/fixture-core.cjs ]; then
+          echo 'fixture-core.cjs' >> "$INVENTORY"
+          echo "$RUNNER_TEMP/fixture/tasktap"
+        else
+          case "$1" in
+            scripts/flat-check.cjs|scripts/tools-check.cjs|scripts/countdown-check.cjs)
+              [ "$TASKTAP_FIXTURE_CORE" = "$RUNNER_TEMP/fixture/tasktap" ] || exit 1 ;;
+          esac
+          echo "$(basename "$1") ${TEXT:-} $2 $3" >> "$INVENTORY"
+        fi
         [ "$1" != "scripts/${BREAK_CHECK:-none}.cjs" ]
       SH
       File.chmod(0755, File.join(dir, 'node'))
@@ -285,13 +294,14 @@ class WorkflowTest < Minitest::Test
         assert_empty checks.take(captures) & pictures
         tail = checks.drop(captures)
         if args.first == 'integration'
+          assert_equal 'fixture-core.cjs', checks.first
           assert_equal %w[countdown-check.cjs countdown-check.cjs], tail.pop(2)
         end
         assert_empty tail - pictures, 'Other browser checks overlapped the picture wave'
         assert_equal args.first == 'layout', checks.take(captures).include?('type-check.cjs')
       end
       calls = File.readlines(inventory, chomp: true).map(&:split)
-      expected = %w[flat-check align-check status-window-check models-check windows-check motion-pages instrument-shots
+      expected = %w[fixture-core flat-check align-check status-window-check models-check windows-check motion-pages instrument-shots
         settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
         z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check test-folder-check
         value-check motion-check row-check frames-check record-check]
@@ -315,6 +325,10 @@ class WorkflowTest < Minitest::Test
       assert status.success?
       assert_includes File.read(inventory), 'flat-check.cjs'
       refute_includes File.read(inventory), 'state-pictures.cjs'
+      File.write(inventory, '')
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'fixture-core'), 'bash', 'scripts/ci-pages.sh', 'integration', 'true', chdir: dir)
+      refute status.success?
+      assert_equal ['fixture-core.cjs'], File.readlines(inventory, chomp: true)
       _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'flat-check'), 'bash', 'scripts/ci-pages.sh', 'integration', 'true', chdir: dir)
       refute status.success?, 'A failed background lane passed the group'
       _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'countdown-check'), 'bash', 'scripts/ci-pages.sh', 'integration', 'false', chdir: dir)

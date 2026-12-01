@@ -106,37 +106,25 @@ async function photograph(browser, server, width, screen, out) {
       assert.ok(Math.max(...offsets)-Math.min(...offsets)<1,'Every step reserves the same mark column');
       assert.equal(await nodes.locator('.author-mark').count(),2);
       await page.mouse.move(0,0);
-      // Inspect the actual drawn connectors, including the join across a wrapped row.
+      // “Same page”, the drawings: the steps stand in one row at every width, equal cards, each joined to the next by
+      // a straight 1.5 px line from a ring port into a filled head; a long flow scrolls sideways, never turns down.
       const geometry = await nodes.evaluateAll(es => es.map((node,i) => {
         const box=node.getBoundingClientRect(), next=es[i+1]?.getBoundingClientRect();
-        const head=node.nextElementSibling.querySelector('.arrow-head');
+        const join=node.nextElementSibling, head=join.querySelector('.arrow-head');
         const arrow=head.getBoundingClientRect(), style=getComputedStyle(head);
-        const shaft=node.nextElementSibling.querySelector('.insert-line');
-        const line=shaft.getBoundingClientRect();
-        const point=head.querySelector('path').getPointAtLength(head.querySelector('path').getTotalLength()/2);
-        const tip=new DOMPoint(point.x,point.y).matrixTransform(head.getScreenCTM());
-        return {single:node.closest('.flow-picture').hasAttribute('data-single'),wrap:next && next.top>box.top+1,
-          turns:line.left>=box.right && Math.abs(line.top-box.top-box.height/2)<1 &&
-            line.height>1 && getComputedStyle(shaft).borderRightWidth==='1px' &&
-            Math.abs(tip.x-line.right)<2 && Math.abs(tip.y-line.bottom)<3 && tip.y>arrow.top+arrow.height/2,
-          below:next && arrow.top>=box.bottom && arrow.bottom<=next.top+1,
-          centered:Math.abs((arrow.left+arrow.width/2)-(box.left+box.width/2))<2,
-          hidden:style.visibility==='hidden' || Number(style.opacity)===0};
+        const shaft=join.querySelector('.insert-line'), line=shaft.getBoundingClientRect();
+        const port=getComputedStyle(join,'::before');
+        return {top:box.top, width:box.width, height:box.height, row:!next || Math.abs(next.top-box.top)<1,
+          straight:Math.abs(line.top+line.height/2-(box.top+box.height/2))<1.5 && Math.abs(line.height-1.5)<0.01 && line.left>=box.right-4,
+          head:style.fill!=='none' && Math.round(arrow.width)===8 && Math.round(arrow.height)===7 && (!next || arrow.right<=next.left+0.5),
+          port:port.width==='6.5px' && port.boxShadow.includes('1.5px'),
+          hidden:Number(style.opacity)===0 || Number(getComputedStyle(join).opacity)===0 || Number(getComputedStyle(head.parentElement).opacity)===0};
       }));
-      if(width===360) assert.ok(geometry[0].single);
-      if(width===720) assert.ok(geometry.some(g=>g.wrap && !g.single),'The 720 px fixture includes a row turn');
+      assert.ok(geometry.every(g=>g.row),'The steps stand in one row at '+width+' px');
+      assert.ok(geometry.every(g=>Math.abs(g.width-geometry[0].width)<0.5 && Math.abs(g.height-geometry[0].height)<0.5),'The steps are equal cards');
       for(const [i,g] of geometry.entries()) {
         if (i===steps.length-1) assert.ok(g.hidden,'The last arrow is quiet at rest');
-        else if (g.single) assert.ok(g.below && g.centered && !g.hidden,'One column points down between steps');
-        else if (g.wrap) {
-          assert.ok(!g.hidden && g.turns,'The row ends with a hairline turning down');
-          const join = flow.locator('button.flow-arrow').nth(i);
-          await join.hover();
-          for (const [part,opacity] of [['.insert-plus','1'],['.arrow-head','0'],['.insert-line','0']]) {
-            assert.equal(await join.locator(part).evaluate(el=>getComputedStyle(el).opacity),opacity);
-          }
-          await page.mouse.move(0,0);
-        } else assert.ok(!g.hidden,'Steps on the same row have a connector');
+        else assert.ok(!g.hidden && g.straight && g.head && g.port,'Step '+i+' joins the next with a ring port, a straight line and a filled head: '+JSON.stringify(g));
       }
       const lastJoin = flow.locator('button.flow-arrow').last();
       await lastJoin.focus();
@@ -212,12 +200,17 @@ async function photograph(browser, server, width, screen, out) {
       update({unread:{[step]:[claude]}});
       const longStep = flow.getByTitle(longName,{exact:true});
       await longStep.waitFor();
-      const fits = await longStep.evaluate(el=>{
+      // A long step's name stands on two lines, broken between words, and ends in “…” after a whole word; the full
+      // name is its title; the ring keeps its room.
+      await page.waitForFunction(n => document.querySelector('[title="'+n+'"] strong')?.textContent.endsWith('…'), longName);
+      const fits = await longStep.evaluate((el,full)=>{
         const name = el.querySelector('strong'), mark = el.querySelector('.delivery-ring').getBoundingClientRect();
-        return name.scrollWidth > name.clientWidth && name.getBoundingClientRect().right <= mark.left
-          && mark.right <= el.getBoundingClientRect().right;
-      });
-      assert.ok(fits,'A long step keeps its full title and makes room for its ring');
+        const text = name.textContent, kept = text.slice(0,-1);
+        const lines = Math.round(name.getBoundingClientRect().height/parseFloat(getComputedStyle(name).lineHeight));
+        return lines <= 2 && full.startsWith(kept) && full[kept.length]===' ' && name.scrollWidth <= name.clientWidth
+          && name.getBoundingClientRect().right <= mark.left && mark.right <= el.getBoundingClientRect().right;
+      },longName);
+      assert.ok(fits,'A long step shows two lines ending after a whole word and makes room for its ring');
     } else {
       const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-row'}[screen];
       await page.locator(target).first().waitFor();

@@ -699,9 +699,11 @@ async function readable(browser, url) {
     const top = await page.evaluate(() => {
       const shown = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.visibility !== 'visible' || s.display === 'none') return false; } return el.getBoundingClientRect().width > 0; };
       const px = (el) => { if (el instanceof SVGElement) return parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a; let k = 1; for (let e = el; e && e !== document.body; e = e.parentElement) { const t = getComputedStyle(e).transform; if (t && t !== 'none') k *= new DOMMatrix(t).a; } return parseFloat(getComputedStyle(el).fontSize) * k; };
-      const box = (what, e) => { const b = e.getBoundingClientRect(); return { what, x: b.left, y: b.top, w: b.width, h: b.height, px: px(e) }; };
+      // A name is measured by its words: a long word reaches past the name's own box.
+      const box = (what, e, words = false) => { let b = e.getBoundingClientRect(); if (words) { const r = document.createRange(); r.selectNodeContents(e); b = r.getBoundingClientRect(); } return { what, x: b.left, y: b.top, w: b.width, h: b.height, px: px(e) }; };
       return {
-        names: [...document.querySelectorAll('.board-plane .part-card .glance-name')].filter(shown).map((e) => box('name ' + e.textContent, e)),
+        names: [...document.querySelectorAll('.board-plane .part-card .glance-name')].filter(shown).map((e) => ({ ...box('name ' + e.textContent, e, true), card: e.closest('[data-board-key]').dataset.boardKey,
+          broken: (() => { const r = document.createRange(); r.selectNodeContents(e); const lines = [...r.getClientRects()]; return e.textContent.split(/\s+/).length < lines.length; })() })),
         words: [...document.querySelectorAll('.board-plane .board-wires [data-caption] text')].filter(shown).map((e) => box('words ' + e.textContent, e)),
         cards: [...document.querySelectorAll('.board-plane > [data-board-key^="part/"]')].map((e) => box('card ' + e.dataset.boardKey, e)),
         parts: [...document.querySelectorAll('.board-plane .part-card .glance > :not(.glance-name)')].filter(shown).map((e) => box('inside ' + e.className, e)),
@@ -711,6 +713,10 @@ async function readable(browser, url) {
     for (const t of [...top.names, ...top.words]) assert.ok(t.px >= 12 - 0.01, 'at ' + z + ' the project board\'s ' + t.what + ' is ' + t.px.toFixed(2) + ' px');
     for (const n of top.names) for (const o of [...top.names, ...top.words, ...top.parts]) if (n !== o) assert.ok(!overlap(n, o, -0.5), 'at ' + z + ' ' + n.what + ' lies over ' + o.what);
     for (const w of top.words) for (const c of top.cards) assert.ok(!overlap(w, c, -0.5), 'at ' + z + ' ' + w.what + ' lies over ' + c.what);
+    for (const n of top.names) {
+      for (const c of top.cards) if (c.what !== 'card ' + n.card) assert.ok(!overlap(n, c, -0.5), 'at ' + z + ' ' + n.what + ' reaches over ' + c.what);
+      assert.ok(!n.broken, 'at ' + z + ' ' + n.what + ' breaks inside a word');
+    }
     if (z < 0.86) assert.equal(top.parts.length, 0, 'at ' + z + ' a card still shows its pictures and counts');
     step('the project board at ' + z + ': card names at ' + Math.min(...top.names.map((t) => t.px)).toFixed(1) + ' px and the words of connections at ' + Math.min(...top.words.map((t) => t.px)).toFixed(1) + ' px or more, nothing over anything');
     if (z === 0.3) await shot(page, '13-board-far');

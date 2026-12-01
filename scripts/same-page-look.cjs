@@ -88,6 +88,7 @@ async function main() {
           await tab.locator('.project-board').waitFor();
           await settle(tab);
           const shot = async (label) => {
+            await tab.mouse.move(2, 2);
             await settle(tab);
             await tab.waitForTimeout(300);
             const file = path.join(out, label + '-' + name + '.png');
@@ -95,7 +96,7 @@ async function main() {
             console.log(file + ' at ' + (await zoomOf(tab)).toFixed(2));
           };
           await shot('top-opened');
-          for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', ZOOMS.far]]) { await zoomTo(tab, z); await shot('top-' + label); }
+          for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', 0.3], ['farthest', ZOOMS.far]]) { await zoomTo(tab, z); await shot('top-' + label); }
           // The project's other views: the List, the Rules and the Record.
           for (const view of ['List', 'Rules', 'Record']) {
             await tab.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();

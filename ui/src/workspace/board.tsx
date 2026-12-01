@@ -1183,6 +1183,37 @@ export function ProjectBoard(props: Props) {
   };
   const closeEntry = useMemo(() => () => setOpened(undefined), []);
   const measuredPanel = useMemo(() => (s: XY) => setPanelSize((p) => (p.x === s.x && p.y === s.y ? p : s)), []);
+  // “Readable at every zoom”: on the project board below near, a part's name holds its size on the screen and may
+  // reach past its card into free ground; a name that would reach another card or another name at this zoom steps
+  // back rather than lie over it or break inside a word.
+  useLayoutEffect(() => {
+    const el = plane.current;
+    if (scope || !el) return;
+    let frame = 0;
+    const crowd = () => {
+      frame = 0;
+      const level = port.current?.dataset.detail;
+      const names = [...el.querySelectorAll<HTMLElement>(':scope > [data-board-key] .part-card .glance-name')];
+      for (const n of names) delete n.dataset.crowded;
+      if (!level || level === 'near') return;
+      const cards = [...el.querySelectorAll<HTMLElement>(':scope > [data-board-key]')].map((c) => ({ c, r: c.getBoundingClientRect() }));
+      const words = [...el.querySelectorAll<SVGElement>('.board-wires [data-caption] text')].map((t) => t.getBoundingClientRect());
+      const hit = (a: DOMRect, b: DOMRect) => b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const shown: DOMRect[] = [];
+      const range = document.createRange();
+      for (const n of names) {
+        // The words themselves: a long word reaches past the name's own box.
+        range.selectNodeContents(n);
+        const r = range.getBoundingClientRect(), own = n.closest('[data-board-key]');
+        if (cards.some(({ c, r: b }) => c !== own && hit(r, b)) || shown.some((b) => hit(r, b)) || words.some((b) => hit(r, b))) n.dataset.crowded = '';
+        else shown.push(r);
+      }
+    };
+    const later = () => { if (!frame) frame = requestAnimationFrame(crowd); };
+    later();
+    el.addEventListener('boardzoom', later);
+    return () => (cancelAnimationFrame(frame), el.removeEventListener('boardzoom', later));
+  }, [scope, page.board, sizes]);
   /** What a board or a title of a part's canvas shows on its card. */
   const canvasFace = (i: BoardItem) => {
     const chosen = selected.includes(i.key);

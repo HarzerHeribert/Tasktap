@@ -754,8 +754,9 @@
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-dock :is(.dock-entry, .dock-more) > :not(.face-art) { visibility: hidden; }
 .part-card .glance .glance-name { justify-self: start; box-sizing: border-box; width: calc(100% / var(--hold, 1)); transform: scale(var(--hold, 1)); transform-origin: 0 0; }
 .board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance > :not(.glance-name) { visibility: hidden; }
-.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance .glance-name {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance .glance-name { overflow-wrap: normal; word-break: normal; }
+.board-worktable:not([data-scope]) > .project-board .part-card .glance .glance-name[data-crowded] { visibility: hidden; }
+.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing > .part-card { overflow: visible; }
 /* An entry opened from its badge: kind, writer, sentence, detail, ground and keys, in the free room beside its board. */
 .canvas-entry { position: absolute; z-index: var(--layer-bar); box-sizing: border-box; width: 340px; display: grid; gap: var(--sp2);
   padding: var(--sp3) var(--sp4); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r3); cursor: default; user-select: text; -webkit-user-select: text; }

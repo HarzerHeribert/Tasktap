@@ -298,6 +298,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     startEditing({ key: '', body, name: '', text: '', rev, then, after });
   const usePlanTool = (tool: PlanTool, at: string | null, rev = page.rev, after?: string | null) => {
     const place = at ?? undefined;
+    // “Same page”: an entry written by hand in a part is written in its List, where it then stands.
+    if (at) choosePartMode(project, at, 'list');
     if (place !== reader.review) to(place);
     if (tool === 'challenge') { setChallenge(at ?? ''); return; }
     if (!at && (tool === 'look' || tool === 'decision')) to('details');

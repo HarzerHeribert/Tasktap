@@ -77,8 +77,8 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
   device; project.tsx's visit keeps it for the visit (it now acknowledges the part's scoped items too).
 - **List.** `part.tsx` is the part's List. For a part with a canvas it starts with the canvas's groups as rows
   (`PartGroups`): a thumbnail of the board's face fitted to 96 by 60, the name, and counts of decisions, points,
-  assumptions and docked texts; a row travels to its board on the canvas (`showOnBoard`). Its flow and states sections
-  show only while a step or a state is being written there; the other sections stay. The stage mark left its
+  assumptions and docked texts; a row travels to its board on the canvas (`showOnBoard`). The part view's sections stay
+  under the rows, so every entry can still be read and changed by hand there. The stage mark left its
   heading. The switch "Canvas / List" stands in both headings.
 
 ## Decisions where the specification was silent
@@ -86,6 +86,8 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - A part opens as its canvas when `canvases` has boards for it or items are scoped to it; a part nothing is drawn for
   opens as its List. The choice is kept per part for as long as the window runs.
 - A package or the challenge view of a part still opens in the List (`Part` with `initialPackage` or `challenge`).
+- A tool used on a part (the project board's tray, the part's own tools) turns that part to its List, where the entry
+  is written in place and then stands (`usePlanTool` in `project.tsx`).
 - The row width is the pane's room at opening divided by 80 %, clamped to 560 to 1680 px.
 - A dropped board that would lie over another thing goes to the nearest free place, in steps of 16 px.
 - "Set aside" sends the reason "by the person": the service requires a reason and the window asks for none.

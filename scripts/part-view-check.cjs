@@ -161,7 +161,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     }
   };
   const button = name => page.getByRole('button',{name,exact:true});
-  const nodes = page.locator('.flow-node');
+  // The flow section's steps; a part with a canvas also shows its flow board's thumbnail in its List.
+  const nodes = page.locator('.part-flow .flow-node');
   const section = page.locator('section[data-tool=decision]');
   const draft = page.locator('.entry-editor');
   const readOrder = async kind => (await read()).items.map(i=>i.element).filter(e=>e.body.kind===kind).map(e=>e.name);

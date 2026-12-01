@@ -158,8 +158,8 @@ export function Part({
   const questions = (at: string) => scoped.filter((e) => e.body.kind === 'question' && e.body.at === at);
   const packageName = packages.find(e => e.key === initialPackage)?.name;
   const targets = elements.filter((e) => (e.body.kind === 'part' || e.body.kind === 'purpose') && e.key !== part.key && boardOf(page).some((i) => i.key === e.key));
-  // “Same page”, 3.3: the List of a part with a canvas starts with the canvas's groups, one short row per board; the
-  // flow and the states stand there as boards, and their sections show only while an entry is written in them.
+  // “Same page”, 3.3: the List of a part with a canvas starts with the canvas's groups, one short row per board that
+  // travels to it; the sections under them keep every entry of the part to read and change by hand.
   const canvas = part.key ? canvasOf(page, part.key) : undefined;
   return (
     <>
@@ -219,7 +219,6 @@ export function Part({
               {canvas && <PartGroups page={page} project={page.project_id} groups={canvas.groups} boards={canvas.boards} entries={entriesOf(page, part.key)}
                 docked={(b) => boardOf(page, part.key).filter((i) => i.part === b && !i.title).length} open={(key) => showOnBoard(page.project_id, key)}/>}
               {planTools.map(t => {
-                if (canvas && (t === 'flow' || t === 'states') && !adding(sections[t], part.key)) return null;
                 if (t === 'challenge') return <Challenges key={t} page={page} part={part} select={select} requested={false}
                   addPoint={() => useNote(part.key, part.key)} newWrite={newWrite}/>;
                 const entries = entriesFor(t);

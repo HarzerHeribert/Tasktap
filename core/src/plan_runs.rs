@@ -31,6 +31,7 @@ pub struct Runs {
     last_stop: HashMap<SessionId, [Option<String>; 2]>,
     shown: HashMap<SessionId, Vec<Shown>>,
     adopted_briefs: HashMap<SessionId, String>,
+    latest: HashMap<SessionId, String>,
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Shown {
@@ -62,10 +63,20 @@ impl Runs {
         self.stop_notes.remove(&id);
         self.last_stop.remove(&id);
         self.adopted_briefs.remove(&id);
+        self.latest.remove(&id);
     }
 
     pub fn work_at(&mut self, id: SessionId, at: String) {
         self.places.entry(id).or_default().insert(at);
+    }
+
+    /// “Same page”: the session's latest plan or code write was at this key.
+    pub fn wrote(&mut self, id: SessionId, at: String) {
+        self.latest.insert(id, at);
+    }
+    /// Where the session's latest plan or code write was.
+    pub fn wrote_at(&self, id: SessionId) -> Option<&String> {
+        self.latest.get(&id)
     }
 
     pub(crate) fn pictures(&self, project: ProjectId) -> Vec<Shown> {

@@ -242,6 +242,9 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         pictures: vec![],
     };
     let written = PlanPage {
+        puts: vec![],
+        working: Default::default(),
+        canvases: vec![],
         activity: None,
         project_id: id(2),
         rev: rev(9),
@@ -255,6 +258,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         unseen: Some(vec![SeenWrite {
             at: at.into(),
             record: record.into(),
+            session: None,
         }]),
         challenges: vec![ChallengePoint {
             id: id(8),
@@ -281,6 +285,8 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         place: at.into(),
         decision: false,
         replaces: None,
+        session: None,
+        terminal: None,
         blocks: Some(vec![RecordedBlock {
             at: at.into(),
             file: "parts.md".into(),

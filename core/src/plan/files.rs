@@ -429,6 +429,9 @@ pub(super) fn other_documents(root: &Path) -> Result<Vec<String>, Error> {
     let reserved = [
         "flow",
         "states",
+        "components",
+        "proofs",
+        "groups",
         "look",
         "packages",
         "scratch",
@@ -465,7 +468,12 @@ pub(super) fn other_documents(root: &Path) -> Result<Vec<String>, Error> {
                 && !(folder == base
                     && matches!(
                         name.as_str(),
-                        "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md"
+                        "purpose.md"
+                            | "vision.md"
+                            | "parts.md"
+                            | "open.md"
+                            | "decided.md"
+                            | "assumed.md"
                     ))
             {
                 names.push(
@@ -695,8 +703,29 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
             }
         }
         "decided.md" => ElementBody::Decision { at },
-        _ if file.starts_with("flow/") => ElementBody::Step { part: scoped() },
-        _ if file.starts_with("states/") => ElementBody::State { part: scoped() },
+        "assumed.md" => ElementBody::Assumption {
+            at: at.ok_or_else(|| read_err(format!("the assumption {name} needs At")))?,
+        },
+        _ if file.starts_with("flow/") => ElementBody::Step {
+            part: scoped(),
+            flow: field("In"),
+            ties: ties(&meta)?,
+        },
+        _ if file.starts_with("states/") => ElementBody::State {
+            part: scoped(),
+            group: field("In"),
+            ties: ties(&meta)?,
+        },
+        _ if file.starts_with("components/") => ElementBody::Component {
+            part: scoped(),
+            group: field("In"),
+            ties: ties(&meta)?,
+        },
+        _ if file.starts_with("proofs/") => ElementBody::Proof {
+            part: scoped(),
+            run: field("Run").ok_or_else(|| read_err(format!("the proof {name} needs Run")))?,
+        },
+        _ if file.starts_with("groups/") => ElementBody::Group { part: scoped() },
         _ if file.starts_with("look/") => ElementBody::Look {
             at,
             tokens: field("Tokens"),
@@ -756,6 +785,32 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
     })
 }
 
+/// “Same page”: the words of each kind of tie on an entry's metadata line, `<Words>: <key> | <says>`.
+pub(super) const TIES: [(&str, ConnectionKind); 4] = [
+    ("Leads to", ConnectionKind::LeadsTo),
+    ("Joins", ConnectionKind::Joins),
+    ("Refers to", ConnectionKind::RefersTo),
+    ("Kind of", ConnectionKind::KindOf),
+];
+
+fn ties(meta: &[(&str, &str)]) -> Result<Vec<ElementTie>, Error> {
+    let mut out = vec![];
+    for (key, value) in meta {
+        let Some((_, relation)) = TIES.iter().find(|(words, _)| words == key) else {
+            continue;
+        };
+        let (to, says) = value
+            .split_once(" | ")
+            .ok_or_else(|| read_err("a tie needs an entry and its words"))?;
+        out.push(ElementTie {
+            to: to.into(),
+            relation: *relation,
+            says: says.into(),
+        });
+    }
+    Ok(out)
+}
+
 pub(super) fn slug(name: &str) -> String {
     let words: String = name
         .to_lowercase()
@@ -800,9 +855,13 @@ pub(super) fn location(e: &PlanElement) -> Result<(String, String), Error> {
         }
         Part => ("parts.md".into(), "Parts"),
         Decision { .. } => ("decided.md".into(), "Decided"),
+        Assumption { .. } => ("assumed.md".into(), "Assumed"),
         Question { .. } => ("open.md".into(), "Open"),
-        Step { part } => (format!("flow/{}.md", leaf(part)?), "Flow"),
-        State { part } => (format!("states/{}.md", leaf(part)?), "States"),
+        Step { part, .. } => (format!("flow/{}.md", leaf(part)?), "Flow"),
+        State { part, .. } => (format!("states/{}.md", leaf(part)?), "States"),
+        Component { part, .. } => (format!("components/{}.md", leaf(part)?), "Components"),
+        Proof { part, .. } => (format!("proofs/{}.md", leaf(part)?), "Proofs"),
+        Group { part } => (format!("groups/{}.md", leaf(part)?), "Groups"),
         Look { at, .. } => (
             format!(
                 "look/{}.md",
@@ -844,8 +903,25 @@ pub(super) fn render(e: &PlanElement) -> String {
                 meta("Tokens", t);
             }
         }
-        Decision { at: Some(at) } => meta("At", at),
-        Question { at } => meta("At", at),
+        Decision { at: Some(at), .. } => meta("At", at),
+        Question { at } | Assumption { at } => meta("At", at),
+        Step {
+            flow: group, ties, ..
+        }
+        | State { group, ties, .. }
+        | Component { group, ties, .. } => {
+            if let Some(group) = group {
+                meta("In", group);
+            }
+            for tie in ties {
+                let words = TIES
+                    .iter()
+                    .find(|(_, r)| *r == tie.relation)
+                    .map_or("Joins", |(w, _)| *w);
+                meta(words, &format!("{} | {}", tie.to, tie.says));
+            }
+        }
+        Proof { run, .. } => meta("Run", run),
         Package { part, package } => {
             meta("At", part);
             meta(

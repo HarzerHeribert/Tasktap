@@ -13,10 +13,12 @@ fn changed() -> Error {
 pub(super) fn document_kind(file: &str) -> bool {
     matches!(
         file,
-        "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md"
+        "purpose.md" | "vision.md" | "parts.md" | "open.md" | "decided.md" | "assumed.md"
     ) || file.split_once('/').is_some_and(|(dir, leaf)| {
-        matches!(dir, "flow" | "states" | "look" | "packages")
-            && leaf.ends_with(".md")
+        matches!(
+            dir,
+            "flow" | "states" | "look" | "packages" | "components" | "proofs" | "groups"
+        ) && leaf.ends_with(".md")
             && !leaf.contains('/')
     })
 }
@@ -232,7 +234,17 @@ impl Plan {
         {
             return self.remove_pin(at, author);
         }
-        self.apply_write(edit, author, None, None)
+        self.apply_write(edit, author, None, None, &[])
+    }
+
+    /// “Same page”: the write of an entry and the canvas items it stands as, in one record line.
+    pub(crate) fn authored_on_canvas(
+        &self,
+        edit: &PlanEdit,
+        author: &PlanAuthor,
+        put: &[BoardItem],
+    ) -> Result<WriteReceipt, Error> {
+        self.apply_write(edit, author, None, None, put)
     }
 
     pub(super) fn apply_write(
@@ -241,6 +253,7 @@ impl Plan {
         author: &PlanAuthor,
         legacy: Option<&LegacyProposal>,
         turn_marker: Option<&Path>,
+        put: &[BoardItem],
     ) -> Result<WriteReceipt, Error> {
         let (mut docs, key) = self.prepare(edit)?;
         let mut history = self.challenges.clone();
@@ -251,12 +264,17 @@ impl Plan {
                 .map(|b| (&d.file, b))
         }) {
             block.element.author = Some(author.clone());
+            // A block followed by another keeps the blank line between them.
+            let separated = block.raw.ends_with("\n\n");
             block.raw = self.validated_raw(file, &block.element, edit, |k| self.element(k).ok())?;
+            if separated && !block.raw.ends_with("\n\n") {
+                block.raw.push('\n');
+            }
             history.accept(&block.element, author);
         } else {
             history.forget(&key);
         }
-        let mut writes = self.replacements(&docs)?;
+        let mut writes = self.replacements_with(&docs, put)?;
         self.challenges.replacement(self, &history, &mut writes)?;
         let removed = matches!(edit, PlanEdit::Remove { .. });
         writes.extend(crate::registry::seal(&self.root, &key, removed)?);

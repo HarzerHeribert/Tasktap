@@ -11,6 +11,8 @@ use tokio::sync::Notify;
 pub(crate) struct Plans {
     entries: HashMap<ProjectId, Entry>,
     waits: Vec<Wait>,
+    /// “Same page”: each live session's last known state, so that a change wakes its project's readers.
+    states: HashMap<SessionId, SessionState>,
 }
 struct Entry {
     writes: Writes,
@@ -83,6 +85,18 @@ impl Plans {
             e.wake.notify_one();
         }
     }
+    /// “Same page”: a session started, began or finished a turn, or ended: the page's working sessions and
+    /// their puts may differ.
+    pub fn session(&mut self, s: &Session) {
+        let before = if s.state == SessionState::Ended {
+            self.states.remove(&s.id)
+        } else {
+            self.states.insert(s.id, s.state)
+        };
+        if before != Some(s.state) {
+            self.signal(s.project_id);
+        }
+    }
 }
 
 // “The project's folder”: the reader knows every plan document and asset.
@@ -108,6 +122,9 @@ fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
     for sub in [
         "flow",
         "states",
+        "components",
+        "proofs",
+        "groups",
         "look",
         "packages",
         "board",
@@ -341,12 +358,18 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
         .map(|e| e.files.clone())
         .unwrap_or_default();
     activity.unread = core.plan_runs.unread(id);
-    let stamp = if activity == PlanActivity::default() {
+    let live = live(core, id, plan.as_ref().ok().copied());
+    let stamp = if activity == PlanActivity::default()
+        && live.working.is_empty()
+        && live.sessions.is_empty()
+    {
         String::new()
     } else {
         format!(
             "/{}",
-            agreement::digest(&serde_json::to_vec(&activity).unwrap())
+            agreement::digest(
+                &serde_json::to_vec(&(&activity, &live.sessions, &live.working)).unwrap()
+            )
         )
     };
     core.plans.waits.retain(|w| {
@@ -381,7 +404,14 @@ fn answer(core: &mut Core, id: ProjectId, plan: Result<&Plan, Error>) {
             if let Some(Err(e)) = seen {
                 return Err(e.clone());
             }
-            let mut page = page(id, p, w.args.cursor.as_deref(), acknowledged, &activity)?;
+            let mut page = page(
+                id,
+                p,
+                w.args.cursor.as_deref(),
+                acknowledged,
+                &activity,
+                &live,
+            )?;
             page.record_version = Some(version);
             Ok(page)
         });
@@ -523,13 +553,13 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan, writer: Option<SessionId
             entry
                 .pins
                 .iter()
-                .filter_map(|(k, i)| Some((k.clone(), i.part.clone()?))),
+                .filter_map(|(k, i)| Some((k.clone(), board::owner(i)?.to_owned()))),
         );
         let previous = owners.clone();
         owners.extend(stages::part_keys(&current));
         owners.extend(
             pins.iter()
-                .filter_map(|(k, i)| Some((k.clone(), i.part.clone()?))),
+                .filter_map(|(k, i)| Some((k.clone(), board::owner(i)?.to_owned()))),
         );
         let touched: HashSet<_> = changes
             .iter()
@@ -545,6 +575,15 @@ fn publish(core: &mut Core, id: ProjectId, plan: &Plan, writer: Option<SessionId
             .chain(&current)
             .map(|i| (i.element.key.clone(), i.element.name.clone()))
             .collect();
+        // “Same page”: the writing session now works where this write landed.
+        if let Some(w) = writer
+            && let Some(c) = changes
+                .iter()
+                .find(|c| owners.contains_key(&c.at))
+                .or(changes.first())
+        {
+            core.plan_runs.wrote(w, c.at.clone());
+        }
         let now = core.seams.now();
         if let Err(error) = crate::effects::write(core, |tx| {
             for part in &touched {
@@ -616,12 +655,130 @@ pub(super) fn read(cx: &mut Cx, p: Project, args: ReadPlan) -> Result<(), Error>
     cx.core.plans.signal(id);
     Ok(())
 }
+/// “Same page”: the project's live sessions while a read is answered, and where each works now.
+#[derive(Default)]
+pub(super) struct Live {
+    pub sessions: Vec<LiveAgent>,
+    pub working: BTreeMap<String, Vec<LiveAgent>>,
+}
+
+fn live(core: &mut Core, id: ProjectId, plan: Option<&Plan>) -> Live {
+    let sessions = crate::effects::read(core, |tx| tx.project_runs(id)).unwrap_or_default();
+    let mut live = Live::default();
+    let canvases = plan.map(|p| board::Canvases::of(&p.docs));
+    for s in sessions {
+        let agent = LiveAgent {
+            session: s.id,
+            terminal: s.terminal_id,
+            agent: s.agent.clone(),
+        };
+        // A working session belongs to the part of its latest plan or code write.
+        if s.state == SessionState::Working
+            && let (Some(at), Some(plan), Some(canvases)) =
+                (core.plan_runs.wrote_at(s.id), plan, canvases.as_ref())
+            && let Some(part) = plan.part_of(at, canvases)
+        {
+            live.working.entry(part).or_default().push(agent.clone());
+        }
+        live.sessions.push(agent);
+    }
+    live
+}
+
+/// An unseen entry: its record line, its key and its kind (0 a thing, 1 a rule, 2 an assumption).
+type Unseen = (String, String, u8);
+
+/// “Same page”: per live session, its entries this device has not seen, by part, newest first.
+fn puts(plan: &Plan, seen: &BTreeMap<String, String>, sessions: &[LiveAgent]) -> Vec<SessionPuts> {
+    let canvases = board::Canvases::of(&plan.docs);
+    let points: Vec<_> = plan
+        .challenges
+        .points()
+        .map(|p| format!("challenge/{}", p.id.uuid()))
+        .collect();
+    let keys = plan
+        .blocks()
+        .map(|b| b.element.key.clone())
+        .chain(plan.board.items.keys().cloned())
+        .chain(points);
+    // Session, part, then the record and key of each unseen entry with its kind.
+    let mut found: BTreeMap<SessionId, BTreeMap<Option<String>, Vec<Unseen>>> = BTreeMap::new();
+    let mut done = HashSet::new();
+    for key in keys {
+        if !done.insert(key.clone()) {
+            continue;
+        }
+        // A card the service placed beside a write is no entry the session put there.
+        let Some(latest) = plan
+            .latest
+            .get(&key)
+            .and_then(Option::as_ref)
+            .filter(|l| l.content)
+        else {
+            continue;
+        };
+        let Some(session) = latest
+            .session
+            .filter(|s| sessions.iter().any(|l| l.session == *s))
+        else {
+            continue;
+        };
+        if seen.get(&key) == Some(&latest.record) {
+            continue;
+        }
+        let kind = match plan.element(&key).map(|e| &e.body) {
+            Ok(ElementBody::Decision { .. }) => 1,
+            Ok(ElementBody::Assumption { .. }) => 2,
+            _ => 0,
+        };
+        found
+            .entry(session)
+            .or_default()
+            .entry(plan.part_of(&key, &canvases))
+            .or_default()
+            .push((latest.record.clone(), key, kind));
+    }
+    let mut out = Vec::new();
+    for agent in sessions {
+        let Some(parts) = found.remove(&agent.session) else {
+            continue;
+        };
+        let mut parts: Vec<_> = parts
+            .into_iter()
+            .map(|(part, mut entries)| {
+                entries.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+                let count = |k| entries.iter().filter(|e| e.2 == k).count() as u32;
+                let newest = entries[0].0.clone();
+                (
+                    newest,
+                    PartPuts {
+                        part,
+                        things: count(0),
+                        rules: count(1),
+                        assumptions: count(2),
+                        keys: entries.iter().take(3).map(|e| e.1.clone()).collect(),
+                    },
+                )
+            })
+            .collect();
+        parts.sort_by(|a, b| b.0.cmp(&a.0));
+        out.push(SessionPuts {
+            session: agent.session,
+            terminal: agent.terminal,
+            agent: agent.agent.clone(),
+            parts: parts.into_iter().map(|(_, p)| p).collect(),
+        });
+    }
+    out
+}
+
 fn page(
     id: ProjectId,
     plan: &Plan,
     cursor: Option<&str>,
     seen: Option<&BTreeMap<String, String>>,
     activity: &PlanActivity,
+    live: &Live,
 ) -> Result<PlanPage, Error> {
     let mut index = 0;
     if let Some(cursor) = cursor {
@@ -664,6 +821,9 @@ fn page(
         items: vec![],
         board: vec![],
         challenges: vec![],
+        puts: vec![],
+        working: BTreeMap::new(),
+        canvases: vec![],
         next: None,
     };
     let mut bytes = 256;
@@ -716,10 +876,11 @@ fn page(
             .or_else(|| board_item.as_ref().map(|item| item.key.as_str()))
             .or(point_key.as_deref());
         let mark = key.and_then(|at| {
-            let record = plan.latest.get(at)?.as_ref()?;
-            (seen?.get(at) != Some(record)).then(|| SeenWrite {
+            let latest = plan.latest.get(at)?.as_ref()?;
+            (seen?.get(at) != Some(&latest.record)).then(|| SeenWrite {
                 at: at.into(),
-                record: record.clone(),
+                record: latest.record.clone(),
+                session: latest.session,
             })
         });
         let size = mark.as_ref().map_or(0, |m| json_len(m) + 1)
@@ -751,6 +912,24 @@ fn page(
             page.board.push(item);
         }
     }
+    // “Same page”: the whole plan's summaries ride on the page that ends the read, alone when the rest is full.
+    if page.next.is_none() {
+        let puts = seen
+            .map(|seen| puts(plan, seen, &live.sessions))
+            .unwrap_or_default();
+        let canvases = plan.canvases();
+        let size = json_len(&puts) + json_len(&live.working) + json_len(&canvases) + 48;
+        if bytes + size > MAX_FRAME {
+            if index < total {
+                page.next = Some(format!("{}/{}", plan.rev.get(), total));
+                return Ok(page);
+            }
+            return Err(invalid("The plan's summaries are too large for a page."));
+        }
+        page.puts = puts;
+        page.working = live.working.clone();
+        page.canvases = canvases;
+    }
     Ok(page)
 }
 
@@ -763,7 +942,12 @@ pub(crate) fn seen(cx: &mut Cx, args: SeeWrites) -> Result<Empty, Error> {
     let writes: Vec<_> = args
         .writes
         .into_iter()
-        .filter(|w| plan.latest.get(&w.at).and_then(Option::as_ref) == Some(&w.record))
+        .filter(|w| {
+            plan.latest
+                .get(&w.at)
+                .and_then(Option::as_ref)
+                .is_some_and(|l| l.record == w.record)
+        })
         .collect();
     crate::effects::write(cx.core, |tx| {
         tx.see_writes(device, p.id, &writes)
@@ -783,5 +967,176 @@ mod tests {
         fs::create_dir(&git).unwrap();
         fs::write(root.0.join(".git"), "gitdir: worktree-metadata\n").unwrap();
         assert!(paths(&root.0, None).contains(&fs::canonicalize(git).unwrap()));
+    }
+
+    fn entry(key: &str, name: &str, body: ElementBody) -> PlanEdit {
+        PlanEdit::Write {
+            element: PlanElement {
+                author: None,
+                key: key.into(),
+                name: name.into(),
+                text: format!("{name}."),
+                body,
+                pictures: vec![],
+            },
+            after: None,
+        }
+    }
+
+    #[test]
+    fn a_sessions_unseen_entries_are_counted_by_part_and_kind_with_the_newest_first() {
+        let root = crate::plan::review_tests::Folder::new();
+        fs::write(
+            root.0.join(DIR).join("parts.md"),
+            "# Parts\n\n## Clock\nKey: part/clock\n\nClock.\n\n## Alarm\nKey: part/alarm\n\nAlarm.\n",
+        )
+        .unwrap();
+        let codex = PlanAuthor::Agent {
+            agent: "codex".into(),
+        };
+        let one = Writer {
+            session: SessionId::mint(),
+            terminal: TerminalId::mint(),
+        };
+        let other = Writer {
+            session: SessionId::mint(),
+            terminal: TerminalId::mint(),
+        };
+        let write = |writer: Writer, edit: PlanEdit| {
+            // Record lines are named by their millisecond: keep each write in its own.
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            Plan::load(&root.0)
+                .unwrap()
+                .writing(Some(writer))
+                .authored(&edit, &codex)
+                .unwrap()
+        };
+        let clock = || ElementBody::Step {
+            part: "part/clock".into(),
+            flow: None,
+            ties: vec![],
+        };
+        write(one, entry("flow/clock/wind", "Wind", clock()));
+        write(
+            one,
+            entry(
+                "decided/keep-it-wound",
+                "Keep it wound",
+                ElementBody::Decision {
+                    at: Some("part/clock".into()),
+                },
+            ),
+        );
+        write(other, entry("flow/clock/set", "Set", clock()));
+        write(one, entry("flow/clock/read", "Read", clock()));
+        write(one, entry("flow/clock/stop", "Stop", clock()));
+        let rang = write(
+            one,
+            entry(
+                "states/alarm/rang",
+                "Rang",
+                ElementBody::State {
+                    part: "part/alarm".into(),
+                    group: None,
+                    ties: vec![],
+                },
+            ),
+        );
+        write(
+            one,
+            entry("decided/whole", "Whole", ElementBody::Decision { at: None }),
+        );
+        let plan = Plan::load(&root.0).unwrap();
+        // The record line names the session and its terminal.
+        let line: ProjectRecord = serde_json::from_str(
+            &fs::read_to_string(
+                root.0
+                    .join(DIR)
+                    .join(format!("record/{}.jsonl", rang.record)),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            (line.session, line.terminal),
+            (Some(one.session), Some(one.terminal))
+        );
+        let live = |w: Writer| LiveAgent {
+            session: w.session,
+            terminal: Some(w.terminal),
+            agent: "codex".into(),
+        };
+        let part = |part: Option<&str>, things, rules, keys: &[&str]| PartPuts {
+            part: part.map(str::to_owned),
+            things,
+            rules,
+            assumptions: 0,
+            keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+        };
+        // The other session has ended: only the first is live.
+        let mut seen = BTreeMap::new();
+        assert_eq!(
+            puts(&plan, &seen, &[live(one)]),
+            [SessionPuts {
+                session: one.session,
+                terminal: Some(one.terminal),
+                agent: "codex".into(),
+                parts: vec![
+                    part(None, 0, 1, &["decided/whole"]),
+                    part(Some("part/alarm"), 1, 0, &["states/alarm/rang"]),
+                    part(
+                        Some("part/clock"),
+                        3,
+                        1,
+                        &[
+                            "flow/clock/stop",
+                            "flow/clock/read",
+                            "decided/keep-it-wound"
+                        ]
+                    ),
+                ],
+            }]
+        );
+        // What this device saw leaves the count, by any way it was seen.
+        seen.insert("states/alarm/rang".to_owned(), rang.record.clone());
+        let after = puts(&plan, &seen, &[live(one), live(other)]);
+        assert_eq!(after.len(), 2);
+        assert_eq!(
+            after[0]
+                .parts
+                .iter()
+                .map(|p| p.part.as_deref())
+                .collect::<Vec<_>>(),
+            [None, Some("part/clock")]
+        );
+        assert_eq!(
+            after[1].parts,
+            [part(Some("part/clock"), 1, 0, &["flow/clock/set"])]
+        );
+        // The page marks each unseen write with its session, and only the page that ends a read carries the puts.
+        let page = page(
+            plan_id(),
+            &plan,
+            None,
+            Some(&seen),
+            &PlanActivity::default(),
+            &Live {
+                sessions: vec![live(one)],
+                working: BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        let wind = page
+            .unseen
+            .unwrap()
+            .into_iter()
+            .find(|w| w.at == "flow/clock/wind")
+            .unwrap();
+        assert_eq!(wind.session, Some(one.session));
+        assert_eq!(page.puts.len(), 1);
+    }
+
+    fn plan_id() -> ProjectId {
+        ProjectId::mint()
     }
 }

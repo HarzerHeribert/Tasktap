@@ -102,7 +102,11 @@ pub fn calls(seen: &mut Vec<Name>) {
         key: "flow/project-surface/agree".into(),
         name: "Agree".into(),
         text: "The person takes the picture that each agent will build to.".into(),
-        body: ElementBody::Step { part: part.into() },
+        body: ElementBody::Step {
+            part: part.into(),
+            flow: None,
+            ties: vec![],
+        },
         pictures: vec![picture.clone()],
     };
     let edit = PlanEdit::Write {
@@ -181,7 +185,11 @@ pub fn calls(seen: &mut Vec<Name>) {
             "flow/project-surface/point",
             "Point",
             "The person points out what the agent missed.",
-            ElementBody::Step { part: part.into() },
+            ElementBody::Step {
+                part: part.into(),
+                flow: None,
+                ties: vec![],
+            },
         ),
         PlanItem {
             element: step.clone(),
@@ -232,6 +240,9 @@ pub fn calls(seen: &mut Vec<Name>) {
                 y,
                 part: None,
                 by_person: None,
+                scope: None,
+                group: None,
+                title: None,
                 pin: None,
             }
         })
@@ -246,6 +257,9 @@ pub fn calls(seen: &mut Vec<Name>) {
         items,
         board,
         challenges: vec![],
+        puts: vec![],
+        working: Default::default(),
+        canvases: vec![],
     };
     example::<call::ChallengeRead>(
         ChallengePart {
@@ -280,6 +294,8 @@ pub fn calls(seen: &mut Vec<Name>) {
                 place: "decided/timer".into(),
                 decision: true,
                 replaces: Some("Pause the timer".into()),
+                session: None,
+                terminal: None,
             }],
             next: None,
         },
@@ -325,6 +341,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             words: "Three minutes".into(),
             file: None,
             if_rev: rev(9),
+            group: None,
         },
         "pin/steep".into(),
         seen,
@@ -710,6 +727,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             writes: vec![SeenWrite {
                 at: key.into(),
                 record: write.record.clone(),
+                session: None,
             }],
         },
         Empty {},
@@ -794,6 +812,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             file: "timer.svg".into(),
             cwd: Some("/tea".into()),
             sentence: shown.sentence.clone(),
+            group: None,
         },
         WrittenPicture {
             write: write.clone(),
@@ -862,7 +881,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     example::<call::BoardWrite>(
         EditBoard {
-            project_id: project,
+            project_id: Some(project),
             if_rev: rev(9),
             put: vec![BoardItem {
                 key: "pin/clock".into(),
@@ -870,6 +889,9 @@ pub fn calls(seen: &mut Vec<Name>) {
                 y: 16,
                 part: Some(key.into()),
                 by_person: None,
+                scope: None,
+                group: None,
+                title: None,
                 pin: Some(BoardPin {
                     author: Some(PlanAuthor::Agent {
                         agent: "codex".into(),

@@ -25,6 +25,16 @@ pub(crate) fn project(cx: &mut Cx, named: Option<ProjectId>) -> Result<Project, 
         .filter(|p| p.open && p.kind == ProjectKind::Folder)
         .ok_or_else(|| invalid(NO_PROJECT))
 }
+/// “Same page”: the session that writes from its terminal, which its record lines name.
+pub(crate) fn writer(cx: &mut Cx) -> Option<Writer> {
+    let Caller::Session(terminal) = cx.who else {
+        return None;
+    };
+    crate::plan_runs::session(cx).ok().map(|s| Writer {
+        session: s.id,
+        terminal,
+    })
+}
 pub(crate) fn author(cx: &mut Cx) -> Result<PlanAuthor, Error> {
     match cx.who {
         Caller::Session(t) => Ok(PlanAuthor::Agent {
@@ -137,7 +147,7 @@ where
     if let Err(e) = watch::open(cx.core, p.id, &root) {
         return Some(C::reply(cx.id, Err(e)));
     }
-    let writer = crate::plan_runs::session(cx).ok().map(|s| s.id);
+    let writer = writer(cx);
     let writes = cx.core.plans.writes(p.id);
     let options = cx.core.plans.options(p.id);
     let data = cx.core.terminals.data().to_owned();
@@ -145,12 +155,13 @@ where
         cx,
         move || {
             locked_drafts(&root, Some(&data), |before| {
+                let before = before.writing(writer);
                 before.check(expected)?;
                 let result = op(&before)?;
                 let after = Plan::load_under_lock(&before.root, Some(&data))?;
                 let settings = after.sync_settings(&options.borrow());
                 let rev = after.rev;
-                writes.record(before, after, writer);
+                writes.record(before, after, writer.map(|w| w.session));
                 Ok((result, rev, settings))
             })
         },
@@ -207,7 +218,7 @@ pub(crate) fn write_board(cx: &mut Cx, args: EditBoard) -> Option<Control> {
     let who = author(cx);
     write::<call::BoardWrite, _>(
         cx,
-        Some(args.project_id),
+        args.project_id,
         Some(args.if_rev),
         move |p| p.write_board(args, &who?),
         receipt,
@@ -449,7 +460,7 @@ where
         let root = PathBuf::from(p.folder);
         watch::open(cx.core, p.id, &root)?;
         let session = if let (PreviewBy::Agent, Some(t)) = (by, args.terminal) {
-            effects::read(cx.core, |tx| tx.terminal_session(t))?.map(|s| (s.id, s.turn))
+            effects::read(cx.core, |tx| tx.terminal_session(t))?.map(|s| (s.id, s.turn, t))
         } else {
             None
         };
@@ -465,6 +476,8 @@ where
         cx,
         move || {
             locked(&root, |p| {
+                let p =
+                    p.writing(session.map(|(session, _, terminal)| Writer { session, terminal }));
                 let file = Path::new(args.cwd.as_deref().unwrap_or(&root.to_string_lossy()))
                     .join(&args.file);
                 let source = file.canonicalize().map_err(|e| {
@@ -488,7 +501,7 @@ where
                 let after = Plan::load_under_lock(&root, None)?;
                 written.write.rev = after.rev;
                 let hash = after.assets.get(&written.picture.file).cloned().flatten();
-                writes.record(p, after, session.map(|(id, _)| id));
+                writes.record(p, after, session.map(|(id, ..)| id));
                 Ok((written, hash, source))
             })
         },
@@ -501,7 +514,7 @@ where
             };
             watch::written(core, id);
             if let Some(t) = placed.terminal {
-                if let Some((sid, turn)) = session
+                if let Some((sid, turn, _)) = session
                     && effects::read(core, |tx| tx.terminal_session(t))?
                         .is_some_and(|s| s.id == sid && s.turn == turn)
                     && let Some(hash) = hash

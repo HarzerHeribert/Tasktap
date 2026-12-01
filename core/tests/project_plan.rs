@@ -787,6 +787,8 @@ fn take_can_move_a_step_to_another_parts_file_and_seal_it() {
     let mut step = item(&page, key).element.clone();
     step.body = ElementBody::Step {
         part: "part/core".into(),
+        flow: None,
+        ties: vec![],
     };
     let edit = EditPlan {
         project_id: Some(b.id),
@@ -1068,7 +1070,7 @@ fn board_writes_share_the_plan_revision_and_pins_are_immediately_readable() {
         action: None,
         restore_order: None,
         plan: None,
-        project_id: b.id,
+        project_id: Some(b.id),
         if_rev: before.rev,
         put: vec![],
         remove: vec![key.into()],
@@ -1119,6 +1121,9 @@ fn shapes_put_through_the_board_edit_are_read_as_sentences() {
         y: at.1,
         part: None,
         by_person: None,
+        scope: None,
+        group: None,
+        title: None,
         pin: Some(BoardPin {
             author: None,
             placed_by_person: None,
@@ -1140,7 +1145,7 @@ fn shapes_put_through_the_board_edit_are_read_as_sentences() {
             action: None,
             restore_order: None,
             plan: None,
-            project_id: b.id,
+            project_id: Some(b.id),
             if_rev: rev,
             put: vec![
                 shape(
@@ -1181,6 +1186,9 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
         y: 318,
         part: Some("part/core".into()),
         by_person: None,
+        scope: None,
+        group: None,
+        title: None,
         pin: Some(BoardPin {
             author: None,
             placed_by_person: None,
@@ -1212,7 +1220,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
             action: None,
             restore_order: None,
             plan: None,
-            project_id: b.id,
+            project_id: Some(b.id),
             if_rev: rev,
             put: vec![sketch.clone()],
             remove: vec![],
@@ -1242,7 +1250,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
     ok::<call::BoardWrite>(
         &mut b.device,
         &EditBoard {
-            project_id: b.id,
+            project_id: Some(b.id),
             if_rev: page.rev,
             put: vec![placed],
             remove: vec![],
@@ -1279,7 +1287,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
             action: None,
             restore_order: None,
             plan: None,
-            project_id: b.id,
+            project_id: Some(b.id),
             if_rev: after.rev,
             put: vec![card],
             remove: vec![],
@@ -1543,7 +1551,7 @@ fn record_keeps_writes_decisions_replacements_and_observed_edits_once() {
             action: None,
             plan: None,
             restore_order: None,
-            project_id: b.id,
+            project_id: Some(b.id),
             if_rev: page.rev,
             put: vec![],
             remove: vec![pin.trim().into()],
@@ -1593,7 +1601,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
     let args = EditBoard {
         action: None,
         restore_order: None,
-        project_id: b.id,
+        project_id: Some(b.id),
         if_rev: before.rev,
         plan: Some(vec![PlanEdit::Write {
             element: copy,
@@ -1605,6 +1613,9 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
             y: 30,
             part: Some("part/missing".into()),
             by_person: None,
+            scope: None,
+            group: None,
+            title: None,
             pin: Some(BoardPin {
                 author: None,
                 placed_by_person: None,
@@ -1712,6 +1723,9 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         y: 0,
         part: None,
         by_person: None,
+        scope: None,
+        group: None,
+        title: None,
         pin: Some(BoardPin {
             author: None,
             placed_by_person: Some(true),
@@ -1724,7 +1738,7 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
         action: Some(BoardAction::Drop),
         plan: None,
         restore_order: None,
-        project_id: project,
+        project_id: Some(project),
         if_rev: b.read().rev,
         put: vec![item.clone()],
         remove: vec![],
@@ -1872,6 +1886,9 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
         y: 20,
         part: None,
         by_person: None,
+        scope: None,
+        group: None,
+        title: None,
         pin: Some(BoardPin {
             author: None,
             says: "Clock".into(),
@@ -1884,7 +1901,7 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
         }),
     };
     let mut edit = EditBoard {
-        project_id: id,
+        project_id: Some(id),
         if_rev: b.read().rev,
         put: vec![pin.clone()],
         remove: vec![],
@@ -2528,7 +2545,7 @@ fn a_creation_can_be_taken_back_after_its_later_changes_were_taken_back() {
             action: None,
             restore_order: None,
             plan: None,
-            project_id: b.id,
+            project_id: Some(b.id),
             if_rev: page.rev,
             put: vec![moved],
             remove: vec![],
@@ -2541,4 +2558,413 @@ fn a_creation_can_be_taken_back_after_its_later_changes_were_taken_back() {
     stdout(cli(&b.root, &["take-back", &move_record.id]));
     stdout(cli(&b.root, &["take-back", &created.id]));
     assert!(!b.read().board.iter().any(|i| i.key == key));
+}
+
+/// “Same page”: a refusal's sentence on stderr after the command's prefix.
+fn refusal(out: Output) -> String {
+    assert!(
+        !out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let err = String::from_utf8(out.stderr).unwrap();
+    err.trim_end().trim_start_matches("tasktap: ").to_owned()
+}
+
+/// “Same page”: a part with two parts' worth of plan, written only through the command.
+fn canvas_bench(prefix: &str) -> Bench {
+    let data = Folder::new(prefix);
+    let root = data.0.join("app");
+    fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+    fs::write(
+        root.join(".tasktap/project/parts.md"),
+        "# Parts\n\n## Clock\nKey: part/clock\n\nShows the hours.\n\n## Alarm\nKey: part/alarm\n\nRings.\n",
+    )
+    .unwrap();
+    Bench::open(root, data)
+}
+
+#[test]
+fn components_proofs_groups_flows_and_ties_draw_a_parts_canvas_ready_to_lay_out() {
+    let mut b = canvas_bench("tt-canvas");
+    let root = b.root.clone();
+    let run = |args: &[&str]| stdout(cli(&root, args));
+    assert_eq!(
+        run(&[
+            "component",
+            "Dial",
+            "--at",
+            "Clock",
+            "--says",
+            "Shows the hours.",
+            "--in",
+            "Face"
+        ]),
+        "Wrote Dial (components/clock/dial).\n"
+    );
+    run(&["component", "Hand", "--at", "Clock"]);
+    assert_eq!(
+        run(&["join", "Dial", "Hand", "--as", "joins", "--says", "moves"]),
+        "components/clock/dial\n"
+    );
+    run(&["state", "Still", "--at", "Clock", "--says", "It stands."]);
+    run(&[
+        "state",
+        "Ticking",
+        "--at",
+        "Clock",
+        "--says",
+        "It ticks.",
+        "--in",
+        "Running",
+    ]);
+    run(&["state", "Ringing", "--at", "Alarm", "--says", "It rings."]);
+    run(&[
+        "join", "Still", "Ticking", "--as", "leads-to", "--says", "wound",
+    ]);
+    assert_eq!(
+        refusal(cli(
+            &b.root,
+            &[
+                "join", "Still", "Ticking", "--as", "joins", "--says", "wound"
+            ]
+        )),
+        "A transition between states and a branch between steps lead to: use --as leads-to."
+    );
+    assert_eq!(
+        refusal(cli(
+            &b.root,
+            &["join", "Dial", "Still", "--as", "joins", "--says", "shows"]
+        )),
+        "A tie between entries joins two states, two steps or two components of one part."
+    );
+    assert_eq!(
+        refusal(cli(
+            &b.root,
+            &[
+                "join", "Still", "Ringing", "--as", "leads-to", "--says", "wakes"
+            ]
+        )),
+        "states/clock/still and states/alarm/ringing belong to different parts: a tie stays inside one part."
+    );
+    run(&["step", "Wind", "--at", "Clock", "--says", "Wind it."]);
+    run(&[
+        "step",
+        "Ring",
+        "--at",
+        "Clock",
+        "--says",
+        "It rings.",
+        "--in",
+        "Errors",
+    ]);
+    // A step after a step of a named flow continues that flow.
+    run(&[
+        "step",
+        "Snooze",
+        "--after",
+        "Ring",
+        "--says",
+        "Five more minutes.",
+    ]);
+    // A new step's key passes the named flow's board key by.
+    assert_eq!(
+        run(&[
+            "step",
+            "Errors",
+            "--at",
+            "Clock",
+            "--says",
+            "Something broke."
+        ]),
+        "Wrote Errors (flow/clock/errors-2).\n"
+    );
+    assert_eq!(
+        refusal(cli(
+            &b.root,
+            &[
+                "step", "Late", "--at", "Clock", "--says", "Late.", "--in", "Wind"
+            ]
+        )),
+        "The flow name Wind is taken by the step Wind. Choose another flow name."
+    );
+    assert_eq!(
+        run(&[
+            "proof",
+            "Ticks",
+            "--at",
+            "Clock",
+            "--run",
+            "cargo test ticks",
+            "--says",
+            "The clock ticks once a second.",
+            "--in",
+            "Checks"
+        ]),
+        "Wrote Ticks (proofs/clock/ticks).\n"
+    );
+    assert_eq!(
+        run(&["group", "Later", "--at", "Clock"]),
+        "Wrote Later (groups/clock/later).\n"
+    );
+    assert_eq!(
+        run(&["assume", "--at", "Dial", "The dial is round."]),
+        "Wrote The dial is round. (assumed/the-dial-is-round).\n"
+    );
+    fs::write(
+        b.root.join("dial.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+    )
+    .unwrap();
+    run(&[
+        "show",
+        "dial.svg",
+        "--at",
+        "Dial",
+        "--says",
+        "The round dial.",
+        "--in",
+        "Faces",
+    ]);
+    let docked = run(&[
+        "pin",
+        "--text",
+        "Oil the hand every year.",
+        "--at",
+        "flow/clock",
+        "--says",
+        "Care",
+    ]);
+    let docked = docked.trim();
+    let free = run(&[
+        "pin",
+        "--text",
+        "Ask a clockmaker.",
+        "--at",
+        "Clock",
+        "--says",
+        "Help",
+        "--in",
+        "Notes",
+    ]);
+    let free = free.trim();
+    assert_eq!(
+        refusal(cli(
+            &b.root,
+            &[
+                "pin",
+                "--text",
+                "No.",
+                "--at",
+                "flow/clock",
+                "--says",
+                "No",
+                "--in",
+                "Notes"
+            ]
+        )),
+        "A pin docked under a board stands in that board's group: leave out --in."
+    );
+    assert_eq!(
+        run(&["change", "assumed/the-dial-is-round", "--as", "title"]),
+        "Placed assumed/the-dial-is-round as a title.\n"
+    );
+    // The entries keep their files in the style of the plan's others.
+    let file = |name: &str| fs::read_to_string(root.join(".tasktap/project").join(name)).unwrap();
+    let components = file("components/clock.md");
+    let picture = components
+        .split("Picture: ")
+        .nth(1)
+        .unwrap()
+        .split('\n')
+        .next()
+        .unwrap();
+    assert_eq!(
+        components,
+        format!(
+            "# Components\n\n## Dial\nKey: components/clock/dial\nBy: codex\nIn: Face\nJoins: components/clock/hand | moves\nPicture: {picture}\n\nShows the hours.\n\n## Hand\nKey: components/clock/hand\nBy: codex\n\nHand\n"
+        )
+    );
+    assert!(file("states/clock.md").contains(
+        "## Still\nKey: states/clock/still\nBy: codex\nLeads to: states/clock/ticking | wound\n"
+    ));
+    assert!(
+        file("states/clock.md")
+            .contains("## Ticking\nKey: states/clock/ticking\nBy: codex\nIn: Running\n")
+    );
+    assert!(
+        file("flow/clock.md").contains("## Ring\nKey: flow/clock/ring\nBy: codex\nIn: Errors\n")
+    );
+    assert_eq!(
+        file("proofs/clock.md"),
+        "# Proofs\n\n## Ticks\nKey: proofs/clock/ticks\nBy: codex\nRun: cargo test ticks\n\nThe clock ticks once a second.\n"
+    );
+    assert_eq!(
+        file("groups/clock.md"),
+        "# Groups\n\n## Later\nKey: groups/clock/later\nBy: codex\n\nLater\n"
+    );
+    assert_eq!(
+        file("assumed.md"),
+        "# Assumed\n\n## The dial is round.\nKey: assumed/the-dial-is-round\nBy: codex\nAt: components/clock/dial\n\nThe dial is round.\n"
+    );
+    let page = b.read();
+    let item = |key: &str| {
+        page.board
+            .iter()
+            .find(|i| i.key == key)
+            .unwrap_or_else(|| panic!("{key} is on the board"))
+    };
+    let pin = item(docked);
+    assert_eq!(
+        (
+            pin.scope.as_deref(),
+            pin.part.as_deref(),
+            pin.group.as_deref()
+        ),
+        (Some("part/clock"), Some("flow/clock"), None)
+    );
+    let pin = item(free);
+    assert_eq!(
+        (
+            pin.scope.as_deref(),
+            pin.part.as_deref(),
+            pin.group.as_deref()
+        ),
+        (Some("part/clock"), None, Some("Notes"))
+    );
+    let title = item("assumed/the-dial-is-round");
+    assert_eq!(
+        (title.scope.as_deref(), title.title),
+        (Some("part/clock"), Some(true))
+    );
+    assert_eq!(item("proofs/clock/ticks").group.as_deref(), Some("Checks"));
+    let canvas = page
+        .canvases
+        .iter()
+        .find(|c| c.part == "part/clock")
+        .unwrap();
+    assert_eq!(
+        canvas.groups,
+        [
+            "Later",
+            "Flow",
+            "States",
+            "Architecture",
+            "Checks",
+            "Faces",
+            "Notes"
+        ]
+    );
+    let boards: Vec<_> = canvas
+        .boards
+        .iter()
+        .map(|b| (b.key.as_str(), b.kind, b.name.as_str(), b.group.as_str()))
+        .collect();
+    let picture = page
+        .items
+        .iter()
+        .find(|i| i.element.key == "components/clock/dial")
+        .unwrap()
+        .element
+        .pictures[0]
+        .file
+        .clone();
+    let picture = format!("picture/{picture}");
+    assert_eq!(
+        boards,
+        [
+            ("flow/clock", CanvasKind::Flow, "Flow", "Flow"),
+            ("flow/clock/errors", CanvasKind::Flow, "Errors", "Flow"),
+            ("states/clock", CanvasKind::States, "States", "States"),
+            (
+                "architecture/clock",
+                CanvasKind::Architecture,
+                "Architecture",
+                "Architecture"
+            ),
+            ("proofs/clock/ticks", CanvasKind::Proof, "Ticks", "Checks"),
+            (
+                picture.as_str(),
+                CanvasKind::Mock,
+                "The round dial.",
+                "Faces"
+            ),
+            (free, CanvasKind::Text, "Help", "Notes"),
+        ]
+    );
+    let drawing = |key: &str| {
+        canvas
+            .boards
+            .iter()
+            .find(|b| b.key == key)
+            .unwrap()
+            .drawing
+            .clone()
+            .unwrap()
+    };
+    let errors = drawing("flow/clock/errors");
+    assert_eq!(
+        errors
+            .nodes
+            .iter()
+            .map(|n| n.key.as_str())
+            .collect::<Vec<_>>(),
+        ["flow/clock/ring", "flow/clock/snooze"]
+    );
+    assert_eq!(
+        errors.edges,
+        [DrawnEdge {
+            from: "flow/clock/ring".into(),
+            to: "flow/clock/snooze".into(),
+            kind: EdgeKind::Next,
+            says: String::new()
+        }]
+    );
+    let states = drawing("states/clock");
+    assert_eq!(states.nodes[1].group.as_deref(), Some("Running"));
+    assert_eq!(
+        states.edges,
+        [DrawnEdge {
+            from: "states/clock/still".into(),
+            to: "states/clock/ticking".into(),
+            kind: EdgeKind::LeadsTo,
+            says: "wound".into()
+        }]
+    );
+    let architecture = drawing("architecture/clock");
+    assert_eq!(
+        architecture
+            .nodes
+            .iter()
+            .map(|n| (n.key.as_str(), n.role))
+            .collect::<Vec<_>>(),
+        [
+            ("part/clock", NodeRole::Subject),
+            ("components/clock/dial", NodeRole::Entry),
+            ("components/clock/hand", NodeRole::Entry)
+        ]
+    );
+    assert_eq!(architecture.edges[0].kind, EdgeKind::Joins);
+    // The command reads a board the app draws in words, and a part names the boards on its canvas.
+    let errors = run(&["read", "--at", "flow/clock/errors"]);
+    assert!(
+        errors.contains("\"Ring\" is followed by \"Snooze\""),
+        "{errors}"
+    );
+    let clock = run(&["read", "--at", "Clock"]);
+    assert!(
+        clock.contains("Board Errors (flow/clock/errors) in group Flow"),
+        "{clock}"
+    );
+    assert!(clock.contains("Oil the hand every year."), "{clock}");
+    let proof = run(&["read", "--at", "proofs/clock/ticks"]);
+    assert!(proof.contains("Run: cargo test ticks"), "{proof}");
+    // Back to its badge, the title leaves the canvas.
+    run(&["change", "assumed/the-dial-is-round", "--as", "badge"]);
+    assert!(
+        !b.read()
+            .board
+            .iter()
+            .any(|i| i.key == "assumed/the-dial-is-round")
+    );
 }

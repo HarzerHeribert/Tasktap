@@ -22,12 +22,17 @@ pub const HELP: &str = "Usage:
   tasktap project purpose --says <sentence>
   tasktap project vision <for-whom|done-when|left-out> --says <sentence>
   tasktap project part <name> [--says <sentence>]
-  tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>]
-  tasktap project state <name> --at <part> --says <sentence>
+  tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>]
+  tasktap project state <name> --at <part> --says <sentence> [--in <group>]
+  tasktap project component <name> --at <part> [--says <sentence>] [--in <group>]
+  tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]
+  tasktap project group <name> --at <part>
   tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
   tasktap project change <element> --says <sentence>
   tasktap project change <point> --detail <text> | --detail-file <path>
+  tasktap project change <entry> --as <title|badge>
   tasktap project decide --at <element> <sentence>
+  tasktap project assume --at <element> <sentence>
   tasktap project question --at <element> <question>
   tasktap project remove <element>
   tasktap project agree <element> [--clear]
@@ -42,12 +47,12 @@ pub const HELP: &str = "Usage:
   tasktap project board <edit.json>
   tasktap project --as <agent> <command>
   tasktap project record [decisions]
-  tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
-  tasktap project pin --file <path> --at <part or pin> --says <sentence>   A picture, a mock, a recording or a text file.
+  tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency between two cards, two boards of one part, or two states, steps or components of one part. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
+  tasktap project pin --file <path> --at <part, board or pin> --says <sentence> [--in <group>]   A picture, a mock, a recording or a text file.
   tasktap project pin --text <words> --at <part or pin> --says <sentence>
   tasktap project pin <file or words> --at <part or pin> --says <sentence>
   tasktap project note --at <element> <sentence>
-  tasktap project show <file> --at <element> --says <sentence>
+  tasktap project show <file> --at <element> --says <sentence> [--in <group>]
   tasktap project point <place> --says <sentence>
     Places: an element key or heading, package key, picture file, result, pad, look, registry,
     settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,
@@ -91,6 +96,33 @@ pub enum Command {
         value: String,
         at: String,
         says: String,
+        group: Option<String>,
+    },
+    /// “Same page”: an entry stands as a title, or goes back to its badge.
+    Title {
+        at: String,
+        title: bool,
+    },
+    Component {
+        name: String,
+        at: String,
+        says: Option<String>,
+        group: Option<String>,
+    },
+    Proof {
+        name: String,
+        at: String,
+        run: String,
+        says: String,
+        group: Option<String>,
+    },
+    Assume {
+        at: String,
+        text: String,
+    },
+    Group {
+        name: String,
+        at: String,
     },
     Point(proto::ProjectPointer),
     Challenge(proto::ChallengeReport),
@@ -123,6 +155,7 @@ pub enum Command {
         at: Option<String>,
         after: Option<String>,
         says: Option<String>,
+        flow: Option<String>,
     },
     Question {
         at: String,
@@ -133,12 +166,13 @@ pub enum Command {
         file: String,
         at: Option<String>,
         says: Option<String>,
+        group: Option<String>,
     },
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ScopeKind {
-    State,
+    State(Option<String>),
     Look(Option<String>),
     Package(proto::PackageFields),
 }
@@ -214,7 +248,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             let says = needed(&mut flags, "--says", "The entry")?;
             let mut list = |key| std::iter::from_fn(|| flags.take(key)).collect::<Vec<_>>();
             let kind = match *kind {
-                "state" => ScopeKind::State,
+                "state" => ScopeKind::State(flags.take("--in")),
                 "package" => ScopeKind::Package(proto::PackageFields {
                     not_handling: list("--left-out"),
                     cleared_first: list("--settled"),
@@ -270,6 +304,17 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "Code needs --at <element>.".into()))?,
         },
+        ["change", at] if flags.has("--as") => {
+            let title = match flags.take("--as").as_deref() {
+                Some("title") => true,
+                Some("badge") => false,
+                _ => return Err(Fail(USAGE, "Use --as title or --as badge.".into())),
+            };
+            Command::Title {
+                at: (*at).into(),
+                title,
+            }
+        }
         ["change", at] => match detail(&mut flags)? {
             Some(text) => Command::PointAction(proto::PointAction::Detail {
                 point: serde_json::from_value(at.strip_prefix("challenge/").unwrap_or(at).into())
@@ -293,6 +338,27 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 .take("--at")
                 .ok_or_else(|| Fail(USAGE, "A note needs --at <element>.".into()))?,
             text: (*sentence).into(),
+        },
+        ["assume", sentence] => Command::Assume {
+            at: needed(&mut flags, "--at", "An assumption")?,
+            text: (*sentence).into(),
+        },
+        ["component", name] => Command::Component {
+            name: (*name).into(),
+            at: needed(&mut flags, "--at", "A component")?,
+            says: flags.take("--says"),
+            group: flags.take("--in"),
+        },
+        ["proof", name] => Command::Proof {
+            name: (*name).into(),
+            at: needed(&mut flags, "--at", "A proof")?,
+            run: needed(&mut flags, "--run", "A proof")?,
+            says: needed(&mut flags, "--says", "A proof")?,
+            group: flags.take("--in"),
+        },
+        ["group", name] => Command::Group {
+            name: (*name).into(),
+            at: needed(&mut flags, "--at", "A group")?,
         },
         ["record"] => Command::Record(false),
         ["record", "decisions"] => Command::Record(true),
@@ -347,6 +413,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 says: flags
                     .take("--says")
                     .ok_or_else(|| Fail(USAGE, "Pin needs --says <sentence>.".into()))?,
+                group: flags.take("--in"),
             }
         }
         ["purpose"] => Command::Purpose(
@@ -387,6 +454,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 at,
                 after,
                 says: flags.take("--says"),
+                flow: flags.take("--in"),
             }
         }
         ["question", question] => {
@@ -402,6 +470,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             file: (*file).into(),
             at: flags.take("--at"),
             says: flags.take("--says"),
+            group: flags.take("--in"),
         },
         _ => {
             return Err(Fail(
@@ -614,8 +683,13 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
         | Command::Ready(at)
         | Command::Note { at, .. }
         | Command::Map { at, .. }
+        | Command::Title { at, .. }
+        | Command::Assume { at, .. }
         | Command::Scope { at, .. } => (Writing, vec![at.clone()]),
-        Command::Pin { at, .. } => (Drawing, vec![at.clone()]),
+        Command::Pin { at, .. }
+        | Command::Component { at, .. }
+        | Command::Proof { at, .. }
+        | Command::Group { at, .. } => (Drawing, vec![at.clone()]),
         Command::Show { at, .. } => (Drawing, at.iter().cloned().collect()),
         Command::Step { at, after, .. } => (
             Drawing,
@@ -734,6 +808,13 @@ fn perform(
     .map_err(failure)?;
     let elements = plan.elements();
     let resolve = |name: &str| plan::resolve(&elements, name).map_err(failure);
+    let part_key = |at: &str| -> Result<String, Fail> {
+        let part = resolve(at)?;
+        if part.body != ElementBody::Part {
+            return Err(Fail(FAILED, format!("{at} is not a part.")));
+        }
+        Ok(part.key.clone())
+    };
     let attributed = !matches!(
         command,
         Command::Read | Command::ReadAt(_) | Command::Record(_) | Command::Unmapped
@@ -755,13 +836,8 @@ fn perform(
         let mut landed = None;
         if let Some(element) = element {
             let parent = match &element.body {
-                ElementBody::Step { part }
-                | ElementBody::State { part }
-                | ElementBody::Package { part, .. } => Some(part.clone()),
-                ElementBody::Decision { at } | ElementBody::Look { at, .. } => at.clone(),
-                ElementBody::Question { at, .. } => Some(at.clone()),
                 ElementBody::Vision => Some("purpose".into()),
-                _ => None,
+                body => plan::challenge::parent(body).map(str::to_owned),
             };
             signal.at(std::iter::once(element.key.clone())
                 .chain(parent.clone())
@@ -961,7 +1037,7 @@ fn perform(
                     },
                 )?;
             } else {
-                crate::registry::assign(&root, &root, code, &at, &outside_writer)
+                crate::registry::assign(&root, &root, code, &at, &outside_writer, None)
                     .map_err(failure)?;
             }
             println!("Mapped code to {at}.");
@@ -1025,13 +1101,26 @@ fn perform(
                 None => plan.stage_facts(&[]),
             };
             if let Command::ReadAt(at) = command {
+                // An entry is read as itself; a part or the purpose with its card and what it holds.
                 if let Ok(entry) = resolve(&at)
-                    && plan.board_place(&entry.key).is_err()
+                    && (plan.board_place(&entry.key).is_err()
+                        || !matches!(entry.body, ElementBody::Part | ElementBody::Purpose))
                 {
                     println!("{} ({})\n{}", entry.name, entry.key, entry.text);
+                    for line in plan.entry_details(entry) {
+                        println!("{line}");
+                    }
                     for pic in &entry.pictures {
                         println!("{} ({})", pic.sentence, pic.file);
                     }
+                    if let Some(board) = plan.canvas_text(&entry.key) {
+                        println!("{board}");
+                    }
+                    return Ok(());
+                }
+                // “Same page”: a board the app draws inside a part, in words.
+                if let Some(board) = plan.canvas_text(&at) {
+                    println!("{board}");
                     return Ok(());
                 }
                 let key = plan.board_place(&at).map_err(failure)?.key.clone();
@@ -1077,6 +1166,7 @@ fn perform(
             value,
             at,
             says,
+            group,
         } => {
             let path = cwd.join(&value);
             if file == Some(true) && !path.is_file() {
@@ -1093,6 +1183,7 @@ fn perform(
                 at,
                 says,
                 if_rev: plan.rev,
+                group,
             };
             let key = match &mut client {
                 Some(c) => rpc::<call::BoardPinAt>(c, &args)?,
@@ -1101,7 +1192,12 @@ fn perform(
             signal.at(vec![key.clone()]);
             println!("{key}");
         }
-        Command::Show { file, at, says } => {
+        Command::Show {
+            file,
+            at,
+            says,
+            group,
+        } => {
             let at = resolve(&at.unwrap_or_default())?.key.clone();
             let args = PlacePicture {
                 project_id: None,
@@ -1110,6 +1206,7 @@ fn perform(
                 file: file.clone(),
                 cwd: Some(cwd.to_string_lossy().into_owned()),
                 sentence: says.unwrap_or_default(),
+                group,
             };
             let written = match &mut client {
                 Some(c) => rpc::<call::PictureWrite>(c, &args)?,
@@ -1134,6 +1231,68 @@ fn perform(
             };
             signal.at(vec![written.picture.file.clone()]);
             println!("Placed {} on {}.", written.picture.file, written.write.at);
+        }
+        Command::Title { at, title } => {
+            let edit = plan.title_edit(&at, title).map_err(failure)?;
+            signal.at(vec![at.clone()]);
+            match &mut client {
+                Some(c) => rpc::<call::BoardWrite>(c, &edit)?,
+                None => plan::locked(&root, |p| p.write_board(edit, &author)).map_err(failure)?,
+            };
+            println!(
+                "Placed {at} as {}.",
+                if title { "a title" } else { "a badge" }
+            );
+        }
+        Command::Proof {
+            name,
+            at,
+            run,
+            says,
+            group,
+        } => {
+            let part = part_key(&at)?;
+            let name = plan::nonblank("name", &name).map_err(failure)?.to_owned();
+            let element = PlanElement {
+                author: None,
+                key: plan.fresh_key(&plan::scoped_prefix("proofs", &part), &name),
+                name,
+                text: plan::nonblank("sentence", &says).map_err(failure)?.into(),
+                body: ElementBody::Proof {
+                    part: part.clone(),
+                    run: plan::nonblank("command", &run).map_err(failure)?.into(),
+                },
+                pictures: vec![],
+            };
+            let Some(group) = group else {
+                return write(
+                    &mut client,
+                    PlanEdit::Write {
+                        element,
+                        after: None,
+                    },
+                );
+            };
+            // The proof and the group its board stands in are one write.
+            let words = format!("Wrote {} ({}).", element.name, element.key);
+            let edit = proto::EditBoard {
+                action: None,
+                plan: Some(vec![PlanEdit::Write {
+                    element: element.clone(),
+                    after: None,
+                }]),
+                restore_order: None,
+                project_id: None,
+                if_rev: plan.rev,
+                put: vec![plan::canvas_item(&element.key, &part, Some(group))],
+                remove: vec![],
+            };
+            signal.at(vec![element.key.clone(), part]);
+            match &mut client {
+                Some(c) => rpc::<call::BoardWrite>(c, &edit)?,
+                None => plan::locked(&root, |p| p.write_board(edit, &author)).map_err(failure)?,
+            };
+            println!("{words}");
         }
         Command::Question { at, question } => {
             let at = resolve(&at)?.key.clone();
@@ -1171,9 +1330,14 @@ fn perform(
                     let at = part.key.clone();
                     let slug = at.strip_prefix("part/").unwrap_or(&at);
                     let (prefix, body) = match kind {
-                        ScopeKind::State => {
-                            (format!("states/{slug}"), ElementBody::State { part: at })
-                        }
+                        ScopeKind::State(group) => (
+                            format!("states/{slug}"),
+                            ElementBody::State {
+                                part: at,
+                                group,
+                                ties: vec![],
+                            },
+                        ),
                         ScopeKind::Look(tokens) => (
                             format!("look/{slug}"),
                             ElementBody::Look {
@@ -1235,18 +1399,67 @@ fn perform(
                 Command::Part { name, says } => {
                     (name, says, ElementBody::Part, None, "part".into())
                 }
+                Command::Component {
+                    name,
+                    at,
+                    says,
+                    group,
+                } => {
+                    let part = part_key(&at)?;
+                    (
+                        name,
+                        says,
+                        ElementBody::Component {
+                            part: part.clone(),
+                            group,
+                            ties: vec![],
+                        },
+                        None,
+                        plan::scoped_prefix("components", &part),
+                    )
+                }
+                Command::Group { name, at } => {
+                    let part = part_key(&at)?;
+                    (
+                        name,
+                        None,
+                        ElementBody::Group { part: part.clone() },
+                        None,
+                        plan::scoped_prefix("groups", &part),
+                    )
+                }
+                Command::Assume { at, text } => (
+                    text,
+                    None,
+                    ElementBody::Assumption {
+                        at: resolve(&at)?.key.clone(),
+                    },
+                    None,
+                    "assumed".into(),
+                ),
                 Command::Step {
                     name,
                     says,
                     at,
                     after,
+                    flow,
                 } => {
                     let preceding = after.as_deref().map(resolve).transpose()?;
+                    // A step after a step of a named flow continues that flow unless --in names another.
+                    let mut flow = flow;
                     let from = match preceding {
                         Some(PlanElement {
-                            body: ElementBody::Step { part },
+                            body:
+                                ElementBody::Step {
+                                    part, flow: before, ..
+                                },
                             ..
-                        }) => Some(part),
+                        }) => {
+                            if flow.is_none() {
+                                flow.clone_from(before);
+                            }
+                            Some(part)
+                        }
                         Some(_) => {
                             return Err(Fail(FAILED, format!("{} is not a step.", after.unwrap())));
                         }
@@ -1272,7 +1485,11 @@ fn perform(
                     (
                         name,
                         says,
-                        ElementBody::Step { part: part.clone() },
+                        ElementBody::Step {
+                            part: part.clone(),
+                            flow,
+                            ties: vec![],
+                        },
                         preceding.map(|e| e.key.clone()),
                         prefix,
                     )
@@ -1288,7 +1505,7 @@ fn perform(
             } else if body == ElementBody::Vision {
                 prefix
             } else {
-                plan::new_key(&prefix, &name, &elements)
+                plan.fresh_key(&prefix, &name)
             };
             let edit = PlanEdit::Write {
                 element: PlanElement {
@@ -1352,6 +1569,7 @@ mod tests {
                 at: Some("Project surface".into()),
                 after: Some("Point".into()),
                 says: Some("The person takes the picture.".into()),
+                flow: None,
             }
         );
     }

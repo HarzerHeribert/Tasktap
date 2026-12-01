@@ -227,6 +227,8 @@ mod tests {
                 "flow/cue",
                 ElementBody::Step {
                     part: "part/one".into(),
+                    flow: None,
+                    ties: vec![],
                 },
             ),
             item(

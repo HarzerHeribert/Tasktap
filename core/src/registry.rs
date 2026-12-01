@@ -712,11 +712,13 @@ pub(crate) fn assign(
     mut code: CodePiece,
     at: &str,
     who: &str,
+    writer: Option<plan::Writer>,
 ) -> Result<String, Error> {
     if let CodePiece::Folder { path } = &mut code {
         *path = format!("{}/", path.trim_end_matches('/'));
     }
     plan::locked(root, |p| {
+        let p = p.writing(writer);
         let elements = p.elements();
         let e = plan::resolve(&elements, at)?;
         let before = plan::files::optional(&plan::files::path(root, FILE)?)?;
@@ -734,7 +736,8 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
     };
     let source = runs::source_for(cx, &p);
     let who = plan::author(cx);
-    let session = crate::plan_runs::session(cx).ok().map(|s| s.id);
+    let writer = plan::writer(cx);
+    let session = writer.map(|w| w.session);
     calls::off_thread::<call::RegistryMap, _>(
         cx,
         move || {
@@ -748,7 +751,14 @@ pub(crate) fn map(cx: &mut Cx, a: MapCode) -> Option<Control> {
             } else {
                 root
             };
-            assign(root, source, a.code, &a.at, plan::record::actor(&who?))
+            assign(
+                root,
+                source,
+                a.code,
+                &a.at,
+                plan::record::actor(&who?),
+                writer,
+            )
         },
         move |core, r| {
             let at = r?;

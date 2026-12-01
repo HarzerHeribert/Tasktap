@@ -124,6 +124,9 @@ impl Core {
             crate::live::workers(self, &change);
             for set in &change.sets {
                 if let tasktap_proto::Set::Sessions(rows) = set {
+                    for s in &rows.put {
+                        self.plans.session(s);
+                    }
                     for id in rows
                         .put
                         .iter()

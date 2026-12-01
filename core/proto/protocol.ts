@@ -327,7 +327,21 @@ export type BoardItem = { key: string, x: number, y: number, part: string | null
  * with a part and without this mark is drawn docked under its part's card; only
  * a place the person made is drawn free. Writes by agents and helpers clear it.
  */
-by_person?: boolean, pin: BoardPin | null, };
+by_person?: boolean,
+/**
+ * “Same page”: the key of the part whose canvas holds this item. Absent on the project board. A scoped
+ * item keeps no place the service gives it: the window lays the part's canvas out, and only a place the
+ * person made (`by_person`) is stored. `part` of a scoped item names the board it docks under.
+ */
+scope?: string,
+/**
+ * “Same page”: the free name of the group the item stands in on its part's canvas.
+ */
+group?: string,
+/**
+ * “Same page”: a decision, an assumption, a point or a note that stands freely as a large sentence.
+ */
+title?: boolean, pin: BoardPin | null, };
 
 export type BoardPin = {
 /**
@@ -372,6 +386,34 @@ export type Candidate = { label: string, to: Place,
  * Why it is a choice, in a few words; empty when nothing says.
  */
 why: string, };
+
+/**
+ * “Same page”: one board on a part's canvas.
+ */
+export type CanvasBoard = {
+/**
+ * `flow/<part>`, `flow/<part>/<flow>`, `states/<part>`, `architecture/<part>`, a proof's key,
+ * `picture/<file>`, or a pin's key.
+ */
+key: string, kind: CanvasKind,
+/**
+ * "Flow", a named flow's name, "States", "Architecture", a proof's name, a picture's or a pin's sentence.
+ */
+name: string,
+/**
+ * The group it stands in: the one its board item names, else its kind's: "Flow", "States",
+ * "Architecture", "Proofs", "Mocks" or "Texts".
+ */
+group: string,
+/**
+ * What the app draws on a flow, states or architecture board.
+ */
+drawing?: Drawing, };
+
+/**
+ * “Same page”: what a board on a part's canvas holds.
+ */
+export type CanvasKind = "flow" | "states" | "architecture" | "proof" | "mock" | "text";
 
 /**
  * `thought.capture`. A project or session given here is the person's own
@@ -797,7 +839,29 @@ export type DrawPicture = { project_id: ProjectId, if_rev: Rev, drawing: BoardId
  */
 svg: string, };
 
+/**
+ * “Same page”: the nodes and the labelled, directed edges of a board the app draws, in the plan's order.
+ */
+export type Drawing = { nodes: Array<DrawnNode>, edges: Array<DrawnEdge>, };
+
 export type DrawingView = "flow" | "states" | "looks";
+
+export type DrawnEdge = { from: string, to: string, kind: EdgeKind,
+/**
+ * The tie's words; empty on a `next` edge.
+ */
+says: string, };
+
+export type DrawnNode = { key: string, name: string, says: string, role: NodeRole,
+/**
+ * The box the node stands in (`--in` on a state or a component).
+ */
+group?: string, };
+
+/**
+ * “Same page”: an edge of a drawing: the step that follows in a flow's order, or a tie of its kind.
+ */
+export type EdgeKind = "next" | "leads_to" | "joins" | "refers_to" | "kind_of";
 
 export type EditBoard = { action?: BoardAction,
 /**
@@ -807,7 +871,11 @@ plan?: Array<PlanEdit>,
 /**
  * Original order of the plan entries when undo restores a cut.
  */
-restore_order?: Array<string>, project_id: ProjectId, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
+restore_order?: Array<string>,
+/**
+ * A session may omit its own project, as `tasktap project` does. A device names the open project.
+ */
+project_id: ProjectId | null, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
 
 export type EditPad = { project_id: ProjectId, set?: ScratchPad | null, };
 
@@ -820,7 +888,38 @@ export type EditPlan = { project_id?: ProjectId | null, edit: PlanEdit,
  */
 if_rev?: Rev | null, };
 
-export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string, } | { "kind": "state", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
+export type ElementBody = { "kind": "other" } | { "kind": "purpose" } | { "kind": "vision" } | { "kind": "part" } | { "kind": "step", part: string,
+/**
+ * “Same page”: the named flow the step belongs to (`step --in <flow>`). Without one the step is in
+ * its part's one unnamed flow.
+ */
+flow?: string,
+/**
+ * “Same page”: branches from this step to other steps of its part.
+ */
+ties?: Array<ElementTie>, } | { "kind": "state", part: string,
+/**
+ * “Same page”: the group the state is boxed in on its part's states board (`state --in <group>`).
+ */
+group?: string,
+/**
+ * “Same page”: transitions from this state to other states of its part.
+ */
+ties?: Array<ElementTie>, } | { "kind": "component", part: string,
+/**
+ * The group the component is boxed in on its part's architecture board (`component --in <group>`).
+ */
+group?: string,
+/**
+ * What this component talks to: other components of its part.
+ */
+ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
+
+/**
+ * “Same page”: a tie from one entry of a part to another, kept with the entry it starts at: a transition
+ * between states (`leads-to`), a branch between steps (`leads-to`), or what a component talks to.
+ */
+export type ElementTie = { to: string, relation: ConnectionKind, says: string, };
 
 /**
  * Arguments of a call that takes none: `{}`.
@@ -1217,6 +1316,11 @@ stream: Opened | null,
  */
 seconds: number, };
 
+/**
+ * “Same page”: a live session of the project, the agent it runs and its terminal.
+ */
+export type LiveAgent = { session: SessionId, terminal: TerminalId | null, agent: string, };
+
 export type LiveFolder = {
 /**
  * Outside commands name the open checkout. A terminal uses its token.
@@ -1368,6 +1472,12 @@ export type MotionAmbient = "off" | "still" | "breathing";
  * already (`exists`), it is offered as the folder it is.
  */
 export type NewProject = { name: string, place: string, folder: string, exists: boolean, };
+
+/**
+ * “Same page”: a node of a drawing: an entry of the part, the part itself as the subject of its
+ * architecture, or another part it is joined to on the project board.
+ */
+export type NodeRole = "entry" | "subject" | "neighbour";
 
 /**
  * The editable fields of a note; a missing one is left as it is.
@@ -1553,6 +1663,47 @@ export type PackageState = "draft" | "ready" | "changed" | "building" | "returne
 export type PackageSummaryPage = { choose_reviewer: boolean, runs: Array<PackageRun>, checks: Array<PackageCheck>, message_counts: Record<string, number>, next: string | null, };
 
 /**
+ * “Same page”: a part's canvas: its groups and the boards standing in them.
+ */
+export type PartCanvas = { part: string,
+/**
+ * The groups in order: those made with `tasktap project group` in file order, then the names the boards
+ * stand in, in the order of the boards.
+ */
+groups: Array<string>,
+/**
+ * Every board of the part: flows, states, architecture, proofs, mocks and texts, in that order.
+ */
+boards: Array<CanvasBoard>, };
+
+/**
+ * “Same page”: one session's unseen entries in one part, counted by what they are.
+ */
+export type PartPuts = {
+/**
+ * The part's key. Absent for entries of the whole project: the purpose, a vision line, a rule without
+ * `At`, a pin of no part.
+ */
+part: string | null,
+/**
+ * Entries that are neither rules nor assumptions: steps, states, components, proofs, pictures, pins,
+ * points, questions, packages and groups.
+ */
+things: number,
+/**
+ * Decisions.
+ */
+rules: number,
+/**
+ * Assumptions.
+ */
+assumptions: number,
+/**
+ * Up to three of the entries' keys, newest first, for thumbnails.
+ */
+keys: Array<string>, };
+
+/**
  * “Three stages”: facts describe the plan at read time and never gate an action.
  */
 export type PartStage = {
@@ -1606,7 +1757,11 @@ export type PicturePanel = { shown: PlacedPicture, };
  */
 export type PictureReference = { at: string, file: string, };
 
-export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev, };
+export type PinAt = { at: string, says: string, words: string, file: string | null, if_rev: Rev,
+/**
+ * “Same page”: with `at` a part, the pin stands on that part's canvas in this group.
+ */
+group?: string, };
 
 export type PinBody = { "kind": "note", words: string,
 /**
@@ -1627,7 +1782,11 @@ terminal?: TerminalId | null, at: string, file: string,
 /**
  * The CLI's working folder, for a relative source in a worker's copy.
  */
-cwd?: string | null, sentence: string, };
+cwd?: string | null, sentence: string,
+/**
+ * “Same page”: the picture stands on its part's canvas in this group.
+ */
+group?: string, };
 
 /**
  * An agent that can place thoughts, as `route.terms` lists it.
@@ -1707,7 +1866,22 @@ export type PlanPage = { activity?: PlanActivity,
 /**
  * Device-local marks for items on this page. Selecting a card acknowledges its displayed writes.
  */
-unseen?: Array<SeenWrite>, record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>, board?: Array<BoardItem>, challenges?: Array<ChallengePoint>, next: string | null, };
+unseen?: Array<SeenWrite>, record_version?: string, project_id: ProjectId, rev: Rev, items: Array<PlanItem>, board?: Array<BoardItem>, challenges?: Array<ChallengePoint>,
+/**
+ * “Same page”: per live session of the project, the entries it wrote that this device has not seen, by
+ * part. Only the page that ends a read (`next` null) carries it.
+ */
+puts?: Array<SessionPuts>,
+/**
+ * “Same page”: per part's key, the sessions working there now: working, and their latest plan or code
+ * write belongs to that part. Only the page that ends a read carries it.
+ */
+working?: { [key in string]?: Array<LiveAgent> },
+/**
+ * “Same page”: per part that has any, what stands on its canvas, ready to lay out. Only the page that
+ * ends a read carries it.
+ */
+canvases?: Array<PartCanvas>, next: string | null, };
 
 /**
  * A file path relative to the project root and the sentence in the plan.
@@ -1833,7 +2007,12 @@ export type ProjectRecord = {
 /**
  * “Record”. Inverse data for an atomic write, absent on legacy or informational rows.
  */
-blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null, };
+blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null,
+/**
+ * “Same page”: the session that wrote from a Tasktap terminal, and that terminal. Absent for the person,
+ * the helper, an outside agent and lines written before this field.
+ */
+session?: SessionId, terminal?: TerminalId, };
 
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
@@ -2211,7 +2390,12 @@ export type Secret = string;
 
 export type SeeWrites = { project_id: ProjectId, writes: Array<SeenWrite>, };
 
-export type SeenWrite = { at: string, record: string, };
+export type SeenWrite = { at: string, record: string,
+/**
+ * “Same page”: the session whose write this is, when it wrote from a Tasktap terminal. The window sends
+ * back what it was given; the service compares only `at` and `record`.
+ */
+session?: SessionId, };
 
 /**
  * `key.remove`: the server whose key goes.
@@ -2273,6 +2457,15 @@ resume?: string | null, } & ({ "kind": "ready" } | { "kind": "turn_started", pro
  * A UUID v7 in text, minted by whoever creates the record.
  */
 export type SessionId = string;
+
+/**
+ * “Same page”: what one live session put into the plan that this device has not seen yet.
+ */
+export type SessionPuts = { session: SessionId, terminal: TerminalId | null, agent: string,
+/**
+ * The parts it wrote in, the part of its newest unseen entry first.
+ */
+parts: Array<PartPuts>, };
 
 /**
  * Written only by the state machine. A session with an open question

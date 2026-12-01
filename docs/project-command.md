@@ -13,12 +13,17 @@ tasktap project challenge finding <holds|fails> --says <observation>
 tasktap project purpose --says <sentence>
 tasktap project vision <for-whom|done-when|left-out> --says <sentence>
 tasktap project part <name> [--says <sentence>]
-tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>]
-tasktap project state <name> --at <part> --says <sentence>
+tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>]
+tasktap project state <name> --at <part> --says <sentence> [--in <group>]
+tasktap project component <name> --at <part> [--says <sentence>] [--in <group>]
+tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]
+tasktap project group <name> --at <part>
 tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
 tasktap project change <element> --says <sentence>
 tasktap project change <point> --detail <text> | --detail-file <path>
+tasktap project change <entry> --as <title|badge>
 tasktap project decide --at <element> <sentence>
+tasktap project assume --at <element> <sentence>
 tasktap project question --at <element> <question>
 tasktap project remove <element>
 tasktap project agree <element> [--clear]
@@ -33,12 +38,12 @@ tasktap project ready <package>
 tasktap project board <edit.json>
 tasktap project --as <agent> <command>
 tasktap project record [decisions]
-tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
-tasktap project pin --file <path> --at <part or pin> --says <sentence>   A picture, a mock, a recording or a text file.
+tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency between two cards, two boards of one part, or two states, steps or components of one part. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
+tasktap project pin --file <path> --at <part, board or pin> --says <sentence> [--in <group>]   A picture, a mock, a recording or a text file.
 tasktap project pin --text <words> --at <part or pin> --says <sentence>
 tasktap project pin <file or words> --at <part or pin> --says <sentence>
 tasktap project note --at <element> <sentence>
-tasktap project show <file> --at <element> --says <sentence>
+tasktap project show <file> --at <element> --says <sentence> [--in <group>]
 tasktap project point <place> --says <sentence>
   Places: an element key or heading, package key, picture file, result, pad, look, registry,
   settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,

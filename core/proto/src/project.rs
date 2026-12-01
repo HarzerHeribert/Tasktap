@@ -70,6 +70,14 @@ pub struct ProjectRecord {
     pub place: String,
     pub decision: bool,
     pub replaces: Option<String>,
+    /// “Same page”: the session that wrote from a Tasktap terminal, and that terminal. Absent for the person,
+    /// the helper, an outside agent and lines written before this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub session: Option<SessionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub terminal: Option<TerminalId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,7 +148,144 @@ pub struct PlanPage {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<ChallengePoint>>", optional))]
     pub challenges: Vec<ChallengePoint>,
+    /// “Same page”: per live session of the project, the entries it wrote that this device has not seen, by
+    /// part. Only the page that ends a read (`next` null) carries it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<SessionPuts>>", optional))]
+    pub puts: Vec<SessionPuts>,
+    /// “Same page”: per part's key, the sessions working there now: working, and their latest plan or code
+    /// write belongs to that part. Only the page that ends a read carries it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[cfg_attr(
+        test,
+        ts(
+            as = "Option<std::collections::BTreeMap<String, Vec<LiveAgent>>>",
+            optional
+        )
+    )]
+    pub working: std::collections::BTreeMap<String, Vec<LiveAgent>>,
+    /// “Same page”: per part that has any, what stands on its canvas, ready to lay out. Only the page that
+    /// ends a read carries it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<PartCanvas>>", optional))]
+    pub canvases: Vec<PartCanvas>,
     pub next: Option<String>,
+}
+
+/// “Same page”: a part's canvas: its groups and the boards standing in them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PartCanvas {
+    pub part: String,
+    /// The groups in order: those made with `tasktap project group` in file order, then the names the boards
+    /// stand in, in the order of the boards.
+    pub groups: Vec<String>,
+    /// Every board of the part: flows, states, architecture, proofs, mocks and texts, in that order.
+    pub boards: Vec<CanvasBoard>,
+}
+
+words! {
+    /// “Same page”: what a board on a part's canvas holds.
+    pub enum CanvasKind { Flow, States, Architecture, Proof, Mock, Text }
+}
+
+/// “Same page”: one board on a part's canvas.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CanvasBoard {
+    /// `flow/<part>`, `flow/<part>/<flow>`, `states/<part>`, `architecture/<part>`, a proof's key,
+    /// `picture/<file>`, or a pin's key.
+    pub key: String,
+    pub kind: CanvasKind,
+    /// "Flow", a named flow's name, "States", "Architecture", a proof's name, a picture's or a pin's sentence.
+    pub name: String,
+    /// The group it stands in: the one its board item names, else its kind's: "Flow", "States",
+    /// "Architecture", "Proofs", "Mocks" or "Texts".
+    pub group: String,
+    /// What the app draws on a flow, states or architecture board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub drawing: Option<Drawing>,
+}
+
+/// “Same page”: the nodes and the labelled, directed edges of a board the app draws, in the plan's order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Drawing {
+    pub nodes: Vec<DrawnNode>,
+    pub edges: Vec<DrawnEdge>,
+}
+
+words! {
+    /// “Same page”: a node of a drawing: an entry of the part, the part itself as the subject of its
+    /// architecture, or another part it is joined to on the project board.
+    pub enum NodeRole { Entry, Subject, Neighbour }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DrawnNode {
+    pub key: String,
+    pub name: String,
+    pub says: String,
+    pub role: NodeRole,
+    /// The box the node stands in (`--in` on a state or a component).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<String>,
+}
+
+words! {
+    /// “Same page”: an edge of a drawing: the step that follows in a flow's order, or a tie of its kind.
+    pub enum EdgeKind { Next, LeadsTo, Joins, RefersTo, KindOf }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DrawnEdge {
+    pub from: String,
+    pub to: String,
+    pub kind: EdgeKind,
+    /// The tie's words; empty on a `next` edge.
+    pub says: String,
+}
+
+/// “Same page”: a live session of the project, the agent it runs and its terminal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LiveAgent {
+    pub session: SessionId,
+    pub terminal: Option<TerminalId>,
+    pub agent: String,
+}
+
+/// “Same page”: what one live session put into the plan that this device has not seen yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SessionPuts {
+    pub session: SessionId,
+    pub terminal: Option<TerminalId>,
+    pub agent: String,
+    /// The parts it wrote in, the part of its newest unseen entry first.
+    pub parts: Vec<PartPuts>,
+}
+
+/// “Same page”: one session's unseen entries in one part, counted by what they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PartPuts {
+    /// The part's key. Absent for entries of the whole project: the purpose, a vision line, a rule without
+    /// `At`, a pin of no part.
+    pub part: Option<String>,
+    /// Entries that are neither rules nor assumptions: steps, states, components, proofs, pictures, pins,
+    /// points, questions, packages and groups.
+    pub things: u32,
+    /// Decisions.
+    pub rules: u32,
+    /// Assumptions.
+    pub assumptions: u32,
+    /// Up to three of the entries' keys, newest first, for thumbnails.
+    pub keys: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,6 +301,20 @@ pub struct BoardItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub by_person: Option<bool>,
+    /// “Same page”: the key of the part whose canvas holds this item. Absent on the project board. A scoped
+    /// item keeps no place the service gives it: the window lays the part's canvas out, and only a place the
+    /// person made (`by_person`) is stored. `part` of a scoped item names the board it docks under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub scope: Option<String>,
+    /// “Same page”: the free name of the group the item stands in on its part's canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<String>,
+    /// “Same page”: a decision, an assumption, a point or a note that stands freely as a large sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub title: Option<bool>,
     pub pin: Option<BoardPin>,
 }
 
@@ -262,7 +421,8 @@ pub struct EditBoard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub restore_order: Option<Vec<String>>,
-    pub project_id: ProjectId,
+    /// A session may omit its own project, as `tasktap project` does. A device names the open project.
+    pub project_id: Option<ProjectId>,
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
     pub remove: Vec<String>,
@@ -308,6 +468,10 @@ pub struct PinAt {
     pub words: String,
     pub file: Option<String>,
     pub if_rev: Rev,
+    /// “Same page”: with `at` a part, the pin stands on that part's canvas in this group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,8 +547,51 @@ pub enum ElementBody {
     Part,
     Step {
         part: String,
+        /// “Same page”: the named flow the step belongs to (`step --in <flow>`). Without one the step is in
+        /// its part's one unnamed flow.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        flow: Option<String>,
+        /// “Same page”: branches from this step to other steps of its part.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<ElementTie>>", optional))]
+        ties: Vec<ElementTie>,
     },
     State {
+        part: String,
+        /// “Same page”: the group the state is boxed in on its part's states board (`state --in <group>`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        group: Option<String>,
+        /// “Same page”: transitions from this state to other states of its part.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<ElementTie>>", optional))]
+        ties: Vec<ElementTie>,
+    },
+    /// “Same page”: a component of a part's architecture, in `components/<part>.md`.
+    Component {
+        part: String,
+        /// The group the component is boxed in on its part's architecture board (`component --in <group>`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        group: Option<String>,
+        /// What this component talks to: other components of its part.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<ElementTie>>", optional))]
+        ties: Vec<ElementTie>,
+    },
+    /// “Same page”: a proof of a part, in `proofs/<part>.md`: its sentence and the command that runs it.
+    Proof {
+        part: String,
+        run: String,
+    },
+    /// “Same page”: an agent's own choice to keep going, in `assumed.md`. It binds no one.
+    Assumption {
+        at: String,
+    },
+    /// “Same page”: a named group of boards on a part's canvas, in `groups/<part>.md`, made before anything
+    /// stands in it.
+    Group {
         part: String,
     },
     Look {
@@ -401,6 +608,16 @@ pub enum ElementBody {
         part: String,
         package: PackageFields,
     },
+}
+
+/// “Same page”: a tie from one entry of a part to another, kept with the entry it starts at: a transition
+/// between states (`leads-to`), a branch between steps (`leads-to`), or what a component talks to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ElementTie {
+    pub to: String,
+    pub relation: ConnectionKind,
+    pub says: String,
 }
 
 words! { pub enum DrawingView { Flow, States, Looks } }
@@ -465,6 +682,10 @@ pub struct PlacePicture {
     /// The CLI's working folder, for a relative source in a worker's copy.
     pub cwd: Option<String>,
     pub sentence: String,
+    /// “Same page”: the picture stands on its part's canvas in this group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

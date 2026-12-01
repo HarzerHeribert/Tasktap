@@ -172,13 +172,16 @@ pub(crate) fn model(core: &mut Core, role: &str) -> Result<Option<(String, Strin
         server.address,
     )))
 }
-pub(super) fn parent(body: &ElementBody) -> Option<&str> {
+pub(crate) fn parent(body: &ElementBody) -> Option<&str> {
     match body {
-        ElementBody::Step { part }
-        | ElementBody::State { part }
+        ElementBody::Step { part, .. }
+        | ElementBody::State { part, .. }
+        | ElementBody::Component { part, .. }
+        | ElementBody::Proof { part, .. }
+        | ElementBody::Group { part }
         | ElementBody::Package { part, .. } => Some(part),
-        ElementBody::Question { at, .. } => Some(at),
-        ElementBody::Look { at, .. } | ElementBody::Decision { at } => at.as_deref(),
+        ElementBody::Question { at, .. } | ElementBody::Assumption { at } => Some(at),
+        ElementBody::Look { at, .. } | ElementBody::Decision { at, .. } => at.as_deref(),
         _ => None,
     }
 }
@@ -267,7 +270,7 @@ impl Plan {
                 .add(key, hash, with_text.then(|| block.raw.clone()));
         }
         for item in self.board.items.values() {
-            let (Some(part), Some(pin)) = (item.part.as_deref(), &item.pin) else {
+            let (Some(part), Some(pin)) = (board::owner(item), &item.pin) else {
                 continue;
             };
             owners.insert(&item.key, Some(part));
@@ -392,7 +395,12 @@ impl Plan {
             let owners = self.block_owners(|e| e.body == ElementBody::Part);
             for e in self.blocks().map(|b| &b.element) {
                 if (!e.pictures.is_empty()
-                    || matches!(e.body, ElementBody::Step { .. } | ElementBody::State { .. }))
+                    || matches!(
+                        e.body,
+                        ElementBody::Step { .. }
+                            | ElementBody::State { .. }
+                            | ElementBody::Component { .. }
+                    ))
                     && let Some(Some(part)) = owners.get(e.key.as_str())
                     && let Some(stage) = facts.parts.get_mut(*part)
                 {
@@ -403,7 +411,7 @@ impl Plan {
                 if matches!(
                     pin.pin.as_ref().map(|p| &p.body),
                     Some(PinBody::Picture { .. } | PinBody::Drawing { .. })
-                ) && let Some(stage) = pin.part.as_ref().and_then(|p| facts.parts.get_mut(p))
+                ) && let Some(stage) = board::owner(pin).and_then(|p| facts.parts.get_mut(p))
                 {
                     stage.drawn = Some(true);
                 }
@@ -783,11 +791,12 @@ pub(crate) fn change(cx: &mut Cx, args: ChangeChallenge) -> Option<Control> {
         return Some(call::ChallengeChange::reply(cx.id, Err(e)));
     }
     let writes = cx.core.plans.writes(project.id);
-    let writer = crate::plan_runs::session(cx).ok().map(|s| s.id);
+    let writer = super::service::writer(cx);
     calls::off_thread::<call::ChallengeChange, _>(
         cx,
         move || {
             let part = locked_drafts(&root, Some(&data), |p| {
+                let p = p.writing(writer);
                 let part = p.action_part(&args.action, &who)?;
                 let trial = match args.action {
                     PointAction::Start { .. } => None,
@@ -795,7 +804,7 @@ pub(crate) fn change(cx: &mut Cx, args: ChangeChallenge) -> Option<Control> {
                     action => {
                         p.change_point(action, &who)?;
                         let after = Plan::load_under_lock(&root, Some(&data))?;
-                        writes.record(p, after, writer);
+                        writes.record(p, after, writer.map(|w| w.session));
                         return Ok(None);
                     }
                 };
@@ -1360,6 +1369,9 @@ mod tests {
                     x: 0,
                     y: 0,
                     by_person: None,
+                    scope: None,
+                    group: None,
+                    title: None,
                     pin: Some(BoardPin {
                         author: None,
                         placed_by_person: None,

@@ -3,6 +3,8 @@
 mod agreement;
 mod assets;
 mod board;
+mod canvas;
+pub(crate) use canvas::{canvas_item, scoped_prefix};
 pub(crate) mod challenge;
 pub(crate) mod files;
 mod history;
@@ -61,6 +63,23 @@ struct LegacyProposal {
     edit: PlanEdit,
 }
 
+/// “Same page”: the Tasktap session that writes through a plan snapshot, and its terminal. Every record line
+/// the snapshot writes names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Writer {
+    pub session: SessionId,
+    pub terminal: TerminalId,
+}
+
+/// The newest write of an entry that was not the person's: its record line and who wrote it from a terminal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Latest {
+    pub record: String,
+    pub session: Option<SessionId>,
+    /// The write changed the entry itself, not only its place on the board.
+    pub content: bool,
+}
+
 #[derive(Clone)]
 pub(crate) struct Plan {
     root: PathBuf,
@@ -75,8 +94,9 @@ pub(crate) struct Plan {
     challenges: challenge::History,
     pub rev: Rev,
     record_version: Option<String>,
-    latest: BTreeMap<String, Option<String>>,
+    latest: BTreeMap<String, Option<Latest>>,
     observed: std::time::Instant,
+    writer: Option<Writer>,
 }
 
 /// Start briefs read the current plan text. The full snapshot also reads pictures
@@ -169,7 +189,7 @@ impl Plan {
             };
             // “The project's folder”. Removing the legacy entry shares the
             // receipt with the write. Reopening resumes at the first remaining ID.
-            plan.apply_write(&proposal.edit, &proposal.author, Some(proposal), None)?;
+            plan.apply_write(&proposal.edit, &proposal.author, Some(proposal), None, &[])?;
             let dir = plan
                 .proposal_path(proposal.id)?
                 .parent()
@@ -191,10 +211,10 @@ impl Plan {
             return Err(files::read_err("project folder is missing"));
         }
         let mut names = vec!["purpose.md".into(), "vision.md".into(), "parts.md".into()];
-        for dir in ["flow", "states", "look"] {
+        for dir in ["flow", "states", "components", "proofs", "groups", "look"] {
             names.extend(files::listed(root, dir, "md")?);
         }
-        names.extend(["open.md".into(), "decided.md".into()]);
+        names.extend(["open.md".into(), "decided.md".into(), "assumed.md".into()]);
         names.extend(files::listed(root, "packages", "md")?);
         names.extend(files::other_documents(root)?);
         let mut docs = vec![];
@@ -312,7 +332,13 @@ impl Plan {
             observed,
             challenges,
             board,
+            writer: None,
         })
+    }
+    /// “Same page”: the same snapshot, writing for a Tasktap session.
+    pub(crate) fn writing(mut self, writer: Option<Writer>) -> Self {
+        self.writer = writer;
+        self
     }
     fn blocks(&self) -> impl Iterator<Item = &Block> {
         self.docs.iter().flat_map(|d| &d.blocks)
@@ -524,14 +550,19 @@ impl Plan {
             return Err(invalid("Invalid element key."));
         }
         let owner = match &e.body {
-            ElementBody::Step { part }
-            | ElementBody::State { part }
+            ElementBody::Step { part, .. }
+            | ElementBody::State { part, .. }
+            | ElementBody::Component { part, .. }
+            | ElementBody::Proof { part, .. }
+            | ElementBody::Group { part }
             | ElementBody::Package { part, .. } => Some((part, true)),
-            ElementBody::Decision { at: Some(at) }
+            ElementBody::Decision { at: Some(at), .. }
             | ElementBody::Look { at: Some(at), .. }
+            | ElementBody::Assumption { at }
             | ElementBody::Question { at, .. } => Some((at, false)),
             _ => None,
         };
+        self.check_canvas_entry(e, &lookup)?;
         if let Some((owner, part)) = owner {
             let parent = lookup(owner).ok_or_else(|| missing(owner))?;
             if part && parent.body != ElementBody::Part {
@@ -579,6 +610,13 @@ impl Plan {
     }
 
     fn replacements(&self, docs: &[Doc]) -> Result<Vec<files::Replacement>, Error> {
+        self.replacements_with(docs, &[])
+    }
+    fn replacements_with(
+        &self,
+        docs: &[Doc],
+        put: &[BoardItem],
+    ) -> Result<Vec<files::Replacement>, Error> {
         let mut writes = Vec::new();
         let mut board = self.board.clone();
         board.sync_cards(
@@ -587,6 +625,9 @@ impl Plan {
                 .filter(|old| !docs.iter().any(|d| d.file == old.file))
                 .chain(docs),
         )?;
+        for item in put {
+            board.items.insert(item.key.clone(), item.clone());
+        }
         self.board.replacements(&self.root, &board, &mut writes)?;
         let documents: Result<Vec<_>, Error> = docs
             .iter()
@@ -985,7 +1026,23 @@ pub(crate) fn write_picture(
         at: args.at.clone(),
         picture: picture.clone(),
     };
-    let write = plan.authored(&edit, author)?;
+    // “Same page”: a picture shown in a group stands in that group on its part's canvas.
+    let put = match &args.group {
+        Some(group) => {
+            let part = plan
+                .part_of(&args.at, &board::Canvases::of(&plan.docs))
+                .ok_or_else(|| invalid("A group stands on a part's canvas."))?;
+            let item = canvas::canvas_item(
+                &format!("picture/{}", picture.file),
+                &part,
+                Some(group.clone()),
+            );
+            plan.check_group(&item)?;
+            vec![item]
+        }
+        None => vec![],
+    };
+    let write = plan.authored_on_canvas(&edit, author, &put)?;
     Ok(WrittenPicture {
         write,
         picture,
@@ -1195,7 +1252,7 @@ pub(crate) fn undo_kept_turn(
             PlanEdit::Write { element, .. } => &element.key,
         };
         plan.inverse(kept, who, Some(key), &Default::default())?;
-        plan.apply_write(inverse, who, None, Some(&marker))?;
+        plan.apply_write(inverse, who, None, Some(&marker), &[])?;
         Ok(())
     })
 }
@@ -1624,6 +1681,7 @@ mod review_tests {
                         file: Some(picture.to_string_lossy().into_owned()),
                         words: String::new(),
                         if_rev: plan.rev,
+                        group: None,
                     },
                     PlanAuthor::Agent {
                         agent: "external".into(),
@@ -1744,6 +1802,9 @@ mod review_tests {
                 x: 0,
                 y: 0,
                 by_person: None,
+                scope: None,
+                group: None,
+                title: None,
                 pin: Some(BoardPin {
                     author: Some(PlanAuthor::Person),
                     placed_by_person: Some(true),

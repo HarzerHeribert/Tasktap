@@ -622,6 +622,90 @@ fn an_ordinary_session_raises_a_point_with_its_evidence_and_no_reading_finishes(
     assert_eq!(point.at, "part/clock");
 }
 
+/// “Same page”: a write from a terminal names its session and terminal on its record line, and the page counts
+/// what the session put in each part for the strip, and says where the session works now.
+#[test]
+fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
+    let mut s = Scene::new("tt-puts");
+    let folder = s.data.0.join("app/.tasktap/project");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Clock\nKey: part/clock\n\nShow the hours.\n",
+    )
+    .unwrap();
+    let (_, session, _agent) = s.launch("Draw the clock");
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap()
+        .token;
+    let run = |args: &[&str]| {
+        let out = Command::new(EXE)
+            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&token).unwrap().as_str().unwrap(),
+            )
+            .arg("project")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(&["step", "Wind", "--at", "Clock", "--says", "Wind it."]);
+    run(&["state", "Ticking", "--at", "Clock", "--says", "It ticks."]);
+    let terminal = s.w.model.session(session).terminal_id;
+    let lines: Vec<tasktap_proto::ProjectRecord> = run(&["record"])
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let newest = &lines[0];
+    assert_eq!(newest.thing, "Ticking");
+    assert_eq!((newest.session, newest.terminal), (Some(session), terminal));
+    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        project_id: Some(s.project),
+        since: None,
+        since_record: None,
+        cursor: None,
+    });
+    assert!(page.next.is_none());
+    let mark = page
+        .unseen
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|w| w.at == "states/clock/ticking")
+        .unwrap();
+    assert_eq!(mark.session, Some(session));
+    let [puts] = page.puts.as_slice() else {
+        panic!("one live session put entries: {:?}", page.puts)
+    };
+    assert_eq!((puts.session, puts.terminal), (session, terminal));
+    assert_eq!(
+        puts.parts,
+        [tasktap_proto::PartPuts {
+            part: Some("part/clock".into()),
+            things: 2,
+            rules: 0,
+            assumptions: 0,
+            keys: vec!["states/clock/ticking".into(), "flow/clock/wind".into()],
+        }]
+    );
+    let working = &page.working["part/clock"];
+    assert_eq!(
+        working.iter().map(|a| a.session).collect::<Vec<_>>(),
+        [session]
+    );
+}
+
 #[cfg(unix)]
 fn adapter_start_prompt(agent: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
@@ -1043,6 +1127,7 @@ fn task_points_to_project_places_without_adding_a_need() {
             words: "Keep the harbour visible".into(),
             file: None,
             says: "Harbour view".into(),
+            group: None,
         })
         .unwrap()
         .unwrap();

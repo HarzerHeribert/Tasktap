@@ -299,6 +299,15 @@ pub(crate) fn ended(core: &mut Core, t: TerminalId) {
     );
 }
 pub(crate) fn code(core: &mut Core, s: &Session, at: &str, path: &str, done: bool) {
+    // “Same page”: a code write places its session at the code's element.
+    if core
+        .plan_runs
+        .wrote_at(s.id)
+        .is_none_or(|before| before != at)
+    {
+        core.plan_runs.wrote(s.id, at.into());
+        core.plans.signal(s.project_id);
+    }
     let Some(t) = s.terminal_id else { return };
     core.live.boards.entry(s.project_id).or_default().put(
         Source::Code(t, path.into()),

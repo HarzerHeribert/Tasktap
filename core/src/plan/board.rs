@@ -101,6 +101,118 @@ fn pad_shapes(pad: &ScratchPad) -> Vec<String> {
         .collect()
 }
 
+/// “Same page”: what stands on each part's canvas besides its pins, by key, each with its part's key.
+#[derive(Default)]
+pub(super) struct Canvases {
+    /// Every part's key.
+    pub parts: BTreeSet<String>,
+    /// The boards inside parts that are no pin: the boards the app draws (`flow/<part>`, `flow/<part>/<flow>`,
+    /// `states/<part>`, `architecture/<part>`), each proof by its key, and each picture as `picture/<file>`.
+    pub boards: BTreeMap<String, String>,
+    /// The entries that belong to a part through their part or `At`: one may stand on the part's canvas as a
+    /// title, or as a node the person dragged.
+    pub entries: BTreeMap<String, String>,
+    /// Every element's key, also of entries that belong to no part.
+    elements: BTreeSet<String>,
+}
+
+/// The part a board item belongs to: the part whose canvas holds it, or the part its pin docks under.
+pub(crate) fn owner(item: &BoardItem) -> Option<&str> {
+    item.scope.as_deref().or(item.part.as_deref())
+}
+
+fn owner_string(item: &BoardItem) -> Option<&String> {
+    item.scope.as_ref().or(item.part.as_ref())
+}
+
+/// The kinds of entry that may stand as a title: a decision and an assumption.
+pub(super) fn title_kind(body: &ElementBody) -> bool {
+    matches!(
+        body,
+        ElementBody::Decision { .. } | ElementBody::Assumption { .. }
+    )
+}
+
+/// The key of the board the app draws for a kind of entries of a part (`flow`, `states`, `architecture`):
+/// `<kind>/<part's slug>`.
+pub(super) fn drawn_key(kind: &str, part: &str) -> String {
+    format!("{kind}/{}", part.strip_prefix("part/").unwrap_or(part))
+}
+/// The key of a named flow's board: `flow/<part's slug>/<flow's slug>`.
+pub(super) fn flow_key(part: &str, flow: &str) -> String {
+    format!("{}/{}", drawn_key("flow", part), files::slug(flow))
+}
+
+impl Canvases {
+    pub fn of<'a>(docs: impl IntoIterator<Item = &'a Doc>) -> Self {
+        let elements: BTreeMap<&str, &PlanElement> = docs
+            .into_iter()
+            .flat_map(|d| &d.blocks)
+            .map(|b| (b.element.key.as_str(), &b.element))
+            .collect();
+        let mut canvases = Self::default();
+        for (key, e) in &elements {
+            canvases.elements.insert((*key).to_owned());
+            if e.body == ElementBody::Part {
+                canvases.parts.insert((*key).to_owned());
+            }
+            // The chain of parents ends at a part, at an entry without one, or at a cycle an outside edit left.
+            let mut chain = BTreeSet::new();
+            let mut at = *e;
+            let part = loop {
+                if at.body == ElementBody::Part {
+                    break Some(at.key.clone());
+                }
+                if !chain.insert(at.key.as_str()) {
+                    break None;
+                }
+                match challenge::parent(&at.body).and_then(|p| elements.get(p)) {
+                    Some(parent) => at = parent,
+                    None => break None,
+                }
+            };
+            let Some(part) = part else {
+                continue;
+            };
+            // A picture on the part or on one of its entries is a mock board on the part's canvas.
+            for pic in &e.pictures {
+                canvases
+                    .boards
+                    .entry(format!("picture/{}", pic.file))
+                    .or_insert_with(|| part.clone());
+            }
+            if part == *key {
+                continue;
+            }
+            canvases.entries.insert((*key).to_owned(), part.clone());
+            let board = match &e.body {
+                ElementBody::Step {
+                    part, flow: None, ..
+                } => drawn_key("flow", part),
+                ElementBody::Step {
+                    part,
+                    flow: Some(flow),
+                    ..
+                } => flow_key(part, flow),
+                ElementBody::State { part, .. } => drawn_key("states", part),
+                ElementBody::Component { part, .. } => drawn_key("architecture", part),
+                ElementBody::Proof { .. } => (*key).to_owned(),
+                _ => continue,
+            };
+            canvases.boards.insert(board, part);
+        }
+        canvases
+    }
+    /// Whether the key names an element of the plan.
+    pub fn entry(&self, key: &str) -> bool {
+        self.elements.contains(key)
+    }
+    /// The part whose canvas holds a key: a board inside a part, or an entry of a part.
+    pub fn part_of(&self, key: &str) -> Option<&String> {
+        self.boards.get(key).or_else(|| self.entries.get(key))
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Place {
     key: String,
@@ -111,6 +223,15 @@ struct Place {
     /// The person dragged the entry here (`BoardItem::by_person`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     by_person: bool,
+    /// “Same page”: the part whose canvas holds the item (`BoardItem::scope`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<String>,
+    /// The group the item stands in on its part's canvas (`BoardItem::group`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
+    /// The entry stands as a large sentence (`BoardItem::title`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    title: bool,
 }
 
 pub(super) fn pin_file(key: &str) -> Result<String, Error> {
@@ -276,6 +397,9 @@ impl Board {
                 y: p.y,
                 part: p.part,
                 by_person: p.by_person.then_some(true),
+                scope: p.scope,
+                group: p.group,
+                title: p.title.then_some(true),
                 pin,
             };
             if board.items.insert(p.key, item).is_some() {
@@ -288,10 +412,11 @@ impl Board {
         let cards: BTreeMap<_, _> = board
             .items
             .values()
-            .filter(|i| i.pin.is_none())
+            .filter(|i| i.pin.is_none() && i.scope.is_none())
             .map(|i| (i.key.clone(), (i.x, i.y)))
             .collect();
-        for pin in board.items.values_mut() {
+        // A pin on the project board stores its place relative to its part's card. A scoped item's place is its own.
+        for pin in board.items.values_mut().filter(|i| i.scope.is_none()) {
             if let Some((x, y)) = pin.part.as_ref().and_then(|part| cards.get(part)) {
                 (pin.x, pin.y) = position(
                     i64::from(pin.x) + i64::from(*x),
@@ -305,8 +430,9 @@ impl Board {
     }
 
     fn size(&self, item: &BoardItem) -> (i32, i32) {
-        // A docked pin stands in its part's dock, which the part's card size includes.
-        if docked(item) {
+        // A docked pin stands in its part's dock, which the part's card size includes. A scoped item stands on
+        // its part's canvas, which the window lays out: it takes no room on the project board.
+        if docked(item) || item.scope.is_some() {
             return (0, 0);
         }
         if let Some(pin) = &item.pin {
@@ -383,8 +509,10 @@ impl Board {
         unreachable!()
     }
     pub fn sync_cards<'a>(&mut self, docs: impl IntoIterator<Item = &'a Doc>) -> Result<(), Error> {
+        let docs: Vec<&Doc> = docs.into_iter().collect();
+        let canvases = Canvases::of(docs.iter().copied());
         let keys: Vec<_> = docs
-            .into_iter()
+            .iter()
             .flat_map(|d| &d.blocks)
             .filter(|b| {
                 matches!(
@@ -409,11 +537,12 @@ impl Board {
                 e.key.clone()
             })
             .collect();
+        // Only the docks under the project board's cards take room on it.
         let mut pins = BTreeMap::<String, i32>::new();
         for part in self
             .items
             .values()
-            .filter(|i| docked(i))
+            .filter(|i| docked(i) && i.scope.is_none())
             .flat_map(|i| &i.part)
         {
             *pins.entry(part.clone()).or_default() += 1;
@@ -424,16 +553,47 @@ impl Board {
             }
         }
         let current: HashSet<_> = keys.iter().collect();
+        // “Same page”: a board the app draws, a proof, a picture and an entry of a part keep the place the person
+        // gave them inside that part while they exist. A title on the project board stays while its entry does.
+        let kept = |key: &String, item: &BoardItem| {
+            key.starts_with("pin/")
+                || match &item.scope {
+                    None => {
+                        current.contains(key)
+                            || (item.title == Some(true)
+                                && (canvases.entry(key) || key.starts_with("challenge/")))
+                    }
+                    Some(part) => {
+                        canvases.parts.contains(part)
+                            && (canvases.boards.get(key) == Some(part)
+                                || canvases.entries.get(key) == Some(part)
+                                || key.starts_with("challenge/"))
+                    }
+                }
+        };
         let old: BTreeSet<_> = self
             .items
-            .keys()
-            .filter(|k| !k.starts_with("pin/") && !current.contains(k))
-            .cloned()
+            .iter()
+            .filter(|(k, i)| !kept(k, i))
+            .map(|(k, _)| k.clone())
             .collect();
         self.items.retain(|k,i| !old.contains(k) && !matches!(i.pin.as_ref().map(|p| &p.body),Some(PinBody::Line{from,to,..}) if old.contains(from)||old.contains(to)));
+        // A tie to a board the app no longer draws goes with it.
+        let ends: BTreeSet<String> = self.items.keys().cloned().collect();
+        let end = |key: &String| {
+            ends.contains(key) || current.contains(key) || canvases.boards.contains_key(key)
+        };
+        self.items.retain(|_, i| !matches!(i.pin.as_ref().map(|p| &p.body), Some(PinBody::Line { from, to, .. }) if !end(from) || !end(to)));
         for i in self.items.values_mut() {
             if i.part.as_ref().is_some_and(|p| old.contains(p)) {
                 i.part = None;
+            }
+            // A part that went leaves its canvas's pins on the project board, where they were.
+            if i.scope
+                .as_ref()
+                .is_some_and(|p| !canvases.parts.contains(p))
+            {
+                (i.scope, i.group) = (None, None);
             }
         }
         if keys.iter().all(|k| self.items.contains_key(k)) {
@@ -495,6 +655,9 @@ impl Board {
                 y,
                 part: None,
                 by_person: None,
+                scope: None,
+                group: None,
+                title: None,
                 pin: None,
             };
             columns.occupy(origin.0, &item, (w, h));
@@ -510,7 +673,12 @@ impl Board {
     ) -> Result<(), Error> {
         let mut places = String::new();
         for i in next.items.values() {
-            let parent = i.part.as_ref().and_then(|key| next.items.get(key));
+            let parent = i
+                .part
+                .as_ref()
+                .filter(|_| i.scope.is_none())
+                .and_then(|key| next.items.get(key))
+                .filter(|p| p.scope.is_none());
             let (x, y) = position(
                 i64::from(i.x) - i64::from(parent.map_or(0, |p| p.x)),
                 i64::from(i.y) - i64::from(parent.map_or(0, |p| p.y)),
@@ -523,6 +691,9 @@ impl Board {
                     y,
                     part: i.part.clone(),
                     by_person: i.by_person == Some(true),
+                    scope: i.scope.clone(),
+                    group: i.group.clone(),
+                    title: i.title == Some(true),
                 })
                 .map_err(files::write_err)?,
             );
@@ -732,14 +903,30 @@ impl Plan {
             };
             lines.push(format!("By: {name}"));
         }
+        // A part's pins: those docked under its card and those on its canvas.
         for item in self
             .board
             .items
             .values()
-            .filter(|i| i.part.as_deref() == Some(&place.key))
+            .filter(|i| owner(i) == Some(place.key.as_str()))
         {
-            if item.pin.is_some() {
+            if item.pin.is_some()
+                && !matches!(
+                    item.pin.as_ref().map(|p| &p.body),
+                    Some(PinBody::Line { .. })
+                )
+            {
                 lines.push(self.pin_text_in(item, &scene)?);
+            }
+        }
+        // “Same page”: the boards on the part's canvas, each in its group.
+        let canvases = Canvases::of(&self.docs);
+        if let Some(canvas) = self.canvases().into_iter().find(|c| c.part == place.key) {
+            for board in &canvas.boards {
+                lines.push(format!(
+                    "Board {} ({}) in group {}",
+                    board.name, board.key, board.group
+                ));
             }
         }
         for block in self
@@ -753,7 +940,8 @@ impl Plan {
         }
         let belongs = |key: &str| {
             key == place.key
-                || self.board.items.get(key).and_then(|i| i.part.as_deref()) == Some(&place.key)
+                || self.board.items.get(key).and_then(owner) == Some(place.key.as_str())
+                || canvases.boards.get(key) == Some(&place.key)
         };
         let name = |key: &str| {
             let shape = scene
@@ -789,12 +977,116 @@ impl Plan {
     }
     pub(crate) fn join(&self, args: JoinBoard, who: PlanAuthor) -> Result<String, Error> {
         self.check(Some(args.if_rev))?;
+        // “Same page”: states, steps and components of a part are tied as entries, not as board pins.
+        let elements = self.elements();
+        let entry = |at: &str| {
+            resolve(&elements, at).ok().filter(|e| {
+                matches!(
+                    e.body,
+                    ElementBody::Step { .. }
+                        | ElementBody::State { .. }
+                        | ElementBody::Component { .. }
+                )
+            })
+        };
+        match (entry(&args.from), entry(&args.to)) {
+            (Some(from), Some(to)) => return self.tie_entries(from, to, &args, &who),
+            (None, None) => {}
+            _ => return Err(invalid(super::canvas::KINDS)),
+        }
+        let canvases = Canvases::of(&self.docs);
+        let (from, a) = self.tie_end(&args.from, &canvases)?;
+        let (to, b) = self.tie_end(&args.to, &canvases)?;
+        if a != b {
+            return Err(self.across(&from, a.as_deref(), &to, b.as_deref()));
+        }
         let body = PinBody::Line {
-            from: self.board_place(&args.from)?.key.clone(),
-            to: self.board_place(&args.to)?.key.clone(),
+            from,
+            to,
             relation: args.relation,
         };
-        self.add_pin(body, args.says, who, (0, 0), None)
+        self.add_pin(body, args.says, who, (0, 0), None, (a, None))
+    }
+    /// An end of a tie between boards and its canvas: a card or pin on the board, or a board the app draws.
+    fn tie_end(&self, at: &str, canvases: &Canvases) -> Result<(String, Option<String>), Error> {
+        if let Some(item) = self.board.items.get(at) {
+            return Ok((item.key.clone(), item.scope.clone()));
+        }
+        if let Some(part) = canvases.boards.get(at) {
+            return Ok((at.to_owned(), Some(part.clone())));
+        }
+        let item = self.board_place(at)?;
+        Ok((item.key.clone(), item.scope.clone()))
+    }
+    /// “Same page”: the plain refusal of a tie between two canvases.
+    pub(super) fn across(&self, from: &str, a: Option<&str>, to: &str, b: Option<&str>) -> Error {
+        let canvas = |scope: Option<&str>| match scope {
+            None => "the project board".to_owned(),
+            Some(part) => format!(
+                "the canvas of {}",
+                self.element(part).map_or(part, |e| e.name.as_str())
+            ),
+        };
+        invalid(format!(
+            "A tie stays on one canvas: {from} is on {} and {to} is on {}.",
+            canvas(a),
+            canvas(b)
+        ))
+    }
+    /// “Same page”: the part a key belongs to: a part itself, an entry of a part, a board inside one, a pin at
+    /// one, or a point raised at one. None for the whole project's entries.
+    pub(super) fn part_of(&self, key: &str, canvases: &Canvases) -> Option<String> {
+        if canvases.parts.contains(key) {
+            return Some(key.to_owned());
+        }
+        canvases
+            .part_of(key)
+            .or_else(|| self.board.items.get(key).and_then(owner_string))
+            .or_else(|| self.point_part(key))
+            .cloned()
+    }
+    /// The part of a challenge point by its board key (`challenge/<uuid>`).
+    fn point_part(&self, key: &str) -> Option<&String> {
+        let id = key.strip_prefix("challenge/")?;
+        self.challenges
+            .points()
+            .find(|p| p.id.uuid().to_string() == id)
+            .map(|p| &p.part)
+    }
+    /// A group's name on an item the service writes itself.
+    pub(super) fn check_group(&self, i: &BoardItem) -> Result<(), Error> {
+        self.check_canvas_fields(i, &Canvases::default())
+    }
+    /// “Same page”: a group stands on a part's canvas and is one line; a title is a decision, an assumption, a
+    /// point or a note.
+    fn check_canvas_fields(&self, i: &BoardItem, canvases: &Canvases) -> Result<(), Error> {
+        if let Some(group) = &i.group {
+            if i.scope.is_none() {
+                return Err(invalid("A group stands on a part's canvas."));
+            }
+            if nonblank("group", group)?.contains(['\n', '\r']) || group.trim() != group {
+                return Err(invalid("A group's name is one line."));
+            }
+        }
+        if i.title == Some(false) {
+            return Err(invalid("A title is marked with true or left out."));
+        }
+        if i.title == Some(true) {
+            let entry = match &i.pin {
+                Some(pin) => matches!(pin.body, PinBody::Note { .. }),
+                None => {
+                    self.point_part(&i.key).is_some()
+                        || (canvases.entry(&i.key)
+                            && self.element(&i.key).is_ok_and(|e| title_kind(&e.body)))
+                }
+            };
+            if !entry {
+                return Err(invalid(
+                    "Only a decision, an assumption, a point or a note stands as a title.",
+                ));
+            }
+        }
+        Ok(())
     }
     /// Take a pin or a note off the board with its file and its place.
     pub(super) fn remove_pin(&self, key: &str, who: &PlanAuthor) -> Result<WriteReceipt, Error> {
@@ -815,8 +1107,40 @@ impl Plan {
     pub(crate) fn pin_at(&self, args: PinAt, who: PlanAuthor) -> Result<String, Error> {
         self.check(Some(args.if_rev))?;
         nonblank("sentence", &args.says)?;
-        let at = self.board_place(&args.at)?;
-        let (x, y) = self.board.beside(at)?;
+        // “Same page”: a pin at a board inside a part docks under that board; a pin at a part with a group
+        // stands on the part's canvas in that group.
+        let canvases = Canvases::of(&self.docs);
+        let inside = canvases.boards.get(&args.at).cloned().or_else(|| {
+            self.board
+                .items
+                .get(&args.at)
+                .filter(|i| i.pin.is_some())
+                .and_then(|i| i.scope.clone())
+        });
+        let place = match (inside, &args.group) {
+            (Some(_), Some(_)) => {
+                return Err(invalid(
+                    "A pin docked under a board stands in that board's group: leave out --in.",
+                ));
+            }
+            (Some(scope), None) => Some((Some(args.at.clone()), scope)),
+            (None, Some(_)) => {
+                let at = self.board_place(&args.at)?;
+                if !canvases.parts.contains(&at.key) {
+                    return Err(invalid("A group stands on a part's canvas."));
+                }
+                Some((None, at.key.clone()))
+            }
+            (None, None) => None,
+        };
+        let at = match &place {
+            Some(_) => None,
+            None => Some(self.board_place(&args.at)?),
+        };
+        let (x, y) = match at {
+            Some(at) => self.board.beside(at)?,
+            None => (0, 0),
+        };
         let body = if let Some(file) = args.file {
             let src = Path::new(&file);
             let ext = src
@@ -844,16 +1168,18 @@ impl Plan {
                 file: None,
             }
         };
-        let part = if at.key.starts_with("part/") {
-            Some(at.key.clone())
-        } else {
-            at.part.clone()
+        let (part, scope) = match (place, at) {
+            (Some((holder, scope)), _) => (holder, Some(scope)),
+            (None, Some(at)) if at.key.starts_with("part/") => (Some(at.key.clone()), None),
+            (None, Some(at)) => (at.part.clone(), None),
+            (None, None) => (None, None),
         };
         let picture = match &body {
             PinBody::Picture { file } => Some(file.clone()),
             _ => None,
         };
-        let key = self.add_pin(body, args.says, who, (x, y), part)?;
+        let group = args.group.filter(|_| scope.is_some() && part.is_none());
+        let key = self.add_pin(body, args.says, who, (x, y), part, (scope, group))?;
         if let Some(file) = picture {
             load_asset(&self.root, self.draft_root.as_deref(), &file)?;
         }
@@ -866,6 +1192,7 @@ impl Plan {
         who: PlanAuthor,
         (x, y): (i32, i32),
         part: Option<String>,
+        (scope, group): (Option<String>, Option<String>),
     ) -> Result<String, Error> {
         let key = format!("pin/{}", BoardId::mint().uuid());
         let actor = record::actor(&who).to_owned();
@@ -880,6 +1207,9 @@ impl Plan {
                 y,
                 part,
                 by_person: None,
+                scope,
+                group,
+                title: None,
                 pin: Some(BoardPin {
                     author: Some(who),
                     placed_by_person: None,
@@ -970,15 +1300,7 @@ impl Plan {
             .map(|b| &b.element)
             .filter(|e| !removed.contains(&e.key))
         {
-            let owner = match &e.body {
-                ElementBody::Step { part }
-                | ElementBody::State { part }
-                | ElementBody::Package { part, .. } => Some(part),
-                ElementBody::Look { at, .. } | ElementBody::Decision { at } => at.as_ref(),
-                ElementBody::Question { at, .. } => Some(at),
-                _ => None,
-            };
-            if owner.is_some_and(|k| removed.contains(k)) {
+            if challenge::parent(&e.body).is_some_and(|k| removed.contains(k)) {
                 return Err(conflict());
             }
         }
@@ -1107,6 +1429,7 @@ impl Plan {
             .map(|b| (b.element.key.as_str(), &b.element))
             .collect();
         let element = |key: &str| elements.get(key).copied().ok_or_else(|| missing(key));
+        let canvases = Canvases::of(&self.docs);
         let mut rows = vec![];
         let describe = |i: &BoardItem, verb| {
             let kind_noun = match i.pin.as_ref() {
@@ -1155,7 +1478,19 @@ impl Plan {
         };
         let mut next = self.board.clone();
         for key in remove {
-            pin_file(&key)?;
+            // “Same page”: a title or a place inside a part leaves the board like a pin; a card stays.
+            match self.board.items.get(&key) {
+                Some(item) if item.pin.is_none() => {
+                    if item.title != Some(true) && item.scope.is_none() {
+                        return Err(invalid(
+                            "Only a pin, a title or a place inside a part leaves the board.",
+                        ));
+                    }
+                }
+                _ => {
+                    pin_file(&key)?;
+                }
+            }
             if let Some(old) = next.items.remove(&key) {
                 rows.push(describe(&old, "removed"));
             }
@@ -1178,7 +1513,7 @@ impl Plan {
         for child in next
             .items
             .values_mut()
-            .filter(|i| !explicit.contains(&i.key))
+            .filter(|i| !explicit.contains(&i.key) && i.scope.is_none())
         {
             if let Some((dx, dy)) = child.part.as_ref().and_then(|part| moves.get(part)) {
                 (child.x, child.y) = position(i64::from(child.x) + dx, i64::from(child.y) + dy)
@@ -1233,14 +1568,27 @@ impl Plan {
                         return Err(invalid("A shape's words are at most 2000 characters."));
                     }
                 }
-            } else if !matches!(
-                element(&i.key)?.body,
-                ElementBody::Purpose | ElementBody::Part
-            ) || i.part.is_some()
+            } else if i.part.is_some() {
+                return Err(invalid("Only a part or purpose has a board card."));
+            } else if let Some(scope) = &i.scope {
+                if canvases.part_of(&i.key) != Some(scope) && self.point_part(&i.key) != Some(scope)
+                {
+                    return Err(invalid(format!(
+                        "Only a board or an entry of {} stands on its canvas.",
+                        element(scope)?.name
+                    )));
+                }
+            } else if i.title != Some(true)
+                && !matches!(
+                    element(&i.key)?.body,
+                    ElementBody::Purpose | ElementBody::Part
+                )
             {
                 return Err(invalid("Only a part or purpose has a board card."));
             }
+            self.check_canvas_fields(&i, &canvases)?;
             if let Some(part) = &i.part
+                && i.scope.is_none()
                 && element(part)?.body != ElementBody::Part
             {
                 return Err(invalid("Attach a pin to a part."));
@@ -1250,8 +1598,14 @@ impl Plan {
                 let verb = match old {
                     None => "added",
                     Some(old)
-                        if (old.x, old.y, &old.part, old.by_person)
-                            != (i.x, i.y, &i.part, i.by_person) =>
+                        if (
+                            old.x,
+                            old.y,
+                            &old.part,
+                            old.by_person,
+                            &old.scope,
+                            &old.group,
+                        ) != (i.x, i.y, &i.part, i.by_person, &i.scope, &i.group) =>
                     {
                         "moved"
                     }
@@ -1261,26 +1615,55 @@ impl Plan {
             }
             next.items.insert(i.key.clone(), i);
         }
-        let ends: BTreeSet<_> = next
+        // A scoped pin docks under a board of its own part: one the app draws, or another of its pins.
+        for key in &explicit {
+            let Some(i) = next.items.get(key) else {
+                continue;
+            };
+            if let (Some(scope), Some(holder)) = (&i.scope, &i.part)
+                && canvases.boards.get(holder) != Some(scope)
+                && next.items.get(holder).and_then(|h| h.scope.as_ref()) != Some(scope)
+            {
+                return Err(invalid(format!(
+                    "Dock a pin under a board of {}.",
+                    element(scope)?.name
+                )));
+            }
+        }
+        // An end of a connection is a thing on a canvas: a card, a pin, or a board the app draws inside a part.
+        let ends: BTreeMap<String, Option<String>> = next
             .items
             .values()
             .filter(|i| !matches!(i.pin.as_ref().map(|p| &p.body), Some(PinBody::Line { .. })))
-            .map(|i| i.key.clone())
+            .map(|i| (i.key.clone(), i.scope.clone()))
+            .chain(
+                canvases
+                    .boards
+                    .iter()
+                    .map(|(k, part)| (k.clone(), Some(part.clone()))),
+            )
             .collect();
         for key in &explicit {
-            if let Some(PinBody::Line { from, to, .. }) = next
-                .items
-                .get(key)
-                .and_then(|i| i.pin.as_ref())
-                .map(|p| &p.body)
-                && (!ends.contains(from) || !ends.contains(to) || from == to)
-            {
-                return Err(invalid(
-                    "A connection needs two different things on the board.",
-                ));
+            let Some(item) = next.items.get(key) else {
+                continue;
+            };
+            if let Some(PinBody::Line { from, to, .. }) = item.pin.as_ref().map(|p| &p.body) {
+                let (Some(a), Some(b)) = (ends.get(from), ends.get(to)) else {
+                    return Err(invalid(
+                        "A connection needs two different things on the board.",
+                    ));
+                };
+                if from == to {
+                    return Err(invalid(
+                        "A connection needs two different things on the board.",
+                    ));
+                }
+                if a != b || *a != item.scope {
+                    return Err(self.across(from, a.as_deref(), to, b.as_deref()));
+                }
             }
         }
-        next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains(from)||!ends.contains(to)||from==to));
+        next.items.retain(|_,i|!matches!(i.pin.as_ref().map(|p|&p.body),Some(PinBody::Line{from,to,..}) if !ends.contains_key(from)||!ends.contains_key(to)||from==to));
         Ok((next, rows))
     }
 }
@@ -1412,6 +1795,9 @@ mod tests {
                 y,
                 part: None,
                 by_person: None,
+                scope: None,
+                group: None,
+                title: None,
                 pin: None,
             };
             board.card_sizes.insert(key.clone(), (w, h));
@@ -1452,6 +1838,208 @@ mod tests {
             10_000_009
         );
     }
+    /// “Same page”: a part with two steps and two states, its card on the board.
+    fn clock(root: &Path) {
+        let dir = root.join(DIR);
+        fs::write(dir.join("parts.md"), "# Parts\n\n## Clock\nKey: part/clock\n\nClock.\n\n## Alarm\nKey: part/alarm\n\nAlarm.\n").unwrap();
+        fs::create_dir_all(dir.join("flow")).unwrap();
+        fs::create_dir_all(dir.join("states")).unwrap();
+        fs::write(dir.join("flow/clock.md"), "# Flow\n\n## Wind\nKey: flow/clock/wind\n\nWind it.\n\n## Read\nKey: flow/clock/read\n\nRead it.\n").unwrap();
+        fs::write(dir.join("states/clock.md"), "# States\n\n## Still\nKey: states/clock/still\n\nStill.\n\n## Ticking\nKey: states/clock/ticking\n\nTicking.\n").unwrap();
+        fs::create_dir_all(dir.join("board/pins")).unwrap();
+        fs::write(
+            dir.join("board/places.jsonl"),
+            "{\"key\":\"part/clock\",\"x\":0,\"y\":0}\n",
+        )
+        .unwrap();
+    }
+    fn item(key: &str, scope: Option<&str>) -> BoardItem {
+        BoardItem {
+            key: key.into(),
+            x: 0,
+            y: 0,
+            part: None,
+            by_person: None,
+            scope: scope.map(str::to_owned),
+            group: None,
+            title: None,
+            pin: None,
+        }
+    }
+    fn note(key: &str, scope: Option<&str>, part: Option<&str>) -> BoardItem {
+        BoardItem {
+            part: part.map(str::to_owned),
+            pin: Some(BoardPin {
+                author: None,
+                placed_by_person: None,
+                says: "Wind it daily.".into(),
+                agent: None,
+                body: PinBody::Note {
+                    words: "Wind it daily.".into(),
+                    file: None,
+                },
+            }),
+            ..item(key, scope)
+        }
+    }
+
+    #[test]
+    fn a_scoped_item_keeps_its_scope_group_and_title_and_takes_no_room_on_the_project_board() {
+        let root = crate::plan::review_tests::Folder::new();
+        clock(&root.0);
+        let plan = Plan::load(&root.0).unwrap();
+        // A docked pin inside the clock's canvas, under the flow the app draws, in a group, and a title.
+        let mut docked = note("pin/inside", Some("part/clock"), Some("flow/clock"));
+        docked.group = Some("Errors".into());
+        let mut titled = note("pin/title", Some("part/clock"), None);
+        titled.title = Some(true);
+        let mut moved = item("flow/clock", Some("part/clock"));
+        (moved.x, moved.y, moved.by_person, moved.group) =
+            (900, 40, Some(true), Some("Steps".into()));
+        plan.edit_board_plan(None, vec![docked, titled, moved], vec![], vec![], &[])
+            .unwrap();
+        let places = fs::read_to_string(root.0.join(DIR).join("board/places.jsonl")).unwrap();
+        assert!(places.contains(r#"{"key":"flow/clock","x":900,"y":40,"by_person":true,"scope":"part/clock","group":"Steps"}"#), "{places}");
+        assert!(places.contains(r#"{"key":"pin/inside","x":0,"y":0,"part":"flow/clock","scope":"part/clock","group":"Errors"}"#), "{places}");
+        assert!(
+            places.contains(r#"{"key":"pin/title","x":0,"y":0,"scope":"part/clock","title":true}"#),
+            "{places}"
+        );
+        let plan = Plan::load(&root.0).unwrap();
+        let saved = &plan.board.items["pin/inside"];
+        assert_eq!(
+            (
+                saved.scope.as_deref(),
+                saved.group.as_deref(),
+                saved.part.as_deref()
+            ),
+            (Some("part/clock"), Some("Errors"), Some("flow/clock"))
+        );
+        assert_eq!(plan.board.items["pin/title"].title, Some(true));
+        // The clock's card is as high as without the pin inside its canvas: scoped docks take no room above.
+        assert_eq!(plan.board.card_sizes["part/clock"], (254, 40 + 22 + 22));
+        // A new part is placed on the project board without regard to anything inside a canvas at (0, 0).
+        assert_eq!(plan.board.size(&plan.board.items["pin/title"]), (0, 0));
+        let flow = &plan.board.items["flow/clock"];
+        assert_eq!((flow.x, flow.y), (900, 40));
+    }
+
+    #[test]
+    fn a_board_the_app_draws_keeps_the_persons_place_while_its_entries_exist() {
+        let root = crate::plan::review_tests::Folder::new();
+        clock(&root.0);
+        let plan = Plan::load(&root.0).unwrap();
+        let mut moved = item("states/clock", Some("part/clock"));
+        (moved.x, moved.by_person) = (580, Some(true));
+        plan.edit_board_plan(None, vec![moved], vec![], vec![], &[])
+            .unwrap();
+        // Another write elsewhere keeps the place: the service knows the key.
+        let plan = Plan::load(&root.0).unwrap();
+        plan.apply(&PlanEdit::Write {
+            element: PlanElement {
+                author: None,
+                key: "part/bell".into(),
+                name: "Bell".into(),
+                text: "Rings.".into(),
+                body: ElementBody::Part,
+                pictures: vec![],
+            },
+            after: None,
+        })
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        assert_eq!(plan.board.items["states/clock"].x, 580);
+        // The new part's card takes the third slot (the clock and the alarm have the first two): the board
+        // inside the clock's canvas at (580, 0) is no obstacle on the project board.
+        let bell = &plan.board.items["part/bell"];
+        assert_eq!((bell.x, bell.y, bell.scope.as_deref()), (580, 0, None));
+        // Without states the board is gone, and its place with it.
+        plan.apply(&PlanEdit::Remove {
+            at: "states/clock/still".into(),
+        })
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        plan.apply(&PlanEdit::Remove {
+            at: "states/clock/ticking".into(),
+        })
+        .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        assert!(!plan.board.items.contains_key("states/clock"));
+    }
+
+    #[test]
+    fn a_tie_joins_two_boards_of_one_part_and_a_tie_across_canvases_is_refused() {
+        let root = crate::plan::review_tests::Folder::new();
+        clock(&root.0);
+        let plan = Plan::load(&root.0).unwrap();
+        let agent = PlanAuthor::Agent {
+            agent: "codex".into(),
+        };
+        let key = plan
+            .join(
+                JoinBoard {
+                    from: "flow/clock".into(),
+                    to: "states/clock".into(),
+                    relation: ConnectionKind::Joins,
+                    says: "moves".into(),
+                    if_rev: plan.rev,
+                },
+                agent.clone(),
+            )
+            .unwrap();
+        let plan = Plan::load(&root.0).unwrap();
+        let tie = &plan.board.items[&key];
+        assert_eq!(tie.scope.as_deref(), Some("part/clock"));
+        assert!(
+            matches!(&tie.pin.as_ref().unwrap().body, PinBody::Line { from, to, .. } if from == "flow/clock" && to == "states/clock")
+        );
+        let refused = plan
+            .join(
+                JoinBoard {
+                    from: "flow/clock".into(),
+                    to: "part/alarm".into(),
+                    relation: ConnectionKind::Joins,
+                    says: "rings".into(),
+                    if_rev: plan.rev,
+                },
+                agent,
+            )
+            .unwrap_err();
+        assert_eq!(
+            refused.message,
+            "A tie stays on one canvas: flow/clock is on the canvas of Clock and part/alarm is on the project board."
+        );
+    }
+
+    #[test]
+    fn the_canvas_fields_are_refused_where_they_mean_nothing() {
+        let root = crate::plan::review_tests::Folder::new();
+        clock(&root.0);
+        let plan = Plan::load(&root.0).unwrap();
+        let refused = |put: BoardItem| {
+            plan.edit_board_plan(None, vec![put], vec![], vec![], &[])
+                .unwrap_err()
+                .message
+        };
+        let mut grouped = note("pin/a", None, None);
+        grouped.group = Some("Errors".into());
+        assert_eq!(refused(grouped), "A group stands on a part's canvas.");
+        let mut card = item("part/clock", None);
+        card.title = Some(true);
+        assert_eq!(
+            refused(card),
+            "Only a decision, an assumption, a point or a note stands as a title."
+        );
+        assert_eq!(
+            refused(item("states/clock", Some("part/alarm"))),
+            "Only a board or an entry of Alarm stands on its canvas."
+        );
+        assert_eq!(
+            refused(note("pin/b", Some("part/alarm"), Some("flow/clock"))),
+            "Dock a pin under a board of Alarm."
+        );
+    }
+
     #[test]
     fn only_the_persons_drag_frees_an_entry_from_its_part() {
         let root = crate::plan::review_tests::Folder::new();

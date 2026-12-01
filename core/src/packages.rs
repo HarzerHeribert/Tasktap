@@ -313,7 +313,8 @@ fn launch(
     let parent = items.iter().find(|i| i.element.key == *part);
     let related = items.iter().filter(|i| {
         matches!(
-            &i.element.body, ElementBody::Step { part: p } | ElementBody::State { part: p }
+            &i.element.body, ElementBody::Step { part: p, .. } | ElementBody::State { part: p, .. }
+            | ElementBody::Component { part: p, .. } | ElementBody::Proof { part: p, .. }
             | ElementBody::Look { at: Some(p), .. } if p == part
         )
     });

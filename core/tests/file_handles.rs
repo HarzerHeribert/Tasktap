@@ -239,7 +239,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
         rev = ok::<call::BoardWrite>(
             &mut reader,
             &EditBoard {
-                project_id: id,
+                project_id: Some(id),
                 if_rev: rev,
                 put: vec![item.clone()],
                 remove: vec![],
@@ -416,7 +416,7 @@ fn optional_watches_yield_to_reads_and_the_service_recovers_after_emfile() {
     ok::<call::BoardWrite>(
         &mut c,
         &EditBoard {
-            project_id: id,
+            project_id: Some(id),
             if_rev: page.rev,
             put: vec![item.clone()],
             remove: vec![],

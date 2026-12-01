@@ -26,6 +26,8 @@ pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str
         place: place.into(),
         decision: false,
         replaces: None,
+        session: None,
+        terminal: None,
     }
 }
 
@@ -69,6 +71,8 @@ fn read_line(name: &str, raw: &str) -> Result<ProjectRecord, Error> {
                 blocks: None,
                 decision: false,
                 replaces: None,
+                session: None,
+                terminal: None,
             })
         }
     }
@@ -81,6 +85,10 @@ fn tool(body: &ElementBody) -> &'static str {
         ElementBody::Part => "Part",
         ElementBody::Step { .. } => "Flow",
         ElementBody::State { .. } => "States",
+        ElementBody::Component { .. } => "Architecture",
+        ElementBody::Proof { .. } => "Proof",
+        ElementBody::Assumption { .. } => "Assumption",
+        ElementBody::Group { .. } => "Group",
         ElementBody::Look { .. } => "Look",
         ElementBody::Decision { .. } => "Decision",
         ElementBody::Question { .. } => "Question",
@@ -175,8 +183,18 @@ impl Plan {
         writes: &mut Vec<files::Replacement>,
         row: ProjectRecord,
     ) -> Result<(), Error> {
+        let row = self.stamped(row);
         writes.push(observe::receipt(self, writes, row, &self.root)?);
         Ok(())
+    }
+    /// “Same page”: a line written for a Tasktap session names the session and its terminal.
+    fn stamped(&self, mut row: ProjectRecord) -> ProjectRecord {
+        if let Some(w) = self.writer
+            && row.session.is_none()
+        {
+            (row.session, row.terminal) = (Some(w.session), Some(w.terminal));
+        }
+        row
     }
 
     pub(super) fn add_record(
@@ -196,7 +214,7 @@ impl Plan {
                         .all(|w| !w.path.starts_with(self.root.join(DIR)))
                 })
                 .unwrap_or(&self.root);
-            let mut rows = rows.into_iter();
+            let mut rows = rows.into_iter().map(|row| self.stamped(row));
             if let Some(row) = rows.next() {
                 writes.push(observe::receipt(self, writes, row, root)?);
             }
@@ -399,12 +417,25 @@ pub(super) fn version(root: &Path, draft: Option<&Path>) -> Result<Option<String
 
 /// The portable receipts include outside writers whose process never used this
 /// device's socket. The device remembers acknowledgements separately.
-pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<String>>, Error> {
+pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Error> {
     let mut latest = BTreeMap::new();
     for name in files::listed(root, "record", "jsonl")? {
         let row = read_line(&name, &files::document(root, &name)?.ok_or_else(conflict)?)?;
+        let mut content = std::collections::BTreeSet::new();
         for b in row.blocks.iter().flatten() {
-            latest.insert(b.at.clone(), (row.who != "you").then(|| row.id.clone()));
+            if b.file != "board/places.jsonl" {
+                content.insert(b.at.as_str());
+            }
+        }
+        for b in row.blocks.iter().flatten() {
+            latest.insert(
+                b.at.clone(),
+                (row.who != "you").then(|| Latest {
+                    record: row.id.clone(),
+                    session: row.session,
+                    content: content.contains(b.at.as_str()),
+                }),
+            );
         }
     }
     Ok(latest)

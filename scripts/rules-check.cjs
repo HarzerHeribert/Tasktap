@@ -22,8 +22,7 @@ const texts = (locator) => locator.evaluateAll((els) => els.map((el) => {
 }));
 
 /** The Rules view opened from the tab row of a project of eight rules and four assumptions. */
-async function openRules(browser, url, width = 1280) {
-  const scene = rulesScene();
+async function openRules(browser, url, width = 1280, scene = rulesScene()) {
   const page = await open(browser, { label: 'workspace', records: scene.records, url, projectFixture: scene.fixtureCall,
     query: '?project=' + scene.id + '&tab=project', fixed: new Date(now), dpr: 1, viewport: { width, height: 800 } });
   page.setDefaultTimeout(8000);
@@ -141,6 +140,8 @@ async function checkRules(browser, url) {
     assert.equal(await text(undo), 'Undo Claude Code’s change ' + (await undo.locator('kbd').textContent()).trim());
     const was = row(RULES.proof).locator('.foretold-was');
     await was.waitFor({ state: 'attached' });
+    // The key appears where Add to my message stood, under the pointer that pressed it: the pointer leaves it first.
+    await page.mouse.move(2, 2);
     const height = (await row(RULES.proof).boundingBox()).height;
     assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'hidden');
     await undo.hover();
@@ -287,6 +288,91 @@ async function checkNarrow(browser, url) {
   } finally { await page.context().close(); }
 }
 
+/** The rules project whose answers the check holds back: `hold` keeps the record's answers until `release`, `phase` A
+ *  answers Claude Code's change to the bundle's rule with a change that kept its sentence, and `wake` delivers the next
+ *  revision of the plan, so the window reads the rule's newest write again. */
+function lateScene() {
+  const scene = rulesScene(), base = scene.fixtureCall;
+  const ctl = { hold: false, held: [], phase: 'B', wake: undefined, release() { this.hold = false; for (const go of this.held.splice(0)) go(); } };
+  const kept = '## Bundle edge\nKey: decided/bundle-edge\nBy: claude\nAt: part/timer\nBecause: proof/timer/old-bundle\n\nThe notarised bundle stays under 9 MB.\n';
+  scene.fixtureCall = (name, args = {}) => {
+    if (name === 'plan.read' && args.since != null && !args.cursor)
+      return new Promise((done) => { ctl.wake = () => done({ ...scene.plan, rev: args.since + 1, record_version: String(args.since + 1) }); });
+    if (name === 'plan.record') {
+      const answer = () => {
+        const r = base(name, args);
+        return { ...r, lines: r.lines.map((l) => (l.id === 'record-bundle' && ctl.phase === 'A' ? { ...l, blocks: [{ ...l.blocks[0], previous: kept }] } : l)) };
+      };
+      return ctl.hold ? new Promise((done) => ctl.held.push(() => done(answer()))) : answer();
+    }
+    return base(name, args);
+  };
+  return { scene, ctl };
+}
+
+/** “Keys that say their outcome”: the preview is what the key with the pointer or the keyboard would change, whenever
+ *  the page draws it. Under load the rule's newest write is read after the pointer already rests where the undo key
+ *  appears, and the earlier sentence is drawn a render after the key; and an agent's next write can draw the earlier
+ *  sentence while the pointer or the keyboard is already on the key. Each time the earlier sentence stands in place
+ *  without the pointer moving, and goes when the pointer or the keyboard leaves. */
+async function checkLateEarlier(browser, url) {
+  const visible = (was) => async () => (await was.count()) === 1 && (await was.evaluate((e) => getComputedStyle(e).visibility)) === 'visible';
+  {
+    const { scene, ctl } = lateScene();
+    const { page } = await openRules(browser, url, 1280, scene);
+    try {
+      const view = page.getByRole('region', { name: 'Rules', exact: true }), row = view.locator('.rule-row[data-key="' + scene.RULES.proof + '"]');
+      await view.locator('.rule-row[data-key="' + scene.RULES.line + '"] .ground-link', { hasText: 'Codex decided' }).waitFor();
+      ctl.hold = true;
+      await row.locator('.rule-select').click();
+      const add = row.getByRole('button', { name: 'Add to my message' }), at = await add.boundingBox();
+      await add.click();
+      await waitFor(() => ctl.held.length > 0, 'the rule\'s newest write being read');
+      assert.equal(await row.locator('.rule-take-back').count(), 0, 'the undo key stood before its write was read');
+      ctl.release();
+      const undo = row.locator('.rule-take-back');
+      await undo.waitFor();
+      const key = await undo.boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+      assert.ok(x >= key.x && x <= key.x + key.width && y >= key.y && y <= key.y + key.height, 'the undo key did not appear under the resting pointer');
+      const was = row.locator('.foretold-was');
+      await waitFor(visible(was), 'the earlier sentence standing in place while the pointer rests on the undo key that appeared under it');
+      assert.equal(await row.getAttribute('data-outcome'), 'returns');
+      await page.mouse.move(2, 2);
+      assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'hidden', 'the earlier sentence stays after the pointer left');
+      assert.equal(await row.getAttribute('data-outcome'), null);
+      assert.deepEqual(page.errors, []);
+    } finally { await page.context().close(); }
+  }
+  for (const by of ['pointer', 'keyboard']) {
+    const { scene, ctl } = lateScene();
+    ctl.phase = 'A';
+    const { page } = await openRules(browser, url, 1280, scene);
+    try {
+      const view = page.getByRole('region', { name: 'Rules', exact: true }), row = view.locator('.rule-row[data-key="' + scene.RULES.proof + '"]');
+      await row.locator('.rule-select').click();
+      const undo = row.locator('.rule-take-back');
+      await undo.waitFor();
+      assert.equal(await text(undo), 'Undo Claude Code’s change ' + (await undo.locator('kbd').textContent()).trim());
+      assert.equal(await row.locator('.foretold').count(), 0, 'a change that kept the sentence has an earlier sentence');
+      if (by === 'pointer') await undo.hover();
+      else await undo.focus();
+      assert.equal(await row.getAttribute('data-outcome'), 'returns');
+      // Claude Code's newest write, read again after the next revision, changed the sentence: it is drawn now.
+      ctl.phase = 'B';
+      await waitFor(() => !!ctl.wake, 'the window waiting for the next revision');
+      ctl.wake();
+      const was = row.locator('.foretold-was');
+      await was.waitFor({ state: 'attached' });
+      assert.equal(await text(was), 'The notarised bundle stays under 10 MB.');
+      await waitFor(visible(was), 'the earlier sentence drawn while the ' + by + ' is on the undo key standing in place');
+      if (by === 'pointer') await page.mouse.move(2, 2);
+      else await undo.blur();
+      assert.equal(await was.evaluate((e) => getComputedStyle(e).visibility), 'hidden', 'the earlier sentence stays after the ' + by + ' left');
+      assert.deepEqual(page.errors, []);
+    } finally { await page.context().close(); }
+  }
+}
+
 (async () => {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   try {
@@ -295,6 +381,7 @@ async function checkNarrow(browser, url) {
       await checkRules(browser, server.url);
       await checkRecord(browser, server.url);
       await checkNarrow(browser, server.url);
+      await checkLateEarlier(browser, server.url);
     } finally { await browser.close(); }
     console.log(engine.name() + ' passed the Rules view and the Record grouped by run.');
   } finally { await server.close(); }

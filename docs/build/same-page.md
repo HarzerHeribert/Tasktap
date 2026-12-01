@@ -119,6 +119,77 @@ Exactly, after `tasktap: ` on stderr:
 - On Windows `open-beside` is Ctrl+Shift+Y; `settings-rows-check` used Ctrl+Shift+Y as a free key a person records and now uses Ctrl+Shift+H.
 - `boardOf` is defined in `board-scope.ts` and exported by `plan-reader.ts`, because `tool-arrivals.ts` has a unit test that runs without a page.
 
+## Readable at every zoom
+
+Branch `build/same-page-look` (from `build/same-page`). The owner looked at the joined round in Tasktap Review: "zooming
+out almost transforms into senselessness"; "muted text on this background is horrendous and not easy to read. The
+Graphics are in ugly boxes not easy to read or understand and are outright kinda ugly. Also they are tiny even though
+the canvas is big enough to show them in high detail." His plan (`tapped-review`, eleven parts with screenshots and
+drawings placed by agents) was photographed before anything changed and after, by `scripts/same-page-look.cjs`, which
+serves a copy of the plan from the Review build's service on a throwaway data folder: `output/same-page/look/before/`
+and `output/same-page/look/after/`: each part as it opens, at 100 %, at 50 % and at 20 %, and the project board at
+100 %, 50 % and 20 %, in Chromium and WebKit at device scale 2, 1440 by 900; after also an entry opened from a badge, the
+project board at 30 %, and its List, Rules and Record.
+
+### Faults, causes and repairs
+
+| Fault | Cause | Repair |
+|---|---|---|
+| A screenshot showed tiny inside a rounded box that cut it. | Every mock was a fixed 300 × 190 frame on a raised fill with a border and a 10 px radius; the picture was letterboxed inside it (a 1800 px screenshot at a sixth of its pixels), and what reached the frame's edge was cut by its hidden overflow. A phone's long page showed a sliver. | A mock is its picture (`MockFace` in `part-canvas.tsx`): its own size at its own density, up to 960 × 960 with its proportions, one hairline (`box-shadow`, no border, so nothing of the picture is covered), radius 6, no padding, no inner scroll. The density comes from the file (a PNG's `pHYs`, a JPEG's JFIF density, `@2x` in the name; `densityOf` in `picture.tsx`), an SVG's size from its width and height or its view box. A double-click frames a mock to fill the room. |
+| The board's sentence was a quiet grey line far wider than its picture, with a dot before it. | The name used the secondary tone at 12 px on one line (`white-space: nowrap`), so a sentence of 150 characters made its board 1100 px wide over a 300 px picture. A picture shown on a part had no writer the board could find, and the writer's mark drew the unknown writer's dot. | The name stands over its board in the bright tone (`--f-label`), at most two lines as wide as the board, broken between words (never inside one), ending in "…" after a whole word. A picture's writer is the writer of the entry it is shown on; nobody known, no mark. |
+| Diagrams, flows and proofs stood in boxes inside boxes. | Every board kind had the same raised, bordered, padded frame round its own boxes. | A drawing stands on the ground as itself; a proof is its sentence over its command and Run between hairlines. A selected board wears a violet outline 8 px out. |
+| Text under 12 px at 100 %. | Diagram words and group names used the fine-print role (11 px); the text file's name and the badges' numbers the figure role (11 px); the group label's 13 px was overridden to 11 px by `.project-page h2`, and the proof's command's 12 px to 11 px by `.project-page code` (same specificity, loaded later). | Diagram words and group names use the small role (12 px) in the drawing and in its measurement (`ROLES` in `diagram.tsx`); the file name the code role (12 px); the badge 12 px; the group label and the command win with `.board-plane` before their selectors. |
+| A part opened at 83 % or 88 %. | A part opened fitted when fitting stayed above 80 % (`OPEN_ZOOM`). | A part opens at 100 % on its caption and first group, never shrunk; F still fits everything. The row width is the room at 100 %, never under 960 px, so a row of large boards wraps. |
+| Zooming out made everything tiny and then senseless. | Every word on a canvas scaled with the plane: at 50 % names were 6.5 px, at 20 % 2.6 px; the words of connections scaled too ("captions are paper"). | Three levels of detail (below). Below 100 % names, group labels, the caption, badges and the words of connections hold their size on the screen (`--hold`, 1 / zoom); a level changes only what shows, never a place. |
+| A badge read as two tiny stacked numbers. | `.project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}` reached the badges through their `span` row; a long caption squeezed the row in its flex line to its minimum, which `anywhere` made one digit wide: "16" stood as "1" over "6". | The badge row and each badge never shrink and never wrap; a badge is its glyph and its number side by side at 12 px, one per kind; its name says what it counts ("16 decisions on Core"). |
+| Muted text on the dotted ground. | Names, sentences and a rule without a ground used `--fg2` or `--fg3`; counts and secondary words were 11 px in `--fg3`. | Everything a person reads is `--fg` (17.7 : 1 on the ground `#0a0a0b`); counts and secondary words are `--fg2` (8.0 : 1) at 12 px or more; `--fg3` (4.8 : 1) is left for nothing that must be read. Applied to the canvas, the cards, the strip, the Rules view (counts, column heads, a rule without a ground, a code ground), the Record (times, day headings) and the opened entry (its detail and ground). |
+| On the project board below 100 % card names shrank and, held, broke inside words ("Challe / nges") or were cut by their card. | Names scaled with the board; held inside the card's width they broke anywhere and the card's hidden overflow cut them. | A copy of the name in the card's flow (`.glance-room`, never shown) keeps the card's layout still at every zoom; the name stands over it, held, wraps only between words and may reach past its card into free ground; where it would reach another card, another name or a connection's words it steps back at that zoom (`data-crowded`). Below near a part's card is its name; pictures, counts and the small text of other cards and docked rows step back. |
+| The Record named a moved picture by its file path. | The service writes a board inside a part with its key when no element has that key (`picture/.tasktap/project/scratch/…/core-what-talks.svg`). | The Record names a board inside a part as its canvas names it, in quotes (`actionText` in `project-record.tsx`), for the lines already written too. |
+
+### Caps and thresholds
+
+- **Mock cap 960 × 960.** 960 px is the widest picture that leaves an opened entry (340 px) room beside it at 100 % in
+  a window 1440 px wide. His screenshots of the app are 1800 px wide, taken at double density without saying so in
+  the file: they show at the cap, 960 px, their 13 px type at 14 px; a file that says its density (the fixture's PNG at
+  144 dpi) shows at half its pixels, 900 px. As tall as it is wide, the cap shows a phone's whole page (780 × 2672) at 280 × 960, readable, where a lower
+  height would make it a sliver. Smaller pictures keep their own size.
+- **Name band 48 px.** A board's name stands at the foot of a band of fixed height over the board, 6 px above it, so a
+  level never moves a board: two held lines of 18 px fit its 42 px down to a zoom of 0.86, one line down to 0.43.
+- **Levels.** Near at 0.86 and above: every board whole. Middle from 0.43 to 0.86: a board is its name on one line at
+  a constant size over its picture or its diagram's silhouette (boxes and lines, no words), flows and proofs keep their
+  shapes; badges of boards, "new", docked rows' words, the words of ties and an opened entry step back; tie lines stay;
+  a title is its sentence on one line. Far below 0.43: each group is one block with its name and count (the name may
+  reach over the free room at the block's right, and its count goes under it when the room is narrow); boards, titles
+  and ties step back; the caption and its badges stay, held. The thresholds follow from the band: below 0.86 two lines
+  no longer fit it, below 0.43 one line does not. Trying them on his plan: at 0.86 a diagram's 12 px words are 10 px,
+  the smallest that still reads; at 0.5 his screenshots are 450 px wide, recognisable but not readable.
+- **On the screen.** Below 100 % held text is 12 px or more on the screen at every zoom (names 13 px, the caption 20 px,
+  connection words 12 px). While a pinch moves, the held size follows in steps (as the words of connections did before,
+  so that a wheel tick repaints no caption); 90 ms after the last frame it is set exactly, once, and a level changes at
+  once when the zoom crosses a threshold. A level fades in 100 ms by opacity alone, at once with reduced motion or still
+  effects.
+
+### Verification
+
+`scripts/part-canvas-check.cjs` (lane `workspace`, both engines) opens the cue sheet of the fixture
+(`scripts/part-canvas-fixture.cjs`: a 1800 × 1100 PNG at 144 dpi, an 1800 × 1125 SVG, a 390 × 1300 phone page, two
+drawings with a tie, 17 rules on the caption, a connection with words on the project board) and asserts: the part
+opens at 100 % on its caption and first group; each mock's size against its picture and the cap (900 × 550, 960 × 600,
+288 × 960), its density, the picture filling its board with its proportions, no padding, no inner scroll, one hairline,
+its name in two lines at most over it; the smallest text per board at 100 % (12 px or more for every role); at 1, 0.6,
+0.3, 0.12 and 0.9 the level, that no board or label moved, which roles show, that names, labels, counts, badges, the
+caption, tie words and blocks are 12 px or more on the screen, and that nothing lies over anything; the contrast of
+every text role against what it stands on (7 : 1 for names and sentences, 4.5 : 1 for the rest); each badge's glyph and
+number on one line at 12 px with its name, also squeezed to 120 px; a double-click filling the room; the fade and
+reduced motion; and the project board at 1, 0.6 and 0.3 (card names and connection words 12 px or more, no name over
+another card, another name or the words, no name broken inside a word). `rules-check` now holds a rule without a ground
+to the tone of every other rule.
+
+Checks of other rounds rewritten to this design: `rules-check` (a rule without a ground in the tone of every other);
+`connection-arrangements.cjs` (a caption's cut is read with its scale, since words hold their size below 100 %);
+`board-check` and `connection-check` (an idle board writes nothing once the held size has settled, 90 ms after the last
+frame, where before it wrote nothing from the last frame on).
+
 ## Join
 
 Package 6 (branch `build/same-page`, from `build/sp-1-service`). The five packages are one branch; the seams between them are closed, the faults the reviews found are repaired, and the round is proven against a real service in both engines.
@@ -195,74 +266,3 @@ On the branch's last code (`core/` is unchanged since the last merge, 288a42ed):
 - `ui`: `npm run check` (100 tests) and `npm run build` exit 0; `node --check` on every `scripts/*.cjs` exit 0; `ruby scripts/workflows-test.rb` exit 0; `node --test scripts/guide-check.cjs` exit 0.
 - `scripts/ci-pages.sh` lanes, each with a fresh short `RUNNER_TEMP` and `CI=true`: `integration true`, `integration false`, `layout`, `workspace-pages`, `behavior`: exit 0.
 - The site: `node scripts/render-site.cjs` exit 0, `node scripts/verify-pages.cjs --fresh --stamp` PASS; `python3 scripts/build-site.py`, `node scripts/verify-pages.cjs` and `node scripts/story-check.cjs` pass in both engines.
-
-## Readable at every zoom
-
-Branch `build/same-page-look` (from `build/same-page`). The owner looked at the joined round in Tasktap Review: "zooming
-out almost transforms into senselessness"; "muted text on this background is horrendous and not easy to read. The
-Graphics are in ugly boxes not easy to read or understand and are outright kinda ugly. Also they are tiny even though
-the canvas is big enough to show them in high detail." His plan (`tapped-review`, eleven parts with screenshots and
-drawings placed by agents) was photographed before anything changed and after, by `scripts/same-page-look.cjs`, which
-serves a copy of the plan from the Review build's service on a throwaway data folder: `output/same-page/look/before/`
-and `output/same-page/look/after/`: each part as it opens, at 100 %, at 50 % and at 20 %, and the project board at
-100 %, 50 % and 20 %, in Chromium and WebKit at device scale 2, 1440 by 900; after also an entry opened from a badge, the
-project board at 30 %, and its List, Rules and Record.
-
-### Faults, causes and repairs
-
-| Fault | Cause | Repair |
-|---|---|---|
-| A screenshot showed tiny inside a rounded box that cut it. | Every mock was a fixed 300 × 190 frame on a raised fill with a border and a 10 px radius; the picture was letterboxed inside it (a 1800 px screenshot at a sixth of its pixels), and what reached the frame's edge was cut by its hidden overflow. A phone's long page showed a sliver. | A mock is its picture (`MockFace` in `part-canvas.tsx`): its own size at its own density, up to 960 × 960 with its proportions, one hairline (`box-shadow`, no border, so nothing of the picture is covered), radius 6, no padding, no inner scroll. The density comes from the file (a PNG's `pHYs`, a JPEG's JFIF density, `@2x` in the name; `densityOf` in `picture.tsx`), an SVG's size from its width and height or its view box. A double-click frames a mock to fill the room. |
-| The board's sentence was a quiet grey line far wider than its picture, with a dot before it. | The name used the secondary tone at 12 px on one line (`white-space: nowrap`), so a sentence of 150 characters made its board 1100 px wide over a 300 px picture. A picture shown on a part had no writer the board could find, and the writer's mark drew the unknown writer's dot. | The name stands over its board in the bright tone (`--f-label`), at most two lines as wide as the board, broken between words (never inside one), ending in "…" after a whole word. A picture's writer is the writer of the entry it is shown on; nobody known, no mark. |
-| Diagrams, flows and proofs stood in boxes inside boxes. | Every board kind had the same raised, bordered, padded frame round its own boxes. | A drawing stands on the ground as itself; a proof is its sentence over its command and Run between hairlines. A selected board wears a violet outline 8 px out. |
-| Text under 12 px at 100 %. | Diagram words and group names used the fine-print role (11 px); the text file's name and the badges' numbers the figure role (11 px); the group label's 13 px was overridden to 11 px by `.project-page h2`, and the proof's command's 12 px to 11 px by `.project-page code` (same specificity, loaded later). | Diagram words and group names use the small role (12 px) in the drawing and in its measurement (`ROLES` in `diagram.tsx`); the file name the code role (12 px); the badge 12 px; the group label and the command win with `.board-plane` before their selectors. |
-| A part opened at 83 % or 88 %. | A part opened fitted when fitting stayed above 80 % (`OPEN_ZOOM`). | A part opens at 100 % on its caption and first group, never shrunk; F still fits everything. The row width is the room at 100 %, never under 960 px, so a row of large boards wraps. |
-| Zooming out made everything tiny and then senseless. | Every word on a canvas scaled with the plane: at 50 % names were 6.5 px, at 20 % 2.6 px; the words of connections scaled too ("captions are paper"). | Three levels of detail (below). Below 100 % names, group labels, the caption, badges and the words of connections hold their size on the screen (`--hold`, 1 / zoom); a level changes only what shows, never a place. |
-| A badge read as two tiny stacked numbers. | `.project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}` reached the badges through their `span` row; a long caption squeezed the row in its flex line to its minimum, which `anywhere` made one digit wide: "16" stood as "1" over "6". | The badge row and each badge never shrink and never wrap; a badge is its glyph and its number side by side at 12 px, one per kind; its name says what it counts ("16 decisions on Core"). |
-| Muted text on the dotted ground. | Names, sentences and a rule without a ground used `--fg2` or `--fg3`; counts and secondary words were 11 px in `--fg3`. | Everything a person reads is `--fg` (17.7 : 1 on the ground `#0a0a0b`); counts and secondary words are `--fg2` (8.0 : 1) at 12 px or more; `--fg3` (4.8 : 1) is left for nothing that must be read. Applied to the canvas, the cards, the strip, the Rules view (counts, column heads, a rule without a ground, a code ground), the Record (times, day headings) and the opened entry (its detail and ground). |
-| On the project board below 100 % card names shrank and, held, broke inside words ("Challe / nges") or were cut by their card. | Names scaled with the board; held inside the card's width they broke anywhere and the card's hidden overflow cut them. | A copy of the name in the card's flow (`.glance-room`, never shown) keeps the card's layout still at every zoom; the name stands over it, held, wraps only between words and may reach past its card into free ground; where it would reach another card, another name or a connection's words it steps back at that zoom (`data-crowded`). Below near a part's card is its name; pictures, counts and the small text of other cards and docked rows step back. |
-| The Record named a moved picture by its file path. | The service writes a board inside a part with its key when no element has that key (`picture/.tasktap/project/scratch/…/core-what-talks.svg`). | The Record names a board inside a part as its canvas names it, in quotes (`actionText` in `project-record.tsx`), for the lines already written too. |
-
-### Caps and thresholds
-
-- **Mock cap 960 × 960.** 960 px is the widest picture that leaves an opened entry (340 px) room beside it at 100 % in
-  a window 1440 px wide. His screenshots of the app are 1800 px wide, taken at double density without saying so in
-  the file: they show at the cap, 960 px, their 13 px type at 14 px; a file that says its density (the fixture's PNG at
-  144 dpi) shows at half its pixels, 900 px. As tall as it is wide, the cap shows a phone's whole page (780 × 2672) at 280 × 960, readable, where a lower
-  height would make it a sliver. Smaller pictures keep their own size.
-- **Name band 48 px.** A board's name stands at the foot of a band of fixed height over the board, 6 px above it, so a
-  level never moves a board: two held lines of 18 px fit its 42 px down to a zoom of 0.86, one line down to 0.43.
-- **Levels.** Near at 0.86 and above: every board whole. Middle from 0.43 to 0.86: a board is its name on one line at
-  a constant size over its picture or its diagram's silhouette (boxes and lines, no words), flows and proofs keep their
-  shapes; badges of boards, "new", docked rows' words, the words of ties and an opened entry step back; tie lines stay;
-  a title is its sentence on one line. Far below 0.43: each group is one block with its name and count (the name may
-  reach over the free room at the block's right, and its count goes under it when the room is narrow); boards, titles
-  and ties step back; the caption and its badges stay, held. The thresholds follow from the band: below 0.86 two lines
-  no longer fit it, below 0.43 one line does not. Trying them on his plan: at 0.86 a diagram's 12 px words are 10 px,
-  the smallest that still reads; at 0.5 his screenshots are 450 px wide, recognisable but not readable.
-- **On the screen.** Below 100 % held text is 12 px or more on the screen at every zoom (names 13 px, the caption 20 px,
-  connection words 12 px). While a pinch moves, the held size follows in steps (as the words of connections did before,
-  so that a wheel tick repaints no caption); 90 ms after the last frame it is set exactly, once, and a level changes at
-  once when the zoom crosses a threshold. A level fades in 100 ms by opacity alone, at once with reduced motion or still
-  effects.
-
-### Verification
-
-`scripts/part-canvas-check.cjs` (lane `workspace`, both engines) opens the cue sheet of the fixture
-(`scripts/part-canvas-fixture.cjs`: a 1800 × 1100 PNG at 144 dpi, an 1800 × 1125 SVG, a 390 × 1300 phone page, two
-drawings with a tie, 17 rules on the caption, a connection with words on the project board) and asserts: the part
-opens at 100 % on its caption and first group; each mock's size against its picture and the cap (900 × 550, 960 × 600,
-288 × 960), its density, the picture filling its board with its proportions, no padding, no inner scroll, one hairline,
-its name in two lines at most over it; the smallest text per board at 100 % (12 px or more for every role); at 1, 0.6,
-0.3, 0.12 and 0.9 the level, that no board or label moved, which roles show, that names, labels, counts, badges, the
-caption, tie words and blocks are 12 px or more on the screen, and that nothing lies over anything; the contrast of
-every text role against what it stands on (7 : 1 for names and sentences, 4.5 : 1 for the rest); each badge's glyph and
-number on one line at 12 px with its name, also squeezed to 120 px; a double-click filling the room; the fade and
-reduced motion; and the project board at 1, 0.6 and 0.3 (card names and connection words 12 px or more, no name over
-another card, another name or the words, no name broken inside a word). `rules-check` now holds a rule without a ground
-to the tone of every other rule.
-
-Checks of other rounds rewritten to this design: `rules-check` (a rule without a ground in the tone of every other);
-`connection-arrangements.cjs` (a caption's cut is read with its scale, since words hold their size below 100 %);
-`board-check` and `connection-check` (an idle board writes nothing once the held size has settled, 90 ms after the last
-frame, where before it wrote nothing from the last frame on).

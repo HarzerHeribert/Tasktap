@@ -13,4 +13,4 @@
 .glance-live:not(:has(.glance-working)) { justify-content: flex-end; }
 /* A part nobody has drawn for: its name alone, quieter, with no slot and no invitation. */
 .part-card:has(.glance[data-bare]) { border-style: dashed; background: transparent; }
-.part-card .glance[data-bare] .glance-name { font-weight: 500; color: var(--fg2); }
+.part-card .glance[data-bare] .glance-name { font-weight: 500; color: var(--fg); }

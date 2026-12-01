@@ -4,7 +4,7 @@
 .project-record .path-heading h1{margin:0}
 .project-record .plan-view-switch{padding:0;flex:none}
 .record-day{margin-top:var(--sp5)}
-.project-record .record-day h2{margin:0 0 var(--sp2)}
+.project-record .record-day h2{margin:0 0 var(--sp2);font:var(--f-small);color:var(--fg2)}
 .record-line{--record-columns:112px minmax(0,1fr) max-content minmax(80px,190px);--record-gap:var(--sp3);
   display:grid;grid-template-columns:var(--record-columns) [content-end] var(--record-ring,);column-gap:var(--record-gap);
   grid-template-rows:minmax(var(--sp1),1fr) auto minmax(var(--sp1),1fr);
@@ -22,7 +22,7 @@
 .record-who{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:var(--sp2);font:var(--f-label)}
 .record-who svg{flex:none}
 .record-tool,.record-row time{color:var(--fg2)}
-.record-row time{text-align:right;font:var(--f-num);line-height:inherit;font-variant-numeric:tabular-nums}
+.record-row time{text-align:right;font:var(--f-small);line-height:inherit;font-variant-numeric:tabular-nums}
 .record-entry,.record-older{margin-top:var(--sp5)}
 /* “Earlier entries” is a key of the house: borderless and tinted. */
 .project-page .btn.record-older{min-height:24px;height:auto;padding:var(--sp1) var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small)}

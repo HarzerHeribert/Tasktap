@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+// “Same page”, readable at every zoom: photographs of a real plan's canvases. A copy of the plan at `--plan <project
+// root>` is served by a real service (`--core <tasktap>`, else the fixture core) on a throwaway data folder, and the
+// built window (`ui/dist`) shows it in Chromium and WebKit at device scale 2, 1440 by 900: the project board at three
+// zooms and each part's canvas as it opens, at 100 %, at a middle zoom and at a far zoom, into `--out <folder>`.
+//   node scripts/same-page-look.cjs --plan ~/projects/tapped-review --core "/Applications/Tasktap Review.app/Contents/MacOS/tasktap" --out output/same-page/look/after
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium, webkit } = require('playwright');
+const { temporaryFolder } = require('./test-folder.cjs');
+const { open, serve } = require('./motion-pages.cjs');
+const { scene } = require('./instrument-fixtures.cjs');
+const { planService } = require('./project-surface-check.cjs');
+
+const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
+const plan = arg('--plan'), core = arg('--core'), out = path.resolve(arg('--out', 'output/same-page/look'));
+const only = arg('--parts', '').split(',').filter(Boolean);
+const engines = arg('--engines', 'chromium,webkit').split(',');
+const ZOOMS = { middle: 0.5, far: 0.2 };
+const VIEW = { width: 1440, height: 900 };
+if (!plan) throw new Error('Name the project to photograph with --plan <project root>.');
+
+/** The plane stands still for six frames, every picture has loaded and every diagram is drawn. */
+const settle = (page) => page.evaluate(() => new Promise((done) => {
+  let last = '', still = 0, n = 0;
+  const tick = () => {
+    const plane = document.querySelector('.board-plane');
+    const now = plane ? getComputedStyle(plane).transform + '|' + [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.style.left + e.style.top + e.offsetWidth).join() : '';
+    const ready = [...document.querySelectorAll('.board-plane img')].every((i) => i.complete) && !document.querySelector('.canvas-diagram-wait');
+    still = now === last && ready ? still + 1 : 0;
+    last = now;
+    if (still >= 6 || ++n > 600) done();
+    else requestAnimationFrame(tick);
+  };
+  tick();
+}));
+const zoomOf = (page) => page.evaluate(() => { const plane = document.querySelector('.board-plane'); return plane ? new DOMMatrix(getComputedStyle(plane).transform).a : 0; });
+/** Zooms about the port's middle the way a pinch on the trackpad does (a wheel with the control key). */
+async function zoomTo(page, z) {
+  const now = await zoomOf(page);
+  await page.evaluate(([deltaY]) => {
+    const port = document.querySelector('.project-board');
+    const r = port.getBoundingClientRect();
+    port.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, cancelable: true, bubbles: true }));
+  }, [-Math.log(z / now) / 0.009]);
+  await settle(page);
+  await page.waitForTimeout(250);
+  await settle(page);
+}
+
+async function main() {
+  const temp = temporaryFolder(path.join(os.tmpdir(), 'spl-'));
+  const root = path.join(temp, 'tapped');
+  fs.mkdirSync(root, { recursive: true });
+  fs.cpSync(path.join(plan, '.tasktap'), path.join(root, '.tasktap'), { recursive: true });
+  for (const f of ['AGENTS.md', 'CLAUDE.md']) if (fs.existsSync(path.join(plan, f))) fs.copyFileSync(path.join(plan, f), path.join(root, f));
+  const records = scene('beside'), project = records.ids.projects.cuegrid;
+  const service = await planService(temp, undefined, process.env, core ? path.resolve(core) : undefined);
+  try {
+    await service.rpc('project.add', { id: project, folder: root });
+    const pages = [await service.rpc('plan.read', { project_id: project })];
+    while (pages.at(-1).next) pages.push(await service.rpc('plan.read', { project_id: project, cursor: pages.at(-1).next }));
+    const parts = pages.flatMap((p) => p.items).filter((i) => i.element.body.kind === 'part').map((i) => ({ key: i.element.key, name: i.element.name }))
+      .filter((p) => !only.length || only.includes(p.key.slice(5)));
+    const shown = structuredClone(records);
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    shown.pictureFiles = true;
+    delete shown.projectPlan;
+    fs.mkdirSync(out, { recursive: true });
+    const server = await serve(path.resolve(__dirname, '../ui/dist'));
+    try {
+      for (const name of engines) {
+        const browser = await { chromium, webkit }[name].launch();
+        try {
+          const conn = await service.connect();
+          const call = (n, a) => {
+            if (n !== 'fixture.file') return conn(n, a);
+            if (!a.path.startsWith(root + path.sep) || !fs.existsSync(a.path)) return null;
+            const bytes = fs.readFileSync(a.path);
+            return { kind: { pdf: 'pdf', html: 'html', svg: 'svg', gif: 'gif', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp', png: 'png' }[path.extname(a.path).slice(1).toLowerCase()] ?? 'text',
+              b64: bytes.toString('base64'), stamp: require('node:crypto').createHash('sha256').update(bytes).digest('hex') };
+          };
+          const tab = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: 2, projectFixture: call, query: '?project=' + project + '&tab=project',
+            init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ')' });
+          tab.setDefaultTimeout(20000);
+          await tab.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+          await tab.locator('.project-board').waitFor();
+          await settle(tab);
+          const shot = async (label) => {
+            await settle(tab);
+            await tab.waitForTimeout(300);
+            const file = path.join(out, label + '-' + name + '.png');
+            await tab.screenshot({ path: file });
+            console.log(file + ' at ' + (await zoomOf(tab)).toFixed(2));
+          };
+          await shot('top-opened');
+          for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', ZOOMS.far]]) { await zoomTo(tab, z); await shot('top-' + label); }
+          // The project's other views: the List, the Rules and the Record.
+          for (const view of ['List', 'Rules', 'Record']) {
+            await tab.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
+            await tab.waitForTimeout(700);
+            await shot('top-' + view.toLowerCase());
+            const back = tab.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
+            if (await back.count()) await back.first().click();
+            else await tab.locator('.path-heading .path-up').first().click();
+            await tab.locator('.board-worktable:not([data-scope])').waitFor();
+          }
+          await tab.locator('.board-worktable:not([data-scope])').waitFor();
+          await settle(tab);
+          for (const part of parts) {
+            const slug = part.key.slice(5);
+            await tab.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, part.key]);
+            await tab.waitForTimeout(800);
+            await settle(tab);
+            await tab.locator('.board-plane > [data-board-key="' + part.key + '"] .board-card').first().dblclick();
+            await tab.locator('.board-worktable[data-scope="' + part.key + '"]').waitFor({ timeout: 5000 }).catch(() => {});
+            await settle(tab);
+            if (!(await tab.locator('.board-worktable[data-scope="' + part.key + '"]').count())) { console.log(part.name + ' opens as its List'); await shot(slug + '-list'); await tab.keyboard.press('Escape'); continue; }
+            await shot(slug + '-opened');
+            // An entry opened from its badge, at 100 %.
+            const badge = tab.locator('.canvas-caption .canvas-badge, .canvas-board .canvas-badge').first();
+            if (await badge.count()) {
+              await badge.click();
+              await tab.locator('.canvas-entry').waitFor();
+              await shot(slug + '-entry');
+              await tab.keyboard.press('Escape');
+            }
+            for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', ZOOMS.far]]) { await zoomTo(tab, z); await shot(slug + '-' + label); }
+            for (let i = 0; i < 4 && await tab.locator('.board-worktable[data-scope]').count(); i++) { await tab.locator('.project-board').focus(); await tab.keyboard.press('Escape'); await tab.waitForTimeout(150); }
+            await tab.locator('.board-worktable:not([data-scope])').waitFor();
+            await settle(tab);
+            await tab.locator('.project-board').focus();
+            await tab.keyboard.press('f');
+            await settle(tab);
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await service.close();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -4,11 +4,15 @@
 // text file docked under the flow; decisions, points and an assumption counted on boards and on the caption; and a
 // decision placed as a title. The Core is a pure backend, as in the third target picture: its architecture with a
 // protocol file docked under it, its lifetime and a proof that runs. The stage clock's states are too many to draw.
+// The cue sheet shows pictures as they are (“Readable at every zoom”): a screenshot taken at double density, a drawing
+// wider than the cap, a phone's long page, under sentences of one and two lines; seventeen rules on its caption; and
+// a tie with words between its two drawings.
+const zlib = require('node:zlib');
 const { outlinePlan, outlinePoint } = require('./outline-fixture.cjs');
 
 const codex = { kind: 'agent', agent: 'codex' }, claude = { kind: 'agent', agent: 'claude' }, you = { kind: 'person' };
 const P = (n) => 'pin/0193a4b2-7c00-7000-8000-000000000' + n;
-const TIMER = 'part/timer', CORE = 'part/core', FLOW = 'flow/timer/from-the-cue-to-the-bell';
+const TIMER = 'part/timer', CORE = 'part/core', CUES = 'part/cues', FLOW = 'flow/timer/from-the-cue-to-the-bell';
 const entry = (key, name, text, body, author, pictures = []) => ({ agreement: 'unagreed', element: { key, name, text, body, pictures, author } });
 const scoped = (key, scope, group, author, says, body, part = null) =>
   ({ key, x: 0, y: 0, part, scope, ...(group ? { group } : {}), pin: { agent: author.kind === 'agent' ? author.agent : null, author, says, body } });
@@ -19,6 +23,33 @@ const face = (digits, tone, extra = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 190"><rect width="300" height="190" fill="#141416"/>` +
   `<text x="22" y="40" font-family="system-ui" font-size="13" fill="#8b8d94">Scene 2</text>` +
   `<text x="20" y="128" font-family="ui-monospace,monospace" font-size="62" fill="${tone}">${digits}</text>${extra}</svg>`;
+/** A PNG of w by h pixels at `dpi`, drawn as a dark screen with rows of lighter bars, so that a picture shows. */
+function png(w, h, dpi) {
+  const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]), out = Buffer.alloc(8 + data.length + 4);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc(body), 8 + data.length);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const phys = Buffer.alloc(9), ppm = Math.round(dpi / 0.0254);
+  phys.writeUInt32BE(ppm, 0); phys.writeUInt32BE(ppm, 4); phys[8] = 1;
+  const rows = [];
+  for (let y = 0; y < h; y++) {
+    const row = Buffer.alloc(1 + 3 * w), bar = y % 48 >= 16 && y % 48 < 28;
+    for (let x = 0; x < w; x++) {
+      const side = x < w / 5, v = side ? 22 : bar && x % 400 < 300 ? 70 : 14;
+      row[1 + 3 * x] = v; row[2 + 3 * x] = v; row[3 + 3 * x] = v + 3;
+    }
+    rows.push(row);
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('pHYs', phys), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+}
+const wide = '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1125" viewBox="0 0 1800 1125"><rect width="1800" height="1125" fill="#141416"/>' +
+  Array.from({ length: 12 }, (_, n) => `<rect x="360" y="${80 + n * 80}" width="1300" height="44" rx="6" fill="#1d1e22"/><text x="390" y="${110 + n * 80}" font-family="system-ui" font-size="24" fill="#e6e6e8">Cue ${n + 1}</text>`).join('') +
+  '<rect width="300" height="1125" fill="#101012"/></svg>';
 const protocol = ['# Core protocol', '', 'The window and the menu bar icon reach the Core over a local socket.', ...Array.from({ length: 45 }, (_, i) => `Line ${i + 4}: one call and its answer.`)].join('\n');
 
 /** The outline's plan, with the timer's inside and the Core added. */
@@ -102,9 +133,35 @@ function canvasPlan(plan, records, folder) {
         edges: Array.from({ length: 25 }, (_, n) => edge('states/clock/s' + n, 'states/clock/s' + (n + 1), 'leads-to', 'tick')) } },
     ] },
   ];
+  // The cue sheet: its screens and two drawings with a tie, and seventeen rules on its caption.
+  plan.items.push(
+    entry('flow/cues/load', 'Load the sheet', 'The desk loads the cues of the scene.', { kind: 'step', part: CUES }, claude),
+    entry('states/cues/ready', 'Ready', 'The next cue waits.', { kind: 'state', part: CUES, ties: [{ to: 'states/cues/running', relation: 'leads-to', says: 'go' }] }, claude),
+    entry('states/cues/running', 'Running', 'A cue runs.', { kind: 'state', part: CUES, ties: [{ to: 'states/cues/ready', relation: 'leads-to', says: 'done' }] }, claude),
+    ...Array.from({ length: 16 }, (_, n) => entry('decided/cues/rule-' + (n + 1), 'Rule ' + (n + 1), 'Cue rule number ' + (n + 1) + ' holds for every scene.', { kind: 'decision', at: CUES, ground: { kind: 'because', evidence: 'docs/cues.md:' + (n + 1) } }, claude)),
+  );
+  plan.board.push(
+    scoped(P('401'), CUES, 'Screens', claude, 'The cue sheet at desktop width, taken at double density.', { kind: 'picture', file: 'cues-window.png' }),
+    scoped(P('402'), CUES, 'Screens', codex, 'The cue sheet at desktop width, with the scene list at the left, the cues of the scene in performance order and the lighting desk\'s numbers beside each cue.', { kind: 'picture', file: 'cues-wide.svg' }),
+    scoped(P('403'), CUES, 'Screens', claude, 'The cue sheet on a phone, the whole page.', { kind: 'picture', file: 'cues-phone.png' }),
+    scoped(P('404'), CUES, null, claude, 'advances', { kind: 'line', from: 'states/cues', to: 'flow/cues', relation: 'leads-to' }),
+    { key: P('405'), x: 0, y: 0, part: null, pin: { agent: 'claude', author: claude, says: 'reads the time', body: { kind: 'line', from: 'part/cues', to: 'part/clock', relation: 'leads-to' } } },
+  );
+  plan.canvases.push({ part: CUES, groups: ['Screens', 'Inside'], boards: [
+    { key: 'flow/cues', kind: 'flow', name: 'Flow', group: 'Inside', drawing: { nodes: [node('flow/cues/next', 'Next cue'), node('flow/cues/load', 'Load the sheet')], edges: [edge('flow/cues/next', 'flow/cues/load', 'next')] } },
+    { key: 'states/cues', kind: 'states', name: 'States', group: 'Inside', drawing: {
+      nodes: [node('states/cues/ready', 'Ready'), node('states/cues/running', 'Running')],
+      edges: [edge('states/cues/ready', 'states/cues/running', 'leads-to', 'go'), edge('states/cues/running', 'states/cues/ready', 'leads-to', 'done')] } },
+    { key: P('401'), kind: 'mock', name: 'The cue sheet at desktop width, taken at double density.', group: 'Screens' },
+    { key: P('402'), kind: 'mock', name: 'The cue sheet at desktop width, with the scene list at the left, the cues of the scene in performance order and the lighting desk\'s numbers beside each cue.', group: 'Screens' },
+    { key: P('403'), kind: 'mock', name: 'The cue sheet on a phone, the whole page.', group: 'Screens' },
+  ] });
+  records.reads[folder + '/cues-window.png'] = { kind: 'png', b64: png(1800, 1100, 144).toString('base64') };
+  records.reads[folder + '/cues-wide.svg'] = { kind: 'svg', text: wide };
+  records.reads[folder + '/cues-phone.png'] = { kind: 'png', b64: png(390, 1300, 72).toString('base64') };
   records.reads[folder + '/face-count.svg'] = { kind: 'svg', text: face('04:12', '#f2f2f3') };
   records.reads[folder + '/face-over.svg'] = { kind: 'svg', text: face('+00:37', '#eab676') };
   return plan;
 }
 
-module.exports = { canvasPlan, TIMER, CORE, FLOW, P };
+module.exports = { canvasPlan, TIMER, CORE, CUES, FLOW, P };

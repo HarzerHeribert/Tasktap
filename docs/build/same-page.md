@@ -204,8 +204,9 @@ Graphics are in ugly boxes not easy to read or understand and are outright kinda
 the canvas is big enough to show them in high detail." His plan (`tapped-review`, eleven parts with screenshots and
 drawings placed by agents) was photographed before anything changed and after, by `scripts/same-page-look.cjs`, which
 serves a copy of the plan from the Review build's service on a throwaway data folder: `output/same-page/look/before/`
-and `output/same-page/look/after/`, each part as it opens, at 100 %, at 50 % and at 20 %, the project board at 100 %,
-50 %, 30 % and 20 %, its List, Rules and Record, and an entry opened from a badge, in Chromium and WebKit at device scale 2.
+and `output/same-page/look/after/`: each part as it opens, at 100 %, at 50 % and at 20 %, and the project board at
+100 %, 50 % and 20 %, in Chromium and WebKit at device scale 2, 1440 by 900; after also an entry opened from a badge, the
+project board at 30 %, and its List, Rules and Record.
 
 ### Faults, causes and repairs
 
@@ -240,7 +241,10 @@ and `output/same-page/look/after/`, each part as it opens, at 100 %, at 50 % and
   no longer fit it, below 0.43 one line does not. Trying them on his plan: at 0.86 a diagram's 12 px words are 10 px,
   the smallest that still reads; at 0.5 his screenshots are 450 px wide, recognisable but not readable.
 - **On the screen.** Below 100 % held text is 12 px or more on the screen at every zoom (names 13 px, the caption 20 px,
-  connection words 12 px). A level fades in 100 ms by opacity alone, at once with reduced motion or still effects.
+  connection words 12 px). While a pinch moves, the held size follows in steps (as the words of connections did before,
+  so that a wheel tick repaints no caption); 90 ms after the last frame it is set exactly, once, and a level changes at
+  once when the zoom crosses a threshold. A level fades in 100 ms by opacity alone, at once with reduced motion or still
+  effects.
 
 ### Verification
 
@@ -257,3 +261,8 @@ number on one line at 12 px with its name, also squeezed to 120 px; a double-cli
 reduced motion; and the project board at 1, 0.6 and 0.3 (card names and connection words 12 px or more, no name over
 another card, another name or the words, no name broken inside a word). `rules-check` now holds a rule without a ground
 to the tone of every other rule.
+
+Checks of other rounds rewritten to this design: `rules-check` (a rule without a ground in the tone of every other);
+`connection-arrangements.cjs` (a caption's cut is read with its scale, since words hold their size below 100 %);
+`board-check` and `connection-check` (an idle board writes nothing once the held size has settled, 90 ms after the last
+frame, where before it wrote nothing from the last frame on).

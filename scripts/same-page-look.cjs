@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // “Same page”, readable at every zoom: photographs of a real plan's canvases. A copy of the plan at `--plan <project
 // root>` is served by a real service (`--core <tasktap>`, else the fixture core) on a throwaway data folder, and the
-// built window (`ui/dist`) shows it in Chromium and WebKit at device scale 2, 1440 by 900: the project board at three
-// zooms and each part's canvas as it opens, at 100 %, at a middle zoom and at a far zoom, into `--out <folder>`.
+// built window (`ui/dist`) shows it in Chromium and WebKit at device scale 2, 1440 by 900: the project board at 100 %,
+// 50 %, 20 % and 30 % and its List, Rules and Record, and each part's canvas as it opens, at 100 %, at 50 % and at 20 %,
+// with an entry opened from a badge, into `--out <folder>`.
 //   node scripts/same-page-look.cjs --plan ~/projects/tapped-review --core "/Applications/Tasktap Review.app/Contents/MacOS/tasktap" --out output/same-page/look/after
 const fs = require('node:fs');
 const os = require('node:os');
@@ -96,7 +97,7 @@ async function main() {
             console.log(file + ' at ' + (await zoomOf(tab)).toFixed(2));
           };
           await shot('top-opened');
-          for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', 0.3], ['farthest', ZOOMS.far]]) { await zoomTo(tab, z); await shot('top-' + label); }
+          for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', ZOOMS.far], ['far30', 0.3]]) { await zoomTo(tab, z); await shot('top-' + label); }
           // The project's other views: the List, the Rules and the Record.
           for (const view of ['List', 'Rules', 'Record']) {
             await tab.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();

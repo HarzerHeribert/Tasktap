@@ -67,7 +67,7 @@ export function PartGlance({ page, part, open = 0, children }: { page: PlanPage;
   const names = g.working.map(agentName);
   const bare = !g.counts.length && !g.working.length && !g.fresh && !open;
   return <div class="glance" data-bare={bare || undefined}>
-    <strong class="glance-room" aria-hidden="true">{part.name}</strong>
+    <span class="glance-room" aria-hidden="true">{part.name}</span>
     <strong class="glance-name">{part.name}</strong>
     {g.thumbs.length > 0 && <div class="glance-thumbs">{g.thumbs.map(t => <KindThumb key={t.key} class="glance-thumb" page={page} thumb={t}/>)}</div>}
     {(g.counts.length > 0 || open > 0) && <div class="glance-counts">

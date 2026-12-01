@@ -190,6 +190,15 @@ Checks of other rounds rewritten to this design: `rules-check` (a rule without a
 `board-check` and `connection-check` (an idle board writes nothing once the held size has settled, 90 ms after the last
 frame, where before it wrote nothing from the last frame on).
 
+On the branch's last code: `cd ui && npm run check` (100 tests) and `npm run build` exit 0; `node --check` on every
+`scripts/*.cjs` exit 0; `ruby scripts/workflows-test.rb` exit 0; `scripts/ci-pages.sh` `workspace-pages` (7 min),
+`layout` (9 min), `integration false` (8 min), `integration true` (10 min) and `behavior` (1 min), one after another,
+each with a fresh short `RUNNER_TEMP` and `CI=true`: exit 0. In an earlier run of `integration true` on the code before
+the last two small commits, `countdown-check` failed once in Chromium (it waited 8 s in vain for a terminal's countdown
+to show) and passed alone in both engines and in every other run; this round does not touch the countdown. The site:
+`node scripts/render-site.cjs` exit 0 and `node scripts/verify-pages.cjs --fresh --stamp` PASS. `connection-check`
+rewrites the committed pictures under `output/rebuild/` on every run; they were left as committed.
+
 ## Join
 
 Package 6 (branch `build/same-page`, from `build/sp-1-service`). The five packages are one branch; the seams between them are closed, the faults the reviews found are repaired, and the round is proven against a real service in both engines.

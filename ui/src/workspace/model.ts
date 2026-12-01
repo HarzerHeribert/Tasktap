@@ -14,6 +14,7 @@ import { answersPad, drawRoute, rememberRoute } from './draw-route.ts';
 import { placedFile } from './picture-data.ts';
 import { planFor } from './plan-reader.ts';
 import { showOnBoard } from './board-view.ts';
+import { scopeOfKey } from './part-canvas.ts';
 import { selectBoard } from './board-selection.ts';
 import { snap } from './appearance.ts';
 import * as L from './layout.ts';
@@ -526,8 +527,9 @@ export function showBeside(project: string, at: BesideAt) {
   selectBoard(project, []);
   reader.review = at.part ?? undefined;
   reader.boardPoint = undefined;
-  // showOnBoard frames the entry in its own scope; `reading` frames it at reading size (board-view.ts).
-  if (at.key) (showOnBoard as (project: string, key: string, how?: { reading?: true }) => void)(project, at.key, { reading: true });
+  // The part opens as its canvas, framed on the entry at reading size (board-view.ts); an entry no canvas draws leaves
+  // the part to open as it would, and an entry of the whole project frames it on the project board.
+  if (at.key && (scopeOfKey(reader.page, at.key) === (at.part ?? '') || !at.part)) showOnBoard(project, at.key, { reading: true });
   redraw();
 }
 
@@ -541,7 +543,7 @@ export function openBeside(project: string, from?: string) {
   const terminal = from ?? held?.terminal ?? terminalTab(project);
   const at = besideAt(project, terminal);
   if (ui.plansOut.has(project))
-    return void call('host.window', { do: 'front', project, tab: 'project', at: 'beside:' + JSON.stringify({ project, ...at }) }).catch(fail);
+    return void call('host.window', { do: 'front', project, tab: 'project', at: 'beside:' + JSON.stringify({ project, ...at }), focus: false }).catch(fail);
   if (!terminal || !L.paneOf(l, terminal)) return;
   const inProject = current()?.projectTab;
   if (held?.terminal === terminal) setLayout(project, { ...L.select(l, held.plan, L.PROJECT), selected: inProject ? held.plan : held.home });

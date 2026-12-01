@@ -36,7 +36,8 @@ export type HostCalls = HostUpdateCalls & {
   'host.ready': { args: Record<string, never>; result: null };
   /** The window minimised, maximised or put back, or closed: for the page's own caption buttons and menu (Windows);
    *  `quit` ends the app, which closing its window does not. `pop` takes a workspace out into a window of its own, of
-   *  the size `w` by `h`; `front` brings that window forward, at `at`; `title` names this window; `out` says which
+   *  the size `w` by `h`; `front` brings that window forward, at `at`, and with `focus` false leaves the keyboard where
+   *  it is; `title` names this window; `out` says which
    *  workspaces are out (their projects); `menu` is a command only the main window carries out. */
   'host.window': {
     args:
@@ -44,7 +45,7 @@ export type HostCalls = HostUpdateCalls & {
       | { do: 'title'; text: string }
       | { do: 'menu'; id: string }
       | { do: 'pop'; project: string; tab?: 'project' | 'draw'; w: number; h: number }
-      | { do: 'front'; project: string; tab?: 'project' | 'draw'; at?: string };
+      | { do: 'front'; project: string; tab?: 'project' | 'draw'; at?: string; focus?: false };
     result: string[] | null;
   };
   /** Where Tasktap shows itself (host presence rules), as the host decides it for both

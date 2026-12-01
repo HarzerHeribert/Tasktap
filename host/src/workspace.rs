@@ -190,7 +190,7 @@ static HELD: Mutex<Option<bool>> = Mutex::new(None);
 pub fn prepare_background(app: &AppHandle) -> tauri::Result<()> {
     if app.get_webview_window(LABEL).is_none() {
         BACKGROUND.store(true, Ordering::Relaxed);
-        if let Err(error) = make_or_raise(app, LABEL, None) {
+        if let Err(error) = make_or_raise(app, LABEL, None, Keyboard::Take) {
             BACKGROUND.store(false, Ordering::Relaxed);
             return Err(error);
         }
@@ -216,20 +216,61 @@ pub fn show(app: &AppHandle, at: Option<&str>) -> tauri::Result<()> {
     raise(app, LABEL, at)
 }
 
+/// Whether a window brought forward takes the keyboard. “Same page”: Open beside brings the plan's own window forward
+/// and leaves the keyboard in the terminal the person types in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Keyboard {
+    Take,
+    Keep,
+}
+
 fn raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
+    raise_with(app, label, at, Keyboard::Take)
+}
+
+fn raise_with(app: &AppHandle, label: &str, at: Option<&str>, keyboard: Keyboard) -> tauri::Result<()> {
     if label == LABEL {
         BACKGROUND.store(false, Ordering::Relaxed);
     }
-    make_or_raise(app, label, at)
+    make_or_raise(app, label, at, keyboard)
 }
 
-fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>) -> tauri::Result<()> {
+/// Shows `window` in front of every app's without making it key, so that the keyboard stays where it is; a passive
+/// run's window goes behind instead.
+fn front_keeping_keyboard(window: &tauri::WebviewWindow, passive: bool) {
+    #[cfg(target_os = "macos")]
+    if let Ok(ptr) = window.ns_window() {
+        let ptr = ptr as usize;
+        let _ = window.run_on_main_thread(move || {
+            if passive {
+                crate::native::order_back(ptr);
+            } else {
+                crate::native::order_front(ptr);
+            }
+        });
+    }
+    // Windows shows a passive run's window too, without activating it.
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        let _ = passive;
+        unsafe { ShowWindow(hwnd.0, SW_SHOWNOACTIVATE) };
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (window.show(), passive);
+}
+
+fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>, keyboard: Keyboard) -> tauri::Result<()> {
     let passive = crate::passive_run();
     if let Some(window) = app.get_webview_window(label) {
         window.unminimize()?;
-        window.show()?;
-        if !passive {
-            window.set_focus()?;
+        if keyboard == Keyboard::Keep {
+            front_keeping_keyboard(&window, passive);
+        } else {
+            window.show()?;
+            if !passive {
+                window.set_focus()?;
+            }
         }
         // “The workspace”: return the caret after the native window is in place.
         if let Some(at) = at {
@@ -567,22 +608,7 @@ pub fn ready(app: &AppHandle, label: &str, by: &str) {
     if label.starts_with("ws-plan-") || passive && detached_tab(label) {
         // “The workspace”: showing the second screen preserves the terminal's keyboard.
         // The ordinary show operation can make a window key even without a set_focus call.
-        #[cfg(target_os = "macos")]
-        if let Ok(ptr) = window.ns_window() {
-            let ptr = ptr as usize;
-            let _ = window.run_on_main_thread(move || {
-                if passive {
-                    crate::native::order_back(ptr);
-                } else {
-                    crate::native::order_front(ptr);
-                }
-            });
-        }
-        #[cfg(windows)]
-        if let Ok(hwnd) = window.hwnd() {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
-            unsafe { ShowWindow(hwnd.0, SW_SHOWNOACTIVATE) };
-        }
+        front_keeping_keyboard(&window, passive);
     } else {
         let _ = window.show();
         if !passive {
@@ -652,8 +678,8 @@ fn about() -> AboutMetadata<'static> {
 /// `host.window`, for the window whose page asks (`page`): `do` minimize, maximize or close, for the page's own caption
 /// buttons and its menu (Windows; the buttons' window in chrome.rs does the same for the pointer); `quit`, for the
 /// menu's Exit: closing the window leaves the app in the notification area, as it leaves the status item on a Mac. And
-/// `pop {project, w, h}`: the workspace goes out into a window of its own; `front {project, at?}`: that window comes
-/// forward, at `at`; `title {text}`: the window's name, the project's; `out`: the projects whose windows are shown;
+/// `pop {project, w, h}`: the workspace goes out into a window of its own; `front {project, at?, focus?}`: that window
+/// comes forward, at `at`, and with `focus` false without taking the keyboard; `title {text}`: the window's name, the project's; `out`: the projects whose windows are shown;
 /// `menu {id}`: a command that only the main window carries out.
 pub fn window(app: &AppHandle, page: &str, args: &serde_json::Value) -> Result<serde_json::Value, String> {
     let what = args["do"].as_str().unwrap_or_default();
@@ -674,7 +700,9 @@ pub fn window(app: &AppHandle, page: &str, args: &serde_json::Value) -> Result<s
             return pop(app, &window_key(project, args["tab"].as_str()), size).map(|_| serde_json::Value::Null);
         }
         ("front", Some(project)) => {
-            return raise(app, &label_of(&window_key(project, args["tab"].as_str())), args["at"].as_str())
+            let keyboard = if args["focus"].as_bool() == Some(false) { Keyboard::Keep } else { Keyboard::Take };
+            let label = label_of(&window_key(project, args["tab"].as_str()));
+            return raise_with(app, &label, args["at"].as_str(), keyboard)
                 .map(|_| serde_json::Value::Null)
                 .map_err(|e| e.to_string());
         }

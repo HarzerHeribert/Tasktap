@@ -152,7 +152,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   useLayoutEffect(() => {
     if (!focusPath.current) return;
     focusPath.current = false;
-    scroller.current?.querySelector<HTMLElement>('.path-up,.project-board')?.focus({preventScroll:true});
+    // A part's canvas takes the keyboard itself (its Escape leaves for the board); a page without one gives it to the
+    // way back.
+    scroller.current?.querySelector<HTMLElement>(canvasView ? '.project-board' : '.path-up,.project-board')?.focus({preventScroll:true});
   },[reader.review, challenge]);
   const to = (place?: string) => {
     focusPath.current = true;
@@ -611,9 +613,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     {(onBoard || (part && part.key) || reader.review === 'rules') && !editing && !ui.sheet && (() => {
       // Asking an agent about a thing is the Composer with that thing selected. Beside the terminal Open beside paired
       // it with, the Composer addresses that terminal's session, about the entries selected here: with nothing
-      // selected inside a part, the part itself.
-      const at = part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined;
+      // selected inside a part, the part itself. On a part's canvas the boards and entries selected there are the chip.
       const paired = besideOf(project), picked = selection(project);
+      const at = canvasView ? (picked.length ? undefined : part!.key)
+        : part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined;
       const about = picked.length ? picked : at ? [at] : list && selected ? [selected] : [];
       return <div class="project-composer">
         <Capture key={(part?.key ?? 'board') + (paired ? ' ' + paired.session : '')} raised weights line="Task" part={at} project={project} shortcut={COMPOSER_KEY}

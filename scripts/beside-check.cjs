@@ -304,7 +304,8 @@ async function check(browser, url) {
   await w.page.waitForFunction(() => window.__fake.windows?.some((x) => x.do === 'front' && x.tab === 'project'));
   const front = await w.page.evaluate(() => window.__fake.windows.find((x) => x.do === 'front'));
   assert.deepEqual({ ...front, at: JSON.parse(front.at.slice('beside:'.length)) },
-    { do: 'front', project: w.project, tab: 'project', at: { project: w.project, key: 'assumed/timer-font', part: 'part/timer' } });
+    { do: 'front', project: w.project, tab: 'project', at: { project: w.project, key: 'assumed/timer-font', part: 'part/timer' }, focus: false },
+    'the plan\'s own window comes forward without taking the keyboard from the terminal');
   assert.ok(front.at.startsWith('beside:'));
   assert.equal(JSON.stringify(await w.page.evaluate((p) => __ws.layout(p), w.project)), layoutBefore, 'the terminals\' window keeps its arrangement');
   assert.deepEqual(w.page.errors, []);

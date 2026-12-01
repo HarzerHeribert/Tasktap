@@ -547,3 +547,32 @@ a.entry-token:hover{text-decoration-color:currentColor}
 .summary-row.selected>:not(.plan-line,.row-keys){flex-basis:100%}
 .part-worktable .part-flow{margin-top:var(--sp6)}
 
+/* ——— Depth by rank: motion that answers the person (tokens.css) ———
+   A fold opens by its grid row from nothing to its height, and its lines arrive one after another; an opened entry's
+   parts arrive in order, 80 ms apart. Each runs once, as the answer to the press that opened it, and leaves nothing
+   behind (fill backwards only); reduced motion and still effects show the end at once (parts.css). */
+.fold{display:grid;grid-template-rows:1fr}
+.fold>*{min-height:0}
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-effects=still],[data-effects=off]) .fold{animation:fold-open var(--t-menu-in) var(--ease) backwards}
+  :root:not([data-effects=still],[data-effects=off]) .fold>*>*{animation:line-in var(--t-menu-in) var(--ease) var(--arrive,0ms) backwards}
+  :root:not([data-effects=still],[data-effects=off]) :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>*{animation:part-in var(--t-menu-in) var(--ease) var(--arrive,0ms) backwards}
+}
+.fold>*>:nth-child(2){--arrive:50ms}.fold>*>:nth-child(3){--arrive:100ms}.fold>*>:nth-child(4){--arrive:150ms}
+.fold>*>:nth-child(5){--arrive:200ms}.fold>*>:nth-child(6){--arrive:250ms}.fold>*>:nth-child(n+7){--arrive:300ms}
+:is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(2){--arrive:80ms}
+:is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(3){--arrive:160ms}
+:is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(4){--arrive:240ms}
+:is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(n+5){--arrive:320ms}
+/* While it opens, the fold clips what is not yet in its row; opened, it clips nothing. */
+@keyframes fold-open{from{grid-template-rows:0fr;clip-path:inset(0 0 100% 0)}to{grid-template-rows:1fr;clip-path:inset(0)}}
+@keyframes line-in{from{opacity:0;transform:translateY(-4px)}}
+@keyframes part-in{from{opacity:0;transform:translateY(4px)}}
+
+/* A text file hung under its board on a part's canvas is joined to it by a small rounded tree line, as the lines of an
+   opened run hang under its head in the Record (project-record.css). */
+.board-worktable[data-scope] .board-dock .dock-entry{position:relative}
+.board-worktable[data-scope] .board-dock .dock-entry::before{content:"";position:absolute;left:6px;top:-1px;width:6px;height:calc(var(--entry-row-pad) + 9px);
+  border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);border-bottom-left-radius:5px;pointer-events:none}
+.board-worktable[data-scope] .board-dock .dock-row:not(:last-child)>.dock-entry::after{content:"";position:absolute;left:6px;top:-1px;bottom:-1px;
+  border-left:1px solid var(--line2);pointer-events:none}

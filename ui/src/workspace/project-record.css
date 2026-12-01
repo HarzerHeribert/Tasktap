@@ -47,7 +47,13 @@
 .record-when time{min-width:0}
 .record-chevron{display:inline-block;flex:none;width:6px;height:6px;margin-inline:var(--sp1);border-right:1.5px solid var(--fg2);border-bottom:1.5px solid var(--fg2);transform:rotate(-45deg);transition:transform var(--t-switch) var(--ease)}
 .record-run-head [aria-expanded=true] .record-chevron{transform:rotate(45deg) translate(-1px,-1px)}
-.record-run-lines{margin-inline-start:var(--sp5)}
+/* Opened, a run's lines hang under its head joined by small rounded tree lines (project.css, Depth by rank): a line
+   from under the head's mark turns into each line at its first line of words. */
+.record-run-lines>.fold-lines{padding-inline-start:var(--sp5)}
+.record-run-lines .record-line::before{content:"";position:absolute;left:calc(var(--sp3) - var(--sp5));top:-1px;width:var(--sp2);height:18px;
+  border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);border-bottom-left-radius:6px;pointer-events:none}
+.record-run-lines .record-line:not(:last-child)::after{content:"";position:absolute;left:calc(var(--sp3) - var(--sp5));top:-1px;bottom:-1px;
+  border-left:1px solid var(--line2);pointer-events:none}
 .record-more .record-action{grid-column:2;color:var(--fg2)}
 .record-line[data-pointed]{background:var(--sel)}
 .record-chevron-inline{display:none;margin-inline-start:var(--sp2)}

@@ -208,11 +208,11 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           <span class="record-when"><time dateTime={new Date(newest.when).toISOString()}>at {clock.format(newest.when)}</time><span class="record-chevron" aria-hidden="true"/></span>
         </button>
       </div>
-      {shown && <div class="record-run-lines" role="group" aria-label={words}>
+      {shown && <div class="record-run-lines fold" role="group" aria-label={words}><div class="fold-lines">
         {lines.map(l => row(l, true))}
         {!every && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
           <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
-      </div>}
+      </div></div>}
     </div>;
   };
   return <section class="project-record" aria-label="Project record" ref={scroller}>

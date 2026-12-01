@@ -492,7 +492,7 @@ export function PartList({
                   <td class="row-end"/>
                 </tr>
                 {outline.points && <tr class="outline-open" data-outline-content="open-points">
-                  <td colSpan={span}>{pointsContent()}</td>
+                  <td colSpan={span}><div class="fold">{pointsContent()}</div></td>
                 </tr>}
               </Fragment>}
               {rows.map((r) => {
@@ -528,7 +528,7 @@ export function PartList({
                     <td class="row-end">{current && <span class="row-end-key">{showKey(r.key)}</span>}</td>
                   </tr>
                   {opened && <tr class="outline-open" data-outline-content={r.key}>
-                    <td colSpan={span}>{partContent(r.key)}</td>
+                    <td colSpan={span}><div class="fold">{partContent(r.key)}</div></td>
                   </tr>}
                 </Fragment>;
               })}

@@ -62,13 +62,30 @@ function embed() {
   const waiting = story('ask');
   const rehearsal = require('./craft-scenes.cjs').fixture('normal','board');
   const project = waiting.ids.projects.cuegrid;
-  waiting.projectPlan = {...rehearsal.plan,project_id:project};
+  waiting.projectPlan = {...rehearsal.plan,project_id:project,canvases:canvasesOf(rehearsal.plan)};
   waiting.stages = {[project]:rehearsal.fixtureCall('plan.facts',{})};
   waiting.reads = rehearsal.records.reads;
   const setup = require('./motion-pages.cjs').embeddedWindow(waiting);
   fs.writeFileSync(path.join(windowDir,'fixture.js'), setup);
   const html = read('ui/dist/workspace.html').replace('<head>', '<head><meta name="robots" content="noindex"><script src="fixture.js"></script>');
   fs.writeFileSync(path.join(windowDir,'index.html'),html);
+}
+
+/** Each part's canvas as the service's page carries it (docs/build/same-page.md): the part's steps as its one flow
+ *  board, then each picture of the part as a mock, in the default groups Flow and Mocks. */
+function canvasesOf(plan) {
+  const parts = plan.items.map((i) => i.element).filter((e) => e.body.kind === 'part');
+  return parts.flatMap((part) => {
+    const steps = plan.items.map((i) => i.element).filter((e) => e.body.kind === 'step' && e.body.part === part.key);
+    const slug = part.key.replace(/^part\//, '');
+    const boards = [
+      ...(steps.length ? [{ key: 'flow/' + slug, kind: 'flow', name: 'Flow', group: 'Flow', drawing: {
+        nodes: steps.map((s) => ({ key: s.key, name: s.name, says: s.text, role: 'entry' })),
+        edges: steps.slice(1).map((s, i) => ({ from: steps[i].key, to: s.key, kind: 'next', says: '' })) } }] : []),
+      ...part.pictures.map((p) => ({ key: 'picture/' + p.file, kind: 'mock', name: p.sentence, group: 'Mocks' })),
+    ];
+    return boards.length ? [{ part: part.key, groups: [...new Set(boards.map((b) => b.group))], boards }] : [];
+  });
 }
 
 async function main(args) {

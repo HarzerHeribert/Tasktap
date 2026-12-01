@@ -150,16 +150,18 @@ async function landingPictures() {
     ]);
     await page.evaluate(() => window.__ws.command('project-tab'));
     const timer = '[data-part="part/timer"]';
-    await page.locator(timer + ' img').waitFor();
+    await page.locator(timer + ' .glance-thumb img').waitFor();
     const board = await photograph(page, 'board', [
       // The note is docked under the timer's card: the card is cut first, so the dock's hole takes the board's ground.
       ['vision', '.board-thing.purpose .board-card', 46], ['timer', timer, 96],
       ['note', '[data-board-key="part/timer"] > .board-dock', 28], ['list', '[data-part="part/list"]', 60],
     ]);
+    // “Same page”: the part opens as its canvas, its picture a mock board and its steps a flow board.
     await page.locator(timer).dblclick();
-    await page.locator('.flow-node').first().waitFor();
+    await page.locator('.board-plane .flow-node').first().waitFor();
+    await page.locator('.board-plane [data-board-key="picture/timer.svg"] .face-art img').waitFor();
     const part = await photograph(page, 'part', [
-      ['picture', '.part-body .part-faces .face-art img', 24, 110],
+      ['picture', '.board-plane [data-board-key="picture/timer.svg"] .face-art img', 24, 110],
       ...[64, 112, 64].map((lift, i) => ['step' + i, '[data-step="flow/timer/' + i + '"].flow-node', lift, 16]),
     ]);
     const pagePath = path.join(site, 'index.html');

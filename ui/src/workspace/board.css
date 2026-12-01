@@ -520,3 +520,12 @@
 /* Handbook 3.7: on the purpose card each label shares the baseline of its value. */
 .card-lines .vision-line { align-items: baseline; }
 .card-lines .vision-label { padding-block-start: 0; }
+
+/* Outline: the momentary mark */
+.project-board[data-travel] { transition: background-position var(--t-card) var(--ease), background-size var(--t-card) var(--ease); }
+.project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
+.board-thing.board-marked > .board-card { outline: 1px solid var(--accent); outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) .board-thing.board-marked > .board-card { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
+}
+@keyframes board-marked { 0%, 45% { outline-color: var(--accent); } to { outline-color: transparent; } }

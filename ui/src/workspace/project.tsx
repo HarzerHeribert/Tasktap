@@ -199,7 +199,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   if (!viewPart && keys.length === 1) {
     const key = keys[0]!;
     const item = picture ? elements.find(e => e.pictures.some(p => p.file === picture)) : get(key);
-    viewPart = item?.body.kind === 'part' ? item.key : page?.board?.find(i => i.key === key)?.part ?? null;
+    viewPart = item?.body.kind === 'part' ? item.key : page?.board?.find(i => i.key === key)?.part ??
+      page?.challenges?.find(p => 'challenge/' + p.id === key)?.part ?? null;
     if (!viewPart && item && page) viewPart = elements.find(e => e.body.kind === 'part' && onPart(item, e.key, page.items))?.key ?? null;
   }
   useProjectView(project, {
@@ -427,14 +428,15 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     startEditing({ key: e.key, body: e.body, name: e.name, text: e.text, rev: page.rev, field, original: e });
   /** One entry of the plan as a row. Pressing selects it; Return or a double-click edits it in place; Delete removes
    *  it; ⌥⌘Z takes back an agent's new write while its sign stands. */
-  function row(e: PlanElement, pictures = e.pictures, section?: string): ComponentChildren {
+  function row(e: PlanElement, pictures = e.pictures, section?: string, more?: ComponentChildren): ComponentChildren {
     if (editing?.key === e.key && (e.key || freshPart)) return editing.body.kind === 'package' ? <div key={e.key} class="plan-row package-brief">{editPackage(editing)}</div>
       : <div key={e.key || 'new'} class="plan-row">{editorFor(editing)}</div>;
     if (e.key === reader.review && !get(e.key)) return null;
     const current = selected === e.key;
     const pointCount = page!.challenges?.filter(p=>p.at===e.key && p.resolution.state==='open').length ?? 0;
     const partHeading = part?.key === e.key;
-    const summary = section === 'part-entry';
+    // The List's outline reads entries as the part view does; its steps carry their names, since no flow picture stands above them.
+    const outline = section === 'outline-entry', summary = section === 'part-entry' || outline;
     const readsAsSentence = summary || partHeading || e.body.kind === 'decision' || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
     const fresh = newWrite(e.key);
     const keys = (event: KeyboardEvent) => {
@@ -454,9 +456,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
         onKeyDown={keys}>
         <span class="mark-column"><AuthorMark author={e.author} fresh={!!fresh}/></span>
-        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && ['state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : e.text) : e.name}</span>
+        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && [...(outline ? ['step'] : []),'state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : e.text) : e.name}</span>
         <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end">
-          {!(summary && e.body.kind === 'step') && <DeliveryRings page={page} at={e.key}/>}</span></span>
+          {!(summary && !outline && e.body.kind === 'step') && <DeliveryRings page={page} at={e.key}/>}</span></span>
       </button>
       {(current || !!part || showLook || reader.review === e.key) && <>
         {!readsAsSentence && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
@@ -469,6 +471,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         {fresh && <>
         <TakeBackKey project={project} write={fresh} name={e.name}/>
         <WhatChanged project={project} write={fresh} now={e.text}/></>}
+        {more}
       </div>}
 
     </div>;
@@ -563,7 +566,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       <Packages page={page} elements={[pointed]} initial={pointed.key} editing={editing?.key || undefined} row={row}/>
     </> : <>
       {!onBoard && !purpose && <ProjectStart page={page}/>}
-      {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}/>}
+      {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}
+        selected={selected} select={select} row={row} newWrite={newWrite} toBoard={() => { showList(false); to(); }}/>}
       {onBoard && (!list || !parts.length) && <ProjectBoard stages={stages.facts?.parts} key={project} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool}
         details={()=>{reader.review='details';selectBoard(project,[]);}}

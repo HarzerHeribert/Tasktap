@@ -8,9 +8,10 @@
 .part-list th,.part-list td{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;padding-inline:var(--sp2)}
 .part-list th{height:var(--ctl-l);color:var(--fg2);font:var(--f-section)}
 .part-list td{vertical-align:middle;height:var(--ctl-l);border-block:1px solid var(--line);color:var(--fg2)}
-.part-list table button{min-height:var(--ctl-h);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit}
-.part-list tbody tr{cursor:pointer}
-.part-list tbody tr:is(:hover,:focus-within){background:var(--hover)}
+.part-list :is(thead,.outline-row) button{min-height:var(--ctl-h);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit}
+.part-list tr.outline-row{cursor:pointer}
+.part-list tr.outline-row:hover{background:var(--hover)}
+.part-list tr.outline-row.selected{background:var(--sel)}
 .part-list [data-column=Part]{width:30%;color:var(--fg)}
 .part-list [data-column=Open],.part-list [data-column=Changed]{width:12%;text-align:right}
 .part-list td[data-column=Open]{color:var(--fg2)}
@@ -18,16 +19,55 @@
 .part-stage svg{flex:none}
 .part-card .part-stage>span{margin:0}
 .compact-sort{display:none}
+/* A column that leaves a narrow pane keeps its place at no width, so an opened row still spans every column. */
 @container(max-width:650px){
-  .part-list [data-column=Changed]{display:none}
+  .part-list [data-column=Changed]{width:0;padding:0;visibility:hidden}
   .compact-sort{display:flex;justify-content:flex-end;margin-block:var(--sp2)}
 }
 @container(max-width:460px){
-  .part-list [data-column=Package],.part-list .part-stage>span{display:none}
+  .part-list [data-column=Package]{width:0;padding:0;visibility:hidden}
+  .part-list .part-stage>span{display:none}
   .part-list [data-column=Stage]{width:68px}
   .part-list [data-column=Part]{width:auto}
   .part-list [data-column=Open]{width:56px}
 }
 
 .part-list td .part-stage,.part-list td button{vertical-align:middle}
+
+/* “Board order”, D5: the outline. The chevron and the name of a part's row are the mark column and the text column of
+   every row it opens to, so each opened row starts under the part's name and its sentence under the name's words. */
+.part-list{--outline-name:calc(var(--sp2) + 16px + var(--sp2))}
+.part-list th[data-column=Part]{padding-inline-start:var(--outline-name)}
+.part-list :is(th,td).row-end{width:0;padding:0;overflow:visible;position:relative}
+.part-list .outline-button{display:flex;align-items:center;gap:var(--sp2);width:100%;color:inherit}
+.part-list .outline-button:focus-visible{outline:0}
+.part-list tr:has(>td>.outline-button:focus-visible){outline:1.5px solid var(--accent);outline-offset:-1.5px}
+.outline-chevron{flex:none;display:grid;place-items:center;width:16px;height:16px;color:var(--fg3)}
+.outline-row:hover .outline-chevron{color:var(--fg2)}
+[aria-expanded=true]>.outline-chevron .section-chevron{transform:rotate(90deg)}
+.outline-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The backlog's row is the project's total, set apart from the parts by weight alone. */
+.outline-points-row :is(.outline-name,td[data-column=Open]>span){font-weight:600;color:var(--fg)}
+/* The key of a selected part's row stands over the row's end, on the selection's own ground. */
+.row-end-key{position:absolute;inset-block:0;right:0;display:flex;align-items:center;padding-inline:var(--sp6) var(--sp2);
+  background:linear-gradient(to right,transparent,var(--sel) var(--sp5))}
+.project-page .part-list :is(.row-end-key,.row-keys) .show-on-board{white-space:nowrap}
+.project-page .row-end-key .btn{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small);color:var(--fg)}
+.project-page .row-end-key .btn:hover{background:var(--flow-edge)}
+.part-list tr.outline-open>td{height:auto;padding:0;white-space:normal;overflow:visible;color:var(--fg);border-top:0}
+.outline-body{padding-inline-start:calc(var(--outline-name) - var(--entry-key-gap))}
+.outline-body .part-section>.part-tool-heading{margin:0;border-bottom:0;border-top:1px solid var(--line)}
+.outline-body .plan-row,.outline-body .entry-editor{border-bottom:0;border-top:1px solid var(--line)}
+.outline-body>:first-child>:is(.part-tool-heading,.outline-group-name){border-top:0}
+/* An entry's detail stands under its sentence and reads quieter than the sentence. */
+.outline-body .summary-row.selected>.outline-detail{flex-basis:100%;box-sizing:border-box;padding:0 var(--sp2) var(--entry-key-gap) var(--entry-text-inset)}
+.outline-detail>div{max-width:440px;max-height:320px;overflow:auto;overscroll-behavior:contain;color:var(--fg2)}
+.outline-detail p{margin:0;white-space:pre-wrap;overflow-wrap:break-word}
+.outline-detail .board-caption{display:none}
+/* The backlog: each open point under its part's name, its kind's glyph before its writer's mark. */
+.outline-points{--entry-text-inset:calc(var(--entry-key-gap) + 32px + 2 * var(--sp2))}
+.outline-group-name{display:flex;align-items:center;min-height:var(--ctl-l);margin:0;padding-inline:var(--entry-key-gap) var(--sp2);
+  border-top:1px solid var(--line);font:var(--f-section);color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-page .plan-row>.plan-line[data-glyph]{grid-template-columns:16px 16px minmax(0,1fr) auto}
+.outline-glyph .tool-drawing{width:16px;height:16px}
 @media(max-width:460px){.part-list .part-stage>span{display:none}.part-list td[data-column=Stage]{text-overflow:clip}}

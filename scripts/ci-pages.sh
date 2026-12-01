@@ -41,6 +41,7 @@ lane() {
       check closing-check --pictures "$out/closing"
       both terminal-controls-check
       check composer-check
+      both outline-check
       ;;
     countdown) both countdown-check ;;
     rules) scripts/ui-check.sh --rules ;;

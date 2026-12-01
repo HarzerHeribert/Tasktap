@@ -1,6 +1,9 @@
 // Only the board plane moves during wheel and native WebKit gesture events.
 // Layout and card rendering stay outside the pointer's hot path.
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { redraw } from '../page.ts';
+import { duration, motionAllowed } from '../motion/timing.ts';
+import { planFor } from './plan-reader.ts';
 
 export type XY = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -180,4 +183,52 @@ export function useBoardView(project: string) {
     else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key);
   };
   return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured };
+}
+
+/** “Outline”, Show on board: the List has handed its pane to the board. Once that board stands at its opening framing,
+ *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane and
+ *  its ground glide there, then the card wears a hairline ring for a moment (`board-marked`). With reduced motion the
+ *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is. */
+export function showOnBoard(project: string, key: string) {
+  const reader = planFor(project);
+  const glide = motionAllowed();
+  const card = (port: HTMLElement) => port.querySelector<HTMLElement>('.board-plane > [data-board-key="' + CSS.escape(key) + '"]');
+  const find = () => [...boards].map((b) => b.port).find((p) => p.isConnected && p.getClientRects().length > 0 && card(p));
+  const point = () => {
+    reader.review = undefined;
+    reader.boardPoint = key;
+    redraw();
+  };
+  const mark = (port: HTMLElement) => {
+    const el = card(port);
+    if (!el) return;
+    el.classList.add('board-marked');
+    setTimeout(() => el.classList.remove('board-marked'), duration('--t-arrived'));
+  };
+  if (!glide) point();
+  let frames = 0;
+  const wait = () => {
+    const port = find();
+    if (!port) {
+      if (++frames < 60) requestAnimationFrame(wait);
+      return;
+    }
+    if (!glide) return mark(port);
+    // The first frame shows where the board opens; the glide starts from there.
+    requestAnimationFrame(() => {
+      const stop = () => {
+        delete port.dataset.travel;
+        for (const name of ['wheel', 'pointerdown', 'gesturestart']) port.removeEventListener(name, stop);
+      };
+      for (const name of ['wheel', 'pointerdown', 'gesturestart']) port.addEventListener(name, stop);
+      port.dataset.travel = '';
+      point();
+      setTimeout(() => {
+        const travelled = port.dataset.travel !== undefined;
+        stop();
+        if (travelled) mark(port);
+      }, duration('--t-card'));
+    });
+  };
+  requestAnimationFrame(wait);
 }

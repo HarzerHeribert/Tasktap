@@ -1488,6 +1488,54 @@ fn the_exit_code_is_recorded_and_marked() {
     assert_eq!(opened.unwrap().unwrap().credit, 0);
 }
 
+/// What a program printed before it exited stays, however late the core
+/// begins to read it. Fault of 2 December 2026
+/// (`the_exit_code_is_recorded_and_marked` on a Mac runner under load, its
+/// output empty): the core held its own end of the terminal until the
+/// program ran and closed it before its reader began. Where the program had
+/// printed and exited by then, that end was the terminal's last, and closing
+/// it threw the unread output away after about half a second. Here the core
+/// is held at that moment until the program has printed and closed its ends
+/// as it exits.
+#[cfg(unix)]
+#[test]
+fn what_a_program_printed_before_the_core_read_it_stays() {
+    let data = Folder::new("tt-late");
+    let (gate, ended, ran) = (
+        data.0.join("gate"),
+        data.0.join("ended"),
+        data.0.join("ran"),
+    );
+    let held = std::fs::File::create(&gate).unwrap();
+    held.lock().unwrap();
+    let env = [("TASKTAP_FIXTURE_START_GATE", gate.to_str().unwrap())];
+    let core = Core::start_env(&data, &[], &env);
+    let mut c = core.device();
+    let id = TerminalId::mint();
+    // The program holds `ended` until it exits, says so in `ran`, prints and exits.
+    let (lock, mark) = (
+        format!("lock {}", ended.display()),
+        format!("mark {}", ran.display()),
+    );
+    let steps = [lock.as_str(), mark.as_str(), "print 2", "exit 7"];
+    let mut v = open(
+        &mut c,
+        &args(id, Some(fixture(&steps)), None, 1 << 20),
+        true,
+    );
+    let start = Instant::now();
+    while !(ran.exists() && gate.with_extension("ready").exists()) {
+        assert!(start.elapsed() < PATIENCE, "the program never ran");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Its lock goes once its files, the terminal's ends among them, are closed.
+    std::fs::File::open(&ended).unwrap().lock().unwrap();
+    drop(held);
+    closed(&mut c, &mut v);
+    assert_eq!(v.exit(), Some(Some(7)));
+    assert_printed(v.bytes(), 0, 2);
+}
+
 /// A terminal's history is written off the core's thread (design §10): a
 /// data folder that stalls, here a pipe nobody reads where the history is
 /// written, holds up nothing else. Until the history is on disk the row

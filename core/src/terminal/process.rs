@@ -359,21 +359,43 @@ fn spawn(slave: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group, S
     thread("terminal-exit", move || {
         let (slave, tty) = slave;
         let launch = crate::terminal_owner::start(plan, tty);
-        drop(slave);
+        #[cfg(feature = "fixtures")]
+        held_after_start();
         match launch {
             Ok((group, mut owner, mut reports)) => {
                 let _ = started.send(Ok(group));
+                // The core holds its own end of the terminal until the child
+                // has exited. On a Mac, closing a terminal's last end waits
+                // about half a second for what is unread in it and then
+                // throws that away; while this end is open, the child's exit
+                // waits instead until the reader, which begins as it hears
+                // that the child started, has read all of it.
                 let code = crate::terminal_owner::exit_code(&mut reports);
+                drop(slave);
                 let _ = exited.blocking_send(Report::Exited(code));
                 let _ = owner.wait();
             }
             Err(e) => {
+                drop(slave);
                 let _ = started.send(Err(e.to_string()));
             }
         }
     })
     .map_err(|e| e.to_string())?;
     result.recv().map_err(|e| e.to_string())?
+}
+
+/// In a build with the test fixtures, the waiter stops once the child runs,
+/// before the core hears that it started, while a test holds the file
+/// `TASKTAP_FIXTURE_START_GATE` names locked; it writes `<gate>.ready` first.
+#[cfg(all(unix, feature = "fixtures"))]
+fn held_after_start() {
+    if let Some(gate) = std::env::var_os("TASKTAP_FIXTURE_START_GATE").map(PathBuf::from) {
+        let _ = std::fs::write(gate.with_extension("ready"), []);
+        if let Ok(file) = std::fs::File::open(gate) {
+            let _ = file.lock();
+        }
+    }
 }
 
 /// On Windows the child is made in its job, so that whatever it starts,

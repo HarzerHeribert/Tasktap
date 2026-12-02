@@ -383,8 +383,10 @@ removals and edits move nothing.
 | A part's card on the project board | its new picture appears and one sweep crosses the card |
 | The agent's mark | stands at the place it acts, lit and still, with the activity in words where there is room (“Writing in Core”) |
 
-A place an agent acts at is live for as long as the service reports its mark (three seconds after each command): a
-band of light crosses it every 2.6 s, and stops with the mark. Many writes at once are one burst: on screen only, 70 ms
+A place an agent acts at is live for as long as the service reports its mark (three seconds after each command): it
+carries a still tint, one band of light crosses it as the agent begins there, and the tint goes with the mark. Nothing
+loops: the motion check lets only the working sign repeat, so a place that stays live rests tinted rather than
+sweeping again. Many writes at once are one burst: on screen only, 70 ms
 apart, the whole burst within 1.2 s; what lands off screen does not move and is marked “new”. Only transform and opacity
 move. With reduced motion or still effects an arrival is its end state with one still outline for 0.7 s, and a live place
 a quiet tint. Nothing loops without a cause: the working marks on the cards and at a place are still. The camera never
@@ -403,7 +405,7 @@ moves for an agent's write: the opening framing follows the boards only while th
 - `scripts/arrivals-check.cjs` (new, behaviour lane, both engines), against a real service with a fixture Claude Code
   session writing through `tasktap project`: each arrival above passes through its arriving state and rests; a burst of
   ten components in one write arrives staggered at most 70 ms apart and is done within 1.2 s; a live place carries its
-  sweep and words and loses them when the mark ends; with reduced motion nothing moves and the still emphasis stands;
+  tint, one band and words, rests while the agent still acts, and loses them when the mark ends; with reduced motion nothing moves and the still emphasis stands;
   the camera does not move; with nobody acting and nothing pressed no element of the canvas, the project board, the
   List, the Rules or the Record has a running animation.
 - Rewritten to the new design: `connection-arrangements.cjs` (ties are orthogonal with round elbows, their length is

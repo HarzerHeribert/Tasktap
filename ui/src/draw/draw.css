@@ -23,9 +23,9 @@
   --draw-step-h: 44px;              /* a flow step in a part's List */
   /* The arrivals' and the play's times (arrivals.ts, diagram.tsx): a board settling in, a node appearing, a line
      drawing itself, a count ticking, an entry leaving, the still emphasis under reduced motion, the comet, the sweep
-     through a step, the live sweep and the one sweep across a card. */
+     through a step and the one band across a card or a place going live. */
   --draw-settle: 320ms; --draw-appear: 260ms; --draw-stroke-in: 380ms; --draw-tick: 300ms; --draw-leave: 300ms;
-  --draw-still: 700ms; --draw-comet: 260ms; --draw-sweep: 820ms; --draw-live: 2.6s; --draw-sweep-once: 900ms;
+  --draw-still: 700ms; --draw-comet: 260ms; --draw-sweep: 820ms; --draw-sweep-once: 900ms;
   --draw-word-in: 220ms;
   --draw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --draw-port: 6.5px;               /* a ring port's width: radius 3.25 */

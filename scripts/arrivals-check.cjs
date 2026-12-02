@@ -300,13 +300,21 @@ async function main() {
     await until(async () => (await board('architecture/core').getAttribute('data-live')) !== null, 'the architecture showing it is live');
     const said = await page.$$eval('.board-plane .live-marks', (els) => els.map((e) => e.dataset.liveAt + ' ' + e.innerText));
     assert.ok(said.length && said.every((s) => / Writing in /.test(s)), 'the agent\'s mark does not say what it does where: ' + said);
-    const sweeping = await board('architecture/core').evaluate((e) => getComputedStyle(e.querySelector('.canvas-board-frame'), '::after').animationName);
-    assert.equal(sweeping, 'arrival-live', 'the live place does not carry its sweep');
-    await film('8-live', board('architecture/core'), 12);
+    const live = await board('architecture/core').evaluate((e) => {
+      const frame = e.querySelector('.canvas-board-frame'), after = getComputedStyle(frame, '::after'), before = getComputedStyle(frame, '::before');
+      return { band: after.animationName + ' ' + after.animationIterationCount, tint: before.content !== 'none' && before.backgroundColor };
+    });
+    const sweeping = live.band;
+    assert.equal(sweeping, 'arrival-sweep 1', 'the live place does not carry its one band');
+    assert.ok(live.tint && live.tint !== 'rgba(0, 0, 0, 0)', 'the live place carries no still tint: ' + live.tint);
+    await film('8-live', board('architecture/core'), 6);
+    // The band crosses once; the place then rests tinted while the mark still stands.
+    await until(async () => (await atRest()).length === 0, 'the live band coming to rest', 2000);
+    assert.notEqual(await board('architecture/core').getAttribute('data-live'), null, 'the live place ended before its band had crossed');
     await until(async () => (await board('architecture/core').getAttribute('data-live')) === null, 'the live sign ending with the mark', 20000);
     await settle();
     assert.deepEqual(await atRest(), [], 'something still moves after the agent stopped acting');
-    step('a place is live (' + sweeping + ', “Writing in …”) while the agent acts there, and still once its mark ends');
+    step('a place is live (a still tint, one ' + sweeping + ', “Writing in …”) while the agent acts there, and still once its mark ends');
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write: ' + "a place is live (' + sweeping + ',");
 
     // 8. A burst of ten writes in one: staggered, 70 ms apart at most, all done within 1.2 s.

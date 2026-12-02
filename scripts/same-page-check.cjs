@@ -388,7 +388,7 @@ async function terminalAndBeside(browser, url, ctx) {
     assert.ok(Math.abs(z - 1) < 1e-3 || (z < 1 && (framed.w / z > port.w - 32 || framed.h / z > port.h - 32)), 'the newest entry is framed at reading size, not fitted to everything: ' + z);
     for (const kind of ['mock', 'flow']) assert.ok(await pane.locator(`.canvas-board-frame[data-kind=${kind}]`).count() > 0, 'a ' + kind + ' board shows');
     assert.ok(await pane.locator('.canvas-board-frame[data-kind=mock] img').count() >= 4, 'the mocks show their pictures');
-    assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .flow-node`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
+    assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .diagram-node`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
       ['Agent asks', 'Mark turns amber', 'Menu names it', 'Terminal opens'], 'the flow shows its steps in order');
     step('Open beside pairs Project with the terminal and opens Menu bar icon as a canvas of the service\'s ' + canvas.boards.length + ' boards in ' + canvas.groups.join(', ') + ', at ' + z.toFixed(2) + ' on the newest entry; the keyboard stays in the terminal');
 

@@ -58,7 +58,7 @@
 .outline-body .plan-row,.outline-body .entry-editor{border-bottom:0;border-top:1px solid var(--line)}
 .outline-body>:first-child>:is(.part-tool-heading,.outline-group-name){border-top:0}
 /* An entry's detail (EntryDetail) stands under its sentence, its keys under the detail, at every width. */
-.outline-body .summary-row.selected:has(>.entry-detail)>.plan-line,
+.outline-body .summary-row.selected:has(>.entry-detail,>.fold .entry-detail)>.plan-line,
 .outline-body .summary-row.selected>.entry-detail~.row-keys{flex-basis:100%;box-sizing:border-box}
 /* The backlog: each open point under its part's name, its kind's glyph before its writer's mark. */
 .outline-points{--entry-text-inset:calc(var(--entry-key-gap) + 32px + 2 * var(--sp2))}

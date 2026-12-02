@@ -15,7 +15,8 @@ import { Section } from './part-sections.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
 import { Foretold } from './outcome.tsx';
 import { DeliveryRings } from './delivery.tsx';
-import { BoardPinView, EntryDetail, detailOf, docks, entryOf, writerOf } from './board-pin.tsx';
+import { BoardPinView, EntryDetail, detailOf, docks, entryOf, hasDetail, writerOf } from './board-pin.tsx';
+import { Fold } from './fold.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
 import { countWords, glanceOf } from './part-glance.ts';
 import { readingOrder } from './part-order.ts';
@@ -323,8 +324,10 @@ export function PartList({
           <span class="sentence"><Foretold project={project} at={entry.key}>{point.words}</Foretold></span>
           <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
         </button>
-        {current && <EntryDetail words={point.detail}/>}
-        {current && <div class="row-keys">{fresh && <TakeBackKey project={project} write={fresh}/>}{showKey(entry.key)}</div>}
+        {point.detail?.trim()
+          ? <Fold open={current} still={reveal.current === entry.key}>{(fold) => <div {...fold}><div class="fold-lines"><EntryDetail words={point.detail}/>
+            <div class="row-keys">{fresh && <TakeBackKey project={project} write={fresh}/>}{showKey(entry.key)}</div></div></div>}</Fold>
+          : current && <div class="row-keys">{fresh && <TakeBackKey project={project} write={fresh}/>}{showKey(entry.key)}</div>}
       </div>;
     }
     // “Board order”, D1: the row is the entry's sentence; its detail opens under it while it is selected. A drawing's
@@ -337,10 +340,16 @@ export function PartList({
         <span class="sentence"><Foretold project={project} at={entry.key}>{sentence}</Foretold></span>
         <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
       </button>
-      {current && (shown ? <EntryDetail {...detailOf(shown)} address={shown.address} project={project} rev={page.rev}/>
-        : <EntryDetail><BoardPinView item={item} page={page} showAuthor={false} caption={false}/></EntryDetail>)}
-      {current && <div class="row-keys">{fresh && <><TakeBackKey project={project} write={fresh}/>
-        <WhatChanged project={project} write={fresh} now={pin.says}/></>}{showKey(entry.key)}</div>}
+      {(() => {
+        const keys = <div class="row-keys">{fresh && <><TakeBackKey project={project} write={fresh}/>
+          <WhatChanged project={project} write={fresh} now={pin.says}/></>}{showKey(entry.key)}</div>;
+        // An entry with a detail opens it and its keys as one fold under its sentence; one without has its keys alone.
+        if (shown && !hasDetail(shown)) return current && keys;
+        return <Fold open={current} still={reveal.current === entry.key}>{(fold) => <div {...fold}><div class="fold-lines">
+          {shown ? <EntryDetail {...detailOf(shown)} address={shown.address} project={project} rev={page.rev}/>
+            : <EntryDetail><BoardPinView item={item} page={page} showAuthor={false} caption={false}/></EntryDetail>}
+          {keys}</div></div>}</Fold>;
+      })()}
     </div>;
   };
 
@@ -491,9 +500,9 @@ export function PartList({
                   <td data-column="Changed"/>
                   <td class="row-end"/>
                 </tr>
-                {outline.points && <tr class="outline-open" data-outline-content="open-points">
-                  <td colSpan={span}><div class="fold">{pointsContent()}</div></td>
-                </tr>}
+                <Fold open={outline.points}>{(fold) => <tr class="outline-open" data-outline-content="open-points">
+                  <td colSpan={span}><div {...fold}>{pointsContent()}</div></td>
+                </tr>}</Fold>
               </Fragment>}
               {rows.map((r) => {
                 const has = filled.has(r.key), opened = has && outline.parts.has(r.key), current = selected === r.key;
@@ -527,9 +536,9 @@ export function PartList({
                     </td>
                     <td class="row-end">{current && <span class="row-end-key">{showKey(r.key)}</span>}</td>
                   </tr>
-                  {opened && <tr class="outline-open" data-outline-content={r.key}>
-                    <td colSpan={span}><div class="fold">{partContent(r.key)}</div></td>
-                  </tr>}
+                  <Fold open={opened}>{(fold) => <tr class="outline-open" data-outline-content={r.key}>
+                    <td colSpan={span}><div {...fold}>{partContent(r.key)}</div></td>
+                  </tr>}</Fold>
                 </Fragment>;
               })}
             </tbody>

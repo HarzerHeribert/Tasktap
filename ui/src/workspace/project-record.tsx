@@ -14,6 +14,7 @@ import { foretell, putBack, sentenceCase, undoLabel } from './outcome.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import { canvasName } from './part-canvas.ts';
+import { Fold } from './fold.tsx';
 import './project-record.css';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -208,11 +209,11 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           <span class="record-when"><time dateTime={new Date(newest.when).toISOString()}>at {clock.format(newest.when)}</time><span class="record-chevron" aria-hidden="true"/></span>
         </button>
       </div>
-      {shown && <div class="record-run-lines fold" role="group" aria-label={words}><div class="fold-lines">
+      <Fold open={shown}>{fold => <div {...fold} class={fold.class + ' record-run-lines'} role="group" aria-label={words}><div class="fold-lines">
         {lines.map(l => row(l, true))}
         {!every && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
           <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
-      </div></div>}
+      </div></div>}</Fold>
     </div>;
   };
   return <section class="project-record" aria-label="Project record" ref={scroller}>

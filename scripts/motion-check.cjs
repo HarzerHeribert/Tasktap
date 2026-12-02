@@ -6,6 +6,12 @@ const { chromium } = require('playwright');
 const { styles, files, source, finish } = require('./craft-source.cjs');
 const { specimen, tools, signs } = require('./craft-motion.cjs');
 const movable = new Set(['transform', 'opacity']);
+// The one named exception (the owner, 2026-12-02: “Yes, exception only for folding open”): a fold's own height. A
+// transition of grid-template-rows on a rule whose every selector ends on the element that marks a fold (the class
+// `fold`, ui/src/workspace/fold.tsx). Any other use of that property, and any keyframe of it, still fails.
+const FOLD = { property: 'grid-template-rows', marks: /\.fold(?![\w-])(?:\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?)*$/ };
+const foldHeight = (d) => d.parent.selectors?.every((s) => FOLD.marks.test(s.trim()));
+const unless = (property) => (property === FOLD.property ? ' (the one exception is a fold\'s own height: a transition of ' + FOLD.property + ' on .fold)' : '');
 function split(value) {
   return value.split(/,(?![^()]*\))/);
 }
@@ -13,13 +19,13 @@ function inspectCSS(css, file) {
   const problems = [];
   css.walkAtRules(/keyframes$/, (at) =>
     at.walkDecls((d) => {
-      if (!movable.has(d.prop)) problems.push(file + ' ' + at.params + ' moves ' + d.prop);
+      if (!movable.has(d.prop)) problems.push(file + ' ' + at.params + ' moves ' + d.prop + unless(d.prop));
     }),
   );
   css.walkDecls((d) => {
     if (d.prop === 'transition' || d.prop === 'transition-property') {
       for (const property of split(d.value).map((v) => v.trim().split(/\s/)[0])) {
-        if (!movable.has(property) && property !== 'none') problems.push(file + ' transition ' + property);
+        if (!movable.has(property) && property !== 'none' && !(property === FOLD.property && foldHeight(d))) problems.push(file + ' transition ' + property + unless(property));
       }
     }
     if (
@@ -60,6 +66,12 @@ async function main() {
       .length,
     3,
   );
+  // The fold's exception and nothing wider: its own row's transition passes; the same property anywhere else, in a
+  // keyframe, or on what a fold holds fails, and says which exception there is.
+  assert.deepEqual(inspectCSS(postcss.parse(':root:not([data-effects=still],[data-effects=off]) .fold{transition:grid-template-rows 1s}.fold[data-open]{transition:grid-template-rows 1s}'), 'test'), []);
+  const wider = inspectCSS(postcss.parse('.wrong{transition:grid-template-rows 1s}.fold .x{transition:grid-template-rows 1s}.fold,.wrong{transition:grid-template-rows 1s}.folder{transition:grid-template-rows 1s}@keyframes y{to{grid-template-rows:1fr}}'), 'test');
+  assert.equal(wider.length, 5, wider.join('\n'));
+  assert.ok(wider.every((p) => p.includes('the one exception is a fold')), wider.join('\n'));
   finish('Motion properties', issues, keyframes + ' keyframes');
   const example = await specimen(),
     browser = await chromium.launch();

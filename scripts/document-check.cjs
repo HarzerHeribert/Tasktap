@@ -1,0 +1,349 @@
+// “Many views”, the Document (ui/src/workspace/document.tsx) on the canvas project with its reading order
+// (document-fixture.cjs): the parts and their entries in the order the service gives, not the plan's; every kind of
+// entry; a picture whole at its own proportions; the drawings drawn by the app's diagram module without a fault; a rule
+// with its ground and one without; the outline's counts of what is new and the mark of an agent working in a part; the
+// way from an entry to its place; an agent's write arriving above and in view while the reading place stands still,
+// measured every frame; nothing running at rest; the same arrival with reduced motion; and what stood in view counting
+// as read when the person leaves.
+// node scripts/document-check.cjs [--webkit] [--pictures <dir>]
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const engine = require('./check-browser.cjs');
+const { open, serve } = require('./motion-pages.cjs');
+const { documentScene, documentOf, TIMER, CORE, CUES, FLOW, P } = require('./document-fixture.cjs');
+
+const name = engine.name();
+const flag = process.argv.indexOf('--pictures');
+const out = flag > 0 ? path.resolve(process.argv[flag + 1]) : '';
+if (out) fs.mkdirSync(out, { recursive: true });
+const step = (s) => console.log(name + ': ' + s);
+const rect = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+const words = (l) => l.evaluate((el) => el.textContent.replace(/\s+/g, ' ').trim());
+
+/** Every picture has loaded, every diagram is drawn and nothing moved for six frames. */
+const settle = (page) => page.evaluate(() => new Promise((done) => {
+  let last = '', still = 0, n = 0;
+  const tick = () => {
+    const doc = document.querySelector('.doc-text');
+    const now = doc ? doc.scrollHeight + '|' + document.querySelector('.project-page').scrollTop : '';
+    const ready = [...document.querySelectorAll('.project-document img')].every((i) => i.complete) && !document.querySelector('.canvas-diagram-wait')
+      && [...document.querySelectorAll('.doc-picture')].every((p) => p.hasAttribute('data-sized') || p.querySelector('.failed'));
+    still = now === last && ready ? still + 1 : 0;
+    last = now;
+    if (still >= 6 || ++n > 600) done();
+    else requestAnimationFrame(tick);
+  };
+  tick();
+}));
+const shot = async (page, label) => {
+  if (!out) return;
+  await settle(page);
+  const file = path.join(out, label + '-' + name + '.png');
+  await page.screenshot({ path: file });
+  console.log(file);
+};
+/** Animations running inside the Document. */
+const running = (page) => page.evaluate(() => document.querySelector('.project-document').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
+
+async function start(browser, url, { width = 1440, height = 900, reduced = false } = {}) {
+  const scene = documentScene();
+  // An arrival moves at the full level of effects (the fixtures hold them still); with reduced motion it does not.
+  if (!reduced) scene.records.prefs = scene.records.prefs.map((p) => (p.id === 'motion_ambient' ? { ...p, value: 'breathing' } : p));
+  const page = await open(browser, { label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: scene.fixtureCall,
+    dpr: 2, viewport: { width, height }, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')' });
+  page.setDefaultTimeout(15000);
+  if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: 'Document', exact: true }).click();
+  await page.locator('.project-document').waitFor();
+  await settle(page);
+  return { page, scene };
+}
+
+/** The fault checks of the diagram module's proof (as part-canvas-check reads them), on the Document's drawings. */
+const diagramFaults = (page) => page.evaluate(() => {
+  let origin = { x: 0, y: 0, k: 1 };
+  const local = (r) => ({ x: (r.left - origin.x) / origin.k, y: (r.top - origin.y) / origin.k, width: r.width / origin.k, height: r.height / origin.k });
+  const textBox = (el) => { const range = document.createRange(); range.selectNodeContents(el); return local(range.getBoundingClientRect()); };
+  const shapeOf = (g) => { const b = local(g.getBoundingClientRect()); return { id: g.dataset.node, x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height, rx: parseFloat(getComputedStyle(g).borderTopLeftRadius) }; };
+  const inside = (p, n, s) => {
+    const x0 = n.x - n.w / 2 + s, x1 = n.x + n.w / 2 - s, y0 = n.y - n.h / 2 + s, y1 = n.y + n.h / 2 - s;
+    if (p.x <= x0 || p.x >= x1 || p.y <= y0 || p.y >= y1) return false;
+    const r = Math.max(0, Math.min(n.rx, n.w / 2, n.h / 2) - s);
+    const cx = Math.min(Math.max(p.x, x0 + r), x1 - r), cy = Math.min(Math.max(p.y, y0 + r), y1 - r);
+    if (cx === p.x || cy === p.y) return true;
+    return Math.hypot(p.x - cx, p.y - cy) < r;
+  };
+  const overlap = (a, b, pad = 0) => a.x - pad < b.x + b.w && b.x - pad < a.x + a.w && a.y - pad < b.y + b.h && b.y - pad < a.y + a.h
+    && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 - 2 * pad && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5 - 2 * pad;
+  const union = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y)); return { x, y, w: Math.max(...bs.map((b) => b.x + b.width)) - x, h: Math.max(...bs.map((b) => b.y + b.height)) - y }; };
+  return [...document.querySelectorAll('.project-document .canvas-diagram')].map((svg) => {
+    const W = svg.offsetWidth, H = svg.offsetHeight, fr = svg.getBoundingClientRect();
+    origin = { x: fr.left, y: fr.top, k: fr.width / W };
+    const found = { textOverflow: [], wordOnNode: [], wordOnWord: [], lineThroughNode: [], outside: [] };
+    const nodes = [...svg.querySelectorAll('[data-node]')].map((g) => ({ ...shapeOf(g), texts: [...g.querySelectorAll('.diagram-text, .diagram-note')].map(textBox) }));
+    const words = [...svg.querySelectorAll('[data-word]')].map((g) => ({ id: g.dataset.word, box: union([...g.querySelectorAll('span')].map(textBox)) }));
+    const lines = [...svg.querySelectorAll('path[data-line]')].map((p) => {
+      const len = p.getTotalLength(), pts = [];
+      for (let s = 0; s <= len; s += 1.5) pts.push(p.getPointAtLength(s));
+      pts.push(p.getPointAtLength(len));
+      return { id: p.dataset.line, from: p.dataset.from, to: p.dataset.to, pts, box: p.getBBox() };
+    });
+    for (const n of nodes) for (const b of n.texts) {
+      const corners = [{ x: b.x, y: b.y + b.height * 0.2 }, { x: b.x + b.width, y: b.y + b.height * 0.2 }, { x: b.x, y: b.y + b.height * 0.8 }, { x: b.x + b.width, y: b.y + b.height * 0.8 }];
+      if (b.x < n.x - n.w / 2 + 2 || b.x + b.width > n.x + n.w / 2 - 2 || corners.some((c) => !inside(c, n, 2))) found.textOverflow.push(n.id);
+    }
+    for (const w of words) {
+      for (const n of nodes) if (overlap(w.box, { x: n.x - n.w / 2, y: n.y - n.h / 2, w: n.w, h: n.h }, 1)) found.wordOnNode.push(w.id + '>' + n.id);
+      for (const v of words) if (v.id < w.id && overlap(w.box, v.box, 1)) found.wordOnWord.push(w.id + '>' + v.id);
+    }
+    for (const l of lines) for (const n of nodes) {
+      const own = n.id === l.from || n.id === l.to;
+      if (l.pts.some((p) => inside(p, n, own ? 1.5 : 0))) found.lineThroughNode.push(l.id + '>' + n.id);
+    }
+    const all = [
+      ...nodes.map((n) => ({ what: n.id, x: n.x - n.w / 2 - 0.5, y: n.y - n.h / 2 - 0.5, w: n.w + 1, h: n.h + 1 })),
+      ...nodes.flatMap((n) => n.texts.map((b) => ({ what: n.id + ' text', x: b.x, y: b.y, w: b.width, h: b.height }))),
+      ...words.map((w) => ({ what: w.id + ' word', ...w.box })),
+      ...lines.map((l) => ({ what: l.id, x: l.box.x - 0.7, y: l.box.y - 0.7, w: l.box.width + 1.4, h: l.box.height + 1.4 })),
+    ];
+    for (const b of all) if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > W + 0.5 || b.y + b.h > H + 0.5) found.outside.push(b.what);
+    const named = (attr) => document.getElementById(svg.getAttribute(attr))?.textContent;
+    return { board: svg.closest('[data-board]')?.dataset.board, title: named('aria-labelledby'), sentences: named('aria-describedby')?.split('\n'),
+      counts: Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.length])), found };
+  });
+});
+
+/** The reading order, kinds, pictures, drawings, grounds, outline and ways, at 1440 px. */
+async function reading(browser, url) {
+  const { page, scene } = await start(browser, url);
+  try {
+    const project = scene.id, plan = scene.plan;
+    const given = plan.document.flatMap((c) => c.entries.map((e) => e.key));
+    const shown = await page.$$eval('.doc-text [data-read]:not(.doc-node)', (els) => els.flatMap((e) => e.dataset.read.split(' ')));
+    assert.deepEqual(shown, given, 'the Document does not read in the service\'s order');
+    const chapters = await page.$$eval('.doc-chapter', (els) => els.map((e) => e.dataset.chapter));
+    assert.deepEqual(chapters, ['', TIMER, CORE, CUES, 'part/clock', 'part/export']);
+    const listed = plan.items.filter((i) => i.element.body.kind === 'part').map((i) => i.element.key);
+    assert.ok(listed.indexOf(CORE) > listed.indexOf(CUES), 'the fixture lists the Core after the cue sheet, so the order shown is the service\'s');
+    assert.deepEqual(await page.$$eval('.doc-outline-row', (els) => els.map((e) => e.querySelector('.doc-outline-name').textContent)),
+      ['Purpose', 'Rehearsal timer', 'Core', 'Cue sheet', 'Stage clock', 'Export']);
+    step('the parts and their entries read in the order the service gives, the Core second where the plan lists it last');
+
+    for (const kind of ['purpose', 'vision', 'lede', 'package', 'caption', 'node', 'proof', 'note', 'rule', 'assumption', 'point', 'question'])
+      assert.ok(await page.locator('.project-document .doc-' + kind).count() > 0, 'no ' + kind + ' in the Document');
+    assert.deepEqual(await page.$$eval('.doc-chapter[data-chapter="' + TIMER + '"] .doc-section > h3', (els) => els.map((e) => e.textContent)),
+      ['To be built', 'What it looks like', 'Pinned', 'Rules', 'Assumed', 'Still open']);
+    assert.equal(await words(page.locator('.doc-entry[data-entry="package/timer"] .doc-name')), 'Build the rehearsal timerReady');
+    assert.equal(await words(page.locator('.doc-entry[data-entry="proofs/timer/digits"] .doc-ground')), 'Shown by npm test -- timer-digits');
+    assert.equal(await words(page.locator('.doc-entry[data-entry="challenge/0193a4b2-7c00-7000-8000-000000000001"] .doc-ground')), 'Gap');
+    assert.equal(await words(page.locator('.doc-entry[data-entry="open/timer/stop"] .doc-ground')), 'Question');
+    step('every kind of entry stands: the purpose, the vision lines, a part\'s sentence, a package, drawings with their entries, a proof, pins, rules, an assumption, points and questions');
+
+    // Rules with and without a ground; an assumption binds no one.
+    const ground = (key) => words(page.locator('.doc-entry[data-entry="' + key + '"] .doc-ground'));
+    assert.equal(await ground('decided/timer/warn-tone'), 'You said “make the last minute stand out in the warning colour.”');
+    assert.equal(await ground('decided/timer/pause'), 'Your rule.');
+    assert.equal(await ground('decided/timer/source'), 'No ground, so it binds no one.');
+    assert.equal(await ground('decided/cues/rule-1'), 'Proven by docs/cues.md:1');
+    assert.equal(await ground('decided/one-clock'), 'You said “there has to be one clock for the whole rehearsal”');
+    assert.equal(await ground('assumed/the-hall-is-quiet'), 'Codex assumes this, and it binds no one.');
+    step('a rule shows its ground, a rule without one and an assumption say that they bind no one');
+
+    // Pictures whole: their own proportions, never wider than the column or their own size, nothing cut.
+    const pictures = await page.$$eval('.doc-picture[data-sized]', (els) => els.map((el) => {
+      const r = el.getBoundingClientRect(), img = el.querySelector('img'), i = img.getBoundingClientRect();
+      const column = el.closest('.doc-picture-room, .doc-figure').getBoundingClientRect();
+      const [w, h] = el.dataset.own.split('x').map(Number);
+      return { file: el.querySelector('[data-picture]').dataset.picture, w: r.width, h: r.height, own: { w, h }, img: { w: i.width, h: i.height, x: i.left - r.left, y: i.top - r.top },
+        natural: img.naturalWidth / img.naturalHeight, inner: el.scrollHeight - el.clientHeight, right: r.right - column.right };
+    }));
+    assert.ok(pictures.length >= 6, 'pictures: ' + pictures.length);
+    for (const p of pictures) {
+      const k = Math.min(1, 960 / p.own.w, 960 / p.own.h);
+      assert.ok(p.w <= p.own.w * k + 0.5, p.file + ' stands larger than its own size up to the cap');
+      assert.ok(Math.abs(p.w / p.h - p.own.w / p.own.h) < 0.01, p.file + ' lost its proportions: ' + JSON.stringify(p));
+      assert.ok(Math.abs(p.img.w - p.w) < 1 && Math.abs(p.img.h - p.h) < 1 && Math.abs(p.img.x) < 1 && Math.abs(p.img.y) < 1, p.file + ' is not whole in its frame: ' + JSON.stringify(p));
+      assert.ok(p.inner <= 0 && p.right <= 0.5, p.file + ' is cut or scrolls: ' + JSON.stringify(p));
+    }
+    const wide = pictures.find((p) => p.file.endsWith('cues-wide.svg')), phone = pictures.find((p) => p.file.endsWith('cues-phone.png'));
+    assert.ok(wide.w > 700, 'the wide picture is small: ' + wide.w);
+    assert.ok(Math.abs(phone.h - Math.min(960, phone.own.h)) < 1, 'the phone\'s page is not whole at its height: ' + JSON.stringify(phone));
+    step('every picture stands whole at its own proportions, up to its own size and the column, the wide one ' + Math.round(wide.w) + ' px wide');
+
+    // Drawings: by the app's diagram module, without a fault; one too large to read says so.
+    const drawn = await diagramFaults(page);
+    const boards = plan.canvases.flatMap((c) => c.boards).filter((b) => b.drawing && b.drawing.nodes.length <= 20 && plan.document.some((d) => d.entries.some((e) => e.board === b.key)));
+    assert.deepEqual(drawn.map((d) => d.board).sort(), boards.map((b) => b.key).sort());
+    for (const d of drawn) {
+      assert.deepEqual(d.counts, { textOverflow: 0, wordOnNode: 0, wordOnWord: 0, lineThroughNode: 0, outside: 0 }, d.board + ': ' + JSON.stringify(d.found));
+      assert.ok(d.title && d.sentences.length >= 1, d.board + ' has no title or sentences');
+    }
+    assert.equal(await page.locator('.doc-figure[data-board="states/clock"] .canvas-diagram-refused').count(), 1);
+    step(drawn.length + ' drawings drawn by the diagram module without a fault; the stage clock\'s 26 states are refused in one sentence');
+
+    // The outline counts what is new per part and marks the agent working in the Core.
+    const unseen = new Set(plan.unseen.map((w) => w.at));
+    const expected = plan.document.map((c) => { const n = new Set(c.entries.map((e) => e.key).filter((k) => unseen.has(k))).size; return n ? n + ' new' : ''; });
+    const counts = await page.$$eval('.doc-outline-row', (els) => els.map((e) => e.querySelector('.doc-outline-new')?.textContent ?? ''));
+    assert.deepEqual(counts, expected);
+    assert.equal(await words(page.locator('.doc-new-total')), expected.reduce((n, c) => n + (parseInt(c) || 0), 0) + ' new since you last read');
+    assert.equal(await page.locator('.doc-outline-row[data-chapter="' + CORE + '"] .doc-working .amark').count(), 1, 'the Core carries no mark of the agent working there');
+    assert.equal(await page.locator('.doc-outline-row[data-chapter="' + CORE + '"]').getAttribute('title'), 'Claude Code works in Core');
+    assert.equal(await page.locator('.doc-entry[data-entry="decided/timer/warn-tone"][data-new] .doc-new').count(), 1, 'a new entry is not marked new where it stands');
+    step('the outline counts ' + counts.filter(Boolean).join(', ') + ' and marks Claude Code working in the Core');
+    assert.equal(await running(page), 0, 'something runs in the Document at rest');
+    await shot(page, '1-document-top');
+
+    // The way to an entry: one quiet key while it is selected, named by where it goes.
+    const way = async (key) => {
+      const words = page.locator('.doc-entry[data-entry="' + key + '"] > .doc-words');
+      await words.scrollIntoViewIfNeeded();
+      await words.click();
+      const label = (await page.locator('.doc-entry[data-entry="' + key + '"] .doc-way').textContent()).trim();
+      assert.equal(await page.locator('.doc-way').count(), 1, 'more than one way stands');
+      return label;
+    };
+    assert.equal(await way('package/timer'), 'Open package');
+    assert.equal(await way('open/timer/stop'), 'Show in the List');
+    assert.equal(await way('decided/one-clock'), 'Show in Rules');
+    assert.equal(await way(P('101')), 'Show on the board');
+    assert.equal(await way(TIMER), 'Show on Rehearsal timer’s canvas');
+    assert.equal(await way('decided/timer/warn-tone'), 'Show on Rehearsal timer’s canvas');
+    const lit = await page.locator('.doc-entry[data-entry="decided/timer/warn-tone"]').evaluate((el) => [el.hasAttribute('data-selected'), getComputedStyle(el).backgroundColor]);
+    assert.equal(lit[0], true);
+    assert.notEqual(lit[1], 'rgba(0, 0, 0, 0)', 'the selected entry is not lit');
+    await shot(page, '2-document-selected');
+    await page.locator('.doc-way').click();
+    await page.waitForFunction(() => document.querySelector('.canvas-entry')?.dataset.entry === 'decided/timer/warn-tone');
+    assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
+    step('a selected entry offers one way named by where it goes; Show on Rehearsal timer’s canvas opens the rule beside its board');
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await page.context().close();
+  }
+}
+
+/** An agent's write: one new rule and one changed sentence above the reading place, one new assumption in view. */
+function written(plan, n) {
+  const next = structuredClone(plan);
+  const claude = { kind: 'agent', agent: 'claude' };
+  next.items.push({ agreement: 'unagreed', element: { key: 'decided/timer/arrived-' + n, name: 'Arrived', text: 'The bell rings once more when a scene runs over by a minute.',
+    body: { kind: 'decision', at: TIMER }, pictures: [], author: claude } });
+  next.items.push({ agreement: 'unagreed', element: { key: 'assumed/core/arrived-' + n, name: 'Arrived', text: 'The Core starts in under a second on a laptop.',
+    body: { kind: 'assumption', at: CORE }, pictures: [], author: claude } });
+  const source = next.items.find((i) => i.element.key === 'decided/timer/source').element;
+  source.text = 'The stage clock supplies the time, the timer never keeps its own, and a lost clock shows the last time it read, dimmed, until the clock is back.';
+  source.author = { kind: 'agent', agent: 'codex' };
+  next.unseen.push({ at: 'decided/timer/arrived-' + n, record: 'record-arrived-' + n }, { at: 'assumed/core/arrived-' + n, record: 'record-arrived-c' + n });
+  next.document = documentOf(next);
+  return next;
+}
+
+/** The reading place under an agent's write: sampled every frame from before the write until it rests. */
+async function arrival(browser, url, reduced) {
+  const { page, scene } = await start(browser, url, { reduced });
+  try {
+    // The reading place: the Core's proof, its last entry, in the upper half of the view, far below the rehearsal
+    // timer's rules; the Core's new assumption arrives under it.
+    const anchor = '.doc-entry[data-entry="proofs/core/reconnect"]';
+    await page.evaluate((a) => {
+      const port = document.querySelector('.project-page'), el = document.querySelector(a);
+      port.scrollTop += el.getBoundingClientRect().top - port.getBoundingClientRect().top - 240;
+    }, anchor);
+    await settle(page);
+    assert.equal(await running(page), 0, 'something runs in the Document at rest');
+    await page.evaluate(([a, key]) => {
+      const el = document.querySelector(a), port = document.querySelector('.project-page');
+      const s = (window.__reading = { tops: [], frames: 0, moved: [], arrived: 0, struck: 0, outlined: 0, done: false });
+      const start = el.getBoundingClientRect().top;
+      const tick = () => {
+        const now = el.getBoundingClientRect().top;
+        s.frames++;
+        if (Math.abs(now - start) >= 0.5) s.moved.push(Math.round((now - start) * 10) / 10);
+        const fresh = document.querySelector('.doc-entry[data-entry="' + key + '"]');
+        if (fresh?.getAnimations().some((x) => x.playState === 'running')) s.arrived++;
+        if (fresh?.hasAttribute('data-arrived')) s.outlined++;
+        if (document.querySelector('.doc-entry[data-entry="decided/timer/source"] .arrival-was')) s.struck++;
+        s.top = port.scrollTop;
+        if (!s.done) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, [anchor, 'assumed/core/arrived-1']);
+    scene.ctl.wake(written(scene.plan, 1));
+    await page.locator('.doc-entry[data-entry="decided/timer/arrived-1"]').waitFor({ state: 'attached' });
+    await page.waitForTimeout(2400);
+    const s = await page.evaluate(() => { window.__reading.done = true; return window.__reading; });
+    assert.ok(s.frames > 60, 'too few frames sampled: ' + s.frames);
+    assert.deepEqual(s.moved, [], 'the reading place moved while an agent\'s write arrived');
+    const [fresh, port] = await Promise.all([rect(page.locator('.doc-entry[data-entry="assumed/core/arrived-1"]')), rect(page.locator('.project-page'))]);
+    assert.ok(fresh.y > port.y && fresh.y + fresh.h < port.y + port.h, 'the new assumption is not in view');
+    if (reduced) {
+      assert.equal(s.arrived, 0, 'an arrival moved with reduced motion');
+      assert.equal(s.struck, 0, 'a changed sentence showed its change with reduced motion');
+      assert.ok(s.outlined > 0, 'an arrival with reduced motion carried no still mark');
+    } else {
+      assert.ok(s.arrived > 0, 'the new assumption in view did not settle in');
+      assert.ok(s.struck > 0, 'the changed sentence did not show its old words struck');
+    }
+    assert.equal(await page.locator('.doc-entry[data-entry="assumed/core/arrived-1"] .doc-new').count(), 1, 'the arrival is not marked new');
+    assert.equal(await running(page), 0, 'something runs in the Document after the arrival rests');
+    await page.waitForTimeout(500);
+    assert.equal(await running(page), 0, 'something runs in the Document at rest');
+    step((reduced ? 'with reduced motion: ' : '') + 'an agent\'s write above and in view arrives' + (reduced ? ' still, marked for a moment,' : ' (settling in, the changed sentence struck then new)')
+      + ' while the reading place stood still in all ' + s.frames + ' frames, and nothing runs at rest');
+    if (!reduced) {
+      await shot(page, '3-document-arrived');
+      // What stood in view counts as read when the person leaves; what never came into view stays new.
+      await page.locator('.project-document .path-up').click();
+      await page.waitForFunction(() => !document.querySelector('.project-document'));
+      await page.waitForTimeout(300);
+      assert.ok(scene.ctl.seen.includes('assumed/core/arrived-1'), 'the arrival in view was not counted as read: ' + JSON.stringify(scene.ctl.seen));
+      assert.ok(!scene.ctl.seen.includes('flow/clock/sync'), 'an entry never in view was counted as read');
+      step('leaving, what stood in view counts as read and what never came into view stays new');
+    }
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await page.context().close();
+  }
+}
+
+/** Narrower panes: the outline steps back, the text keeps its measure, the key stands under the words. */
+async function narrow(browser, url) {
+  for (const width of [720, 390]) {
+    const { page } = await start(browser, url, { width, height: 860 });
+    try {
+      assert.equal(await page.locator('.doc-outline').isVisible(), false);
+      const words = page.locator('.doc-entry[data-entry="decided/timer/warn-tone"] > .doc-words');
+      await words.scrollIntoViewIfNeeded();
+      await words.click();
+      const [w, k] = await Promise.all([rect(words), rect(page.locator('.doc-way'))]);
+      assert.ok(k.y >= w.y + w.h - 1 && Math.abs(k.x - w.x) < 1, 'the way does not stand under the words at ' + width);
+      const over = await page.evaluate(() => document.querySelector('.project-page').scrollWidth - document.querySelector('.project-page').clientWidth);
+      assert.ok(over <= 0, 'the Document scrolls sideways at ' + width);
+      await shot(page, '4-document-' + width);
+      step('at ' + width + ' px the outline steps back, nothing scrolls sideways and the way stands under the words');
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await page.context().close();
+    }
+  }
+}
+
+(async () => {
+  const server = await serve(path.join(__dirname, '../ui/dist'));
+  let browser;
+  try {
+    // A browser that cannot start ends the check at once, with the server closed.
+    browser = await engine.launch();
+    for (const run of [reading, (b, u) => arrival(b, u, false), (b, u) => arrival(b, u, true), narrow])
+      await run(browser, server.url).catch(async (e) => {
+        if (out) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, 'fail-' + name + '.png') }).catch(() => {});
+        throw e;
+      });
+    console.log(name + ': the Document check passed.');
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });

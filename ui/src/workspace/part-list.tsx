@@ -20,7 +20,7 @@ import { Fold } from './fold.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
 import { countWords, glanceOf } from './part-glance.ts';
 import { readingOrder } from './part-order.ts';
-import { selection } from './board-selection.ts';
+import { carriedEntry } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import './part-list.css';
 import { boardOf } from './plan-reader.ts';
@@ -223,19 +223,18 @@ export function PartList({
       );
     });
 
-  // Arriving at the List: a single part or pin the person selected on the board opens its row and becomes the
-  // selection. A board selection left untouched since the List, or the target of a Show on board, finds the outline
-  // as it was left.
+  // Arriving at the List: the entry the person selected in another reading (“Many views”) opens its rows and becomes
+  // the selection. A selection left untouched since the List, or the target of a Show on board, finds the outline as
+  // it was left; a selection let go elsewhere leaves none.
   const [arrival] = useState(() => {
-    const chosen = selection(project);
-    const one = chosen.length === 1 ? chosen[0]! : undefined;
-    if (one && one !== outline.shown && chosen.join('\n') !== outline.left) {
-      const place = placeOf(page, one, parts, get);
+    const one = carriedEntry(project);
+    if (one !== outline.shown && one !== outline.left) {
+      const place = one ? placeOf(page, one, parts, get) : undefined;
       if (place) {
         outline.parts.add(place.part);
         if (place.kind) outline.kinds.add(place.part + '\n' + place.kind);
-        outline.selected = one;
       }
+      outline.selected = place ? one : '';
     }
     outline.shown = undefined;
     return known(outline.selected) ? outline.selected : '';
@@ -254,7 +253,7 @@ export function PartList({
   useLayoutEffect(() => {
     if (arrived.current) outline.selected = selected;
   }, [selected]);
-  useLayoutEffect(() => () => { outline.left = selection(project).join('\n'); }, []);
+  useLayoutEffect(() => () => { outline.left = carriedEntry(project); }, []);
   useLayoutEffect(() => {
     const find = refocus.current;
     refocus.current = null;

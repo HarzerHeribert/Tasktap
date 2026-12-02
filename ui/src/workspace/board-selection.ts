@@ -5,17 +5,28 @@ import { canvasName } from './part-canvas.ts';
 
 const choices = new Map<string, string[]>();
 export const selection = (project: string) => choices.get(project) ?? [];
-// “Same page”: a selection belongs to the canvas it was made on (the project board, or a part's inside). Going into a
-// part or out of it starts empty; the Board and the List of one canvas share theirs.
+// “Same page”: a board's selection belongs to the canvas it was made on (the project board, or a part's inside): what
+// Escape, Delete and ⌥⌘Z act on there, and the task field's chip. Going into a part or out of it starts it empty.
 const canvases = new Map<string, string>();
 export function enterCanvas(project: string, scope: string) {
   if ((canvases.get(project) ?? '') === scope) return;
   canvases.set(project, scope);
   choices.delete(project);
 }
-export function selectBoard(project: string, keys: string[]) {
-  choices.set(project, [...new Set(keys)]);
+// “Many views”: the one entry the person selected last, in any reading of the plan (a canvas, the List, the Document,
+// the Rules, the Record). It outlives a canvas's own selection, so the reading the person switches to opens on it,
+// lit and in sight. Selecting nothing, or several things on a board, lets it go.
+const carried = new Map<string, string>();
+export const carriedEntry = (project: string) => carried.get(project) ?? '';
+export function carry(project: string, key: string) {
+  if (key) carried.set(project, key);
+  else carried.delete(project);
   redraw();
+}
+export function selectBoard(project: string, keys: string[]) {
+  const chosen = [...new Set(keys)];
+  choices.set(project, chosen);
+  carry(project, chosen.length === 1 ? chosen[0]! : '');
 }
 export function selectionBrief(page?: PlanPage, selected?: string[]) {
   if (!page) return;

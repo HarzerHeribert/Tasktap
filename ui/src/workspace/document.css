@@ -1,0 +1,119 @@
+/* “Many views”, the Document (document.tsx): the plan as running text beside a narrow outline of its parts. Running
+   text is the text role (13 px) on a longer line than the dense rows (21 px instead of 18) and a measure of 520 px,
+   about eighty characters, where the rows run to 720 px; tried on his plan beside 720 on 18, 600 on 20 and 480 on 22.
+   The purpose stands in the thought role, a part's name and its sentence in the question role. A drawing or a picture
+   may take the column's whole width. The reading place is kept by hand in both engines, so the scroller's own
+   anchoring stays off. */
+.project-page article:has(> .project-document) { max-width: 1240px; }
+.project-page:has(.project-document) { overflow-anchor: none; }
+.project-document {
+  --doc-measure: calc(520px * var(--ts)); --doc-line: round(21px * var(--ts), 1px); --doc-outline: 184px; --doc-mark: 16px;
+  --doc-room: calc(var(--doc-mark) + var(--sp3)); --doc-key-room: 240px;
+}
+.project-document .path-heading { display: flex; align-items: center; justify-content: space-between; }
+.project-document .path-heading h1 { margin: 0; }
+.doc-new-total { flex: none; font: var(--f-small); color: var(--writer-new); white-space: nowrap; }
+/* Where the heading has no room for it, the parts' own counts and the marks where entries stand say what is new. */
+@container (max-width: 600px) { .doc-new-total { display: none; } }
+
+.doc { display: grid; grid-template-columns: var(--doc-outline) minmax(0, 1fr); column-gap: var(--sp7); align-items: start; margin-top: var(--sp5); }
+
+/* The outline: each part's name, what is new in it, and the mark of an agent working there now. */
+.doc-outline { position: sticky; top: var(--sp4); display: grid; align-content: start; }
+.doc-outline-row {
+  display: flex; align-items: center; gap: var(--sp2); min-height: var(--row-h); padding: 0 var(--sp2); border-radius: var(--r1);
+  font: var(--f-small); color: var(--fg); text-align: start;
+}
+.doc-outline-row[data-chapter=""] { margin-bottom: var(--sp1); box-shadow: 0 1px 0 var(--line2); border-radius: var(--r1) var(--r1) 0 0; }
+.doc-outline-row[aria-current=true] { background: var(--sel); }
+.doc-outline-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-outline-new { flex: none; color: var(--writer-new); font-variant-numeric: tabular-nums; }
+.doc-working { flex: none; display: inline-flex; gap: var(--sp1); }
+/* A narrow pane gives the text the whole width. */
+@container (max-width: 760px) {
+  .doc { grid-template-columns: minmax(0, 1fr); }
+  .doc-outline { display: none; }
+}
+
+/* The text. */
+.doc-text { min-width: 0; container-type: inline-size; }
+.doc-chapter + .doc-chapter { margin-top: var(--sp7); }
+.doc-part-head {
+  display: flex; align-items: baseline; gap: var(--sp3); max-width: calc(var(--doc-room) + var(--doc-measure) + var(--doc-key-room) - var(--sp2) * 2);
+  padding-bottom: var(--sp2); margin-bottom: var(--sp2); box-shadow: 0 1px 0 var(--line2);
+}
+.project-page .doc-part-head h2 { flex: 1; min-width: 0; margin: 0; font: var(--f-question); letter-spacing: var(--ls-question); color: var(--fg); }
+.doc-new-count { font: var(--f-small); color: var(--writer-new); white-space: nowrap; }
+.doc-open-count { font: var(--f-small); color: var(--fg2); white-space: nowrap; }
+.doc-section + .doc-section { margin-top: var(--sp5); }
+.project-page .doc-section > h3 { margin: 0 0 var(--sp1) var(--doc-room); font: var(--f-section); color: var(--fg2); }
+
+/* An entry: the writer's mark in its column, the words on the measure, and while it is selected the way to it at the
+   right where there is room, under the words where there is not. */
+.doc-entry {
+  position: relative; display: grid; max-width: calc(var(--doc-room) + var(--doc-measure) + var(--doc-key-room)); grid-template-columns: var(--doc-mark) minmax(0, var(--doc-measure)); column-gap: var(--sp3);
+  align-items: start; padding: var(--sp1) var(--sp2); margin-inline: calc(-1 * var(--sp2)); border-radius: var(--r2);
+  font: var(--f-text); line-height: var(--doc-line);
+}
+.doc-entry > .mark-column { height: var(--doc-line); }
+.doc-entry[data-selected] { background: var(--sel); }
+.doc-words { min-width: 0; cursor: default; outline: 0; border-radius: var(--r1); }
+.doc-words:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
+.doc-entry p { margin: 0; }
+.doc-sentence { color: var(--fg); }
+.project-page .doc-entry :is(p, span, dd, code) { overflow-wrap: break-word; }
+/* A path, a file:line or a command moves to the next line whole; only one longer than the line breaks inside. */
+.project-page .doc-entry code { font: var(--f-code); line-height: var(--doc-line); color: var(--fg); }
+.doc-new { font: var(--f-small); line-height: var(--doc-line); font-style: normal; color: var(--writer-new); white-space: nowrap; }
+.doc-ground { font: var(--f-small); line-height: var(--doc-line); color: var(--fg2); }
+.doc-name { font: var(--f-label); line-height: var(--doc-line); color: var(--fg); }
+.doc-aside { margin-left: var(--sp2); font: var(--f-small); color: var(--fg2); }
+.doc-label { display: block; font: var(--f-small); line-height: var(--doc-line); color: var(--fg2); }
+.doc-detail {
+  max-width: 440px; max-height: 320px; overflow: auto; margin-top: var(--sp1); font: var(--f-small); line-height: var(--doc-line);
+  color: var(--fg); white-space: pre-wrap;
+}
+.doc-keys { grid-column: 2; padding-top: var(--sp1); }
+@container (min-width: 780px) {
+  .doc-entry { grid-template-columns: var(--doc-mark) minmax(0, var(--doc-measure)) minmax(0, 1fr); }
+  .doc-keys { grid-column: 3; grid-row: 1; justify-self: end; padding-top: 0; }
+}
+.doc-way { font: var(--f-key); }
+
+/* The whole project's lines: the purpose large, the vision lines with their names in a column of their own. */
+.doc-purpose .doc-sentence { font: var(--f-thought); letter-spacing: var(--ls-thought); }
+.doc-purpose > .mark-column { height: round(28px * var(--ts), 1px); }
+.doc-vision > .doc-words { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--sp3); }
+.doc-vision .doc-label { line-height: var(--doc-line); }
+/* A part's own sentence opens its text. */
+.doc-lede .doc-sentence { font: var(--f-question); letter-spacing: var(--ls-question); line-height: round(24px * var(--ts), 1px); }
+.doc-lede > .mark-column { height: round(24px * var(--ts), 1px); }
+/* A package: its name and state, its outcome, and what it leaves out, settles first and reuses. */
+.doc-fields { display: grid; margin: var(--sp1) 0 0; }
+.doc-fields > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--sp3); }
+.doc-fields dt { font: var(--f-small); line-height: var(--doc-line); color: var(--fg2); }
+.doc-fields dd { margin: 0; color: var(--fg); }
+
+/* What it looks like: drawings and pictures take the column's width, and stand whole. */
+.doc-figure { margin: var(--sp2) 0 var(--sp3); }
+.doc-figure .doc-caption .doc-name { margin: 0; }
+.doc-drawing { margin: var(--sp1) 0 var(--sp2) var(--doc-room); max-width: calc(100% - var(--doc-room)); overflow-x: auto; overflow-y: hidden; }
+.doc-drawing > .canvas-board-frame { margin-bottom: var(--sp2); }
+.doc-nodes { display: grid; }
+.doc-node > .doc-words { display: grid; grid-template-columns: 136px minmax(0, 1fr); column-gap: var(--sp3); }
+/* On a phone's width a name stands over its sentence. */
+@container (max-width: 520px) {
+  :is(.doc-vision, .doc-node) > .doc-words, .doc-fields > div { grid-template-columns: minmax(0, 1fr); }
+}
+.doc-picture-room { margin-left: var(--doc-room); max-width: calc(100% - var(--doc-room)); }
+.doc-picture { position: relative; box-sizing: border-box; max-width: 100%; }
+.doc-picture[data-sized] { overflow: hidden; border-radius: var(--r2); box-shadow: 0 0 0 1px var(--line2); }
+.project-page .doc-picture .face-art { height: auto; margin: 0; padding: 0; display: block; }
+.project-page .doc-picture[data-sized] .face-art { width: 100%; height: 100%; }
+.project-page .doc-picture .face-art :is(img, video) { display: block; max-width: 100%; }
+.project-page .doc-picture[data-sized] .face-art :is(img, video) { width: 100%; height: 100%; object-fit: contain; }
+.project-page .doc-picture .face-art[data-format=html] > div { width: 100%; height: 100%; }
+.doc-figure-words { margin: var(--sp1) 0 0 var(--doc-room); font: var(--f-small); line-height: var(--doc-line); color: var(--fg); }
+
+/* An arrival with reduced motion or still effects: its end state, marked for a moment. */
+.doc-entry[data-arrived] { outline: 1px solid color-mix(in oklch, var(--draw-active) 70%, transparent); outline-offset: calc(-1 * var(--hairline)); }

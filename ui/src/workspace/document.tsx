@@ -1,0 +1,423 @@
+// “Many views”, the Document: the plan read in the morning, from the first part to the last. What belongs to the whole
+// project comes first, then every part in the plan's one reading order (document-read.ts): its sentence, what is to be
+// built, what it looks like (pictures whole, drawings drawn by the app's own diagram module), its rules with their
+// grounds, its assumptions as binding no one, and what is still open. Every paragraph is an entry of the plan: nobody
+// writes, versions or approves this text. A selected entry offers one quiet way to itself where it is changed.
+//
+// The view is calm. An agent's write arrives where it stands (a new entry settles in, a changed sentence shows its
+// old words struck, then the new ones) and the reading place never moves: what stands at the top of the view keeps its
+// place while anything above it changes. What is new since the person last read stays marked for the whole visit; what
+// stood in view for a moment counts as read when the person leaves.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { agentName } from '../page.ts';
+import { Glyph } from '../ui.tsx';
+import { Diagram } from '../draw/diagram.tsx';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
+import { AuthorMark, authorName } from './authored.tsx';
+import { carriedEntry, carry } from './board-selection.ts';
+import { showOnBoard } from './board-view.ts';
+import { entryOf } from './board-pin.tsx';
+import { agentWrote, BURST, STAGGER } from './arrivals.ts';
+import { canvasOf, choosePartMode, scopeOfKey } from './part-canvas.ts';
+import { capped } from './part-canvas.tsx';
+import { packageLabels } from './packages.tsx';
+import { FacePicture } from './picture.tsx';
+import { boardOf, planFor } from './plan-reader.ts';
+import { groundOf } from './project-rules.tsx';
+import { readDocument, type Block, type Chapter } from './document-read.ts';
+import './document.css';
+
+const HEADINGS: Record<string, string> = { built: 'To be built', looks: 'What it looks like', pinned: 'Pinned', rules: 'Rules', assumed: 'Assumed', open: 'Still open', other: 'More' };
+const VISION: Record<string, string> = { 'vision/for-whom': 'For whom', 'vision/done-when': 'Done when', 'vision/left-out': 'Left out' };
+const POINT: Record<string, string> = { gap: 'Gap', contradiction: 'Contradiction', assumption: 'Assumption', unclear: 'Unclear' };
+const FIELDS = [['not_handling', 'Left out'], ['cleared_first', 'Already settled'], ['pieces_to_reuse', 'Reuse'], ['depends_on', 'Depends on']] as const;
+/** How long an entry stands in view before leaving the Document counts it as read. */
+const DWELL = 800;
+/** How long an agent's write arrives: a changed sentence shows its old words for a second, then the new ones (the
+ *  canvas's own times, part-canvas.tsx ChangeText). */
+const WAS = 1000, NOW = 700;
+
+/** A sentence an agent changed: its old words struck for a moment, then the new ones arriving, and rest. `keep` holds
+ *  the reading place in the same frame as each step. */
+function Words({ text, arriving, keep }: { text: string; arriving: boolean; keep: () => void }) {
+  const last = useRef(text);
+  const [phase, setPhase] = useState<{ was: string; now: boolean }>();
+  useLayoutEffect(() => {
+    if (last.current === text) return;
+    const was = last.current;
+    last.current = text;
+    if (!arriving || !motionAllowed()) return setPhase(undefined);
+    setPhase({ was, now: false });
+    const next = window.setTimeout(() => setPhase({ was, now: true }), WAS);
+    const rest = window.setTimeout(() => setPhase(undefined), WAS + NOW);
+    return () => (clearTimeout(next), clearTimeout(rest));
+  }, [text]);
+  useLayoutEffect(() => keep(), [phase]);
+  if (phase && !phase.now) return <s class="arrival-was">{phase.was}</s>;
+  if (phase?.now) return <span class="arrival-now">{text}</span>;
+  return <>{text}</>;
+}
+
+/** A picture whole: at its own size and density up to the canvas's cap, with its proportions, never wider than the
+ *  column; one hairline round it, nothing cut. */
+function WholePicture({ project, rev, file, sentence, keep }: { project: string; rev: number; file: string; sentence: string; keep: () => void }) {
+  const [own, setOwn] = useState<{ w: number; h: number }>();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => keep(), [own]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const seen = () => {
+      if (el.querySelector('.face-art[data-format=html]')) setOwn((s) => s ?? { w: 960, h: 600 });
+      const video = el.querySelector('video');
+      if (video?.videoWidth) setOwn({ w: video.videoWidth, h: video.videoHeight });
+    };
+    seen();
+    const watch = new MutationObserver(seen);
+    watch.observe(el, { childList: true, subtree: true });
+    el.addEventListener('loadedmetadata', seen, true);
+    return () => (watch.disconnect(), el.removeEventListener('loadedmetadata', seen, true));
+  }, [file]);
+  const shown = own && capped(own);
+  return <div ref={ref} class="doc-picture" data-sized={shown ? '' : undefined} data-own={own ? Math.round(own.w) + 'x' + Math.round(own.h) : undefined}
+    style={shown ? { width: shown.w + 'px', aspectRatio: shown.w + ' / ' + shown.h } : undefined}>
+    <FacePicture project={project} rev={rev} picture={{ file, sentence }} sized={(s) => setOwn((was) => (was && was.w === s.w && was.h === s.h ? was : s))} />
+  </div>;
+}
+
+type Way = { label: string; go: () => void };
+
+export function DocumentView({ project, name, page, back, open, openList }: {
+  project: string; name: string; page: PlanPage; back: () => void; open: (place: string) => void; openList: () => void;
+}) {
+  const root = useRef<HTMLElement>(null);
+  const chapters = readDocument(page);
+  const elements = new Map(page.items.map((i) => [i.element.key, i.element]));
+  const partName = (key: string) => elements.get(key)?.name ?? key;
+  const chosen = carriedEntry(project);
+
+  // What is new since the person last read: the service's unseen marks, kept for the whole visit.
+  const held = useRef(new Set<string>());
+  for (const w of page.unseen ?? []) held.current.add(w.at);
+  const isNew = (key: string) => held.current.has(key);
+
+  // An agent's write arriving: the entries it added settle in, the sentences it changed show their change.
+  const shown = useRef(page);
+  const arrival = useRef<{ added: Set<string>; until: number }>({ added: new Set(), until: 0 });
+  if (shown.current !== page) {
+    if (agentWrote(shown.current, page)) {
+      const was = new Set((shown.current.document ?? []).flatMap((p) => p.entries.map((e) => e.key)));
+      const added = new Set((page.document ?? []).flatMap((p) => p.entries.map((e) => e.key)).filter((k) => !was.has(k)));
+      arrival.current = { added, until: performance.now() + WAS + NOW };
+    }
+    shown.current = page;
+  }
+  const arriving = performance.now() < arrival.current.until;
+
+  // The reading place: what stands at the top of the view keeps its place there while anything above it changes size
+  // (an arrival, a picture that loads, a sentence that changes). Both engines get the same anchoring by hand.
+  const anchor = useRef<{ el: Element; top: number } | undefined>(undefined);
+  const keep = useRef<() => void>(() => {});
+  const keepNow = useRef(() => keep.current()).current;
+  const [current, setCurrent] = useState('');
+  useLayoutEffect(() => {
+    const doc = root.current, port = doc?.closest<HTMLElement>('.project-page');
+    if (!doc || !port) return;
+    const top = () => port.getBoundingClientRect().top;
+    // The outline's part: the last part whose heading stands above the first third of the view.
+    const spy = () => {
+      const line = top() + port.clientHeight / 3;
+      const heads = [...doc.querySelectorAll<HTMLElement>('.doc-chapter')];
+      const here = heads.filter((h) => h.getBoundingClientRect().top <= line).at(-1) ?? heads[0];
+      setCurrent(here?.dataset.chapter ?? '');
+    };
+    const pick = () => {
+      const edge = top();
+      const at = [...doc.querySelectorAll('[data-anchor]')].find((el) => el.getBoundingClientRect().bottom > edge + 1);
+      anchor.current = at && { el: at, top: at.getBoundingClientRect().top - edge };
+    };
+    // The view's own scrolling (to the entry brought here, or to keep the place) is no new reading place: only the
+    // person's scroll picks one.
+    let own = NaN;
+    const scrollBy = (by: number) => { port.scrollTop += by; own = port.scrollTop; };
+    keep.current = () => {
+      const a = anchor.current;
+      if (!a || !a.el.isConnected) return pick();
+      const moved = a.el.getBoundingClientRect().top - top() - a.top;
+      if (Math.abs(moved) >= 0.5) scrollBy(moved);
+    };
+    const scrolled = () => {
+      spy();
+      if (Math.abs(port.scrollTop - own) < 1) return;
+      own = NaN;
+      pick();
+    };
+    // The entry the person brought here stands in the middle of the view and is the reading place.
+    const brought = chosen ? doc.querySelector<HTMLElement>('[data-entry="' + CSS.escape(chosen) + '"]') : null;
+    if (brought) {
+      const r = brought.getBoundingClientRect(), p = port.getBoundingClientRect();
+      scrollBy(r.top - p.top - Math.max(0, (p.height - r.height) / 2));
+      anchor.current = { el: brought, top: brought.getBoundingClientRect().top - top() };
+    } else pick();
+    spy();
+    port.addEventListener('scroll', scrolled, { passive: true });
+    const sizes = new ResizeObserver(() => keep.current());
+    sizes.observe(doc);
+    return () => { port.removeEventListener('scroll', scrolled); sizes.disconnect(); };
+  }, []);
+  useLayoutEffect(() => keep.current());
+
+  // An arrival on screen settles in by opacity and a few pixels; with reduced motion it is its end state, marked still
+  // for a moment. Nothing moves off screen, and nothing moves at rest.
+  useLayoutEffect(() => {
+    const doc = root.current, port = doc?.closest('.project-page')?.getBoundingClientRect();
+    if (!doc || !port || !arriving) return;
+    const fresh = [...doc.querySelectorAll<HTMLElement>('[data-arriving]')].filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > port.top && r.top < port.bottom; });
+    const moves = motionAllowed();
+    const timers = fresh.map((el, n) => {
+      if (moves) return void el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+        { duration: duration('--draw-settle'), delay: Math.min(n * STAGGER, BURST - duration('--draw-settle')), easing: token('--draw-ease'), fill: 'backwards' });
+      el.dataset.arrived = '';
+      return window.setTimeout(() => delete el.dataset.arrived, duration('--draw-still'));
+    });
+    return () => { for (const t of timers) if (t) clearTimeout(t); };
+  }, [page]);
+
+  // What stood in view long enough counts as read when the person leaves: the board, the List and the next visit no
+  // longer mark it new.
+  useEffect(() => {
+    const doc = root.current, port = doc?.closest('.project-page');
+    if (!doc || !port) return;
+    const since = new Map<Element, number>(), read = new Set<string>();
+    const count = (el: Element, now: number) => {
+      const t = since.get(el);
+      if (t !== undefined && now - t >= DWELL) for (const k of (el as HTMLElement).dataset.read!.split(' ')) read.add(k);
+    };
+    const watch = new IntersectionObserver((list) => {
+      const now = performance.now();
+      for (const e of list) {
+        if (e.isIntersecting) since.set(e.target, since.get(e.target) ?? now);
+        else { count(e.target, now); since.delete(e.target); }
+      }
+    }, { root: port, threshold: 0.5 });
+    const all = () => doc.querySelectorAll('[data-read]').forEach((el) => watch.observe(el));
+    all();
+    const more = new MutationObserver(all);
+    more.observe(doc, { childList: true, subtree: true });
+    return () => {
+      const now = performance.now();
+      for (const el of since.keys()) count(el, now);
+      more.disconnect();
+      watch.disconnect();
+      if (read.size) planFor(project).acknowledge([...read]);
+    };
+  }, []);
+
+  /** The one way from an entry to the place where it is changed, named by where it goes. */
+  const wayOf = (key: string, chapter: Chapter): Way | undefined => {
+    const element = elements.get(key);
+    if (chapter.part && key === chapter.key) {
+      const label = canvasOf(page, key) ? 'Show on ' + chapter.part.name + '’s canvas' : 'Open ' + chapter.part.name;
+      return { label, go: () => { if (canvasOf(page, key)) choosePartMode(project, key, 'canvas'); open(key); } };
+    }
+    const scope = scopeOfKey(page, key);
+    if (scope) return { label: 'Show on ' + partName(scope) + '’s canvas', go: () => showOnBoard(project, key, { reading: true }) };
+    const board = boardOf(page);
+    if (board.some((i) => i.key === key)) return { label: 'Show on the board', go: () => showOnBoard(project, key) };
+    if (element?.body.kind === 'vision' && board.some((i) => i.key === 'purpose')) return { label: 'Show on the board', go: () => showOnBoard(project, 'purpose') };
+    if (element?.body.kind === 'package') return { label: 'Open package', go: () => open(key) };
+    if (element && (element.body.kind === 'decision' || element.body.kind === 'assumption')) return { label: 'Show in Rules', go: () => open('rules') };
+    if (chapter.part || key.startsWith('challenge/')) return { label: 'Show in the List', go: openList };
+  };
+
+  const choose = (key: string, read = [key]) => () => {
+    // Words the person marked to copy are not a press.
+    if (!(getSelection()?.isCollapsed ?? true)) return;
+    const on = carriedEntry(project) === key;
+    carry(project, on ? '' : key);
+    if (!on) planFor(project).acknowledge(read);
+  };
+  const step = (e: KeyboardEvent) => {
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!by) return;
+    const all = [...(root.current?.querySelectorAll<HTMLElement>('.doc-words') ?? [])];
+    const to = all[all.indexOf(e.currentTarget as HTMLElement) + by];
+    if (to) { e.preventDefault(); to.focus(); }
+  };
+
+  /** One entry: the writer's mark in its column, the words, and while it is selected the way to it. */
+  const entry = ({ key, read = [key], chapter, author, kind, detail }: {
+    key: string; read?: string[]; chapter: Chapter; author?: PlanAuthor | null; kind?: string; detail?: ComponentChildren;
+  }, children: ComponentChildren) => {
+    const on = chosen === key;
+    const fresh = read.some(isNew);
+    const way = on ? wayOf(key, chapter) : undefined;
+    return <div key={key} class={'doc-entry' + (kind ? ' ' + kind : '')} data-entry={key} data-read={read.join(' ')} data-anchor="" data-selected={on || undefined} data-pointed-entry={on || undefined}
+      data-new={fresh || undefined} data-arriving={read.some((k) => arrival.current.added.has(k)) && arriving ? '' : undefined}>
+      <span class="mark-column"><AuthorMark author={author} fresh={fresh} /></span>
+      <div class="doc-words" role="button" tabIndex={0} aria-pressed={on} onClick={choose(key, read)} onDblClick={() => wayOf(key, chapter)?.go()}
+        onKeyDown={(e) => {
+          step(e);
+          if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); choose(key, read)(); }
+          if (e.key === 'Escape' && on) { e.preventDefault(); carry(project, ''); }
+        }}>
+        {children}
+        {on && detail}
+      </div>
+      {way && <div class="doc-keys"><button type="button" class="btn doc-way" onClick={way.go}>{way.label}</button></div>}
+    </div>;
+  };
+  const sentence = (key: string, text: string, tail?: ComponentChildren) =>
+    <p class="doc-sentence"><Words text={text} arriving={arriving} keep={keepNow} />{isNew(key) && <em class="doc-new"> new</em>}{tail}</p>;
+
+  const block = (b: Block, chapter: Chapter) => {
+    switch (b.kind) {
+      case 'purpose':
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-purpose' }, <>{sentence(b.key, b.element.text)}</>);
+      case 'vision':
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-vision' }, <>
+          <span class="doc-label">{VISION[b.key] ?? b.element.name}</span>{sentence(b.key, b.element.text)}</>);
+      case 'lede':
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-lede' }, <>{sentence(b.key, b.element.text)}</>);
+      case 'package': {
+        const fields = b.element.body.kind === 'package' ? b.element.body.package : undefined;
+        const lines = fields ? FIELDS.filter(([f]) => fields[f].length) : [];
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-package' }, <>
+          <p class="doc-name">{b.element.name}{fields && <span class="doc-aside">{packageLabels[fields.state]}</span>}</p>
+          {sentence(b.key, b.element.text)}
+          {lines.length > 0 && <dl class="doc-fields">{lines.map(([f, label]) => <div key={f}><dt>{label}</dt><dd>{fields![f].join(' ')}</dd></div>)}</dl>}
+        </>);
+      }
+      case 'drawing': {
+        const nodes = (b.board.drawing?.nodes ?? []).filter((n) => b.keys.includes(n.key) && n.says);
+        const author = elements.get(b.keys[0]!)?.author;
+        return <figure key={b.key} class="doc-figure" data-board={b.key} data-anchor="">
+          {entry({ key: b.key, read: b.keys, chapter, author, kind: 'doc-caption' },
+            <p class="doc-name">{b.board.name}{b.keys.some(isNew) && <em class="doc-new"> new</em>}</p>)}
+          <div class="doc-drawing"><div class="canvas-board-frame" data-kind={b.board.kind}><Diagram project={project} board={b.board} /></div></div>
+          {nodes.length > 0 && <div class="doc-nodes">{nodes.map((n) =>
+            entry({ key: n.key, chapter, author: elements.get(n.key)?.author, kind: 'doc-node' },
+              <><span class="doc-label">{n.name}</span>{sentence(n.key, n.says)}</>))}</div>}
+        </figure>;
+      }
+      case 'picture': {
+        const author = b.item?.pin?.author ?? b.element?.author;
+        return <figure key={b.key} class="doc-figure" data-board={b.key} data-anchor="">
+          <div class="doc-picture-room" onClick={choose(b.key)}><WholePicture project={project} rev={page.rev} file={b.file} sentence={b.sentence} keep={keepNow} /></div>
+          {entry({ key: b.key, chapter, author, kind: 'doc-caption' }, sentence(b.key, b.sentence))}
+        </figure>;
+      }
+      case 'proof': {
+        const run = b.element.body.kind === 'proof' ? b.element.body.run : '';
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-proof' }, <>
+          <p class="doc-name">{b.element.name}</p>
+          {sentence(b.key, b.element.text)}
+          {run && <p class="doc-ground">Shown by <code>{run}</code></p>}
+        </>);
+      }
+      case 'note': {
+        const pin = b.item.pin!, e = entryOf(b.item);
+        const words = e?.words ?? (pin.body.kind === 'note' ? '' : undefined);
+        return entry({ key: b.key, chapter, author: pin.author ?? (pin.agent ? { kind: 'agent', agent: pin.agent } : undefined), kind: 'doc-note',
+          detail: words ? <div class="doc-detail">{words}</div> : undefined }, <>
+          {sentence(b.key, e?.sentence ?? pin.says)}
+          {(e?.file || e?.address) && <p class="doc-ground"><code>{e.file ?? e.address}</code></p>}
+        </>);
+      }
+      case 'rule': {
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-rule' }, <>
+          {sentence(b.key, b.element.text || b.element.name)}
+          <p class="doc-ground">{groundWords(b.element, page)}</p>
+        </>);
+      }
+      case 'assumption':
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-assumption' }, <>
+          {sentence(b.key, b.element.text || b.element.name)}
+          <p class="doc-ground">{(b.element.author?.kind === 'person' ? 'You assume' : authorName(b.element.author) + ' assumes') + ' this, and it binds no one.'}</p>
+        </>);
+      case 'point':
+        return entry({ key: b.key, chapter, author: { kind: 'agent', agent: b.point.agent }, kind: 'doc-point',
+          detail: b.point.detail ? <div class="doc-detail">{b.point.detail}</div> : undefined }, <>
+          {sentence(b.key, b.point.words)}
+          <p class="doc-ground">{POINT[b.point.kind] ?? 'Point'}</p>
+        </>);
+      case 'question':
+        return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-question' }, <>
+          {sentence(b.key, b.element.text || b.element.name)}
+          <p class="doc-ground">Question</p>
+        </>);
+      case 'entry':
+        return <>
+          {entry({ key: b.key, chapter, author: b.element.author }, <>
+            {b.element.name && b.element.name !== b.element.text && <p class="doc-name">{b.element.name}</p>}
+            {sentence(b.key, b.element.text || b.element.name)}
+          </>)}
+          {b.element.pictures.map((p) => <figure key={b.key + '\n' + p.file} class="doc-figure" data-anchor="">
+            <div class="doc-picture-room"><WholePicture project={project} rev={page.rev} file={p.file} sentence={p.sentence} keep={keepNow} /></div>
+            <figcaption class="doc-figure-words">{p.sentence}</figcaption>
+          </figure>)}
+        </>;
+    }
+  };
+
+  const fresh = (c: Chapter) => c.keys.filter(isNew).length;
+  const total = chapters.reduce((n, c) => n + fresh(c), 0);
+  const label = (c: Chapter) => c.part?.name ?? (elements.has('purpose') ? 'Purpose' : 'Whole project');
+  const go = (key: string) => {
+    const head = root.current?.querySelector<HTMLElement>('.doc-chapter[data-chapter="' + CSS.escape(key) + '"]');
+    head?.scrollIntoView({ block: 'start', behavior: motionAllowed() ? 'smooth' : 'auto' });
+  };
+  return <section class="project-document" aria-label="Document" ref={root}>
+    <header class="part-heading path-heading">
+      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Document</h1>
+      {total > 0 && <span class="doc-new-total">{total} new since you last read</span>}
+      <button type="button" class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
+    </header>
+    <div class="doc">
+      <nav class="doc-outline" aria-label="Parts">
+        {chapters.map((c) => {
+          const n = fresh(c), working = c.key ? page.working?.[c.key] ?? [] : [];
+          return <button key={c.key} type="button" class="doc-outline-row" data-chapter={c.key} aria-current={current === c.key || undefined} onClick={() => go(c.key)}
+            title={working.length ? working.map((a) => agentName(a.agent)).join(' and ') + (working.length > 1 ? ' work in ' : ' works in ') + label(c) : undefined}>
+            <span class="doc-outline-name">{label(c)}</span>
+            {working.length > 0 && <span class="doc-working">{working.slice(0, 2).map((a) => <Glyph key={a.session} agent={a.agent} size={14} />)}</span>}
+            {n > 0 && <span class="doc-outline-new">{n} new</span>}
+          </button>;
+        })}
+      </nav>
+      <div class="doc-text">
+        {chapters.map((c) => {
+          const n = fresh(c), open = (page.challenges ?? []).filter((p) => p.part === c.key && p.resolution.state === 'open').length;
+          return <section key={c.key} class="doc-chapter" data-chapter={c.key} aria-label={label(c)}>
+            {c.part && <header class="doc-part-head" data-anchor="">
+              <h2>{c.part.name}</h2>
+              {n > 0 && <span class="doc-new-count">{n} new</span>}
+              {open > 0 && <span class="doc-open-count">{open + (open === 1 ? ' open point' : ' open points')}</span>}
+            </header>}
+            {c.sections.map((s) => <div key={s.section} class="doc-section" data-section={s.section}>
+              {HEADINGS[s.section] && <h3>{HEADINGS[s.section]}</h3>}
+              {s.blocks.map((b) => block(b, c))}
+            </div>)}
+          </section>;
+        })}
+      </div>
+    </div>
+  </section>;
+}
+
+/** A rule's ground in words: the person's own, their words, or the proof it stands on; without one it binds no one. */
+function groundWords(element: PlanElement, page: PlanPage): ComponentChildren {
+  const g = groundOf(element, page);
+  switch (g.kind) {
+    case 'you': return 'Your rule.';
+    case 'said': return <>You said “{g.words}”</>;
+    case 'proof': return <>Proven by {g.words}</>;
+    case 'record': return 'Proven by a line of the record.';
+    case 'code': return <>Proven by <code>{g.ref}</code></>;
+    case 'text': return <>Proven by {g.words}</>;
+    default: return 'No ground, so it binds no one.';
+  }
+}
+

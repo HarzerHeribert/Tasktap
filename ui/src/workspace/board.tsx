@@ -28,7 +28,7 @@ import { BoardPinView, EntryLine, EntryOpen, docks, entryKinds, entryOf, hasDeta
 import { FacePicture } from './picture.tsx';
 import { readingOrder } from './part-order.ts';
 import { routes } from './connection-route.ts';
-import { selection, selectBoard, isLine } from './board-selection.ts';
+import { carry, selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, freeRoom, readsAt, ringSelected, type XY } from './board-view.ts';
 import { layout as layoutOf, newTerminal, openPad } from './model.ts';
 import { PROJECT, paneOf } from './layout.ts';
@@ -792,7 +792,8 @@ export function ProjectBoard(props: Props) {
   // “Same page”: an entry opened from its badge lies beside its board until Escape or another opens.
   const [openKey, setOpened] = useState<string>();
   const [panelSize, setPanelSize] = useState<XY>({ x: 340, y: 180 });
-  const openEntry = (key: string) => setOpened(key || undefined);
+  // “Many views”: an entry opened from its badge is the selection the other readings open on.
+  const openEntry = (key: string) => { setOpened(key || undefined); carry(project, key); };
   const openedEntry = openKey ? entries.find((e) => e.key === openKey) : undefined;
   // “Readable at every zoom”: below 100 % the caption, the group labels and an opened entry hold their size on the
   // screen (board-view.ts), so an opened entry finds its room with the sizes they take at this zoom.

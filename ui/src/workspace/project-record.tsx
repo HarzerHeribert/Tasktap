@@ -15,6 +15,7 @@ import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import { canvasName } from './part-canvas.ts';
 import { Fold } from './fold.tsx';
+import { carriedEntry } from './board-selection.ts';
 import './project-record.css';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -96,6 +97,12 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   const [opened, open] = useState<Set<string>>(() => new Set());
   const [whole, showWhole] = useState<Set<string>>(() => new Set());
   const [point, setPoint] = useState(() => { const id = points.get(project); points.delete(project); return id; });
+  // “Many views”: without a pointed line, the Record opens on the newest line that wrote the entry selected in another
+  // reading.
+  const [place, setPlace] = useState(() => {
+    const key = point ? '' : carriedEntry(project);
+    return planFor(project).page?.items.some(i => i.element.key === key) || /^(pin|challenge|picture)\//.test(key) ? key : '';
+  });
   const [stood, stand] = useState<string>();
   const hops = useRef(0);
   const toggle = (set: Set<string>, id: string, change: (s: Set<string>) => void) => {
@@ -147,17 +154,19 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   }
   // The pointed line: read on until the record holds it, open its run, then stand on it.
   useEffect(() => {
-    if (!point || !page || reading || error) return;
-    const day = [...days.values()].flatMap(runsOf).find(run => run.lines.some(l => l.id === point));
+    if ((!point && !place) || !page || reading || error) return;
+    const wanted = (l: ProjectRecord) => (point ? l.id === point : l.place === place);
+    const day = [...days.values()].flatMap(runsOf).find(run => run.lines.some(wanted));
     if (day) {
-      const at = day.lines.findIndex(l => l.id === point);
+      const at = day.lines.findIndex(wanted);
       if (day.lines.length > 1) open(set => new Set(set).add(day.id));
       if (at >= FIRST) showWhole(set => new Set(set).add(day.id));
-      stand(point);
+      stand(day.lines[at]!.id);
       setPoint(undefined);
+      setPlace('');
     } else if (page.next && hops.current++ < 40) void read(page.next);
-    else setPoint(undefined);
-  }, [page, point, reading]);
+    else { setPoint(undefined); setPlace(''); }
+  }, [page, point, place, reading]);
   const scroller = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (!stood) return;

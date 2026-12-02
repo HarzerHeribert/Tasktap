@@ -15,8 +15,10 @@ import { ProjectRecordView } from './project-record.tsx';
 import { RulesView } from './project-rules.tsx';
 import { ui, open, openPad, focusSession, besideOf, label } from './model.ts';
 import {LivePlaces,LiveMarks,useLivePlaces,useProjectView} from './live-work.tsx';
-import { enterCanvas, selection, selectBoard } from './board-selection.ts';
-import { choosePartMode, partMode } from './part-canvas.ts';
+import { carriedEntry, carry, enterCanvas, selection, selectBoard } from './board-selection.ts';
+import { choosePartMode, partMode, scopeOfKey } from './part-canvas.ts';
+import { showOnBoard } from './board-view.ts';
+import { DocumentView } from './document.tsx';
 import { PartViewSwitch } from './part-canvas.tsx';
 import { ProjectFacts } from './project-facts.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
@@ -165,11 +167,24 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     reader.boardPoint = undefined;
     choose(''); edit(null); redraw();
   };
+  // “Many views”: arriving at the Board from another reading of the plan, the entry selected there is found on the
+  // board: on the project board where it stands there, or on its part's canvas, opened. An entry no board shows
+  // (a package, a question) stays selected for the readings that show it.
+  const arriveOnBoard = () => {
+    to();
+    const key = carriedEntry(project), now = planFor(project).page;
+    if (!key || !now) return;
+    const scope = scopeOfKey(now, key);
+    if (!scope && !boardOf(now).some((i) => i.key === key)) return;
+    if (!scope && selection(project).length === 1 && selection(project)[0] === key) return;
+    showOnBoard(project, key);
+  };
   const up = () => {
     if (historical) return setHistorical(undefined);
     if (editing) return stopEditing();
-    if (selected) return choose('');
+    if (selected) return select('');
     if (challenge) return setChallenge('');
+    if (reader.review === 'rules' || reader.review === 'record' || reader.review === 'document') return arriveOnBoard();
     const item = page?.items.find(i => i.element.key === reader.review)?.element;
     if (item?.body.kind !== 'package') return to();
     const part = item.body.part;
@@ -250,6 +265,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const select = (key: string) => {
     if (editing) edit(null);
     choose(key);
+    carry(project, key);
     const writes = key ? reader.acknowledge([key]) : [];
     if (writes.length) {
       setVisit((was) => {
@@ -517,13 +533,16 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     {page && <ProjectFacts page={page} building={stage === 'build'} openBuild={() => to('build')}/>}
     {(!!parts.length || page.record_version || hasRules) && <nav class="plan-view-switch" aria-label="Plan view">
       {!!parts.length && <>{[false,true].map(asList => <button type="button" key={String(asList)}
-        aria-pressed={stage === 'plan' && list === asList} onClick={() => { showList(asList); to(); }}>{asList ? 'List' : 'Board'}</button>)}</>}
+        aria-pressed={stage === 'plan' && list === asList} onClick={() => { const fromList = list; showList(asList); if (!asList && fromList) arriveOnBoard(); else to(); }}>{asList ? 'List' : 'Board'}</button>)}</>}
+      {!!page.document?.length && <button type="button" onClick={() => to('document')}>Document</button>}
       {hasRules && <button type="button" onClick={() => to('rules')}>Rules</button>}
       {page.record_version && <button type="button" onClick={() => to('record')}>Record</button>}
     </nav>}
   </header>;
   const openRecord = (line: ProjectRecord) => {
     if (historical) { setHistorical(undefined); return; }
+    // The line's entry becomes the selection the other readings open on.
+    if (get(line.place) || /^(pin|challenge|picture)\//.test(line.place)) carry(project, line.place);
     const point = page.challenges?.find(p => 'challenge/' + p.id === line.place);
     if (point) { to(point.part); setChallenge(point.part); return; }
     if (line.tool === 'Vision' && get(line.place)) return to('vision');
@@ -554,8 +573,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     {stage === 'vision' ? <section aria-label="Vision">
       {page.items.length ? <VisionLines page={page} fresh={visit.writes}/> : <ProjectStart page={page}/>}
       <div class="view-foot"><OfferKey project={project}/></div>
-    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} name={projectName} page={page} back={back}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
-      version={page.record_version} back={back} historical={historical} visit={openRecord}/> : showLook ? <>
+    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} name={projectName} page={page} back={arriveOnBoard}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
+      version={page.record_version} back={arriveOnBoard} historical={historical} visit={openRecord}/> : reader.review === 'document' ? <DocumentView key={project} project={project} name={projectName}
+      page={page} back={arriveOnBoard} open={to} openList={() => { showList(true); to(); }}/> : showLook ? <>
       {path('Look')}
       <Look project={project} page={page} looks={looks} expanded row={row}/>
       {adding('look', null)}

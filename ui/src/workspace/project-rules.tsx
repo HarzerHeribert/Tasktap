@@ -9,7 +9,7 @@ import { nextFrame } from '../frame.ts';
 import { spell } from '../keys.ts';
 import { Failed } from '../signs/index.tsx';
 import { AuthorMark, TAKE_BACK_KEY, authorName, isTakeBackKey, knownWriter } from './authored.tsx';
-import { selectBoard } from './board-selection.ts';
+import { carriedEntry, carry, selectBoard } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import { planFor, takeBack, writePlan } from './plan-reader.ts';
 import { openRecordAt, recordWords } from './project-record.tsx';
@@ -137,8 +137,10 @@ function Quote({ words }: { words: string }) {
 }
 
 export function RulesView({ project, name, page, back }: { project: string; name: string; page: PlanPage; back: () => void }) {
-  const [filter, setFilter] = useState<Filter>('All');
-  const [selected, select] = useState('');
+  // “Many views”: the rules open on the entry selected in another reading, under the filter that shows it.
+  const [filter, setFilter] = useState<Filter>(() => rowsOf(page).find(r => r.element.key === carriedEntry(project))?.assumed ? 'Assumptions' : 'All');
+  const [selected, choose] = useState(() => rowsOf(page).some(r => r.element.key === carriedEntry(project)) ? carriedEntry(project) : '');
+  const select = (key: string) => { choose(key); carry(project, key); };
   const [taking, setTaking] = useState('');
   const [refusal, refuse] = useState<{ key: string; words: string }>();
   const list = useRef<HTMLElement>(null);
@@ -232,7 +234,7 @@ export function RulesView({ project, name, page, back }: { project: string; name
     const e = row.element, key = e.key, on = selected === key;
     const mine = e.author?.kind === 'person';
     const sentence = e.text || e.name;
-    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-selected={on || undefined}>
+    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-selected={on || undefined} data-pointed-entry={on || undefined}>
       <span class="mark-column"><AuthorMark author={e.author} fresh={unseen(key)}/></span>
       <button type="button" class="rule-select" aria-pressed={on} onClick={() => { refuse(undefined); select(on ? '' : key); }}
         onKeyDown={ev => {

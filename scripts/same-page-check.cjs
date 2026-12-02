@@ -495,7 +495,8 @@ async function planAlone(browser, url, ctx, tiles) {
       assert.ok((await text(board('architecture/core'))).includes(node), 'the architecture draws ' + node);
     for (const words of ['Not running', 'Running', 'Waiting 60 s', 'a window opens', 'nothing left', 'something starts', '60 s pass'])
       assert.ok((await text(board('states/core'))).includes(words), 'the states draw ' + words);
-    assert.equal(await board('architecture/core').locator('svg title').first().textContent(), 'Architecture');
+    // The drawing is one picture named after its board.
+    assert.equal(await board('architecture/core').locator('figure.canvas-diagram').evaluate((f) => document.getElementById(f.getAttribute('aria-labelledby'))?.textContent), 'Architecture');
     assert.equal(await board(ctx.proof).locator('code').textContent(), 'cargo test reconnect');
     assert.equal(await board(ctx.proof).locator('.canvas-key', { hasText: 'Run in a terminal' }).count(), 1);
     assert.equal(await page.locator('[data-dock-key="' + ctx.protocol + '"]').count(), 1, 'the protocol docks under the architecture');

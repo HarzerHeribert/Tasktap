@@ -147,9 +147,9 @@ export function ProjectBoard(props: Props) {
   const filePlace = useRef<{ point: XY; part: string | null } | undefined>(undefined);
   const { arrival, dismiss } = useToolArrival(page);
   const agent = arrival?.agent;
-  useArrivals(page, plane, port, scope);
   // “Same page”: a place where an agent acts is visibly live for as long as the service reports it.
   const live = useContext(LivePlaces);
+  useArrivals(page, plane, port, scope, live);
   const scopeName = scope ? page.items.find((x) => x.element.key === scope)?.element.name : undefined;
   useLayoutEffect(() => {
     if (arrival?.tool !== 'challenge') return;

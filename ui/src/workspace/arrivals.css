@@ -39,3 +39,5 @@
 /* An arrival with reduced motion: its end state, marked for a moment, still. */
 [data-arrived] { outline: 1px solid color-mix(in oklch, var(--draw-active) 70%, transparent); outline-offset: 2px; }
 .arrival-leaving { pointer-events: none; }
+/* A badge's number stands in its own span, so that it can tick; it never breaks. */
+.board-plane .canvas-badge-count { white-space: nowrap; overflow-wrap: normal; }

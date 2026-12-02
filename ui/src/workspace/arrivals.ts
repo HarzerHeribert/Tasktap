@@ -18,10 +18,14 @@ const ARRIVING = 1500;
 /** Between two arrivals of one burst, and the most a whole burst takes. */
 export const STAGGER = 70;
 export const BURST = 1200;
+/** The most arrivals one burst moves. */
+const MOST = 24;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const SETTLE = 320, APPEAR = 260, DRAW = 380, TICK = 300, LEAVE = 300, STILL = 700;
 
 let until = 0;
+/** The keys an agent's write removed, which leave visibly. */
+const removed = new Set<string>();
 /** Whether an agent's write is arriving: a text that changes now shows its change. */
 export const arriving = () => performance.now() < until;
 
@@ -30,16 +34,19 @@ type Kind = 'board' | 'title' | 'node' | 'line' | 'tie' | 'badge' | 'dock' | 'th
 
 /** Whether the step from one page to the next carries an agent's write anywhere in the plan, on any canvas: an entry
  *  an agent wrote or changed, a board item an agent placed (a tie, a pin, a picture), a new point, or an entry that
- *  went. */
-export function agentWrote(before: PlanPage, page: PlanPage): boolean {
+ *  went where an agent is acting. */
+export function agentWrote(before: PlanPage, page: PlanPage, acting: (key: string) => boolean = () => false): boolean {
   const was = new Map(before.items.map((i) => [i.element.key, JSON.stringify(i.element)]));
   if (page.items.some((i) => i.element.author?.kind === 'agent' && was.get(i.element.key) !== JSON.stringify(i.element))) return true;
-  const now = new Set(page.items.map((i) => i.element.key));
-  if (before.items.some((i) => !now.has(i.element.key))) return true;
   const items = new Map((before.board ?? []).map((i) => [i.key, JSON.stringify(i.pin)]));
   if ((page.board ?? []).some((i) => i.pin?.agent && !i.pin.placed_by_person && items.get(i.key) !== JSON.stringify(i.pin))) return true;
-  const board = new Set((page.board ?? []).map((i) => i.key));
-  if ((before.board ?? []).some((i) => !board.has(i.key))) return true;
+  // An entry that went counts where an agent is acting (its live mark stands there); the person's own removal is
+  // their own action.
+  const now = new Set(page.items.map((i) => i.element.key)), board = new Set((page.board ?? []).map((i) => i.key));
+  const gone = [...before.items.map((i) => i.element.key).filter((k) => !now.has(k)), ...(before.board ?? []).map((i) => i.key).filter((k) => !board.has(k))]
+    .filter(acting);
+  for (const k of gone) removed.add(k);
+  if (gone.length) return true;
   const points = new Set((before.challenges ?? []).map((p) => p.id));
   return (page.challenges ?? []).some((p) => !points.has(p.id));
 }
@@ -52,7 +59,7 @@ function look(plane: HTMLElement): Map<string, Seen> {
     const s = (el as HTMLElement).style;
     seen.set(key, { el, kind, x: parseFloat(s?.left) || 0, y: parseFloat(s?.top) || 0, text, order: order++ });
   };
-  for (const el of plane.querySelectorAll<HTMLElement>(':scope > [data-board-key]')) {
+  for (const el of plane.querySelectorAll<HTMLElement>(':scope > [data-board-key]:not(.arrival-leaving)')) {
     const key = el.dataset.boardKey!;
     put('b:' + key, el, el.classList.contains('canvas-title') ? 'title' : 'board');
     for (const n of el.querySelectorAll<HTMLElement>('.canvas-diagram [data-node]')) put('n:' + key + '/' + n.dataset.node, n, 'node');
@@ -61,7 +68,7 @@ function look(plane: HTMLElement): Map<string, Seen> {
     for (const t of el.querySelectorAll<HTMLElement>('.glance-thumb')) put('m:' + key + '/' + (t.title || t.dataset.kind), t, 'thumb');
     for (const c of el.querySelectorAll<HTMLElement>('.glance-words, .glance-new')) put('c:' + key + '/' + c.className, c, 'count', c.textContent ?? '');
   }
-  for (const el of plane.querySelectorAll<HTMLElement>('[data-dock-key]')) put('d:' + el.dataset.dockKey, el, 'dock');
+  for (const el of plane.querySelectorAll<HTMLElement>('[data-dock-key]')) if (!el.closest('.arrival-leaving')) put('d:' + el.dataset.dockKey, el, 'dock');
   for (const el of plane.querySelectorAll<SVGPathElement>('.board-wires [data-edge] > .wire')) put('t:' + (el.parentElement as HTMLElement).dataset.edge, el, 'tie');
   for (const el of plane.querySelectorAll<HTMLElement>('.canvas-caption .canvas-badge')) put('g:caption/' + el.dataset.kind, el, 'badge', el.textContent ?? '');
   return seen;
@@ -78,11 +85,27 @@ function inView(el: Element, port: DOMRect) {
 function draw(path: SVGGeometryElement, delay: number, duration: number) {
   const svg = path.ownerSVGElement;
   if (!svg) return;
-  const total = path.getTotalLength();
-  if (!total) return;
-  const pts: DOMPoint[] = [];
-  for (let d = 0; d < total; d += 6) pts.push(path.getPointAtLength(d));
-  pts.push(path.getPointAtLength(total));
+  if (!path.getTotalLength()) return;
+  // Its straight runs whole, its elbows and arcs in a few short pieces each, so a line is a dozen pieces or so.
+  const pts: { x: number; y: number }[] = [];
+  let at = { x: 0, y: 0 };
+  for (const [, op, args] of (path.getAttribute('d') ?? '').matchAll(/([MLQC])([^MLQC]*)/g)) {
+    const n = (args ?? '').trim().split(/[ ,]+/).map(Number);
+    const end = { x: n[n.length - 2]!, y: n[n.length - 1]! };
+    if (op === 'M' || op === 'L') pts.push(end);
+    else {
+      const c = op === 'Q' ? [{ x: n[0]!, y: n[1]! }] : [{ x: n[0]!, y: n[1]! }, { x: n[2]!, y: n[3]! }];
+      const steps = Math.max(2, Math.min(8, Math.ceil(Math.hypot(end.x - at.x, end.y - at.y) / 12)));
+      for (let k = 1; k <= steps; k++) {
+        const u = k / steps, v = 1 - u;
+        pts.push(c.length === 1
+          ? { x: v * v * at.x + 2 * v * u * c[0]!.x + u * u * end.x, y: v * v * at.y + 2 * v * u * c[0]!.y + u * u * end.y }
+          : { x: v * v * v * at.x + 3 * v * v * u * c[0]!.x + 3 * v * u * u * c[1]!.x + u * u * u * end.x, y: v * v * v * at.y + 3 * v * v * u * c[0]!.y + 3 * v * u * u * c[1]!.y + u * u * u * end.y });
+      }
+    }
+    at = end;
+  }
+  if (pts.length < 2) return;
   const ns = 'http://www.w3.org/2000/svg';
   const layer = document.createElementNS(ns, 'g');
   layer.setAttribute('class', 'arrival-draw');
@@ -93,6 +116,7 @@ function draw(path: SVGGeometryElement, delay: number, duration: number) {
   path.parentElement?.appendChild(layer);
   const runs: Animation[] = [];
   let walked = 0;
+  const length = pts.slice(1).reduce((s, b, i) => s + Math.hypot(b.x - pts[i]!.x, b.y - pts[i]!.y), 0) || 1;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1]!, b = pts[i]!, len = Math.hypot(b.x - a.x, b.y - a.y);
     const piece = document.createElementNS(ns, 'line');
@@ -104,7 +128,7 @@ function draw(path: SVGGeometryElement, delay: number, duration: number) {
     layer.appendChild(piece);
     const at = 'translate(' + a.x + 'px,' + a.y + 'px) ';
     runs.push(piece.animate([{ transform: at + 'scale(0) translate(' + -a.x + 'px,' + -a.y + 'px)' }, { transform: at + 'scale(1) translate(' + -a.x + 'px,' + -a.y + 'px)' }],
-      { delay: delay + (walked / total) * duration, duration: Math.max(1, (len / total) * duration), fill: 'backwards', easing: 'linear' }));
+      { delay: delay + (walked / length) * duration, duration: Math.max(1, (len / length) * duration), fill: 'backwards', easing: 'linear' }));
     walked += len;
   }
   // The line itself, its head and its words wait under the pieces and show whole at the end; its port shows from the
@@ -119,6 +143,8 @@ function draw(path: SVGGeometryElement, delay: number, duration: number) {
 /** The arrivals of one render, run as a burst: on screen only, in order, 70 ms apart, done within 1.2 s. */
 function play(list: { el: Element; run: (delay: number) => void; length: number }[]) {
   if (!list.length) return;
+  // A burst of more than this reads as one change: the first ones arrive in order, the rest stand at once, marked new.
+  list = list.slice(0, MOST);
   const longest = Math.max(...list.map((a) => a.length));
   const step = list.length > 1 ? Math.min(STAGGER, Math.max(0, BURST - longest) / (list.length - 1)) : 0;
   list.forEach((a, i) => a.run(i * step));
@@ -132,13 +158,14 @@ function still(el: Element) {
 
 /** The arrivals of agents' writes on the board whose plane is `plane`. `scope` resets the comparison when the person
  *  goes into a part or out of it, so a new canvas never arrives as a whole. */
-export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null }, port: { current: HTMLElement | null }, scope: string | undefined) {
+export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null }, port: { current: HTMLElement | null }, scope: string | undefined,
+  live: Map<string, unknown>) {
   const before = useRef<Map<string, Seen> | undefined>(undefined);
   const shown = useRef(page);
   const where = useRef(scope);
   // Read while the board renders, before what it shows renders, so that a sentence that changes knows it arrives.
   if (shown.current !== page) {
-    if (agentWrote(shown.current, page)) until = performance.now() + ARRIVING;
+    if (agentWrote(shown.current, page, (k) => live.has('board:' + k) || live.has(k))) until = performance.now() + ARRIVING;
     shown.current = page;
   }
   // A removed entry leaves visibly: its last face stays where it stood and fades.
@@ -149,7 +176,8 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
       if (!arriving()) return;
       const view = port.current?.getBoundingClientRect();
       for (const r of records) for (const gone of r.removedNodes) {
-        if (!(gone instanceof HTMLElement) || !gone.dataset.boardKey || gone.classList.contains('arrival-leaving')) continue;
+        if (!(gone instanceof HTMLElement) || !gone.dataset.boardKey || !removed.has(gone.dataset.boardKey) || gone.classList.contains('arrival-leaving')) continue;
+        removed.delete(gone.dataset.boardKey);
         if (!view || !motionAllowed()) continue;
         gone.classList.add('arrival-leaving');
         gone.setAttribute('aria-hidden', 'true');

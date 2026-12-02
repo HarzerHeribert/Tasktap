@@ -357,15 +357,15 @@ async function board(browser, url) {
   // The List: a part, the open points and an open point's detail open by their row with their lines in turn.
   await page.locator('.path-heading .path-up').first().click();
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'List' }).click();
-  const partFold = 'tr.outline-open:not([data-outline-content="open-points"]) .fold';
+  const partFold = 'tr.outline-open:not([data-outline-content="open-points"]) .fold-row';
   folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'opens', 'a part in the List');
   const fold = page.locator(partFold).first();
   await stillAfter(page, fold, 600, 'the opened part');
   folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'closes', 'a part in the List');
-  const pointsFold = 'tr.outline-open[data-outline-content="open-points"] .fold';
+  const pointsFold = 'tr.outline-open[data-outline-content="open-points"] .fold-row';
   folds(await heights(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click()), 'opens', 'the open points');
   await stillAfter(page, page.locator(pointsFold), 600, 'the open points');
-  const pointFold = '.outline-point .fold';
+  const pointFold = '.outline-point .fold-row';
   folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'opens', 'an open point\'s detail');
   await stillAfter(page, page.locator(pointFold), 600, 'an open point\'s detail');
   folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'closes', 'an open point\'s detail');

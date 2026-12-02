@@ -546,8 +546,8 @@ a.entry-token:hover{text-decoration-color:currentColor}
 .summary-row.selected>.row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
 .summary-row.selected>:not(.plan-line,.row-keys){flex-basis:100%}
 /* A selected entry's detail and its keys open as one fold under its sentence (fold.tsx), and close the same way. */
-.summary-row>.fold{flex-basis:100%}
-.summary-row>.fold .row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
+.summary-row>.fold-row{flex-basis:100%}
+.summary-row>.fold-row .row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
 .part-worktable .part-flow{margin-top:var(--sp6)}
 
 /* ——— Depth by rank: motion that answers the person (tokens.css) ———
@@ -556,18 +556,18 @@ a.entry-token:hover{text-decoration-color:currentColor}
    another; an opened entry's parts arrive in order, 80 ms apart. Lines and parts move by opacity and a few pixels.
    Each motion runs once, as the answer to the press, and leaves nothing behind (fill backwards only); reduced motion
    and still effects show the end at once (parts.css). */
-.fold{display:grid;grid-template-rows:0fr}
-.fold[data-open]{grid-template-rows:1fr}
-.fold>*{min-height:0}
-.fold[data-moving]>*{overflow:clip}
+.fold-row{display:grid;grid-template-rows:0fr}
+.fold-row[data-open]{grid-template-rows:1fr}
+.fold-row>*{min-height:0}
+.fold-row[data-moving]>*{overflow:clip}
 @media (prefers-reduced-motion:no-preference){
-  :root:not([data-effects=still],[data-effects=off]) .fold{transition:grid-template-rows var(--t-menu-out) var(--ease-fold)}
-  :root:not([data-effects=still],[data-effects=off]) .fold[data-open]{transition:grid-template-rows var(--t-menu-in) var(--ease)}
-  :root:not([data-effects=still],[data-effects=off]) .fold>*>*{animation:line-in var(--t-menu-in) var(--ease) var(--arrive,var(--t-instant)) backwards}
+  :root:not([data-effects=still],[data-effects=off]) .fold-row{transition:grid-template-rows var(--t-menu-out) var(--ease-fold)}
+  :root:not([data-effects=still],[data-effects=off]) .fold-row[data-open]{transition:grid-template-rows var(--t-menu-in) var(--ease)}
+  :root:not([data-effects=still],[data-effects=off]) .fold-row>*>*{animation:line-in var(--t-menu-in) var(--ease) var(--arrive,var(--t-instant)) backwards}
   :root:not([data-effects=still],[data-effects=off]) :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>*{animation:part-in var(--t-menu-in) var(--ease) var(--arrive,var(--t-instant)) backwards}
 }
-.fold>*>:nth-child(2){--arrive:var(--t-line)}.fold>*>:nth-child(3){--arrive:calc(2 * var(--t-line))}.fold>*>:nth-child(4){--arrive:calc(3 * var(--t-line))}
-.fold>*>:nth-child(5){--arrive:calc(4 * var(--t-line))}.fold>*>:nth-child(6){--arrive:calc(5 * var(--t-line))}.fold>*>:nth-child(n+7){--arrive:calc(6 * var(--t-line))}
+.fold-row>*>:nth-child(2){--arrive:var(--t-line)}.fold-row>*>:nth-child(3){--arrive:calc(2 * var(--t-line))}.fold-row>*>:nth-child(4){--arrive:calc(3 * var(--t-line))}
+.fold-row>*>:nth-child(5){--arrive:calc(4 * var(--t-line))}.fold-row>*>:nth-child(6){--arrive:calc(5 * var(--t-line))}.fold-row>*>:nth-child(n+7){--arrive:calc(6 * var(--t-line))}
 :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(2){--arrive:var(--t-part)}
 :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(3){--arrive:calc(2 * var(--t-part))}
 :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(4){--arrive:calc(3 * var(--t-part))}

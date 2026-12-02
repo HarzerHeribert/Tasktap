@@ -12,7 +12,7 @@ The two statistics windows of the proposal (across projects, and inside one proj
 6. **Shares per project.** `projects` gives each project's tokens, sub-agents' part and sessions over the period, the largest first, and one row without a project for the sessions whose folder is in none.
 7. **One call.** `usage.read` takes `project`, `from` and `to`. Without a project it is the overview; with one, `sessions` are that project's only and `project` holds its view: parts, write coverage, lines, package runs and where each session's tokens went (its own thread and each sub-agent, the largest first). The notice is `glance.usage`, which now also follows waits, live sessions' states, live marks and the background reading of plans, records and git when it changed what a view draws. The protocol is blessed: `protocol.ts`, `call-usage.read.json` and `reply-usage.read.json`.
 
-A page check gives the service its figures with `fixture.usage` (only a core built with its test fixtures answers): sessions with their turns (stored as a reading would), limits, waits, record lines, commits (a file may name its part in place of the registry) and live sessions given as they are. Everything else runs as with real files.
+A page check gives the service its figures with `fixture.usage` (only a core built with its test fixtures answers): sessions with their turns (stored as a reading would; a session's `worker` stands as given, where a real session's is set from the service's own worker terminals), limits, waits, record lines, commits (a file may name its part in place of the registry) and live sessions given as they are. Everything else runs as with real files.
 
 ## The call, for the view package
 
@@ -24,7 +24,9 @@ usage.read(args: {
   project?: ProjectId,         // narrows `sessions` and adds `project`
   from?: "YYYY-MM-DD", to?: "YYYY-MM-DD",  // the period, inclusive, within the last 30 days; the seven days to today when absent
 }) → {
-  read, reading, sources, limits,      // as before; limits[i].provider is Claude Code's reading of the week
+  read, reading, sources, limits,      // as before; limits[i].provider is Claude Code's reading of the week;
+                                       // sources[i].sub_agents: Known (unknown where the agent reports none) and
+                                       // sources[i].short: bool (its own count can run short of what it used)
   days,                                // 30 days by day, agent, model, project
   sessions: UsageSession[],            // the day's; each turn with writes[], each session with waits[] and worker
   period: { from, to },
@@ -78,7 +80,8 @@ The blessed example, `core/proto/samples/reply-usage.read.json`, abridged to wha
     "sessions": [{ "agent": "claude", "session": "0c9e", "terminal": null, "worker": false,
                    "first": 1794873600100, "last": 1794873600300,
                    "tokens": { "total": 954 }, "main": { "total": 954 }, "sub_agents": [], "more_sub_agents": 0 }],
-    "more_sessions": 0
+    "more_sessions": 0,
+    "registry": true                  // the project has a code registry that maps something; false: no file of it is mapped to a part
   },
   "limits": [{ "agent": "claude", "provider": {
     "read": 1794873600350, "window_started": 1794873600010,

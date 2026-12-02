@@ -2307,7 +2307,13 @@ sessions: Array<UsageSpent>,
 /**
  * Sessions left out of `sessions` to keep the answer small.
  */
-more_sessions: number, };
+more_sessions: number,
+/**
+ * The project has a code registry that maps at least one file or folder
+ * to an element; false says no file of the project is mapped to a part,
+ * whatever its commits changed.
+ */
+registry: boolean, };
 
 export type ProjectView = { stage: string, part: string | null, entries: Array<string>, };
 
@@ -3472,7 +3478,8 @@ more_turns: number,
  */
 waits: Array<UsageWait>,
 /**
- * It ran as a worker in a pane of Tasktap's.
+ * It ran as a worker in a pane of Tasktap's. The service sets it from its
+ * own terminals; only a fixture session's given value stands.
  */
 worker: boolean, };
 
@@ -3500,7 +3507,17 @@ turns: boolean, limits: Known,
 /**
  * What a reader of its figures should know.
  */
-note: string | null, };
+note: string | null,
+/**
+ * Whether its figures name its sub-agents' tokens: unknown where it
+ * reports none.
+ */
+sub_agents: Known,
+/**
+ * Its own count can run short of what it used, so a view says it beside
+ * the figure.
+ */
+short: boolean, };
 
 /**
  * Where one session's tokens went over the period: its own thread and

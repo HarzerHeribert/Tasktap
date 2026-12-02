@@ -20,7 +20,7 @@ Package V of the work order `tapped-work/briefs/views-build.md` (branch `build/m
 
 - **This week in the project:** its tokens and share of all projects, its sessions and how many ran in a worker pane, the sub-agents' share of its tokens (unknown where none of its agents report sub-agents), and its agents' plan writes with how many were tied to their session, by time, or to none. The mock's money figure is left out.
 - **Tokens by part** (`project.parts`): the parts that took any, the largest first, at most eight and the rest as one row ("N more parts"), the turns that wrote to no part last ("no part written"). The estimated share of each bar is hatched at its end, and the heading says "estimated, N % of them" where any is, with why in its title.
-- **Lines per part** (`project.lines`): added and removed side by side, from commits or from a package's worktree ("package under way", "from its package"), the files no part holds last. Where every changed line lies outside the parts, as on the owner's project today (it has no code registry), the place says so in one statement: "+N −M lines, none in a part: no changed file is mapped to one." Where git's numbers are unknown, the service's reason stands there instead.
+- **Lines per part** (`project.lines`): added and removed side by side, from commits or from a package's worktree ("package under way", "from its package"), the files no part holds last. Where every changed line lies outside the parts, as on the owner's project today (it has no code registry), the place says so in one statement: "+N −M lines, none in a part: no file of this project is mapped to a part.", or "no changed file is mapped to a part." where the project has a registry Where git's numbers are unknown, the service's reason stands there instead.
 - **Who did what today:** one lane per session of the day (`sessions[]`), each with its mark (pulsing while it works, amber while it waits), name and the day's tokens. Its turns run on as one working stretch where they are less than five minutes apart; a stretch is named by the part it wrote to most, carries a tick per plan write (dotted where the write was tied to the turn by time and not by its session; a stretch named only by such writes has a dashed edge and a quieter name) and the "now" stretch of a working session reaches the "now" line with the active accent and a passing sheen. A wait on the person is an amber block "Waits". Hovering or focusing a block shows who, where, from when to when, its tokens and its writes ("Codex in Record, 11:40 AM to now, 121 M tokens, 3 plan writes, 1 tied by time"). The axis ends just past now, so the lanes slide left as the clock runs (read every second while shown).
 - **Where each session's tokens went** (`project.sessions`): up to six sessions as rows, each with a split bar of its own thread (patina) against its sub-agents (ice); the chosen one, the largest at first, opens as a flame: the whole session, its main thread and sub-agents with their shares, and a block per sub-agent with the ones the answer left out as one ("N more"); a block too narrow for its words shows none. An agent that reports no sub-agents says "unknown, sub-agents not reported".
 
@@ -56,12 +56,12 @@ One accent for what is active: the ice of the live edge (`--lit-ice`), on the wo
 
 ## Needs that could not be provided
 
-Nothing the windows draw is missing from `usage.read`. Four things the view had to supply itself, each better said by the service:
+Nothing the windows draw is missing from `usage.read`. Four things the view once supplied itself are now said by the service, and the view holds no list or wording keyed by an agent's name for them:
 
-- **Which agents report sub-agents.** The view keeps its own list (`SUB_AGENTS_READ`: Claude Code, Codex, from `docs/build/usage-service.md`) to say "not reported" for the others. Expected: `UsageSource.sub_agents: Known` (`unknown` for Antigravity and Copilot).
-- **That an agent's count can run short.** `UsageSource.tokens` stays `measured` for Antigravity while its `note` says the transcript can miss a generation; the view words it "can be short" by agent (`SHORT`). Expected: a short-form field such as `UsageSource.short: bool`, or `tokens: "estimated"` where the source can miss counts.
-- **Why every line lies outside the parts.** The view cannot tell a project without a code registry from one whose registry maps none of the changed files, so its statement says "no changed file is mapped to one". Expected: `ProjectUsage.registry: bool` to say "the project has no code registry" exactly.
-- **A worker in a fixture.** `fixture.usage` stores a session's `worker` as given, but `usage.read` sets it again from the service's own worker terminals, so a page check cannot show "N of them workers in a pane" with N above zero. Expected: `FixtureUsage` sessions keep `worker`, or a fixture worker terminal.
+- **Which agents report sub-agents.** `UsageSource.sub_agents: Known` (`measured` for Claude Code and Codex, `unknown` for the others). The view's "not reported, unknown" row, the project's "unknown" share and the flame's words follow it.
+- **That an agent's count can run short.** `UsageSource.short: bool` (Antigravity, Copilot). The view's words "can be short" follow it; the source's `note` stays the title.
+- **Why every line lies outside the parts.** `ProjectUsage.registry: bool`, true when the project's code registry maps at least one file, folder or symbol. The one statement says "no file of this project is mapped to a part." where it is false and "no changed file is mapped to a part." where it is true.
+- **A worker in a fixture.** A `fixture.usage` session keeps the `worker` it is given; a real session's is set from the service's own worker terminals as before. `scripts/statistics-check.cjs` gives one worker and asserts it counted by the service and shown as "1 of them a worker in a pane".
 
 ## Seam
 
@@ -81,7 +81,7 @@ A service built from this branch (its debug build with the test fixtures, which 
 - His project has more parts with tokens than fit, most under one percent: the eight largest stand, the rest as one row.
 - Over a day's span the hour names crowded "now": an hour is named only where its words have room, and now's time stands to the left of its line.
 - A narrow flame block cut its words mid-letter: a block too narrow shows none.
-- As expected: lines per part are all outside the parts (no code registry), said in the one statement; every plan write is tied by time, since no session of a throwaway service is a Tasktap session, so the stretches carry hollow ticks and the week says "0 tied to their session"; Now says no session runs.
+- As expected: lines per part are all outside the parts (no code registry, said as such by the service), said in the one statement; every plan write is tied by time, since no session of a throwaway service is a Tasktap session, so the stretches carry hollow ticks and the week says "0 tied to their session"; Now says no session runs.
 
 No figure of his is written here.
 

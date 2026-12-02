@@ -188,7 +188,8 @@ pub struct UsageSession {
     /// empty in a stored row.
     #[serde(default)]
     pub waits: Vec<UsageWait>,
-    /// It ran as a worker in a pane of Tasktap's.
+    /// It ran as a worker in a pane of Tasktap's. The service sets it from its
+    /// own terminals; only a fixture session's given value stands.
     #[serde(default)]
     pub worker: bool,
 }
@@ -403,6 +404,12 @@ pub struct UsageSource {
     pub limits: Known,
     /// What a reader of its figures should know.
     pub note: Option<String>,
+    /// Whether its figures name its sub-agents' tokens: unknown where it
+    /// reports none.
+    pub sub_agents: Known,
+    /// Its own count can run short of what it used, so a view says it beside
+    /// the figure.
+    pub short: bool,
 }
 
 /// `usage.read`: everything a usage view draws.
@@ -656,6 +663,10 @@ pub struct ProjectUsage {
     pub sessions: Vec<UsageSpent>,
     /// Sessions left out of `sessions` to keep the answer small.
     pub more_sessions: u32,
+    /// The project has a code registry that maps at least one file or folder
+    /// to an element; false says no file of the project is mapped to a part,
+    /// whatever its commits changed.
+    pub registry: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

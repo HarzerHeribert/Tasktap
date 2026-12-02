@@ -425,6 +425,10 @@ impl Owners {
     pub(crate) fn load(root: &Path) -> Result<Self, Error> {
         Book::load(root).map(Self)
     }
+    /// The registry maps at least one file, folder or symbol to an element.
+    pub(crate) fn maps_any(&self) -> bool {
+        !self.0.bindings.is_empty()
+    }
     pub(crate) fn of(&self, path: &str) -> Option<&str> {
         if let Some(b) = self.0.owner(&file(path)) {
             return Some(&b.at);

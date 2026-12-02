@@ -34,6 +34,14 @@ const chain = (key, n) => {
   return { nodes, edges: nodes.slice(1).map((m, i) => edge(nodes[i].key, m.key)) };
 };
 
+/** Names longer than two lines of a card hold. */
+const LONG = ['Ask the stage manager whether every cue of the second act is ready to run tonight', 'Reconfigure the rehearsal timer settings for the whole touring company before the dress rehearsal',
+  'Synchronisation of everything the company keeps in its shared calendars and desk notes today'];
+const chainLong = (key, n) => {
+  const nodes = Array.from({ length: n }, (_, i) => node(key + '/' + i, LONG[i % LONG.length] + ' ' + (i + 1)));
+  return { nodes, edges: nodes.slice(1).map((m, i) => edge(nodes[i].key, m.key)) };
+};
+
 /** The rehearsal timer's plan with one more part that holds a flow of four, eight and eleven steps and one with a branch
  *  and a join. */
 function linesPlan(plan) {
@@ -45,11 +53,13 @@ function linesPlan(plan) {
     edges: [edge(b('branch/a'), b('branch/b')), edge(b('branch/b'), b('branch/c'), 'leads-to', 'ready'), edge(b('branch/b'), b('branch/d'), 'leads-to', 'not ready'),
       edge(b('branch/c'), b('branch/e')), edge(b('branch/d'), b('branch/e'), 'leads-to', 'answered')],
   };
-  plan.canvases.push({ part: LINES, groups: ['Four', 'Eight', 'Eleven', 'Branch'], boards: [
+  plan.canvases.push({ part: LINES, groups: ['Four', 'Eight', 'Eleven', 'Branch', 'Long', 'Long rows'], boards: [
     { key: b('four'), kind: 'flow', name: 'Four steps', group: 'Four', drawing: chain(b('four'), 4) },
     { key: b('eight'), kind: 'flow', name: 'Eight steps', group: 'Eight', drawing: chain(b('eight'), 8) },
     { key: b('eleven'), kind: 'flow', name: 'Eleven steps', group: 'Eleven', drawing: chain(b('eleven'), 11) },
     { key: b('branch'), kind: 'flow', name: 'A branch and a join', group: 'Branch', drawing: branch },
+    { key: b('long'), kind: 'flow', name: 'Long names in one row', group: 'Long', drawing: chainLong(b('long'), 4) },
+    { key: b('longrows'), kind: 'flow', name: 'Long names in rows', group: 'Long rows', drawing: chainLong(b('longrows'), 12) },
   ] });
 }
 
@@ -128,7 +138,9 @@ const measure = (page) => page.evaluate(() => {
     const ports = [...fig.querySelectorAll('circle[data-port]')].map((c) => ({ r: +c.getAttribute('r'), width: getComputedStyle(c).strokeWidth, x: +c.getAttribute('cx'), y: +c.getAttribute('cy') }));
     const nodes = [...fig.querySelectorAll('[data-node]')].map((n) => {
       const s = getComputedStyle(n);
-      return { key: n.dataset.node, ...box(n), state: n.dataset.state ?? '', border: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(' '),
+      // Where each line of a step's name ends against the card's right edge, and the line itself.
+      const texts = [...n.querySelectorAll('.diagram-text')].map((t) => ({ text: t.textContent, over: t.getBoundingClientRect().right - n.getBoundingClientRect().right, scroll: t.scrollWidth - t.clientWidth }));
+      return { key: n.dataset.node, ...box(n), texts, state: n.dataset.state ?? '', border: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(' '),
         shadow: s.boxShadow, radius: s.borderTopLeftRadius, fill: s.backgroundColor, tick: !!n.querySelector('.diagram-tick') };
     });
     const words = [...fig.querySelectorAll('.diagram-word span')].map((w) => ({ text: w.textContent, contrast: ratio(getComputedStyle(w).color, fs.backgroundColor) }));
@@ -290,6 +302,20 @@ async function main() {
     const ys = fromB.map((l) => br.nodes.find((n) => n.key === l.to).y);
     assert.notEqual(Math.round(ys[0]), Math.round(ys[1]), 'the branch does not reach a second row');
     assert.ok(Math.hypot(intoE[0].tip.x - intoE[1].tip.x, intoE[0].tip.y - intoE[1].tip.y) < 0.6, 'the join does not enter one port');
+    // A name too long for two lines: after a whole word where the steps stand in one row, at the letter where they wrap
+    // into rows and stand in columns; never twice, never past its card.
+    const cutOf = (f) => f.nodes.flatMap((n) => n.texts.map((t) => t.text)).filter((t) => t.endsWith('…'));
+    const inOne = flow('long'), inRows = flow('longrows');
+    assert.equal(rows(inOne).length, 1, 'four long names stand in more than one row');
+    assert.ok(rows(inRows).length > 1, 'twelve long names do not wrap into rows');
+    const wholeWord = (t) => LONG.flatMap((l) => l.split(' ')).concat(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']).includes(t.slice(0, -1).split(' ').at(-1));
+    assert.ok(cutOf(inOne).length > 0 && cutOf(inOne).every(wholeWord), 'a name in one row is not cut after a whole word: ' + cutOf(inOne).join(' | '));
+    assert.ok(cutOf(inRows).length > 0 && cutOf(inRows).some((t) => !wholeWord(t)), 'a name in columns is not cut at a letter: ' + cutOf(inRows).join(' | '));
+    for (const f of [inOne, inRows]) for (const n of f.nodes) for (const t of n.texts) {
+      assert.equal(t.text.split('…').length - 1, t.text.endsWith('…') ? 1 : 0, 'a name is cut twice: ' + t.text);
+      assert.ok(t.over <= 0.5 && t.scroll <= 0.5, 'a name passes its card: ' + t.text + ' ' + t.over);
+    }
+    step('names too long for two lines are cut after a whole word in one row and at the letter in rows, once, inside their cards');
     step('four and eight steps stand in one row of equal cards with arrows side to side; eleven wrap into rows of 6 and 5 joined under the first; a branch leaves one port to a second row and the join enters one port');
     await shot(page, '4-lines');
     assert.deepEqual(errors, [], 'the page reported an error');

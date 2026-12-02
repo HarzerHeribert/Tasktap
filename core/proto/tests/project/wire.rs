@@ -956,6 +956,8 @@ pub fn calls(seen: &mut Vec<Name>) {
                 turns: true,
                 limits: Known::Measured,
                 note: None,
+                sub_agents: Known::Measured,
+                short: false,
             }],
             limits: vec![AgentLimits {
                 agent: "claude".into(),
@@ -1153,6 +1155,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                     more_sub_agents: 0,
                 }],
                 more_sessions: 0,
+                registry: true,
             }),
         },
         seen,

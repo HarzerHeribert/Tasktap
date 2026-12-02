@@ -1220,7 +1220,7 @@ fn project_view(
                         agent: w.agent.clone(),
                         session: w.session.clone(),
                         terminal: s.terminal,
-                        worker: s.terminal.is_some_and(|t| workers.contains(&t)),
+                        worker: s.worker || s.terminal.is_some_and(|t| workers.contains(&t)),
                         first: row.time,
                         last: row.end,
                         tokens: Tokens::default(),
@@ -1281,6 +1281,7 @@ fn project_view(
         runs,
         sessions,
         more_sessions,
+        registry: f.owners.as_ref().is_some_and(Owners::maps_any),
     })
 }
 

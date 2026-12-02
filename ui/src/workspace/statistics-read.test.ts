@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AgentLimits, ProjectUsage, UsageNow, UsageSession, UsageView } from '../../../core/proto/protocol.ts';
-import { DAY, HOUR, MINUTE, doingWords, flame, lanes, lineRows, meters, partRows, perDay, percent, periodDays, periodWords, planWords, projectShares, providerRows, scale, share, tokens, tokensLong } from './statistics-read.ts';
+import { DAY, HOUR, MINUTE, doingWords, flame, lanes, lineRows, meters, partRows, perDay, percent, periodDays, periodWords, planWords, projectShares, providerRows, reportsSubAgents, scale, share, shortWords, subAgentsKnown, tokens, tokensLong } from './statistics-read.ts';
 
 // Figures keep their unit on their line with a no-break space; the assertions read it as a plain space.
 const plain = (v: unknown) => (v === undefined ? v : JSON.parse(JSON.stringify(v).replace(/\u00a0/g, ' ')));
@@ -65,8 +65,8 @@ test("Claude Code's reading of the week passes on as the provider's figures and 
   ]);
 });
 
-const view = (o: Partial<UsageView>): UsageView => ({ read: 1, reading: false, sources: [{ agent: 'claude', tokens: 'measured', turns: true, limits: 'measured', note: null },
-  { agent: 'codex', tokens: 'measured', turns: true, limits: 'measured', note: null }, { agent: 'agy', tokens: 'measured', turns: true, limits: 'measured', note: 'short' }],
+const view = (o: Partial<UsageView>): UsageView => ({ read: 1, reading: false, sources: [{ agent: 'claude', tokens: 'measured', turns: true, limits: 'measured', note: null, sub_agents: 'measured', short: false },
+  { agent: 'codex', tokens: 'measured', turns: true, limits: 'measured', note: null, sub_agents: 'measured', short: false }, { agent: 'agy', tokens: 'measured', turns: true, limits: 'measured', note: 'short', sub_agents: 'unknown', short: true }],
 limits: [], days: [], sessions: [], period: { from: '2026-11-26', to: '2026-12-02' }, now: [], projects: [], project: null, ...o });
 
 test('tokens per day stack by agent in the service order over the period, and a scale rounds above the largest', () => {
@@ -88,7 +88,7 @@ test('tokens per day stack by agent in the service order over the period, and a 
   assert.equal(shares.total, 16);
 });
 
-const project = (o: Partial<ProjectUsage>): ProjectUsage => ({ project: 'p', parts: [], writes: { writes: 0, by_session: 0, by_time: 0 }, lines: [], lines_known: 'measured', lines_note: null, lines_read: null, runs: [], sessions: [], more_sessions: 0, ...o });
+const project = (o: Partial<ProjectUsage>): ProjectUsage => ({ project: 'p', parts: [], writes: { writes: 0, by_session: 0, by_time: 0 }, lines: [], lines_known: 'measured', lines_note: null, lines_read: null, runs: [], sessions: [], more_sessions: 0, registry: false, ...o });
 
 test('tokens and lines per part: the largest first, what no part holds last, and lines all outside the parts said so', () => {
   const p = project({
@@ -110,6 +110,16 @@ test('tokens and lines per part: the largest first, what no part holds last, and
   assert.equal(lines.outside, false);
   assert.equal(lineRows(project({ lines: [p.lines[1]!] })).outside, true);
   assert.equal(lineRows(project({})).outside, false);
+});
+
+test('what the service says of a source decides the words: sub-agents reported or not, a count that can run short, and why no line is in a part', () => {
+  const v = view({});
+  assert.deepEqual(['claude', 'codex', 'agy', 'unlisted'].map((a) => [reportsSubAgents(v, a), subAgentsKnown(v, a)]), [[true, 'measured'], [true, 'measured'], [false, 'unknown'], [false, 'unknown']]);
+  assert.deepEqual(['claude', 'agy', 'unlisted'].map((a) => shortWords(v, a) ?? null), [null, 'can be short', null]);
+  const other = view({ sources: [{ ...v.sources[0]!, agent: 'agy', sub_agents: 'estimated', short: false }, { ...v.sources[2]!, agent: 'claude' }] });
+  assert.deepEqual([reportsSubAgents(other, 'agy'), reportsSubAgents(other, 'claude'), shortWords(other, 'agy') ?? null, shortWords(other, 'claude')], [true, false, null, 'can be short'], 'the words follow the field, never the agent');
+  assert.equal(lineRows(project({ registry: false })).why, 'no file of this project is mapped to a part.');
+  assert.equal(lineRows(project({ registry: true })).why, 'no changed file is mapped to a part.');
 });
 
 test("today's lanes: one per session, stretches named by the part written most, waits, and what runs now reaching now", () => {

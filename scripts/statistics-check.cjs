@@ -124,6 +124,8 @@ function figures(T, P, Q, L) {
     { project: P, time: h(13, 30), agent: 'claude', files: [file('ui/board.ts', 'part/board', 120, 14), file('ui/window.ts', 'part/workspace-window', 60, 20), file('README.md', null, 5, 1)] },
     { project: P, time: h(10), agent: null, files: [file('core/a.rs', 'part/core', 30, 3)] },
     { project: Q, time: h(12), agent: 'codex', files: [file('notes/a.md', null, 300, 100), file('notes/b.md', null, 100, 20)] },
+    // The ledger has a code registry, and none of what changed lies in what it maps.
+    { project: L, time: h(12), agent: 'agy', files: [file('docs/a.md', null, 50, 5)] },
   ];
   const live = (agent, agent_session, project, state, since, m, doing = [], worker = false, n = 0) =>
     ({ session: uuid7(n), agent, agent_session, project, terminal: null, state, doing, since, tokens: m === null ? null : Math.round(m * M), tokens_at: since, worker });
@@ -157,9 +159,12 @@ const WATCH = `(() => {
 
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'stv-'));
-  const root = path.join(temp, 'tapped'), notes = path.join(temp, 'notes');
+  const root = path.join(temp, 'tapped'), notes = path.join(temp, 'notes'), ledger = path.join(temp, 'ledger');
   plan(root, [['Board', 'board'], ['Core', 'core'], ['Record', 'record'], ['Site', 'site'], ['Workspace window', 'workspace-window']]);
   plan(notes, [['Notes', 'notes']]);
+  plan(ledger, [['Ledger', 'ledger']]);
+  // A code registry that maps a folder no commit touched.
+  fs.writeFileSync(path.join(ledger, '.tasktap/project/code.json'), '{"bindings":[{"code":{"kind":"folder","path":"src/"},"at":"part/ledger","samples":{}}]}');
   const records = scene('beside'), P = records.ids.projects.cuegrid, Q = records.ids.projects.fieldnotes, L = records.ids.projects.ledger;
   const T = new Date().setHours(14, 40, 0, 0);
   const zone = -new Date(T).getTimezoneOffset();
@@ -173,13 +178,14 @@ async function main() {
     await device('fixture.clock', { now: T });
     await device('project.add', { id: P, folder: root });
     await device('project.add', { id: Q, folder: notes });
+    await device('project.add', { id: L, folder: ledger });
     await device('fixture.usage', F.fixture);
     // The service reads the agents' folders, each project's plan and its git in the background; the figures are whole once all are read.
     const ask = (project) => device('usage.read', { day: null, zone, refresh: false, project, from: null, to: null });
     for (let i = 0; ; i++) {
-      const [p, q] = [await ask(P), await ask(Q)];
-      if (p.read !== null && p.project?.lines_known === 'measured' && q.project?.lines_known === 'measured' && p.project.parts.length) break;
-      if (i > 150) throw new Error('the service never read the projects: ' + JSON.stringify([p.project?.lines_note, q.project?.lines_note]));
+      const [p, q, l] = [await ask(P), await ask(Q), await ask(L)];
+      if (p.read !== null && p.project?.lines_known === 'measured' && q.project?.lines_known === 'measured' && l.project?.lines_known === 'measured' && p.project.parts.length) break;
+      if (i > 150) throw new Error('the service never read the projects: ' + JSON.stringify([p.project?.lines_note, q.project?.lines_note, l.project?.lines_note]));
       await new Promise((ok) => setTimeout(ok, 100));
     }
     const served = await ask(P);
@@ -188,6 +194,7 @@ async function main() {
     const shown = structuredClone(records);
     Object.assign(shown.projects.find((p) => p.id === P), { name: 'tapped', folder: root });
     Object.assign(shown.projects.find((p) => p.id === Q), { folder: notes });
+    Object.assign(shown.projects.find((p) => p.id === L), { folder: ledger });
     shown.agents.push({ ...shown.agents.find((a) => a.id === 'claude'), id: 'agy', name: 'Antigravity' });
     shown.liveFromService = true;
     delete shown.projectPlan;
@@ -276,6 +283,9 @@ async function main() {
     assert.ok(Math.abs(days[5].h / days[1].h - 520 / 500) < 0.02, 'the stacks stand in the ratio of their days');
     const legend = await page.locator('.stat-legend-row').evaluateAll((rows) => rows.map((r) => [r.dataset.agent, r.querySelector('.stat-name').textContent, r.querySelector('[data-figure=agent-tokens]').textContent, r.querySelector('.stat-known').textContent]));
     assert.deepEqual(legend, [['claude', 'Claude Code', '986 M', 'measured'], ['codex', 'Codex', '1,121 M', 'measured'], ['agy', 'Antigravity', '56 M', 'measured, can be short']]);
+    // What the service says of each source decides the words beside it: sub-agents reported, and a count that can run short.
+    assert.deepEqual(served.sources.filter((x) => ['claude', 'codex', 'agy', 'copilot'].includes(x.agent)).map((x) => [x.agent, x.sub_agents, x.short]),
+      [['claude', 'measured', false], ['codex', 'measured', false], ['agy', 'unknown', true], ['copilot', 'unknown', true]]);
     // Which project took what, and the sub-agents' part.
     const shares = await page.locator('.stat-days-block ~ section .stat-share-row').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent)));
     assert.deepEqual(shares, [['tapped', '', '92 %', '1,999 M'], ['fieldnotes', '', '5 %', '99 M'], ['ledger-api', '', '1 %', '25 M'], ['in no project', '', '2 %', '40 M']]);
@@ -302,9 +312,9 @@ async function main() {
     const scroller = '.project-page';
     await scrollShots('project', scroller);
     const kpi = await page.locator('.stat-kpis > div').evaluateAll((ds) => ds.map((d) => d.textContent.replace(/\s+/g, ' ').trim()));
-    // A worker is a session in one of Tasktap's worker panes, which the service knows by its own terminals; a fixture has none.
-    assert.equal(served.project.sessions.filter((s) => s.worker).length, 0);
-    assert.deepEqual(kpi, ['1,999 Mtokens, 92 % of all your projects’', '6sessions, none of them a worker in a pane', '29 %of the tokens here went to sub-agents',
+    // A real session is a worker when it runs in one of Tasktap's worker panes; a fixture session keeps the value it is given.
+    assert.deepEqual(served.project.sessions.filter((s) => s.worker).map((s) => s.session), ['cx-1'], 'the service counts the fixture’s one worker');
+    assert.deepEqual(kpi, ['1,999 Mtokens, 92 % of all your projects’', '6sessions, 1 of them a worker in a pane', '29 %of the tokens here went to sub-agents',
       '11plan writes by agents, 10 tied to their session, 1 by time']);
     const parts = await page.locator('[aria-label="Tokens by part"] .stat-share-row').evaluateAll((rows) => rows.map((r) => [r.dataset.part, r.children[0].textContent, +r.querySelector('[data-figure=tokens]').dataset.value]));
     const want = served.project.parts.filter((x) => x.tokens > 0).sort((a, b) => (a.part === null) - (b.part === null) || b.tokens - a.tokens);
@@ -402,10 +412,17 @@ async function main() {
     page = await openPage('?project=' + Q + '&tab=project');
     await page.locator('.plan-view-switch .plan-view-stats').click();
     await page.locator('[aria-label="Lines per part"] .stat-statement').waitFor();
-    assert.deepEqual(await text('[aria-label="Lines per part"] .stat-statement'), ['+400 −120 lines, none in a part: no changed file is mapped to one.']);
+    assert.deepEqual(await text('[aria-label="Lines per part"] .stat-statement'), ['+400 −120 lines, none in a part: no file of this project is mapped to a part.']);
     assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);
     await shot('outside');
-    step('lines that lie in no part are one statement');
+    // The same statement for a project that has a code registry: it says what is different, that no changed file is mapped.
+    assert.deepEqual([(await ask(Q)).project.registry, (await ask(L)).project.registry, (await ask(P)).project.registry], [false, true, false], 'the service says which project has a code registry');
+    page = await openPage('?project=' + L + '&tab=project');
+    await page.locator('.plan-view-switch .plan-view-stats').click();
+    await page.locator('[aria-label="Lines per part"] .stat-statement').waitFor();
+    assert.deepEqual(await text('[aria-label="Lines per part"] .stat-statement'), ['+50 −5 lines, none in a part: no changed file is mapped to a part.']);
+    assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);
+    step('lines that lie in no part are one statement, saying whether the project has a code registry');
 
     // A phone's width: no sideways scroll in either window.
     await page.setViewportSize({ width: 390, height: 844 });

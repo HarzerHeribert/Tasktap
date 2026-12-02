@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { layoutModel, LIMITS } from './layout.ts';
 import { faults } from './faults.ts';
 import { LANES_MAX } from './lanes.ts';
+import { ROW_MAX, twoLines } from './flow.ts';
+import { FONTS } from './text.ts';
 import { parse } from './parse.ts';
 import { SAMPLES, PAIRS, PINNED, LANES, CHOICES, lanesModel, choiceModel } from './samples.ts';
 import { overlaps, boxOf } from './geom.ts';
@@ -326,4 +328,40 @@ test('a drawing of who does what or a choice over its limits is refused with a s
 
 test('the same drawing of who does what or choice gives the same coordinates', () => {
   for (const model of [...Object.values(LANES), ...Object.values(CHOICES)]) assert.deepEqual(laidOf(model).laid, laidOf(model).laid);
+});
+
+// A flow's names: whole words in one row, the letter where they stand in columns.
+const LONG = ['Ask the stage manager whether every cue of the second act is ready to run tonight', 'Reconfigure the rehearsal timer settings for the whole touring company before the dress rehearsal', 'Verify', 'Synchronisation of everything the company keeps in its shared calendars and desk notes today'];
+const flowOf = (n: number): Model => parse('flow "Names."\n' + Array.from({ length: n }, (_, i) => '  ' + LONG[i % LONG.length] + ' ' + (i + 1)).join('\n'));
+
+test('a name too long for two lines is cut after a whole word, or at the letter where steps stand in columns', () => {
+  const f = FONTS.step, limit = 120, name = 'Reconfigure the rehearsal timer settings completely';
+  const words = twoLines(name, f, limit, measure);
+  const letters = twoLines(name, f, limit, measure, true);
+  assert.equal(words.length, 2);
+  assert.ok(words[1]!.endsWith('…') && name.split(' ').some((w) => w === words[1]!.slice(0, -1).split(' ').at(-1)), 'the whole-word cut ends in a whole word: ' + words[1]);
+  assert.equal(letters.length, 2);
+  assert.ok(letters.every((l) => measure(l, f) <= limit), 'a line is wider than the card: ' + letters);
+  assert.equal(letters.join(' ').split('…').length - 1, 1, 'cut once');
+  const tail = letters[1]!.slice(0, -1);
+  assert.ok(!name.split(' ').includes(tail.split(' ').at(-1)!) || name.endsWith(tail), 'the letter cut ends inside a word: ' + letters[1]);
+  assert.ok(measure(tail + name[name.indexOf(tail) + tail.length]! + '…', f) > limit, 'the letter cut leaves room for another letter: ' + letters[1]);
+  assert.ok(measure(letters[1]!, f) > measure(words[1]!, f), 'the letter cut fills the line further than the word cut');
+  // A name that fits in two lines is not cut in either way, and a word wider than the card is cut at its letters.
+  assert.deepEqual(twoLines('Check the desk', f, limit, measure, true), twoLines('Check the desk', f, limit, measure));
+  const one = twoLines('Synchronisation-of-everything-at-once-today and then some more words after it for the lines', f, limit, measure, true);
+  assert.deepEqual([one.length, one.every((l) => measure(l, f) <= limit), one.at(-1)!.endsWith('…')], [1, true, true]);
+});
+
+test('a flow of ten steps cuts at whole words; eleven wrap into rows and cut at the letter, and neither overflows a card or shows a fault', () => {
+  for (const n of [ROW_MAX, ROW_MAX + 1, 14]) {
+    const model = flowOf(n), { laid } = laidOf(model);
+    const cut = laid.nodes.flatMap((x) => x.lines).filter((l) => l.endsWith('…'));
+    assert.ok(cut.length > 0, n + ' steps: no name is cut');
+    const ends = cut.map((l) => l.slice(0, -1).split(' ').at(-1)!);
+    const inWords = ends.every((e) => LONG.some((nm) => nm.split(' ').concat(String(n)).includes(e)));
+    assert.equal(!inWords, n > ROW_MAX, n + ' steps: ' + (n > ROW_MAX ? 'a name in columns is cut at a word' : 'a name in one row is cut inside a word') + ' ' + cut.join(' | '));
+    for (const x of laid.nodes) for (const l of x.lines) assert.equal(l.split('…').length - 1, l.endsWith('…') ? 1 : 0, 'cut twice: ' + l);
+    assert.equal(six(faults(laid, model, measure).counts), 0, n + ' steps: ' + JSON.stringify(faults(laid, model, measure).found));
+  }
 });

@@ -814,12 +814,19 @@ fn day_parse(text: &str) -> Option<i64> {
 }
 
 fn sources() -> Vec<UsageSource> {
+    // Which agents' files name their sub-agents (docs/build/usage-service.md,
+    // "Sources per agent"), and whose count can run short.
     let s = |agent: &str, tokens, turns, limits, note: Option<&str>| UsageSource {
         agent: agent.into(),
         tokens,
         turns,
         limits,
         note: note.map(str::to_owned),
+        sub_agents: match agent {
+            "claude" | "codex" => Known::Measured,
+            _ => Known::Unknown,
+        },
+        short: matches!(agent, "agy" | "copilot"),
     };
     vec![
         s(
@@ -1009,7 +1016,9 @@ pub(crate) fn view(cx: &mut Cx, args: ReadUsage) -> Result<UsageView, Error> {
             })
             .collect();
         s.waits = found.waits.get(&key).cloned().unwrap_or_default();
-        s.worker = s.terminal.is_some_and(|t| found.workers.contains(&t));
+        // A stored row's `worker` is false for every real session; only a
+        // fixture session's given value can be true.
+        s.worker |= s.terminal.is_some_and(|t| found.workers.contains(&t));
         let mut ts: Vec<UsageTurn> = ts.into_iter().map(|(_, t)| t).collect();
         ts.sort_by_key(|t| t.time);
         let room = TURNS_PER_SESSION.min(TURNS.saturating_sub(given));

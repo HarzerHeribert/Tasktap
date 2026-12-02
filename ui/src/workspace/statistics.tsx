@@ -205,7 +205,7 @@ function DaysChart({ view, project }: { view: UsageView; project?: string }) {
     <div class="stat-legend">{d.agents.map((a) => <div key={a.agent} class="stat-legend-row" data-agent={a.agent}>
       <i class="stat-swatch" data-tone={R.toneOf(a.agent)} /><Glyph agent={a.agent} size={14} /><span class="stat-name">{agentName(a.agent)}</span>
       <Figure name="agent-tokens" value={a.tokens}>{R.tokens(a.tokens)}</Figure>
-      <Known k={a.known} more={R.SHORT[a.agent]} title={view.sources.find((s) => s.agent === a.agent)?.note ?? undefined} /></div>)}</div>
+      <Known k={a.known} more={R.shortWords(view, a.agent)} title={view.sources.find((s) => s.agent === a.agent)?.note ?? undefined} /></div>)}</div>
   </section>;
 }
 function DayColumn({ s, top, today, order }: { s: R.DayStack; top: number; today: boolean; order: number }) {
@@ -238,11 +238,11 @@ function SubAgents({ view }: { view: UsageView }) {
     <Head title="Sub-agents’ part of the week" />
     <div class="stat-rows">{agents.map((a, i) => <div key={a.agent} class="stat-sub-row" data-agent={a.agent}>
       <Glyph agent={a.agent} size={16} /><span class="stat-name">{agentName(a.agent)}</span>
-      {R.SUB_AGENTS_READ.has(a.agent) ? <>
+      {R.reportsSubAgents(view, a.agent) ? <>
         <span class="stat-sub-figure"><Figure name="sub" value={a.sub}>{R.tokensLong(a.sub)}</Figure><span> of {R.tokensLong(a.tokens)}</span></span>
         <Bar value={a.sub} of={a.tokens} order={i} />
         <Figure name="sub-share" value={a.tokens ? (a.sub / a.tokens) * 100 : 0}>{R.share(a.sub, a.tokens)}</Figure>
-        <Known k={a.known} />
+        <Known k={R.subAgentsKnown(view, a.agent)} />
       </> : <><span class="stat-sub-figure" data-figure="sub" data-value="">not reported</span><Known k="unknown" /></>}
     </div>)}</div>
   </section>;
@@ -290,7 +290,7 @@ function WeekBand({ view, project, name }: { view: UsageView; project: string; n
       <div><Figure name="project-tokens" value={f.tokens}><b>{R.tokens(f.tokens)}</b></Figure><span>tokens, {R.share(f.tokens, f.all)} of all your projects’</span></div>
       <div><Figure name="sessions" value={f.sessions}><b>{R.count(f.sessions)}</b></Figure>
         <span data-figure="workers" data-value={f.workers}>{f.sessions === 1 ? 'session' : 'sessions'}, {f.workers === 0 && !f.workersAtLeast ? 'none of them a worker' : (f.workersAtLeast ? 'at least ' : '') + R.count(f.workers) + (f.workers === 1 ? ' of them a worker' : ' of them workers')} in a pane</span></div>
-      {view.project!.sessions.some((s) => R.SUB_AGENTS_READ.has(s.agent))
+      {view.project!.sessions.some((s) => R.reportsSubAgents(view, s.agent))
         ? <div><Figure name="project-sub" value={f.tokens ? (f.sub / f.tokens) * 100 : 0}><b>{R.share(f.sub, f.tokens) || R.percent(0)}</b></Figure><span>of the tokens here went to sub-agents</span></div>
         : <div><Figure name="project-sub" value=""><b>unknown</b></Figure><span>share of sub-agents: no agent here reports them</span></div>}
       <div><Figure name="writes" value={w.writes}><b>{R.count(w.writes)}</b></Figure>
@@ -321,7 +321,7 @@ function PartLines({ view }: { view: UsageView }) {
     <Head title="Lines per part">{p.lines_known !== 'unknown' && l.rows.length > 0 && <Known k="measured" />}</Head>
     {p.lines_known === 'unknown' ? <p class="stat-statement" data-known="unknown">{p.lines_note ?? 'Lines are unknown.'}</p>
       : l.outside ? <p class="stat-statement" data-figure="lines-outside" data-value={l.added + ',' + l.removed}>
-        <span class="stat-plus">+{R.count(l.added)}</span> <span class="stat-minus">−{R.count(l.removed)}</span> lines, none in a part: no changed file is mapped to one.</p>
+        <span class="stat-plus">+{R.count(l.added)}</span> <span class="stat-minus">−{R.count(l.removed)}</span> lines, none in a part: {l.why}</p>
       : l.rows.length ? <div class="stat-rows">{l.rows.map((x, i) => <LineRow key={x.part ?? ''} x={x} most={l.most} order={i} />)}</div>
       : <p class="stat-none">No line changed in these days.</p>}
   </section>;
@@ -412,12 +412,11 @@ function Spent({ view }: { view: UsageView }) {
       <span class="stat-split"><i data-main="" style={{ width: x.tokens.total ? (x.main.total / x.tokens.total) * 100 + '%' : '0%' }} /></span>
       <Figure name="session-tokens" value={x.tokens.total}>{R.tokens(x.tokens.total)}</Figure>
     </button>)}</div>
-    <Flame s={s} />
+    <Flame s={s} reported={R.reportsSubAgents(view, s.agent)} />
   </section>;
 }
-function Flame({ s }: { s: UsageSpent }) {
+function Flame({ s, reported }: { s: UsageSpent; reported: boolean }) {
   const f = R.flame(s);
-  const reported = R.SUB_AGENTS_READ.has(s.agent);
   const w = (n: number) => (f.total ? (n / f.total) * 100 : 0);
   const whole = useArrive<HTMLDivElement>(s.agent + ':' + s.session);
   let left = w(f.main);

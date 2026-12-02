@@ -48,11 +48,12 @@ export const KNOWN_WORDS: Record<Knowledge, string> = {
  *  same tone; an agent beyond the three is grey. */
 export const TONE: Record<string, 'ice' | 'steel' | 'mauve'> = { claude: 'ice', codex: 'steel', agy: 'mauve' };
 export const toneOf = (agent: string) => TONE[agent] ?? 'grey';
-/** The agents whose files name their sub-agents (docs/build/usage-service.md, “Sources per agent”). Another agent's
- *  sub-agents are not reported: unknown, never none. */
-export const SUB_AGENTS_READ = new Set(['claude', 'codex']);
-/** Why an agent's own count can run short, said in a few words beside its figure (the service's note says it whole). */
-export const SHORT: Record<string, string> = { agy: 'can be short', copilot: 'at each session’s end' };
+/** Whether the service says an agent's figures name its sub-agents (`UsageSource.sub_agents`). Another agent's, or one
+ *  the service does not list, are not reported: unknown, never none. */
+export const subAgentsKnown = (view: UsageView, agent: string): Known => view.sources.find((s) => s.agent === agent)?.sub_agents ?? 'unknown';
+export const reportsSubAgents = (view: UsageView, agent: string) => subAgentsKnown(view, agent) !== 'unknown';
+/** The words beside an agent's figure where the service says its own count can run short (`UsageSource.short`). */
+export const shortWords = (view: UsageView, agent: string) => (view.sources.find((s) => s.agent === agent)?.short ? 'can be short' : undefined);
 
 // ——— Now ———
 
@@ -237,7 +238,9 @@ export function lineRows(p: ProjectUsage) {
   }
   const rows = [...byPart.values()].filter((r) => r.added + r.removed > 0)
     .sort((a, b) => Number(a.part === null) - Number(b.part === null) || b.added + b.removed - (a.added + a.removed));
-  return { rows, outside: rows.length > 0 && rows.every((r) => r.part === null), most: Math.max(1, ...rows.map((r) => r.added + r.removed)),
+  // Where every line lies outside the parts: the service says whether the project has a code registry at all.
+  const why = p.registry ? 'no changed file is mapped to a part.' : 'no file of this project is mapped to a part.';
+  return { rows, why, outside: rows.length > 0 && rows.every((r) => r.part === null), most: Math.max(1, ...rows.map((r) => r.added + r.removed)),
     added: rows.reduce((n, r) => n + r.added, 0), removed: rows.reduce((n, r) => n + r.removed, 0) };
 }
 

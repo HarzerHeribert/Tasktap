@@ -388,6 +388,7 @@ fn lines_per_part_come_from_git_through_the_registry_and_a_commit_names_its_sess
             && v.project.as_ref().is_some_and(|p| p.lines.len() == 3)
     });
     let p = view.project.unwrap();
+    assert!(p.registry, "the project's code registry maps a folder");
     assert_eq!(
         (p.lines_known, p.lines_note.as_deref()),
         (Known::Measured, None)
@@ -510,13 +511,18 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
         tokens_at: Some(at(30)),
         worker: true,
     };
+    // A fixture session keeps the worker it is given; the service's own
+    // terminals set it for a real one.
+    let mut f1 = session(
+        "f1",
+        Some(p),
+        vec![turn(0, 30, 1000, false), turn(10, 12, 500, true)],
+    );
+    f1.worker = true;
     s.w.ok::<call::FixtureUsage>(&FixtureUsage {
         sessions: vec![
-            session(
-                "f1",
-                Some(p),
-                vec![turn(0, 30, 1000, false), turn(10, 12, 500, true)],
-            ),
+            f1,
+            session("f3", Some(p), vec![turn(7, 8, 100, false)]),
             session("f2", None, vec![turn(5, 6, 200, false)]),
         ],
         limits: vec![],
@@ -556,8 +562,20 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
         to: None,
     };
     let view = s.w.ok::<call::UsageRead>(&args);
-    assert_eq!(view.sessions.len(), 1, "narrowed to the project");
-    let f1 = &view.sessions[0];
+    assert_eq!(view.sessions.len(), 2, "narrowed to the project");
+    let f1 = view.sessions.iter().find(|x| x.session == "f1").unwrap();
+    assert!(
+        f1.worker,
+        "a fixture session is a worker when it is given as one"
+    );
+    assert!(
+        !view
+            .sessions
+            .iter()
+            .find(|x| x.session == "f3")
+            .unwrap()
+            .worker
+    );
     let main = f1.turns.iter().find(|t| !t.sub_agent).unwrap();
     assert_eq!(main.writes.len(), 1);
     assert_eq!(main.writes[0].part.as_deref(), Some("part/board"));
@@ -575,6 +593,11 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
         (board.tokens, board.estimated, board.writes, board.turns),
         (1500, 500, 1, 1)
     );
+    let workers: Vec<_> = (proj.sessions.iter())
+        .map(|x| (x.session.as_str(), x.worker))
+        .collect();
+    assert_eq!(workers, [("f1", true), ("f3", false)]);
+    assert!(!proj.registry, "no code registry in this project");
     assert_eq!(proj.lines.len(), 1);
     assert_eq!(
         (
@@ -588,5 +611,33 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
     let shares: Vec<_> = (view.projects.iter())
         .map(|x| (x.project, x.tokens.total, x.sessions))
         .collect();
-    assert_eq!(shares, [(Some(p), 1500, 1), (None, 200, 1)]);
+    assert_eq!(shares, [(Some(p), 1600, 2), (None, 200, 1)]);
+}
+
+#[test]
+fn the_service_states_which_sources_report_sub_agents_and_whose_count_can_run_short() {
+    let mut s = Scene::new("tt-st4");
+    noon(&mut s);
+    let view = s.w.ok::<call::UsageRead>(&ReadUsage {
+        day: None,
+        zone: 0,
+        refresh: false,
+        project: None,
+        from: None,
+        to: None,
+    });
+    let of = |agent: &str| view.sources.iter().find(|x| x.agent == agent).unwrap();
+    let words: Vec<_> = ["claude", "codex", "agy", "copilot", "opencode"]
+        .map(|a| (a, of(a).sub_agents, of(a).short))
+        .into();
+    assert_eq!(
+        words,
+        [
+            ("claude", Known::Measured, false),
+            ("codex", Known::Measured, false),
+            ("agy", Known::Unknown, true),
+            ("copilot", Known::Unknown, true),
+            ("opencode", Known::Unknown, false),
+        ]
+    );
 }

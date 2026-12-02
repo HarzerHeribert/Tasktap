@@ -27,15 +27,33 @@ const SLOT_IN = 22; // from a card's left side to the line that rises into it
 const SLOT_STEP = 24; // from a card's right side to where a branch turns to the next row
 const WORDS_AT = 32; // from a card's right side to an arrow's words, when lines climb or drop in the gap
 
-/** Lines of a name no wider than `limit`, at most two; a name that needs more ends in "…" after a whole word. */
-export function twoLines(name: string, f: Font, limit: number, measure: Measure): string[] {
+/** Lines of a name no wider than `limit`, at most two; a name that needs more ends in "…". Where steps do not stand
+ *  under each other (`byLetter` false) the cut falls after a whole word; where they stand in columns (a flow that wraps
+ *  into rows) it falls at the letter where the name no longer fits, the second line filled to the edge. */
+export function twoLines(name: string, f: Font, limit: number, measure: Measure, byLetter = false): string[] {
   const t = wrap(name, f, limit, measure);
   if (t.lines.length <= 2) return t.lines;
   const words = name.split(/\s+/).filter(Boolean);
+  if (byLetter) {
+    // The first line takes whole words up to the edge; the rest is cut once, at the last letter that leaves room for "…".
+    let n = 1;
+    while (n < words.length && measure(words.slice(0, n + 1).join(' '), f) <= limit) n++;
+    const first = words.slice(0, n).join(' '), rest = words.slice(n).join(' ');
+    // A single word wider than the line is cut at its letters, and nothing is left for a second line.
+    if (!rest || measure(first, f) > limit) return [letters(first + (rest ? ' ' + rest : ''), f, limit, measure)];
+    return [first, letters(rest, f, limit, measure)];
+  }
   const first = t.lines[0]!;
   let rest = words.slice(first.split(/\s+/).length);
   while (rest.length > 1 && measure(rest.join(' ') + '…', f) > limit) rest = rest.slice(0, -1);
   return [first, rest.join(' ') + '…'];
+}
+
+/** The longest start of `text` that, with "…" after it, is no wider than `limit`; `text` itself is cut once, never twice. */
+function letters(text: string, f: Font, limit: number, measure: Measure): string {
+  let n = text.length;
+  while (n > 1 && measure(text.slice(0, n).trimEnd() + '…', f) > limit) n--;
+  return text.slice(0, n).trimEnd() + '…';
 }
 
 /** Equal cards for every step: the text width the longest name needs on two lines, the height of the tallest. A
@@ -45,7 +63,8 @@ export function flowCards(nodes: PNode[], notes: Map<string, string>, step: Font
   let limit = Math.min(CARD.maxText, Math.max(CARD.minText, Math.ceil(longestWord)));
   while (limit < CARD.maxText && nodes.some((n) => wrap(n.name, step, limit, measure).lines.length > 2)) limit += 12;
   limit = Math.min(limit, CARD.maxText);
-  const lines = nodes.map((n) => twoLines(n.name, step, limit, measure));
+  // Steps of a flow that wraps into rows stand in columns: their names are cut at the letter.
+  const lines = nodes.map((n) => twoLines(n.name, step, limit, measure, nodes.length > ROW_MAX));
   const text = Math.ceil(Math.max(CARD.minText, ...lines.flatMap((ls) => ls.map((l) => measure(l, step)))));
   const shown = nodes.map((n) => {
     const s = notes.get(n.id)?.trim();

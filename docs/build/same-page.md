@@ -419,7 +419,8 @@ moves for an agent's write: the opening framing follows the boards only while th
 
 `output/same-page/style/a/`, Chromium and WebKit at device scale 2: `before/` and `after/` (his plan: Core, Board,
 Challenges, Workspace window, Site and Project surface as each opens, at 100 %, 50 % and 20 %, an entry from a badge,
-and the project board at 100 %, 50 %, 30 % and 20 % with its List, Rules and Record); `fixture/` (the timer with a flow,
+and the project board at 100 %, 50 %, 30 % and 20 % with its List, Rules and Record; `list-flow-*` the fixture's
+flow in a part's List at 360, 720 and 1180 px); `fixture/` (the timer with a flow,
 states, an architecture and ties; a flow while it plays and at its end; the Core; the Lines part with flows of four,
 eight and eleven steps and a branch; `play-*` the flow in play as a series of frames); `arrivals/` (each arrival as a
 series of frames, 70 ms apart: `1-board`, `2-drawing`, `3-tie`, `4-badge`, `5-title`, `6-changed`, `7-removed`,

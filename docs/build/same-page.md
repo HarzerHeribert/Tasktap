@@ -475,13 +475,14 @@ removals and edits move nothing.
 | A part's card on the project board | its new picture appears and one sweep crosses the card |
 | The agent's mark | stands at the place it acts, lit and still, with the activity in words where there is room (“Writing in Core”) |
 
-A place an agent acts at is live for as long as the service reports its mark (three seconds after each command): it
-carries a still tint, one band of light crosses it as the agent begins there, and the tint goes with the mark. Nothing
-loops: the motion check lets only the working sign repeat, so a place that stays live rests tinted rather than
-sweeping again. Many writes at once are one burst: on screen only, 70 ms
+A place an agent acts at is live for as long as the service reports its mark (three seconds after each command): one
+band of light crosses it as the agent begins there, and it breathes, slowly and faintly, until the mark ends (“A place
+that breathes while work goes on” below; this round first held it to a still tint). Nothing loops without a cause:
+an agent acting at a place is one, and with nobody acting and nothing pressed the views are still. Many writes at once
+are one burst: on screen only, 70 ms
 apart, the whole burst within 1.2 s; what lands off screen does not move and is marked “new”. Only transform and opacity
 move. With reduced motion or still effects an arrival is its end state with one still outline for 0.7 s, and a live place
-a quiet tint. Nothing loops without a cause: the working marks on the cards and at a place are still. The camera never
+a quiet tint. The working marks on the cards are still; the agent's mark at a live place breathes with the place. The camera never
 moves for an agent's write: the opening framing follows the boards only while they first take their sizes
 (`board-view.ts`).
 
@@ -540,12 +541,9 @@ On this package's last code (`core/` is unchanged by it), each command once afte
 ### Limits
 
 - A part's List keeps a step's name on one line, because the row rule (`scripts/row-check.cjs`, rule 1) names
-  `.flow-node`: a card grows to 320 px, and a longer name ends in “…”, which the browser may place inside a word. The
-  work order's “wrapping to two lines, never cut mid-word” holds on the canvas, where the flow is drawn; in the List
-  it would need the row rule to let a flow card wrap.
-- A place an agent acts at shows its band once, as the agent begins there, and then a still tint while the mark
-  lasts; a band repeating for as long as the agent acts would need the motion rule to let more than the working sign
-  repeat.
+  `.flow-node`: a card grows to 320 px. The owner decided both open items on 2026-12-02: a long name is cut after a
+  whole word and shows whole when pointed at, and a live place breathes while the agent works there (“A place that
+  breathes while work goes on, and a name shown whole” below).
 - Native checks were not run.
 
 ## Flat floating keys, smooth folds
@@ -650,3 +648,128 @@ on every `scripts/*.cjs` exit 0; `ruby scripts/workflows-test.rb` exit 0; in `co
 workspace and craft-large passed) and `integration true` exit 0 (10 min, flat, board, craft-default and countdown passed).
 `node scripts/render-site.cjs` refreshed the demo (its photographs differ only in encoding) and
 `node scripts/verify-pages.cjs --fresh --stamp` passes after the last commit.
+
+## A place that breathes while work goes on, and a name shown whole
+
+The owner decided the two items the drawings round left open (2026-12-02, translated): “As long as work is going on, I
+find such a subtle pulsing of components good”, chosen over one band and a still tint; and of a long step name in a
+part's List, unsure that two lines would look good: “can't one reveal the whole text on hover?” On where a cut name
+ends: “Do it from the letter where it no longer fits; [after a whole word] looks uneven for columns. Unless they do not
+stand table-like under each other, then it can [be at the word].”
+
+### A place that breathes
+
+| Place | What breathes |
+|---|---|
+| A board on a part's canvas | its drawn surface, under the band of its name |
+| A part's card on the project board | the card |
+| A row of a List where the agent's mark shows | the row |
+| A part's row in the List's table, when an agent acts in the part | each of its cells, on the one clock |
+| A part's group in the Rules, when an agent acts in the part | the group's heading |
+| The agent's own mark at any of these | its glyph; its words stand still and bright |
+
+While the service reports an agent acting at the place, its tint (the accent at 10 %) and its inset ring (the accent at
+45 %) rise from 35 % of their strength to full and back, once every 2.8 s, the working sign's own time (`--t-working`),
+as a cosine sampled in eighths (`arrivals.css`, `live-breathe`). Text is never under more than that tint. Every breath
+runs on one clock: each breathing animation starts at the document timeline's origin (`live-breath.ts`), so any number
+of places and marks rise and fall as one. One band of light crosses a card or a board once as the agent begins there.
+When the mark ends (three seconds after the agent's last command) the tint fades in 0.6 s from where its breath stood to
+nothing, and the view is still. Only what is on screen breathes (a place outside the viewport rests at its still tint);
+at the far zoom level a place stands still at its tint; with reduced motion or still effects a live place is its still
+tint, with no band and no fade.
+
+How a caller marks a place as live, the sign's public form unchanged: the service's live mark. Every `tasktap project`
+command sends `project.signal` for the place it acts at; any caller can send `project.signal { places, word, agent,
+folder }` itself, with an entry's or a board's key or a part's name as the place, and the mark stands while that
+connection is open and three seconds after. The window reads the marks (`project.live`) into `LivePlaces`
+(`live-work.tsx`), which marks the place, its board (`board:<key>`) and every board that holds it. A view renders
+`data-live` on the element that breathes: a board keeps `data-live` on its `.board-thing` as before and carries it on its
+`.board-card` too. A new kind of place renders `data-live` on its own element and adds that element to the breathing
+places in `arrivals.css`.
+
+The motion rule (`scripts/motion-check.cjs`) names two exceptions to “nothing loops without a cause”: an endless
+animation may stand only on a rule whose every selector ends on the working sign (`[data-sign=working]`) or on the
+element carrying `[data-live]`, or that element's own `::before` or `::after`. Anything else, a descendant of a live
+place included, fails with: “the two exceptions: the working sign, [data-sign=working], and a place where an agent acts,
+the element carrying [data-live] or its own ::before or ::after”. The rule's self-test passes the working sign, a card's
+and a row's breath and the agent's mark, and fails six others (a plain class, a descendant of a live place, a
+pseudo-element of a descendant, a look-alike attribute, a rule that also reaches another element, the fade's own
+attribute). The rule is written the same way in `docs/ui-handbook.md` §6.5 and above: an agent acting at a place is a
+cause; with nobody acting and nothing pressed the views are still.
+
+### A name cut by how it stands, and shown whole
+
+| Where | How a long name is cut |
+|---|---|
+| A step of a flow in a part's List (equal cards in one row) | after its last whole word that fits the card at its most width, then “…” (`name-cut.ts`) |
+| A board's name over its picture on a canvas | in its two lines, after its last whole word that fits, then “…”, following the zoom and its badges |
+| A part's card on the project board | never cut: its name wraps |
+| The parts in the List's table, the part names over the open points, the Rules' rows, the Record's lines | at the letter, by the browser, so the column's edge stays even (unchanged) |
+
+A first word wider than all of its room is cut at the letter by the browser. Wherever a name is cut in the List views (a
+step in a part's List, a part's name in the List's table or over its open points) the whole name shows while the pointer
+rests on it or the keyboard is on it, at once and without a delay: in place, its text starting where the cut one starts,
+bright, on the surface rank of the round (the raised ground, `--depth-surface`), on a layer of its own over the window,
+so nothing in the view moves or changes its box, and inside the pane. A step shows its whole name in its own column,
+wrapped and growing downwards over what stands below the flow: the flow runs to the right, and the arrow and the next
+step's start stay in view, so where the flow goes stays readable. A name in a column runs on to the right over its row as
+far as the pane allows, wrapping inside it beyond that. The native title tooltips of these names are gone, since they
+would show the same words a second time after a delay; a cut step carries its whole name as its label for a screen
+reader, so its words stand in the page once.
+
+### Proven by
+
+- `scripts/motion-check.cjs`: the two named exceptions and the six failures above.
+- `scripts/arrivals-check.cjs` (board lane, both engines, against a real service): two boards an agent acts at breathe
+  with the agent's mark, every breathing animation on one start time, their tints equal at every reading and changing
+  across three readings a quarter of a breath apart; nothing but the live places moves while the agent acts; each
+  board's band runs once; within the fade after the mark ends nothing moves; the part an agent acts in breathes on the
+  project board, cell by cell in the List and on its heading in the Rules, not at the far zoom level, and under reduced
+  motion stands at its still tint.
+- `scripts/name-reveal-check.cjs` (new, workspace lane, both engines): a step's long name cut after a whole word on one
+  line, fitting its card; pointer and keyboard show it whole at once, its text where the cut one starts, bright, on a
+  surface, inside the pane, not over the arrow to the next step; boxes of the whole view measured every frame do not
+  change while it shows or goes; with reduced motion at once; three cut part names in the List's table end at the
+  column's edge within a pixel, their letters within a letter of it, and reveal whole on pointer and keyboard.
+- `scripts/part-delivery-shots.cjs`: the long step cut after a whole word in a card at its most width, equal to the
+  others, its ring with room; `scripts/row-check.cjs` keeps its rule that no row wraps.
+
+### Photographs
+
+Outside the repository, in `/Users/eneas/projects/tapped-work/shots/live/`, Chromium and WebKit at device scale 2: on a
+copy of his plan against a real service, `board-two-*` (two parts' cards breathing in phase, 28 frames 100 ms apart),
+`canvas-begin-*`, `canvas-two-*` and `canvas-end-*` (two boards of the Core's canvas as the agent begins, breathing in
+phase, and the breath ending), `list-560-*` and `list-reveal-pointer-*`, `list-reveal-keyboard-*` (a part's name shown
+whole); in `fixture/`, the arrivals check's frames (`8-live`, `8-live-phase`, `8-live-end`, `12-card`) and the reveal
+check's pictures of a step and of the List's column on pointer and keyboard, with reduced motion too.
+
+### Verification
+
+On this package's last code (`core/` unchanged, so not the cargo trio), each command once after the other:
+`cd ui && npm run check && npm run build` exit 0 (0 min 8 s, 109 tests); `node --check` on every `scripts/*.cjs` exit 0
+(0 min 4 s); `ruby scripts/workflows-test.rb` exit 0 (0 min 4 s); `scripts/ci-pages.sh` with a fresh short
+`RUNNER_TEMP` and `CI=true`: `workspace-pages` exit 0 (10 min 22 s), `layout` exit 0 (8 min 55 s), `integration true`
+exit 0 (12 min 41 s), `behavior` exit 0 (0 min 26 s), and `integration false` exit 1 (11 min 21 s): its flat and board
+lanes passed, its countdown lane failed in Chromium waiting for a closed terminal's ending row
+(`countdown-check.cjs:171`). That check fails on this round's base as well: on `build/same-page` at 614f0375, without
+this package, it failed 4 of 8 runs in Chromium (lines 171 and 203), and on this package 3 of 8, the same wait; in
+WebKit it passed 3 of 3. The group run again: exit 1 (11 min 0 s), flat and board passed, countdown failed at the same
+wait. That fault is in closing a terminal while its program runs, not in this package; it is left to the terminals'
+owner, with the runs above as its evidence.
+
+Faults the runs found and that are repaired: a step's whole name kept in a hidden second copy for a screen reader made a
+check that finds a step by its words find two (`tools-check`, now the name's label); a quarter of a breath read from the
+custom property came back in seconds from the built styles (“2.8s”), so the three readings ran back to back, and before
+that two readings a quarter apart could stand equal at two points of the breath (`arrivals-check`, now three readings
+with the breath's length from the animation; the check then passed 8 runs of 8 in both engines).
+
+### Limits
+
+- The ink of names cut at the letter ends within one letter of the column's edge (0 to 5 px apart from row to row),
+  not within a pixel: the browser sets its “…” right after the last letter that fits. The column's edge itself is even
+  to the pixel. An ink edge even to the pixel would need the window's own cut with the “…” set at the edge, in place of
+  the browser's cut the owner asked to keep.
+- The drawn flow on a canvas that wraps beyond ten steps into rows stands its names under each other, yet cuts them
+  after a whole word (`ui/src/draw/flow.ts`, the drawings package's folder in this round); by the owner's rule it would
+  cut them at the letter there.
+- Native checks were not run.

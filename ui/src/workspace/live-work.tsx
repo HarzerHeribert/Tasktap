@@ -9,6 +9,9 @@ import { focusSession, planWindow, windowLabel } from './model.ts';
 import type { XY } from './board-view.ts';
 import './live-work.css';
 import { boardOf } from './plan-reader.ts';
+import { installBreathing } from './live-breath.ts';
+
+installBreathing();
 
 type Places = Map<string, LiveMark[]>;
 const empty: Places = new Map();
@@ -105,12 +108,13 @@ function hint(mark: LiveMark) {
   return agentName(mark.agent) + ' ' + mark.word + ' since ' + since + (mark.refusal ? ' — ' + mark.refusal : '');
 }
 
-/** “Same page”: the agent's mark at the place it acts, lit and still, with the activity in words where there is room
- *  (“Writing in Core”); the place itself carries the motion (a sweep while it is live), never the mark. */
+/** “Same page”: the agent's mark at the place it acts, with the activity in words where there is room (“Writing in
+ *  Core”); the mark breathes with the place on their one clock, the words stand still. */
 function AgentAtWork({ mark, name }: { mark: LiveMark; name?: string }) {
   const title = hint(mark);
   const words = mark.word.charAt(0).toUpperCase() + mark.word.slice(1) + (name ? ' in ' + name : '');
-  const content = <><Glyph agent={mark.agent} size={14}/><span class="live-words">{words}</span></>;
+  // The agent's own mark breathes with the place it acts at (arrivals.css); its words stand still and bright.
+  const content = <><span class="live-glyph" data-live><Glyph agent={mark.agent} size={14}/></span><span class="live-words">{words}</span></>;
   const terminal = mark.terminal;
   if (!terminal) return <span class="live-outside" title={title} aria-label={title}>{content}</span>;
   const show = () => {

@@ -483,13 +483,13 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && e.body.kind !== 'purpose') { event.preventDefault(); void remove(e); }
       else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
-    if (e.body.kind === 'package' && !summary) return <div key={e.key} data-element={e.key} class={'plan-row package-brief' + (current ? ' selected' : '')}>
+    if (e.body.kind === 'package' && !summary) return <div key={e.key} data-element={e.key} data-live={live.has(e.key) || undefined} class={'plan-row package-brief' + (current ? ' selected' : '')}>
       <LiveMarks at={e.key}/>
       <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} fresh={!!fresh}
         delivery={section !== 'package-in-list' && <DeliveryRings page={page} at={e.key}/>} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
-    return <div key={e.key} data-element={e.key} class={'plan-row' + (summary ? ' summary-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
+    return <div key={e.key} data-element={e.key} data-live={live.has(e.key) || undefined} class={'plan-row' + (summary ? ' summary-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
       <LiveMarks at={e.key}/>
       <button type="button" class="plan-line" tabIndex={0} title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}

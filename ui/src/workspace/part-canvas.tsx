@@ -11,6 +11,7 @@ import { foretell } from './outcome.tsx';
 import { arriving } from './arrivals.ts';
 import { entryOf } from './board-pin.tsx';
 import { FacePicture } from './picture.tsx';
+import { fontOf, roomBeside, wholeWords } from './name-cut.ts';
 import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
 import { proofFact } from './proof-run.ts';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
@@ -73,13 +74,32 @@ export function ChangeText({ text, words = false }: { text: string; words?: bool
 
 /** A board's name over it: the writer's mark, the name in two lines at most, the word “new” while it is new to this
  *  device, its badges. The name stands in a band of fixed height (`NAME_BAND` in board.css) at the band's foot, and
- *  below 100 % holds its size on the screen inside that band (board-view.ts, DETAIL), so no zoom moves a board. */
+ *  below 100 % holds its size on the screen inside that band (board-view.ts, DETAIL), so no zoom moves a board. A name
+ *  longer than its lines is cut after its last whole word that fits (name-cut.ts), as the zoom and the badges leave it
+ *  room. */
 export function BoardName({ name, author, fresh, children }: { name: string; author?: PlanAuthor | null; fresh: boolean; children?: ComponentChildren }) {
+  const ref = useRef<HTMLElement>(null);
+  const [shown, show] = useState(name);
+  useLayoutEffect(() => {
+    const el = ref.current, row = el?.parentElement;
+    if (!el || !row) return;
+    let frame = 0;
+    const fit = () => {
+      const look = getComputedStyle(el), lines = parseInt(look.getPropertyValue('-webkit-line-clamp')) || 2;
+      show(wholeWords(name, roomBeside(el, row, row.clientWidth), fontOf(look), lines));
+    };
+    fit();
+    // The room follows the board's width, the zoom's hold and the badges beside the name, on the next frame.
+    const room = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
+    room.observe(row);
+    for (const c of row.children) if (c !== el) room.observe(c);
+    return () => { room.disconnect(); cancelAnimationFrame(frame); };
+  }, [name]);
   return (
     <div class="canvas-board-name">
       <div class="canvas-name-row">
         <span class="mark-column">{author && <AuthorMark author={author} fresh={fresh} />}</span>
-        <strong><ChangeText text={name} /></strong>
+        <strong ref={ref} data-name data-full={name}><ChangeText text={shown} /></strong>
         {fresh && <em class="canvas-new">new</em>}
         {children}
       </div>

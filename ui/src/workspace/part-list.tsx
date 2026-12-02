@@ -3,7 +3,7 @@
 // “Board order”, D5: the List is the project's outline. A part's row opens in place to its entries in the part view's
 // closed counted rows; “Open points” above the parts opens to the backlog; a selected row leads to its place on the board.
 import { Fragment, type ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardItem, ChallengePoint, PlanAuthor, PlanElement, PlanPage, SeenWrite, StageFacts } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
@@ -17,6 +17,7 @@ import { Foretold } from './outcome.tsx';
 import { DeliveryRings } from './delivery.tsx';
 import { BoardPinView, EntryDetail, detailOf, docks, entryOf, hasDetail, writerOf } from './board-pin.tsx';
 import { Fold } from './fold.tsx';
+import { LivePlaces } from './live-work.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
 import { countWords, glanceOf } from './part-glance.ts';
 import { readingOrder } from './part-order.ts';
@@ -159,6 +160,8 @@ export function PartList({
   const root = useRef<HTMLDivElement>(null);
   const refocus = useRef<(() => HTMLElement | null | undefined) | null>(null);
   const reveal = useRef('');
+  // A part's row breathes, cell by cell, while an agent acts in the part (arrivals.css).
+  const live = useContext(LivePlaces);
   const { data, error: jobError, reload } = usePackageActivity(project);
   const by = (column: Column) =>
     setSort({ by: column, desc: sort.by === column ? !sort.desc : column === 'Changed' });
@@ -368,7 +371,7 @@ export function PartList({
     {rows.flatMap((r) => {
       const here = points.filter((p) => p.part === r.key);
       return here.length ? [<section key={r.key} class="outline-group" aria-label={r.Part}>
-        <h2 class="outline-group-name" title={r.Part}>{r.Part}</h2>
+        <h2 class="outline-group-name" data-reveal data-name>{r.Part}</h2>
         {here.map((point) => entryRow({ kind: 'point', key: pointKey(point), point }, true))}
       </section>] : [];
     })}
@@ -505,25 +508,26 @@ export function PartList({
               </Fragment>}
               {rows.map((r) => {
                 const has = filled.has(r.key), opened = has && outline.parts.has(r.key), current = selected === r.key;
+                const acting = live.has('board:' + r.key) || undefined;
                 return <Fragment key={r.key}>
                   <tr class={'outline-row' + (current ? ' selected' : '')} onClick={(e) => press(e, r.key, opened)}
                     onDblClick={(e) => { if (!(e.target as Element).closest('.outline-chevron')) open(r.key); }}>
-                    <td data-column="Part">
-                      <button type="button" class="outline-button" data-outline="part" data-key={r.key} title={r.Part}
+                    <td data-column="Part" data-live={acting}>
+                      <button type="button" class="outline-button" data-outline="part" data-key={r.key} data-reveal
                         data-filled={has || undefined} aria-expanded={has ? opened : undefined}>
-                        {has ? <Chevron/> : <span class="outline-chevron" aria-hidden="true"/>}<span class="outline-name">{r.Part}</span>
+                        {has ? <Chevron/> : <span class="outline-chevron" aria-hidden="true"/>}<span class="outline-name" data-name>{r.Part}</span>
                       </button>
                     </td>
-                    <td data-column="Drawn" title={r.drawn}>
+                    <td data-column="Drawn" data-live={acting} title={r.drawn}>
                       {r.drawn}
                     </td>
-                    <td data-column="Open">
+                    <td data-column="Open" data-live={acting}>
                       {r.Open > 0 && <span title={r.Open + (r.Open === 1 ? ' open point' : ' open points')}>{r.Open}</span>}
                     </td>
-                    <td data-column="Package" title={r.description}>
+                    <td data-column="Package" data-live={acting} title={r.description}>
                       {r.Package}
                     </td>
-                    <td data-column="Changed">
+                    <td data-column="Changed" data-live={acting}>
                       {!!r.Changed && (
                         <time
                           title={new Date(r.Changed).toLocaleString()}

@@ -198,20 +198,23 @@ async function photograph(browser, server, width, screen, out) {
       snapshot = {...snapshot,rev:snapshot.rev+1,items:snapshot.items.map(item => item.element.key === step
         ? {...item,element:{...item.element,name:longName}} : item)};
       update({unread:{[step]:[claude]}});
-      const longStep = flow.getByTitle(longName,{exact:true});
+      const longStep = flow.locator('.flow-node:has(strong[data-full="' + longName + '"])');
       await longStep.waitFor();
-      // A long step's name stays on one line in a card at its most width, ending in “…”; the full name is its title;
-      // every step keeps the same card and its height, and the ring keeps its room.
+      // A long step's name stays on one line in a card at its most width, cut after its last whole word that fits the
+      // room its ring leaves, then “…” (scripts/name-reveal-check.cjs shows it whole); every step keeps the same card
+      // and its height, and the ring keeps its room.
+      await page.waitForFunction(n => document.querySelector('strong[data-full="'+n+'"]')?.textContent.endsWith('\u2026'), longName);
       const fits = await flow.evaluate((picture,full)=>{
-        const nodes = [...picture.querySelectorAll('.flow-node')], el = nodes.find(n => n.title === full);
+        const nodes = [...picture.querySelectorAll('.flow-node')], el = nodes.find(n => n.querySelector('strong')?.dataset.full === full);
         const name = el.querySelector('strong'), mark = el.querySelector('.delivery-ring').getBoundingClientRect();
         const box = el.getBoundingClientRect(), most = parseFloat(getComputedStyle(el).maxWidth);
         const lines = Math.round(name.getBoundingClientRect().height/parseFloat(getComputedStyle(name).lineHeight));
-        return lines === 1 && name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis'
+        const kept = name.textContent.slice(0, -1);
+        return lines === 1 && full.startsWith(kept) && /^[,;:.]?\s/.test(full.slice(kept.length)) && name.scrollWidth <= name.clientWidth
           && box.width <= most + 0.5 && nodes.every(n => Math.abs(n.getBoundingClientRect().width - box.width) < 0.5 && Math.abs(n.getBoundingClientRect().height - box.height) < 0.5)
           && name.getBoundingClientRect().right <= mark.left && mark.right <= box.right;
       },longName);
-      assert.ok(fits,'A long step stays on one line ending in “…” in a card at its most width, equal to the others, and makes room for its ring');
+      assert.ok(fits,'A long step stays on one line cut after a whole word in a card at its most width, equal to the others, and makes room for its ring');
     } else {
       const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-row'}[screen];
       await page.locator(target).first().waitFor();

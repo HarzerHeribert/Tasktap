@@ -108,7 +108,7 @@ Notes for use:
 2. Press, select and hover answer at once. Arriving may take time; leaving is fast.
 3. Only `transform` and `opacity` move. A line may draw itself.
 4. Every motion can be interrupted by the next input. A popup takes keys from its first frame.
-5. One thing moves at a time. Nothing blinks. Nothing loops without an end, except "an agent is working" and "a page is loading".
+5. One thing moves at a time. Nothing blinks. Nothing loops without a cause: "an agent is working", "a page is loading", and a place where an agent acts, which breathes for as long as the service reports the agent there and then rests. With nobody acting and nothing pressed the views are still.
 6. Every effect starts on an event and comes to rest. Leave an effect out behind rows a person works in, and where it would fire twice for one event.
 7. Reduced motion shows a still twin of every sign. Meaning, focus and hit areas stay the same.
 8. All times and curves are named values in one token file. No bare millisecond value in a component.

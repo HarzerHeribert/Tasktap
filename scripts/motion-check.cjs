@@ -11,6 +11,15 @@ const movable = new Set(['transform', 'opacity']);
 // `fold-row`, ui/src/workspace/fold.tsx). Any other use of that property, and any keyframe of it, still fails.
 const FOLD = { property: 'grid-template-rows', marks: /\.fold-row(?![\w-])(?:\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?)*$/ };
 const foldHeight = (d) => d.parent.selectors?.every((s) => FOLD.marks.test(s.trim()));
+// Nothing loops without a cause. Two causes are named, and an endless animation stands only on a rule whose every
+// selector ends on the element that carries one: the working sign (`[data-sign=working]`), and a place where an agent
+// acts (the owner, 2026-12-02: “As long as work is going on, I find such a subtle pulsing of components good”): the
+// element carrying `data-live` itself, or its own ::before or ::after (ui/src/workspace/arrivals.css). A rule that
+// reaches anything else, a descendant of a live place included, still fails, and says which two exceptions there are.
+const WORKING = /\[data-sign=["']?working["']?\]/;
+const LIVE = /\[data-live\](?:\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?)*(?:::(?:before|after))?$/;
+const endless = (d) => d.parent.selectors?.every((s) => WORKING.test(s) || LIVE.test(s.trim()));
+const LOOPS = ' (the two exceptions: the working sign, [data-sign=working], and a place where an agent acts, the element carrying [data-live] or its own ::before or ::after)';
 const unless = (property) => (property === FOLD.property ? ' (the one exception is a fold\'s own height: a transition of ' + FOLD.property + ' on .fold-row)' : '');
 function split(value) {
   return value.split(/,(?![^()]*\))/);
@@ -28,12 +37,7 @@ function inspectCSS(css, file) {
         if (!movable.has(property) && property !== 'none' && !(property === FOLD.property && foldHeight(d))) problems.push(file + ' transition ' + property + unless(property));
       }
     }
-    if (
-      /^animation/.test(d.prop) &&
-      /\binfinite\b/.test(d.value) &&
-      !d.parent.selectors?.every((s) => /\[data-sign=["']?working["']?\]/.test(s))
-    )
-      problems.push(file + ' endless ' + d.value);
+    if (/^animation/.test(d.prop) && /\binfinite\b/.test(d.value) && !endless(d)) problems.push(file + ' endless ' + d.value + LOOPS);
   });
   return problems;
 }
@@ -72,6 +76,13 @@ async function main() {
   const wider = inspectCSS(postcss.parse('.wrong{transition:grid-template-rows 1s}.fold-row .x{transition:grid-template-rows 1s}.fold-row,.wrong{transition:grid-template-rows 1s}.fold{transition:grid-template-rows 1s}.fold-rows{transition:grid-template-rows 1s}@keyframes y{to{grid-template-rows:1fr}}'), 'test');
   assert.equal(wider.length, 6, wider.join('\n'));
   assert.ok(wider.every((p) => p.includes('the one exception is a fold')), wider.join('\n'));
+  // The two exceptions and nothing wider: the working sign and a live place's own element or pseudo-element loop; an
+  // endless animation anywhere else (a descendant of a live place, a look-alike attribute, a rule that also reaches
+  // another element) fails and names both exceptions.
+  assert.deepEqual(inspectCSS(postcss.parse('[data-sign=working]{animation:w 1s infinite}.board-card[data-live]::before{animation:b 1s infinite}:root .x :is(.a,.b)[data-live]:not([data-live-away])::before{animation:b 1s infinite}.live-glyph[data-live]{animation:b 1s infinite}'), 'test'), []);
+  const loops = inspectCSS(postcss.parse('.wrong{animation:b 1s infinite}[data-live] .x{animation:b 1s infinite}[data-live] ::before{animation:b 1s infinite}[data-lively]{animation:b 1s infinite}.a[data-live],.wrong{animation:b 1s infinite}.a[data-live-ending]::before{animation:b 1s infinite}'), 'test');
+  assert.equal(loops.length, 6, loops.join('\n'));
+  assert.ok(loops.every((p) => p.includes('[data-sign=working]') && p.includes('[data-live]')), loops.join('\n'));
   finish('Motion properties', issues, keyframes + ' keyframes');
   const example = await specimen(),
     browser = await chromium.launch();

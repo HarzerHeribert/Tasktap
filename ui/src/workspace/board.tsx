@@ -1432,7 +1432,9 @@ export function ProjectBoard(props: Props) {
             entry = entryOf(i),
             fresh = !!reader.newWrites(i.key).length,
             dock = docksOf.get(i.key),
-            board = canvas?.boards.get(i.key);
+            board = canvas?.boards.get(i.key),
+            // An agent acts here (live-work.tsx): the board carries the live sign, and its card breathes.
+            acting = live.has('board:' + i.key) || proving.has(i.key) || !!board?.drawing?.nodes.some((n) => live.has('board:' + n.key));
           // An agent's pin that docks under this card shows its tool's light at the card.
           const arrived = arrival && (arrival.at === i.key || (byKey.get(arrival.at)?.part === i.key && isDocked(byKey.get(arrival.at)!)));
           return (
@@ -1443,7 +1445,7 @@ export function ProjectBoard(props: Props) {
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
               data-framed={(framed === i.key && (!selected.length || selected.includes(i.key))) || undefined}
-              data-live={(live.has('board:' + i.key) || proving.has(i.key) || !!board?.drawing?.nodes.some((n) => live.has('board:' + n.key))) || undefined}
+              data-live={acting || undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
               class={'board-thing ' + (board ? 'canvas-board' : i.title ? 'canvas-title' : (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '')) +
                 (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +
@@ -1458,6 +1460,7 @@ export function ProjectBoard(props: Props) {
               <div
                 data-sign={hands.target === i.key ? 'drop-target' : undefined}
                 data-refused={failure?.card === i.key || undefined}
+                data-live={acting || undefined}
                 key={failure?.card === i.key ? 'refused' + failure.n : 'card'}
                 class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '') + (body?.kind === 'shape' ? ' board-shape' : '')}
                 role={e?.body.kind === 'purpose' && chosen ? 'group' : 'button'}

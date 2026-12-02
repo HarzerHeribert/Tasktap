@@ -54,6 +54,7 @@ lane() {
       both drawings-check
       # Against a real service: a fixture agent's writes drawn as who does what and how a choice was made.
       both two-drawings-check
+      both name-reveal-check
       both beside-check
       both rules-check
       both keys-check

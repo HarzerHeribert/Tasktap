@@ -3,7 +3,8 @@
 // line from its start to its end), a tie draws from the giving end to the receiving one, a badge appears or its count
 // ticks, a title writes itself in, a picture appears on a part's card while one sweep crosses it, a removed entry
 // leaves. Nothing moves for the person's own writes, nothing moves off screen (there the entry is marked “new”), and
-// nothing loops: every motion is one arrival, and a burst reads as a sequence, 70 ms apart and done within 1.2 s.
+// nothing loops without a cause: every write is one arrival, a burst reads as a sequence, 70 ms apart and done within
+// 1.2 s, and only a place where an agent acts breathes for as long as it acts (live-breath.ts).
 // Only transform and opacity move; with reduced motion an arrival is its end state with one brief still emphasis.
 //
 // The director compares what the plane showed after the last render with what it shows now, while an agent's write is

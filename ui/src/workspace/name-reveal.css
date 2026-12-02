@@ -1,0 +1,7 @@
+/* “A name shown whole” (name-reveal.ts): a cut name, whole, over its own place while the pointer rests on it or the
+   keyboard is on it. A surface of the round's rank, bright text, no pointer of its own; it moves nothing under it. */
+.name-reveal {
+  position: fixed; z-index: var(--layer-menu); box-sizing: border-box; margin: 0; padding: var(--sp1) var(--sp2);
+  color: var(--fg); background: var(--raised); border-radius: var(--r2); box-shadow: var(--depth-surface);
+  white-space: normal; overflow-wrap: break-word; text-align: left; pointer-events: none;
+}

@@ -1,10 +1,39 @@
 import { DeliveryRings } from './delivery.tsx';
 import '../draw/draw.css';
 import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
 import { toolName } from './plan-tools.ts';
+import { installReveal } from './name-reveal.ts';
+import { fontOf, roomBeside, wholeWords } from './name-cut.ts';
+
+installReveal();
+
+/** “A name shown whole”: a step's name on its one line in the List, cut after its last whole word that fits the card
+ *  at its most width; the whole name shows while the step is pointed at or has the keyboard (name-reveal.ts). */
+function StepName({ name }: { name: string }) {
+  const ref = useRef<HTMLElement>(null);
+  const [shown, show] = useState(name);
+  useLayoutEffect(() => {
+    const el = ref.current, card = el?.parentElement;
+    if (!el || !card) return;
+    let frame = 0;
+    const fit = () => {
+      // The room the name has when the card stands at its most width: what the card's padding, its gaps and the
+      // pieces beside the name leave of it.
+      show(wholeWords(name, roomBeside(el, card, parseFloat(getComputedStyle(card).maxWidth)), fontOf(getComputedStyle(el))));
+    };
+    fit();
+    // A delivery ring that comes or goes beside the name changes its room: the cut follows on the next frame.
+    const beside = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
+    for (const c of card.children) if (c !== el) beside.observe(c);
+    return () => { beside.disconnect(); cancelAnimationFrame(frame); };
+  }, [name]);
+  // A screen reader reads the whole name wherever the eye reads it cut.
+  return <strong ref={ref} data-name data-full={name} aria-label={shown === name ? undefined : name}>{shown}</strong>;
+}
 
 export function Section({ tool, name = toolName(tool), count, open = true, toggle, writers = [], delivery, children }: {
   tool: ToolName; name?: string; count?: number; open?: boolean; toggle?: () => void;
@@ -48,7 +77,7 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
       const next = cells[i + 1];
       const field = !step || step.key === editingKey;
       return <div class="flow-cell" key={step?.key ?? 'new'}>
-        {field ? nameField : <button type="button" tabIndex={0} class="flow-node" data-step={step.key} title={step.name}
+        {field ? nameField : <button type="button" tabIndex={0} class="flow-node" data-step={step.key} data-reveal="down"
           aria-pressed={selected === step.key} onClick={() => select(selected === step.key ? '' : step.key)}
           onDblClick={() => edit(step)} onKeyDown={event => {
             const direction = ['ArrowRight','ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : 0;
@@ -60,7 +89,7 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
             }
           }}>
           <span class="mark-column"><AuthorMark author={step.author} fresh={fresh(step.key)}/></span>
-          <strong>{step.name}</strong><span class="entry-end"><DeliveryRings page={page} at={step.key}/></span>
+          <StepName name={step.name}/><span class="entry-end"><DeliveryRings page={page} at={step.key}/></span>
         </button>}
         {!field && <InsertPlace arrow end={i === cells.length - 1} label={next ? 'Add a step between ' + step.name + ' and ' + next.name : 'Add a step after ' + step.name} add={() => insert(step.key)}/>}
         {field && <span class="flow-arrow" data-end={i === cells.length - 1 || undefined} aria-hidden="true"><span class="insert-line"/>{next && <svg class="arrow-head" viewBox="0 0 8 7"><path d="M0 0 8 3.5 0 7z"/></svg>}</span>}

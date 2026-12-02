@@ -2,7 +2,7 @@
 // what the rule binds, with its ground in a column of its own: the person's words as they typed them, or the proof it
 // stands on. A rule without a ground binds no one and stands last, quieter. The agents' assumptions are their own
 // filter and are never mixed into the rules. A selected row offers two keys in place and asks nothing.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage, ProjectRecord } from '../../../core/proto/protocol.ts';
 import { call, redraw } from '../page.ts';
 import { nextFrame } from '../frame.ts';
@@ -14,6 +14,7 @@ import { showOnBoard } from './board-view.ts';
 import { planFor, takeBack, writePlan } from './plan-reader.ts';
 import { openRecordAt, recordWords } from './project-record.tsx';
 import { OfferKey } from './board-keys.tsx';
+import { LivePlaces } from './live-work.tsx';
 import { changeAt, nounOf, removes } from './change-words.ts';
 import { Foretold, foretell, putBack, sentenceCase, setEarlier, undoLabel, writerName } from './outcome.tsx';
 import './project-rules.css';
@@ -144,6 +145,8 @@ export function RulesView({ project, name, page, back }: { project: string; name
   const [taking, setTaking] = useState('');
   const [refusal, refuse] = useState<{ key: string; words: string }>();
   const list = useRef<HTMLElement>(null);
+  // A part's group breathes while an agent acts in the part (arrivals.css).
+  const live = useContext(LivePlaces);
   const rows = rowsOf(page), total = counts(rows);
   const lines = useRecordLines(project, rows.flatMap(r => r.ground.kind === 'record' ? [r.ground.id] : []), page.record_version);
   const groups = groupsOf(rows, filter, page);
@@ -265,7 +268,7 @@ export function RulesView({ project, name, page, back }: { project: string; name
     </header>
     <div class="rules-head" aria-hidden="true"><span/><span>{filter === 'Assumptions' ? 'Assumption' : 'Rule'}</span><span>{filter === 'Assumptions' ? 'Writer' : 'Ground'}</span></div>
     {groups.map(group => <section key={group.key} class="rule-group" aria-label={group.name} data-group={group.key || 'whole'}>
-      <header><h2>{group.name}</h2><span>{group.rows.length}</span></header>
+      <header data-live={(!!group.key && live.has('board:' + group.key)) || undefined}><h2>{group.name}</h2><span>{group.rows.length}</span></header>
       <ul>{group.rows.map(item)}</ul>
     </section>)}
     <div class="view-foot"><OfferKey project={project}/></div>

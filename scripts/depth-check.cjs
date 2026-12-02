@@ -49,6 +49,7 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
     for (const wake of waiting.splice(0)) wake(page);
   };
   const receipt = () => ({ rev: page.rev, at: now, record: 'record-' + ++serial, action_id: 'board-' + serial });
+  const held = { board: 0 };
   const base = scene.fixtureCall;
   const call = (n, a) => {
     if (n === 'plan.read') return a.since == null || a.since < page.rev ? page : new Promise((wake) => waiting.push(wake));
@@ -64,10 +65,12 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
       return receipt();
     }
     if (n === 'plan.board_write') {
-      calls.push({ name: n, args: a });
+      // `held.board`: the service answers a board edit that much later, as a loaded machine does.
+      const answer = receipt(), late = held.board;
+      calls.push({ name: n, args: a, action: answer.action_id });
       const put = new Map(a.put.map((i) => [i.key, i]));
-      publish({ ...page, board: [...page.board.filter((i) => !a.remove.includes(i.key) && !put.has(i.key)), ...put.values()] });
-      return receipt();
+      const land = () => (publish({ ...page, board: [...page.board.filter((i) => !a.remove.includes(i.key) && !put.has(i.key)), ...put.values()] }), { ...answer, rev: page.rev });
+      return late ? new Promise((done) => setTimeout(() => done(land()), late)) : land();
     }
     if (n === 'plan.board_history') { calls.push({ name: n, args: a }); return { action_id: 'board-' + ++serial }; }
     return base(n, a);
@@ -78,7 +81,7 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
   });
   tab.setDefaultTimeout(15000);
   await tab.locator('.project-board').waitFor();
-  return { page: tab, calls };
+  return { page: tab, calls, held };
 }
 
 const style = (l, pseudo) => l.evaluate((e, p) => { const s = getComputedStyle(e, p); return { shadow: s.boxShadow, filter: s.filter, transform: s.transform, background: s.backgroundColor + ' ' + s.backgroundImage, border: s.borderTopWidth }; }, pseudo ?? null);
@@ -230,7 +233,7 @@ async function zoomOut(page) {
 
 async function board(browser, url) {
   const scene = boardScene();
-  const { page, calls } = await start(browser, url, scene);
+  const { page, calls, held } = await start(browser, url, scene);
   await page.waitForTimeout(400);
 
   // The plane: a part's card is its ring and one tight shadow; nothing wears a filter.
@@ -273,6 +276,23 @@ async function board(browser, url) {
   await waitFor(async () => /^Move Rehearsal timer again/.test((await offer.textContent().catch(() => '')) ?? ''), 'the redo of a move');
   await page.mouse.move(2, 2);
   step('Undo after a move says "Move Rehearsal timer back" and shows the card returning; Redo says "Move Rehearsal timer again"');
+
+  // ⌘Z while the person's latest board edit is still on its way to the service takes back that edit, once it has
+  // landed, and not the edit before it (connection-check, under load, undid the pen's connection instead of the move).
+  await thing(page, 'part/timer').locator('.board-card').first().click();
+  await page.keyboard.press('ArrowLeft');
+  await waitFor(async () => /^Move Rehearsal timer back/.test((await offer.textContent().catch(() => '')) ?? ''), 'the first move landed');
+  const before = calls.filter((c) => c.name === 'plan.board_write').length;
+  held.board = 1500;
+  await page.keyboard.press('ArrowDown');
+  await waitFor(() => calls.filter((c) => c.name === 'plan.board_write').length === before + 1, 'the second move sent');
+  const latest = calls.filter((c) => c.name === 'plan.board_write').at(-1).action;
+  const undone = calls.filter((c) => c.name === 'plan.board_history').length;
+  await page.keyboard.press('Meta+z');
+  held.board = 0;
+  await waitFor(() => calls.filter((c) => c.name === 'plan.board_history').length === undone + 1, 'the undo while the move was on its way', 150);
+  assert.deepEqual(calls.filter((c) => c.name === 'plan.board_history').at(-1).args.action_id, latest, 'the undo took back an earlier edit than the latest');
+  step('⌘Z pressed while the latest move is on its way takes back that move once it lands');
 
   // A scrolling detail inside the opened entry ends in a soft edge.
   await page.keyboard.press('Escape');

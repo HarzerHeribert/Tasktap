@@ -348,8 +348,8 @@ export function ProjectBoard(props: Props) {
     if (busy.current) throw new CallError('conflict', 'A board edit is saving.');
     busy.current = true;
     try {
-      const result = await reader.editBoard(put, remove, rev, plan, undefined, action);
-      history.remember(result.action_id, selected, put.map(item => item.key), boardStepWords(page, put, remove, plan));
+      const result = await history.writing(reader.editBoard(put, remove, rev, plan, undefined, action),
+        (result) => history.remember(result.action_id, selected, put.map(item => item.key), boardStepWords(page, put, remove, plan)));
       setFailure(undefined);
       return result;
     } finally {

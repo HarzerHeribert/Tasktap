@@ -259,6 +259,9 @@ function facingEnds(l: Link, a: Box, b: Box, keys: (key: string, box: Box) => Bo
         sn = normals[start.side],
         tn = normals[end.side];
       if (sn.x * chord.x + sn.y * chord.y < 0 || tn.x * chord.x + tn.y * chord.y > 0) continue;
+      // Two cards apart on both axes: sides that face across a sliver narrower than two stubs leave no room for the
+      // line between them, and the line would run the whole way down that sliver through whatever stands in it.
+      if (opposite[start.side] === end.side && sn.x * chord.x + sn.y * chord.y < 2 * STUB) continue;
       const length = manhattan([p, out(p, start.side, STUB), out(q, end.side, STUB), q]);
       if (length < shortest) {
         shortest = length;

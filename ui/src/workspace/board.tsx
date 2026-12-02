@@ -12,7 +12,7 @@ import type {
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
 import type { ToolName } from '../drawings/index.tsx';
-import { fail, records, redraw } from '../page.ts';
+import { call, fail, records, redraw } from '../page.ts';
 import { putBack, sentenceCase, wayBack } from './outcome.tsx';
 import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
@@ -30,7 +30,8 @@ import { readingOrder } from './part-order.ts';
 import { routes } from './connection-route.ts';
 import { carry, selection, selectBoard, isLine } from './board-selection.ts';
 import { useBoardView, freeRoom, readsAt, ringSelected, type XY } from './board-view.ts';
-import { layout as layoutOf, newTerminal, openPad } from './model.ts';
+import { focusSession, focusTerminal, layout as layoutOf, openPad, setLayout } from './model.ts';
+import * as L from './layout.ts';
 import { PROJECT, paneOf } from './layout.ts';
 import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGroups, overlaps, pointHolder, policyOf, titleEntry, titleSpot, type Box as CanvasBox, type CanvasEntry } from './part-canvas.ts';
 import { Badges, BoardFace, BoardName, EntryPanel, GroupBlock, GroupLabelView, MOCK_CAP, TitleFace } from './part-canvas.tsx';
@@ -151,6 +152,8 @@ export function ProjectBoard(props: Props) {
   // “Same page”: a place where an agent acts is visibly live for as long as the service reports it.
   const live = useContext(LivePlaces);
   useArrivals(page, plane, port, scope, live);
+  // “Proofs”: a proof's board is live, as a place an agent acts at is, while its run runs.
+  const proving = new Set(page.items.filter((i) => i.last_run?.proof?.outcome === 'running').map((i) => i.element.key));
   const scopeName = scope ? page.items.find((x) => x.element.key === scope)?.element.name : undefined;
   useLayoutEffect(() => {
     if (arrival?.tool !== 'challenge') return;
@@ -874,9 +877,19 @@ export function ProjectBoard(props: Props) {
       wayBack(project, 'Point closed unanswered', 'Reopen the point', () =>
         changeChallenge(project, { do: 'revise', point, expected: { state: 'aside', reason: SET_ASIDE }, resolution: { state: 'open' } }).catch(fail).finally(redraw));
     });
-  /** A proof's command runs in a terminal of its own beside the project. */
-  const runProof = (command: string, name: string) =>
-    newTerminal(project, { into: paneOf(layoutOf(project), PROJECT)?.id, axis: 'x', title: name, type: command });
+  /** “Proofs”: the service runs a proof's command, as its entry holds it at the press, in a terminal of its own beside
+   *  the plan; the press names the command it showed, so a command that changed meanwhile runs nothing. A second press
+   *  while the proof runs goes to its terminal. */
+  const runProof = (proof: string, command: string) =>
+    attempt(async () => {
+      const id = uuid7();
+      const runs: string = await call('plan.prove', { project_id: project, proof, terminal: id, seen: command });
+      if (runs !== id) return void focusSession(runs);
+      const l = layoutOf(project), into = paneOf(l, PROJECT)?.id;
+      setLayout(project, into ? L.split(l, into, 'x', id) : L.open(l, id));
+      focusTerminal(id);
+      redraw();
+    });
   // A flow plays: each of its steps lights in turn, one board after another in its group. The path it took stays drawn,
   // still, until the next press on the canvas.
   const [playing, setPlaying] = useState<{ group: string; boards: Record<string, Played>; on: boolean }>();
@@ -1430,7 +1443,7 @@ export function ProjectBoard(props: Props) {
               data-attach-target={hands.target === i.key || undefined}
               data-owned-by={i.part ?? undefined}
               data-framed={(framed === i.key && (!selected.length || selected.includes(i.key))) || undefined}
-              data-live={(live.has('board:' + i.key) || !!board?.drawing?.nodes.some((n) => live.has('board:' + n.key))) || undefined}
+              data-live={(live.has('board:' + i.key) || proving.has(i.key) || !!board?.drawing?.nodes.some((n) => live.has('board:' + n.key))) || undefined}
               data-connect-target={(connections.drag?.target === i.key && !connections.drag.saving) || undefined}
               class={'board-thing ' + (board ? 'canvas-board' : i.title ? 'canvas-title' : (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '')) +
                 (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +

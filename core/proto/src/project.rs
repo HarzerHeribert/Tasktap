@@ -78,6 +78,10 @@ pub struct ProjectRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub terminal: Option<TerminalId>,
+    /// “Proofs”: on a proof's run line, the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub proof: Option<crate::ProofRun>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -628,6 +632,10 @@ pub struct BoardUpload {
 pub struct PlanItem {
     pub element: PlanElement,
     pub agreement: Agreement,
+    /// “Proofs”: a proof's newest run, as its record line holds it: who asked, when, and the run's facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub last_run: Option<ProjectRecord>,
 }
 
 words! {
@@ -708,6 +716,11 @@ pub enum ElementBody {
     Proof {
         part: String,
         run: String,
+        /// “Proofs”: who wrote the command (`Run by:` in its file). The service sets it on every write: the writer
+        /// when the command changed, the earlier one when it did not.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        run_by: Option<PlanAuthor>,
     },
     /// “Same page”: an agent's own choice to keep going, in `assumed.md`. It binds no one.
     Assumption {

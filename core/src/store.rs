@@ -2251,6 +2251,12 @@ impl Tx<'_> {
                 tasktap_proto::BoardId::mint().uuid()
             );
             line.action = "interrupted".into();
+            // “Proofs”: a proof's run ended with the boot that ran it.
+            if let Some(proof) = &mut line.proof {
+                line.action = "ran".into();
+                (proof.outcome, proof.ended) =
+                    (tasktap_proto::ProofOutcome::Interrupted, Some(now));
+            }
             self.db.execute(
                 "UPDATE record_runs SET line=?2, dirty=1, finished=1 WHERE first_id=?1",
                 params![first, serde_json::to_string(&line)?],

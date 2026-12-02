@@ -277,6 +277,18 @@ impl Plan {
                 .map(|b| (&d.file, b))
         }) {
             block.element.author = Some(author.clone());
+            // “Proofs”: a proof's command names who wrote it: this writer when the command changed, else the earlier one.
+            if let ElementBody::Proof { run, run_by, .. } = &mut block.element.body {
+                let before = self.element(&key).ok().and_then(|old| match &old.body {
+                    ElementBody::Proof {
+                        run: was,
+                        run_by: by,
+                        ..
+                    } if was == run => Some(by.clone().or_else(|| old.author.clone())),
+                    _ => None,
+                });
+                *run_by = before.unwrap_or_else(|| Some(author.clone()));
+            }
             // A block followed by another keeps the blank line between them.
             let separated = block.raw.ends_with("\n\n");
             block.raw = self.validated_raw(file, &block.element, edit, |k| self.element(k).ok())?;

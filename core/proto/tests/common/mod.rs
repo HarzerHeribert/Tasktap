@@ -255,6 +255,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         items: vec![PlanItem {
             element: entry,
             agreement: Agreement::Unagreed,
+            last_run: None,
         }],
         board: vec![],
         unseen: Some(vec![SeenWrite {
@@ -290,6 +291,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         replaces: None,
         session: None,
         terminal: None,
+        proof: None,
         blocks: Some(vec![RecordedBlock {
             at: at.into(),
             file: "parts.md".into(),

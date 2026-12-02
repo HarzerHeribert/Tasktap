@@ -57,3 +57,16 @@
 .record-more .record-action{grid-column:2;color:var(--fg2)}
 .record-line[data-pointed]{background:var(--sel)}
 .record-chevron-inline{display:none;margin-inline-start:var(--sp2)}
+/* “Proofs”: a proof's run is a line whose outcome stands in its tool's column; pressed, it opens to its facts in two
+   columns under it, the names where the writer stands and the facts where the action does. */
+.record-row[data-proof=passed] .record-tool{color:var(--patina)}
+.record-row[data-proof=failed] .record-tool{color:var(--fail)}
+.record-proof{grid-column:1/-1;grid-row:4}
+.record-facts{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:var(--record-gap);row-gap:var(--sp1);align-items:center;margin:0;padding:0 0 var(--sp3);font:var(--f-small)}
+.record-facts dt{color:var(--fg2)}
+.record-facts dd{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp2);min-width:0;margin:0;color:var(--fg)}
+.record-facts code{font:var(--f-code);color:var(--fg);overflow-wrap:anywhere}
+.record-facts dd[data-state=passed]{color:var(--patina)}
+.record-facts dd[data-state=failed]{color:var(--fail)}
+.record-facts time{font-variant-numeric:tabular-nums}
+.record-facts>.record-facts-keys{grid-column:2;padding-top:var(--sp1)}

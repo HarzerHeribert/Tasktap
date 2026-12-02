@@ -16,6 +16,7 @@ pub(crate) use rules::{binds, ground_words, said_call};
 pub(crate) mod challenge;
 pub(crate) mod files;
 mod history;
+pub(crate) mod prove;
 pub(crate) mod record;
 mod service;
 pub(crate) mod stages;
@@ -107,6 +108,8 @@ pub(crate) struct Plan {
     latest: BTreeMap<String, Option<Latest>>,
     /// Per entry, the record line of the write that last added it.
     born: BTreeMap<String, String>,
+    /// “Proofs”: per proof, its newest run's record line.
+    proof_runs: BTreeMap<String, ProjectRecord>,
     observed: std::time::Instant,
     writer: Option<Writer>,
 }
@@ -343,10 +346,11 @@ impl Plan {
         // revision survives a restart and changes on a branch checkout.
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
         let record_version = record::version(root, draft_root.as_deref())?;
-        let (latest, born) = record::latest(root)?;
+        let (latest, born, proof_runs) = record::latest(root)?;
         Ok(Self {
             latest,
             born,
+            proof_runs,
             record_version,
             root: root.into(),
             draft_root,
@@ -386,6 +390,9 @@ impl Plan {
                 PlanItem {
                     element: b.element.clone(),
                     agreement,
+                    last_run: matches!(b.element.body, ElementBody::Proof { .. })
+                        .then(|| self.last_run(key).cloned())
+                        .flatten(),
                 }
             })
             .collect()

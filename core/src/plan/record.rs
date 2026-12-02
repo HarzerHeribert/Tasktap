@@ -28,6 +28,7 @@ pub(crate) fn line(who: &str, tool: &str, action: &str, thing: &str, place: &str
         replaces: None,
         session: None,
         terminal: None,
+        proof: None,
     }
 }
 
@@ -73,6 +74,7 @@ fn read_line(name: &str, raw: &str) -> Result<ProjectRecord, Error> {
                 replaces: None,
                 session: None,
                 terminal: None,
+                proof: None,
             })
         }
     }
@@ -422,12 +424,24 @@ pub(super) fn version(root: &Path, draft: Option<&Path>) -> Result<Option<String
 /// The portable receipts include outside writers whose process never used this
 /// device's socket. The device remembers acknowledgements separately. Beside the newest writes, each entry's
 /// record line of the write that last added it (“Document”: packages and pins read in the order they were added).
-pub(super) type Written = (BTreeMap<String, Option<Latest>>, BTreeMap<String, String>);
+/// “Proofs”: and per proof, its newest run's line.
+pub(super) type Written = (
+    BTreeMap<String, Option<Latest>>,
+    BTreeMap<String, String>,
+    BTreeMap<String, ProjectRecord>,
+);
 pub(super) fn latest(root: &Path) -> Result<Written, Error> {
     let mut latest = BTreeMap::new();
     let mut born = BTreeMap::new();
+    let mut runs = BTreeMap::<String, ProjectRecord>::new();
     for name in files::listed(root, "record", "jsonl")? {
         let row = read_line(&name, &files::document(root, &name)?.ok_or_else(conflict)?)?;
+        if row.tool == "Proof"
+            && row.proof.is_some()
+            && runs.get(&row.place).is_none_or(|newest| newest.id < row.id)
+        {
+            runs.insert(row.place.clone(), row.clone());
+        }
         // The service places a new part's or the purpose's card beside a write: that place alone is no entry the
         // writer put there. Any other place, a title or a board moved inside a part, is.
         let card =
@@ -467,5 +481,5 @@ pub(super) fn latest(root: &Path) -> Result<Written, Error> {
             );
         }
     }
-    Ok((latest, born))
+    Ok((latest, born, runs))
 }

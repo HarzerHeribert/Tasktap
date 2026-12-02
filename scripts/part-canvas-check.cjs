@@ -23,13 +23,14 @@ const step = (s) => console.log(name + ': ' + s);
 async function start(browser, url, viewport = { width: 1440, height: 900 }) {
   const scene = fixture('normal', 'board');
   canvasPlan(scene.plan, scene.records, scene.project.folder);
-  const calls = { board: [], plan: [], challenge: [], takeBack: [] };
+  const calls = { board: [], plan: [], challenge: [], takeBack: [], prove: [] };
   const base = scene.fixtureCall;
   const call = (n, a) => {
     if (n === 'plan.board_write') calls.board.push(a);
     if (n === 'plan.write') calls.plan.push(a);
     if (n === 'challenge.change') calls.challenge.push(a);
     if (n === 'plan.take_back') calls.takeBack.push(a);
+    if (n === 'plan.prove') calls.prove.push(a);
     return base(n, a);
   };
   const page = await open(browser, {
@@ -474,7 +475,7 @@ async function timer(browser, url) {
 }
 
 async function core(browser, url) {
-  const { page } = await start(browser, url);
+  const { page, calls } = await start(browser, url);
   await page.locator('.project-board').waitFor();
   await settle(page);
   await openPart(page, CORE, 3);
@@ -506,14 +507,14 @@ async function core(browser, url) {
   const moved = { x: (pinned.x - off.x) - (was.x - offWas.x), y: (pinned.y - off.y) - (was.y - offWas.y) };
   assert.ok(Math.abs(moved.x - 40) < 3 && Math.abs(moved.y - 40) < 3, 'the dragged node did not stay where it was put: ' + JSON.stringify(moved));
   for (const d of await diagramFaults(page)) assert.equal(d.counts.textOverflow + d.counts.lineThroughNode + d.counts.wordOnNode, 0, d.board + ' after a pin: ' + JSON.stringify(d.found));
-  // Run starts a terminal beside with the proof's command.
-  const tabs = await page.evaluate(() => [...__ws.ui.typing.values()]);
+  // Run asks the service to run the proof (proofs.md): its key and the command it showed, and nothing is typed anywhere.
   await page.locator('.board-plane > [data-board-key="proofs/core/reconnect"] .canvas-board-name').click();
   const run = page.locator('[data-board-key="proofs/core/reconnect"] .canvas-key', { hasText: 'Run in a terminal' });
   assert.equal(await run.getAttribute('title'), 'Runs cargo test reconnect in a new terminal beside the plan');
   await run.click();
-  await waitFor(async () => (await page.evaluate(() => [...__ws.ui.typing.values(), ...[...__ws.ui.starting.values()].map((s) => s.title)])).includes('cargo test reconnect'), 'the proof\'s terminal', 50)
-    .catch(async () => assert.fail('Run started no terminal with the command: ' + JSON.stringify(tabs)));
+  await waitFor(async () => calls.prove.length === 1, 'the proof asked of the service', 50);
+  assert.deepEqual([calls.prove[0].proof, calls.prove[0].seen], ['proofs/core/reconnect', 'cargo test reconnect']);
+  assert.deepEqual(await page.evaluate(() => [...__ws.ui.typing.values()]), [], 'the window typed a command into a terminal');
   // A diagram above the limits is refused in one sentence.
   await leave(page);
   await openPart(page, 'part/clock', 1);

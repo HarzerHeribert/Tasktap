@@ -175,6 +175,7 @@ fn handler(name: Name) -> Option<Handler> {
         Name::PackageLaunch => {
             |cx, args| now::<call::PackageLaunch>(cx, args, crate::packages::launch_package)
         }
+        Name::PlanProve => |cx, args| now::<call::PlanProve>(cx, args, crate::plan::prove::prove),
         Name::PackageRevertTurn => {
             |cx, args| now::<call::PackageRevertTurn>(cx, args, crate::packages::revert_turn)
         }

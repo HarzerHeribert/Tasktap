@@ -167,6 +167,7 @@ table! {
     RegistryWrite "registry.write_review" Device (ReconcileCode) -> Option<Revision>;
     ChallengeChange "challenge.change" Either (ChangeChallenge) -> Empty;
     PackageLaunch "package.launch" Either (LaunchPackage) -> ThoughtId;
+    PlanProve "plan.prove" Either (crate::ProveProof) -> crate::TerminalId;
     PackageRevertTurn "package.revert_turn" Either (RevertTurn) -> ();
     AgentsUsage "agents.usage" Device (Empty) -> Vec<crate::PlanUsage>;
     UsageRead "usage.read" Device (crate::ReadUsage) -> crate::UsageView;

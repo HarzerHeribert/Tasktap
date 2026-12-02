@@ -26,7 +26,8 @@ pub const HELP: &str = "Usage:
   tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>] [--by <who takes it>] [--with <step>]   With --by on every step of a flow the app draws who does what in lanes: choose it when more than one actor is involved and the order matters. Who takes it: You, an agent by its product name, Tasktap or an outside service; --with names a step of another lane it happens together with.
   tasktap project state <name> --at <part> --says <sentence> [--in <group>]
   tasktap project component <name> --at <part> [--says <sentence>] [--in <group>]
-  tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]
+  tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]   Writing a proof runs nothing.
+  tasktap project prove <proof>   Runs the proof's command, as its entry holds it, in a terminal beside the plan, from a Tasktap terminal only; its outcome shows on its board and in read --at <proof>.
   tasktap project group <name> --at <part>
   tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
   tasktap project change <element> --says <sentence> [--said \"<the person's words>\" | --because <proof, record or path:line>]
@@ -120,6 +121,8 @@ pub enum Command {
         says: String,
         group: Option<String>,
     },
+    /// “Proofs”: runs a proof.
+    Prove(String),
     Assume {
         at: String,
         text: String,
@@ -404,6 +407,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
             name: (*name).into(),
             at: needed(&mut flags, "--at", "A group")?,
         },
+        ["prove", proof] => Command::Prove((*proof).into()),
         ["record"] => Command::Record(false),
         ["record", "decisions"] => Command::Record(true),
         ["where"] => Command::Where,
@@ -834,6 +838,7 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
         Command::Join { from, to, .. } => (Drawing, vec![from.clone(), to.clone()]),
         Command::Choice { at, .. } => (Drawing, vec![at.clone()]),
         Command::Option { of, .. } => (Drawing, vec![of.clone()]),
+        Command::Prove(at) => (Testing, vec![at.clone()]),
         Command::Part { name, .. } => (Drawing, vec![name.clone()]),
         Command::Purpose(_) | Command::Vision { .. } => (Writing, vec!["purpose".into()]),
         Command::Challenge(proto::ChallengeReport::Raise { at, .. }) => (Testing, vec![at.clone()]),
@@ -883,6 +888,13 @@ fn perform(
     }
     let in_terminal =
         std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
+    // “Proofs”: Tasktap starts a proof beside the plan and records its outcome; outside its terminals nothing can.
+    if !in_terminal && matches!(command, Command::Prove(_)) {
+        return Err(Fail(
+            USAGE,
+            "A proof runs from a Tasktap terminal, where Tasktap starts it beside the plan and records its outcome.".into(),
+        ));
+    }
     // Outside a Tasktap terminal no run is waiting for a return: the named
     // agent raises its point straight into the plan.
     if !in_terminal
@@ -1253,6 +1265,9 @@ fn perform(
                     for line in plan.entry_details(entry) {
                         println!("{line}");
                     }
+                    for line in plan.proof_words(entry) {
+                        println!("{line}");
+                    }
                     for pic in &entry.pictures {
                         println!("{} ({})", pic.sentence, pic.file);
                     }
@@ -1276,6 +1291,16 @@ fn perform(
                 }
             } else {
                 print!("{}\n{}", plan.markdown(), plan::stages::words(&facts, None));
+                // “Proofs”: how each proof's last run went.
+                for e in elements.iter().filter(|e| plan.last_run(&e.key).is_some()) {
+                    for line in plan
+                        .proof_words(e)
+                        .into_iter()
+                        .filter(|l| !l.starts_with("Run by"))
+                    {
+                        println!("{} ({}): {line}", e.name, e.key);
+                    }
+                }
                 let points = plan.challenge_words(None);
                 if !points.is_empty() {
                     println!("{points}");
@@ -1387,6 +1412,36 @@ fn perform(
                 if title { "a title" } else { "a badge" }
             );
         }
+        Command::Prove(at) => {
+            let proof = resolve(&at)?;
+            if !matches!(proof.body, ElementBody::Proof { .. }) {
+                return Err(Fail(FAILED, format!("{at} is not a proof.")));
+            }
+            let Some(c) = &mut client else {
+                return Err(Fail(USAGE, "A proof runs from a Tasktap terminal.".into()));
+            };
+            let terminal = proto::TerminalId::mint();
+            let runs = rpc::<call::PlanProve>(
+                c,
+                &proto::ProveProof {
+                    project_id: None,
+                    proof: proof.key.clone(),
+                    terminal,
+                    seen: None,
+                },
+            )?;
+            if runs == terminal {
+                println!(
+                    "{} runs in a terminal of its own beside the plan. Its outcome shows on its board and in tasktap project read --at {} once it ends.",
+                    proof.name, proof.key
+                );
+            } else {
+                println!(
+                    "{} runs already. Its outcome shows on its board and in tasktap project read --at {} once that run ends.",
+                    proof.name, proof.key
+                );
+            }
+        }
         Command::Proof {
             name,
             at,
@@ -1404,6 +1459,7 @@ fn perform(
                 body: ElementBody::Proof {
                     part: part.clone(),
                     run: plan::nonblank("command", &run).map_err(failure)?.into(),
+                    run_by: None,
                 },
                 pictures: vec![],
             };

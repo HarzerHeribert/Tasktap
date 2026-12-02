@@ -210,6 +210,7 @@ mod tests {
     fn moving_or_removing_a_nested_entry_dates_its_parts() {
         let item = |key: &str, body| PlanItem {
             agreement: Agreement::Agreed,
+            last_run: None,
             element: PlanElement {
                 author: None,
                 key: key.into(),

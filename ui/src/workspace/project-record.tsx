@@ -3,7 +3,7 @@
 // kept the previous blocks offers Take back while the pointer or the keyboard is on it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlanPage, ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
-import { agentName, call, redraw } from '../page.ts';
+import { agentName, call, records, redraw } from '../page.ts';
 import { DeliveryRings } from './delivery.tsx';
 import { spell } from '../keys.ts';
 import { planFor, takeBack } from './plan-reader.ts';
@@ -16,9 +16,32 @@ import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import { canvasName } from './part-canvas.ts';
 import { Fold } from './fold.tsx';
 import { carriedEntry } from './board-selection.ts';
+import { outcomeWords } from './proof-run.ts';
+import { focusSession, planWindow } from './model.ts';
 import './project-record.css';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const seconds = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+/** “Proofs”: a run's facts, opened under its line: the command that ran, how it ended, when, who asked, and its terminal. */
+function ProofFacts({ line, visit }: { line: ProjectRecord; visit: (line: ProjectRecord) => void }) {
+  const run = line.proof!;
+  const terminal = records.terminals.get(run.terminal);
+  const showTerminal = () => {
+    if (planWindow) void call('host.show', { surface: 'workspace', at: run.terminal }).catch(() => {});
+    else focusSession(run.terminal);
+  };
+  const took = run.ended != null ? Math.max(0, Math.round((run.ended - run.started) / 1000)) : undefined;
+  return <dl class="record-facts">
+    <dt>Command</dt><dd><code>{run.command}</code></dd>
+    <dt>Outcome</dt><dd data-state={run.outcome}>{outcomeWords(run)}</dd>
+    <dt>Started</dt><dd><time dateTime={new Date(run.started).toISOString()}>{seconds.format(run.started)}</time></dd>
+    {run.ended != null && <><dt>Ended</dt><dd><time dateTime={new Date(run.ended).toISOString()}>{seconds.format(run.ended)}</time></dd></>}
+    {took != null && <><dt>Took</dt><dd>{took < 60 ? took + ' s' : Math.round(took / 60) + ' min'}</dd></>}
+    <dt>Asked by</dt><dd>{speaker(line.who)}</dd>
+    <dt>Terminal</dt><dd>{terminal ? <button type="button" class="btn" onClick={showTerminal}>Show the terminal</button> : 'Closed'}</dd>
+    <dd class="record-facts-keys"><button type="button" class="btn" onClick={() => visit(line)}>Show on board</button></dd>
+  </dl>;
+}
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Tasktap', external: 'External agent' };
 // “Readable at every zoom”: a board inside a part that the service names by its key (a picture's file, a flow's or a
@@ -26,7 +49,7 @@ const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 
 const actionText = (line: ProjectRecord, page?: PlanPage | null) => {
   const board = line.thing === line.place && page ? canvasName(page, line.place)?.name : undefined;
   if (board) return line.action + ' “' + board + '”';
-  return ['Decision','Run','Package','Question','Note'].includes(line.tool) ? line.action + ' “' + line.thing + '”' : line.action + ' ' + line.thing;
+  return ['Decision','Run','Package','Question','Note','Proof'].includes(line.tool) ? line.action + ' “' + line.thing + '”' : line.action + ' ' + line.thing;
 };
 const otherTools: Record<string, ToolName | 'board'> = { vision:'board', part:'select', board:'board', question:'note', drawing:'pen', run:'package' };
 function RecordTool({ name }: { name: string }) {
@@ -95,6 +118,8 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   const [refusal, refuse] = useState<{ line: string; words: string }>();
   // Runs the person opened, runs that show every line, and the line the Rules view pointed at.
   const [opened, open] = useState<Set<string>>(() => new Set());
+  // Proof runs whose facts stand open.
+  const [facts, showFacts] = useState<Set<string>>(() => new Set());
   const [whole, showWhole] = useState<Set<string>>(() => new Set());
   const [point, setPoint] = useState(() => { const id = points.get(project); points.delete(project); return id; });
   // “Many views”: without a pointed line, the Record opens on the newest line that wrote the entry selected in another
@@ -179,13 +204,15 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   // while the line is new to this device.
   const row = (line: ProjectRecord, inRun = false) => {
     const who = speaker(line.who);
-    const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
+    const run = line.proof;
+    const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : run ? outcomeWords(run) : line.tool;
     const words = who + ' ' + actionText(line, planFor(project).page) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
     const author = line.who === 'helper' ? {kind:'helper' as const} : line.who === 'you' ? {kind:'person' as const}
       : line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
     const undoable = !!line.blocks?.length;
     return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined}>
-      <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
+      <button type="button" class="record-row" onClick={() => run ? toggle(facts, line.id, showFacts) : visit(line)} title={words} aria-label={words}
+        aria-expanded={run ? facts.has(line.id) : undefined} data-proof={run?.outcome}
         aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
         onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
         <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span>{!inRun && <span>{who}</span>}</span>
@@ -200,6 +227,8 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
         <span>{lineOutcome(line).label}</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
       </button>}
       {refusal?.line === line.id && <Failed>{refusal.words}</Failed>}
+      {run && <Fold open={facts.has(line.id)}>{fold => <div {...fold} class={fold.class + ' record-proof'}><div class="fold-lines">
+        <ProofFacts line={line} visit={visit}/></div></div>}</Fold>}
     </div>;
   };
   const group = (run: Run) => {
@@ -220,7 +249,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       </div>
       <Fold open={shown}>{fold => <div {...fold} class={fold.class + ' record-run-lines'} role="group" aria-label={words}><div class="fold-lines">
         {lines.map(l => row(l, true))}
-        {!every && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
+        {!every && run.lines.length > FIRST && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
           <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
       </div></div>}</Fold>
     </div>;

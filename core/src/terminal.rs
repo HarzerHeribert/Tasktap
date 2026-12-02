@@ -18,6 +18,7 @@ mod ring;
 
 use crate::calls::Cx;
 use crate::effects::{self, stored};
+use crate::plan::prove::Ended;
 use crate::serve::{self, Core};
 use crate::state::{self, Error as Refused};
 use crate::store::AttemptKind;
@@ -121,6 +122,8 @@ struct Live {
     /// An agent's terminal: its token, which the shell that follows the
     /// agent's end gets ([`shell_after`]).
     shell_after: Option<Secret>,
+    /// “Proofs”: the proof its direct child runs, until that child ends.
+    proof: Option<crate::plan::prove::Running>,
 }
 
 /// “A run and its pane”. A bounded fresh-eyes reader uses the same PTY and
@@ -449,11 +452,37 @@ pub fn spawn_with(
         closed: false,
         watch: None,
         shell_after: (t.kind == TerminalKind::Agent).then(|| token.clone()),
+        proof: None,
     };
     terminals.live.insert(t.id, live);
     tokio::task::spawn_local(run(core.me.clone(), t.id, reports));
     core.events.notify_one();
     Ok(())
+}
+
+/// “Proofs”: starts the terminal `t`, a row its caller stored with `token`, whose direct child runs a proof; once
+/// that child ends, its end is the run's outcome and the pane goes on as the person's shell, as an agent's does. A
+/// terminal that cannot be opened is the run's end too: it failed to start.
+pub(crate) fn start_proof(
+    core: &mut Core,
+    t: &Terminal,
+    token: Secret,
+    proof: crate::plan::prove::Running,
+) -> Result<(), String> {
+    if let Err(e) = spawn(core, t, &token) {
+        crate::plan::prove::ended(core, proof, Ended::NotStarted);
+        return Err(e.to_string());
+    }
+    let live = core.terminals.live.get_mut(&t.id).expect("started above");
+    (live.shell_after, live.proof) = (Some(token), Some(proof));
+    Ok(())
+}
+
+/// “Proofs”: the terminal running a project's proof now, if one does: a proof runs once at a time.
+pub(crate) fn proving(core: &Core, project: ProjectId, key: &str) -> Option<TerminalId> {
+    let mut live = core.terminals.live.iter();
+    live.find(|(_, l)| l.project == Some(project) && l.proof.as_ref().is_some_and(|p| p.key == key))
+        .map(|(id, _)| *id)
 }
 
 impl Terminals {
@@ -602,16 +631,29 @@ async fn run(core: Weak<RefCell<Core>>, id: TerminalId, mut reports: mpsc::Recei
             Some(Report::Failed(why)) => {
                 let says = format!("tasktap: cannot start this terminal: {why}\r\n");
                 live.term.borrow_mut().push(says.as_bytes());
+                if let Some(proof) = live.proof.take() {
+                    crate::plan::prove::ended(&mut core, proof, Ended::NotStarted);
+                }
                 None
             }
             Some(Report::Exited(code)) => {
                 live.exited = Some(code);
                 live.process.exited();
                 let closed = live.closed;
+                let proof = live.proof.take().map(|p| (p, live.stopping));
                 // The direct child is the session's agent, or the shell an
                 // adopted agent ran in: the session ends with it, not with
                 // what it left holding the terminal.
                 left(&mut core, id, code);
+                // A proof's outcome is its child's end, not what it left holding the terminal.
+                if let Some((proof, stopped)) = proof {
+                    let how = if stopped {
+                        Ended::Stopped
+                    } else {
+                        Ended::Exited(code)
+                    };
+                    crate::plan::prove::ended(&mut core, proof, how);
+                }
                 if !closed {
                     linger = Some(Box::pin(tokio::time::sleep(LINGER)));
                     continue;
@@ -648,6 +690,15 @@ fn end(core: &mut Core, id: TerminalId, exit: Option<u32>) {
     let Some(mut live) = core.terminals.live.remove(&id) else {
         return;
     };
+    // A proof whose child's end never came ends with its terminal.
+    if let Some(proof) = live.proof.take() {
+        let how = if live.stopping {
+            Ended::Stopped
+        } else {
+            Ended::Exited(exit)
+        };
+        crate::plan::prove::ended(core, proof, how);
+    }
     live.stop();
     let mut term = live.term.borrow_mut();
     term.ended(exit);

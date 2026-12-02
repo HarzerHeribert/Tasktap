@@ -628,6 +628,15 @@ impl Doc {
     }
 }
 
+/// A writer as a plan file names it (`By:`, `Run by:`).
+fn author_word(author: &PlanAuthor) -> &str {
+    match author {
+        PlanAuthor::Person => "person",
+        PlanAuthor::Helper => "helper",
+        PlanAuthor::Agent { agent } => agent,
+    }
+}
+
 fn parse_author(name: &str) -> PlanAuthor {
     match name {
         "person" => PlanAuthor::Person,
@@ -747,6 +756,7 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
         _ if file.starts_with("proofs/") => ElementBody::Proof {
             part: scoped(),
             run: field("Run").ok_or_else(|| read_err(format!("the proof {name} needs Run")))?,
+            run_by: field("Run by").as_deref().map(parse_author),
         },
         _ if file.starts_with("groups/") => ElementBody::Group { part: scoped() },
         _ if file.starts_with("choices/") => ElementBody::Choice {
@@ -941,14 +951,7 @@ pub(super) fn render(e: &PlanElement) -> String {
     }
     let mut meta = |k: &str, v: &str| writeln!(out, "{k}: {v}").unwrap();
     if let Some(author) = &e.author {
-        meta(
-            "By",
-            match author {
-                PlanAuthor::Person => "person",
-                PlanAuthor::Helper => "helper",
-                PlanAuthor::Agent { agent } => agent,
-            },
-        );
+        meta("By", author_word(author));
     }
     match &e.body {
         Look { at, tokens } => {
@@ -1029,7 +1032,12 @@ pub(super) fn render(e: &PlanElement) -> String {
                 meta(words, &format!("{} | {}", tie.to, tie.says));
             }
         }
-        Proof { run, .. } => meta("Run", run),
+        Proof { run, run_by, .. } => {
+            meta("Run", run);
+            if let Some(by) = run_by {
+                meta("Run by", author_word(by));
+            }
+        }
         Package {
             part,
             package,

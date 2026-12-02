@@ -1031,7 +1031,12 @@ group?: string,
 /**
  * What this component talks to: other components of its part.
  */
-ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "choice", part: string, options?: Array<ChoiceOption>, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null,
+ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string,
+/**
+ * “Proofs”: who wrote the command (`Run by:` in its file). The service sets it on every write: the writer
+ * when the command changed, the earlier one when it did not.
+ */
+run_by?: PlanAuthor, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "choice", part: string, options?: Array<ChoiceOption>, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null,
 /**
  * “Same page”: what the rule stands on. An agent's rule needs one; the person's own needs none. A rule
  * an agent wrote without one binds no one until someone grounds it or takes it back.
@@ -2011,7 +2016,11 @@ export type PlanHook = { "kind": "start" } | { "kind": "prompt" } | { "kind": "c
 
 export type PlanHookAnswer = { context: string | null, refuse: string | null, };
 
-export type PlanItem = { element: PlanElement, agreement: Agreement, };
+export type PlanItem = { element: PlanElement, agreement: Agreement,
+/**
+ * “Proofs”: a proof's newest run, as its record line holds it: who asked, when, and the run's facts.
+ */
+last_run?: ProjectRecord, };
 
 /**
  * “The helper”: five separate calls keep each job's input and answer small.
@@ -2174,13 +2183,69 @@ blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string
  * “Same page”: the session that wrote from a Tasktap terminal, and that terminal. Absent for the person,
  * the helper, an outside agent and lines written before this field.
  */
-session?: SessionId, terminal?: TerminalId, };
+session?: SessionId, terminal?: TerminalId,
+/**
+ * “Proofs”: on a proof's run line, the run.
+ */
+proof?: ProofRun, };
 
 export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProjectStage = "vision" | "plan" | "build";
 
 export type ProjectView = { stage: string, part: string | null, entries: Array<string>, };
+
+/**
+ * How a proof's run stands: it runs; it ended with exit status 0, with another status (or could not start), by
+ * a signal; or it was interrupted, because its terminal was closed or the service ended while it ran.
+ */
+export type ProofOutcome = "running" | "passed" | "failed" | "signalled" | "interrupted";
+
+/**
+ * One run of a proof, on the record line it writes: tool `Proof`, place the proof's key, action `started` while it
+ * runs and `ran` once it ended.
+ */
+export type ProofRun = { outcome: ProofOutcome,
+/**
+ * The command that ran: the proof's `Run:` as its entry held it at the press. A proof whose command differs
+ * now has not run since its command changed.
+ */
+command: string,
+/**
+ * The terminal it ran in.
+ */
+terminal: TerminalId, started: Time,
+/**
+ * Absent while it runs.
+ */
+ended?: Time,
+/**
+ * A failed run's exit status; absent when the command could not start.
+ */
+exit?: number, };
+
+/**
+ * `plan.prove`: runs a proof's command, as its entry holds it now, in a terminal of its own. The command is read
+ * from the entry, never from the caller.
+ */
+export type ProveProof = {
+/**
+ * A session may omit its own project. A device names the open project.
+ */
+project_id?: ProjectId | null,
+/**
+ * The proof's key.
+ */
+proof: string,
+/**
+ * The terminal the run gets, minted by the caller: the same id again is the same press.
+ */
+terminal: TerminalId,
+/**
+ * The command the caller showed the person before the press. When the entry holds another one now, nothing
+ * runs and the call is `conflict`.
+ */
+seen?: string | null, };
 
 /**
  * `put`: writes plain data. Fields the state machine owns cannot be named
@@ -3271,6 +3336,7 @@ export type Calls = {
   "registry.write_review": { args: ReconcileCode; result: Revision | null; access: "device" };
   "challenge.change": { args: ChangeChallenge; result: Empty; access: "either" };
   "package.launch": { args: LaunchPackage; result: ThoughtId; access: "either" };
+  "plan.prove": { args: ProveProof; result: TerminalId; access: "either" };
   "package.revert_turn": { args: RevertTurn; result: null; access: "either" };
   "agents.usage": { args: Empty; result: Array<PlanUsage>; access: "device" };
   "usage.read": { args: ReadUsage; result: UsageView; access: "device" };

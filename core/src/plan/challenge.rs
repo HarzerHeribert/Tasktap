@@ -1425,6 +1425,7 @@ mod tests {
 fn a_challenge_change_counts_the_open_points_on_its_part() {
     let part = PlanItem {
         agreement: Agreement::Unagreed,
+        last_run: None,
         element: PlanElement {
             author: None,
             key: "part/clock".into(),

@@ -713,6 +713,16 @@
 .canvas-proof-sentence { margin: 0; font: var(--f-text); color: var(--fg); }
 .canvas-proof-run { display: flex; align-items: center; gap: var(--sp3); padding: var(--sp2) 0; border-block: 1px solid var(--line2); }
 .board-plane .canvas-proof-run code { flex: 1; min-width: 0; font: var(--f-code); color: var(--fg); overflow-wrap: anywhere; }
+/* “Proofs”: the mark of the agent that wrote the command, and of the agent that asked for the last run, each in one
+   column before the words; the command the key runs is marked while the pointer or the keyboard is on the key; the last
+   run is a still word in its tint with its time, on a row that stands before the first run too, so nothing moves. */
+.canvas-proof-run > .mark-column, .canvas-proof-fact > .mark-column { flex: none; width: 16px; }
+.board-plane .canvas-proof-run code[data-runs] { text-decoration: underline 1px var(--draw-active); text-underline-offset: 3px; }
+.canvas-proof-fact { margin: 0; display: flex; align-items: center; gap: var(--sp3); height: 20px; font: var(--f-small); color: var(--fg); white-space: nowrap; }
+.canvas-proof-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.canvas-proof-word[data-state=passed] { color: var(--patina); }
+.canvas-proof-word[data-state=failed] { color: var(--fail); }
+.canvas-proof-word time { color: var(--fg2); font-variant-numeric: tabular-nums; }
 .canvas-board-frame[data-kind=text] { width: 300px; max-height: 200px; padding-bottom: var(--sp2); display: grid; gap: var(--sp1); align-content: start; overflow: hidden; }
 .canvas-text-file { font: var(--f-code); color: var(--fg2); }
 .canvas-text-words { margin: 0; font: var(--f-small); color: var(--fg); white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
@@ -730,7 +740,7 @@
     transition: opacity var(--t-switch) var(--ease); }
 }
 .project-board[data-detail=middle] .canvas-board :is(.canvas-badges, .canvas-new),
-.project-board[data-detail=middle] .canvas-board :is(.canvas-diagram :is(.diagram-text, .diagram-note, .diagram-word, .diagram-group-name, .diagram-tick), .canvas-proof-sentence, .canvas-proof-run > *, .canvas-board-frame[data-kind=text] > *, .board-dock .dock-row > *),
+.project-board[data-detail=middle] .canvas-board :is(.canvas-diagram :is(.diagram-text, .diagram-note, .diagram-word, .diagram-group-name, .diagram-tick), .canvas-proof-sentence, .canvas-proof-run > *, .canvas-proof-fact > *, .canvas-board-frame[data-kind=text] > *, .board-dock .dock-row > *),
 .project-board[data-detail=middle] .canvas-title .board-card > :not(.canvas-title-held),
 .board-worktable[data-scope] > .project-board:is([data-detail=middle], [data-detail=far]) .board-wires [data-caption],
 .project-board[data-detail=far] .board-plane > :is(.canvas-board, .canvas-title, .canvas-group-label),

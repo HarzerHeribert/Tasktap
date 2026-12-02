@@ -12,6 +12,10 @@ import { arriving } from './arrivals.ts';
 import { entryOf } from './board-pin.tsx';
 import { FacePicture } from './picture.tsx';
 import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
+import { proofFact } from './proof-run.ts';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
+import { Glyph } from '../ui.tsx';
+import { agentName } from '../page.ts';
 
 const KIND_NAME: Record<EntryKind, string> = { decision: 'Rule', point: 'Point', assumption: 'Assumption' };
 const POINT_NAME = { gap: 'Gap', contradiction: 'Contradiction', assumption: 'Assumption', unclear: 'Unclear' } as const;
@@ -143,7 +147,7 @@ export function GroupBlock({ name, count, box, room }: { name?: string; count?: 
 /** What a board holds. `played`: a flow being played or played to its end; `movable`: a diagram's nodes can be dragged and
  *  chosen; `chosen`: the node a pointer from elsewhere brought. */
 export function BoardFace({ page, project, board, item, played, chosen, movable = false, run }: {
-  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; played?: Played; chosen?: string; movable?: boolean; run?: (command: string, name: string) => void;
+  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; played?: Played; chosen?: string; movable?: boolean; run?: (proof: string, command: string) => void;
   /** A List row's thumbnail. */
   thumb?: boolean;
 }) {
@@ -164,18 +168,8 @@ export function BoardFace({ page, project, board, item, played, chosen, movable 
         </div>
       );
     case 'proof': {
-      const e = page.items.find((i) => i.element.key === board.key)?.element;
-      const command = e?.body.kind === 'proof' ? e.body.run : '';
-      return (
-        <div class="canvas-board-frame" data-kind="proof">
-          {e?.text && <p class="canvas-proof-sentence">{e.text}</p>}
-          <div class="canvas-proof-run">
-            <code>{command}</code>
-            {run && command && <button type="button" class="canvas-key" title={'Runs ' + command + ' in a new terminal beside the plan'}
-              onClick={(ev) => { ev.stopPropagation(); run(command, board.name); }}>Run in a terminal</button>}
-          </div>
-        </div>
-      );
+      const proof = page.items.find((i) => i.element.key === board.key);
+      return <ProofFace proof={proof} run={run} />;
     }
     case 'text': {
       const entry = item && entryOf(item);
@@ -188,6 +182,55 @@ export function BoardFace({ page, project, board, item, played, chosen, movable 
       );
     }
   }
+}
+
+/** “Proofs”: a proof's board. Its sentence; its command, with the mark of the agent that wrote it, and the key that runs
+ *  it in a terminal beside the plan (while the pointer or the keyboard is on the key, the command it runs is marked);
+ *  under them the fact of its last run, a still word with its time and the mark of the agent that asked for it. The
+ *  fact's row stands whether or not the proof has run, so that nothing moves when a run starts or its outcome arrives;
+ *  the outcome arrives as one of the round's arrivals and then is still. */
+function ProofFace({ proof, run }: { proof?: PlanPage['items'][number]; run?: (proof: string, command: string) => void }) {
+  const e = proof?.element;
+  const command = e?.body.kind === 'proof' ? e.body.run : '';
+  const by = e?.body.kind === 'proof' ? e.body.run_by ?? e.author : undefined;
+  const last = proof?.last_run;
+  const fact = proofFact(last, command);
+  const asked = last?.who && last.who !== 'you' && last.who !== 'outside' ? last.who : undefined;
+  const word = useRef<HTMLSpanElement>(null), shown = useRef<string | undefined>(undefined);
+  // The outcome's arrival: a new run's line (running, then its end) arrives where the last one stood, and then is still.
+  useLayoutEffect(() => {
+    const id = last?.id ?? '', was = shown.current;
+    shown.current = id;
+    const el = word.current;
+    if (was === undefined || was === id || !el) return;
+    if (motionAllowed()) el.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: duration('--t-row'), easing: token('--ease') });
+    else {
+      el.setAttribute('data-arrived', '');
+      window.setTimeout(() => el.removeAttribute('data-arrived'), duration('--draw-still'));
+    }
+  }, [last?.id]);
+  // While the pointer or the keyboard is on the key, the command it runs is marked.
+  const [runs, foretold] = useState(false);
+  const writer = by?.kind === 'agent' && knownWriter(by) ? by : undefined;
+  return (
+    <div class="canvas-board-frame" data-kind="proof" data-run={fact?.state}>
+      {e?.text && <p class="canvas-proof-sentence">{e.text}</p>}
+      <div class="canvas-proof-run">
+        <span class="mark-column">{writer && <span class="author-mark" role="img" title={'Command written by ' + authorName(writer)} aria-label={'Command written by ' + authorName(writer)}>
+          <Glyph agent={writer.agent} size={14} /></span>}</span>
+        <code data-runs={runs || undefined}>{command}</code>
+        {run && e && command && <button type="button" class="canvas-key"
+          title={fact?.state === 'running' ? 'Shows the terminal ' + command + ' runs in' : 'Runs ' + command + ' in a new terminal beside the plan'}
+          onPointerEnter={() => foretold(true)} onPointerLeave={() => foretold(false)} onFocus={() => foretold(true)} onBlur={() => foretold(false)}
+          onClick={(ev) => { ev.stopPropagation(); run(e.key, command); }}>Run in a terminal</button>}
+      </div>
+      <p class="canvas-proof-fact" aria-live="polite">
+        <span class="mark-column">{asked && <span class="author-mark" role="img" title={'Run by ' + agentName(asked)} aria-label={'Run by ' + agentName(asked)}>
+          <Glyph agent={asked} size={14} /></span>}</span>
+        {fact && <span ref={word} key={last?.id} class="canvas-proof-word" data-state={fact.state}>{fact.words}{fact.time && <time>{' ' + fact.time}</time>}</span>}
+      </p>
+    </div>
+  );
 }
 
 /** A group's label: its name, its count and, for a group that holds a flow, the Play key that lights each step in

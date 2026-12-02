@@ -157,6 +157,7 @@ pub fn calls(seen: &mut Vec<Name>) {
             pictures: vec![],
         },
         agreement: Agreement::Unagreed,
+        last_run: None,
     };
     let mut items = vec![item(
         "purpose",
@@ -211,6 +212,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         PlanItem {
             element: step.clone(),
             agreement: Agreement::Changed,
+            last_run: None,
         },
         item(
             "look/theme",
@@ -241,6 +243,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         PlanItem {
             element: package,
             agreement: Agreement::Unagreed,
+            last_run: None,
         },
     ]);
     let board = items
@@ -317,6 +320,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                 replaces: Some("Pause the timer".into()),
                 session: None,
                 terminal: None,
+                proof: None,
             }],
             next: None,
         },
@@ -893,6 +897,16 @@ pub fn calls(seen: &mut Vec<Name>) {
             attempt: id(3),
         },
         id(4),
+        seen,
+    );
+    example::<call::PlanProve>(
+        ProveProof {
+            project_id: None,
+            proof: "proofs/timer/digits".into(),
+            terminal: id(6),
+            seen: Some("npm test -- timer-digits".into()),
+        },
+        id(6),
         seen,
     );
     example::<call::PackageRevertTurn>(

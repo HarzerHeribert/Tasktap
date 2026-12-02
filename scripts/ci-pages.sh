@@ -40,6 +40,7 @@ lane() {
       # Against a real service, in both engines: with the other real-core page checks, on a Mac.
       both same-page-check
       both arrivals-check
+      both proof-check
       ;;
     workspace)
       check z-shell-check

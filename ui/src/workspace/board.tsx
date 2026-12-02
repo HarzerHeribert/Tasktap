@@ -547,12 +547,12 @@ export function ProjectBoard(props: Props) {
     return room;
   };
   // The rows docked under each part's card: notes, then pictures and files, then pins of a newer kind, each kind in the
-  // part view's reading order. Up to three show, as many as there is room for under the card, and the rest fold into
+  // plan's reading order. Up to three show, as many as there is room for under the card, and the rest fold into
   // one counted row. A selected row always shows.
   const rowsOf = new Map<string, BoardItem[]>();
   for (const i of boardItems) if (dockedNow(i)) rowsOf.set(i.part!, [...(rowsOf.get(i.part!) ?? []), i]);
   const docksOf = new Map([...rowsOf].map(([part, rows]) => {
-    const all = entryKinds.flatMap((kind) => readingOrder(project, part, kind, rows.filter((i) => i.pin!.body.kind === kind)));
+    const all = entryKinds.flatMap((kind) => readingOrder(page, rows.filter((i) => i.pin!.body.kind === kind)));
     const room = roomUnder(byKey.get(part)!), counted = 37;
     // Until a row is measured, its height is told from what it holds: a picture, or a sentence on one or two lines.
     const guess = (i: BoardItem) => (entryOf(i)?.picture ? 141 : (entryOf(i)?.sentence.length ?? 0) > 26 ? 55 : counted);

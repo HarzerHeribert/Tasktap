@@ -199,6 +199,7 @@ mod tests {
                 says: says.into(),
                 agent: None,
                 body,
+                follows: None,
             }),
         }
     }

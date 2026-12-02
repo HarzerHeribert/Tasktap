@@ -1394,13 +1394,23 @@ fn perform(
                             }
                             if name.starts_with("package/") {
                                 let mut element = resolve(&name)?.clone();
-                                let ElementBody::Package { package: old, .. } = &element.body
+                                let ElementBody::Package {
+                                    package: old,
+                                    follows,
+                                    ..
+                                } = &element.body
                                 else {
                                     return Err(Fail(FAILED, format!("{name} is not a package.")));
                                 };
                                 package.state = old.state;
                                 package.kept_with_picture = old.kept_with_picture;
-                                element.body = ElementBody::Package { part: at, package };
+                                // Where the person put it among its part's packages stays.
+                                let follows = follows.clone();
+                                element.body = ElementBody::Package {
+                                    part: at,
+                                    package: Box::new(package),
+                                    follows,
+                                };
                                 element.text = says;
                                 return write(
                                     &mut client,
@@ -1410,7 +1420,14 @@ fn perform(
                                     },
                                 );
                             }
-                            ("package".into(), ElementBody::Package { part: at, package })
+                            (
+                                "package".into(),
+                                ElementBody::Package {
+                                    part: at,
+                                    package: Box::new(package),
+                                    follows: None,
+                                },
+                            )
                         }
                     };
                     (name, Some(says), body, None, prefix)

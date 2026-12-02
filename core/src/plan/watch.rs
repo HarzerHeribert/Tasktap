@@ -830,6 +830,7 @@ fn page(
         puts: vec![],
         working: BTreeMap::new(),
         canvases: vec![],
+        document: vec![],
         next: None,
     };
     let mut bytes = 256;
@@ -925,7 +926,12 @@ fn page(
             .map(|seen| puts(plan, seen, &live.sessions))
             .unwrap_or_default();
         let canvases = plan.canvases();
-        let size = json_len(&puts) + json_len(&live.working) + json_len(&canvases) + 48;
+        let document = plan.as_document(&canvases);
+        let size = json_len(&puts)
+            + json_len(&live.working)
+            + json_len(&canvases)
+            + json_len(&document)
+            + 64;
         if bytes + size > MAX_FRAME {
             if index < total {
                 page.next = Some(format!("{}/{}", plan.rev.get(), total));
@@ -936,6 +942,7 @@ fn page(
         page.puts = puts;
         page.working = live.working.clone();
         page.canvases = canvases;
+        page.document = document;
     }
     Ok(page)
 }

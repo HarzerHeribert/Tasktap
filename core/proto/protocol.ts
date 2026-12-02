@@ -370,7 +370,13 @@ author?: PlanAuthor,
  * “Hands on the board”. The credited agent supplied the content and the
  * person placed this copy. Only fresh agent actions light the tool tray.
  */
-placed_by_person?: boolean, says: string, agent: string | null, body: PinBody, };
+placed_by_person?: boolean, says: string, agent: string | null, body: PinBody,
+/**
+ * “Document”: the entry this pin reads after among its part's pins: another pin of the part, or the part
+ * itself for the top. Kept where the person put a note in the part view; without it the pin reads where its
+ * first write puts it.
+ */
+follows?: string, };
 
 export type BoardRevision = { rev: Rev, action_id: BoardId | null, };
 
@@ -852,6 +858,43 @@ size: number,
  */
 cut: boolean, };
 
+/**
+ * “Document”: one paragraph of the document: an existing entry by its key, and where it stands.
+ */
+export type DocumentEntry = {
+/**
+ * An element's key, a pin's key, `picture/<file>` for a picture shown on a part's canvas, or
+ * `challenge/<point>` for an open point.
+ */
+key: string, section: DocumentSection,
+/**
+ * What it looks like: the group the entry stands in on its part's canvas.
+ */
+group?: string,
+/**
+ * What it looks like: the canvas board the entry is drawn on (`PartCanvas.boards`); a proof, a picture and a
+ * pin standing as a board are their own board.
+ */
+board?: string, };
+
+/**
+ * “Document”: the whole project, then each part in the order the plan lists them, with its entries in reading
+ * order.
+ */
+export type DocumentPart = {
+/**
+ * The part's key. Absent for what belongs to the whole project, which comes first.
+ */
+part?: string, entries: Array<DocumentEntry>, };
+
+/**
+ * “Document”: the sections of a part, in reading order. `about`: the part's own sentence, or the purpose and
+ * the vision lines; `built`: its packages; `looks`: its canvas and screen drawings; `pinned`: its pins;
+ * `rules`: its decisions; `assumed`: its assumptions; `open`: its open points, then its questions;
+ * `other`: blocks of a newer plan format.
+ */
+export type DocumentSection = "about" | "built" | "looks" | "pinned" | "rules" | "assumed" | "open" | "other";
+
 export type DraftPart = { name: string, text: string, };
 
 export type DraftProject = { purpose: string, vision?: DraftVision, parts: Array<DraftPart>, };
@@ -944,7 +987,17 @@ ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | 
  * “Same page”: what the rule stands on. An agent's rule needs one; the person's own needs none. A rule
  * an agent wrote without one binds no one until someone grounds it or takes it back.
  */
-ground?: RuleGround, } | { "kind": "question", at: string, } | { "kind": "package", part: string, package: PackageFields, };
+ground?: RuleGround, } | { "kind": "question", at: string, } | { "kind": "package", part: string,
+/**
+ * Boxed: a package's fields are the largest body, and every edit carries one element.
+ */
+package: PackageFields,
+/**
+ * “Document”: the entry this package reads after among its part's packages: another package of the part,
+ * or the part itself for the top (`Follows:` in its file). Kept where the person put it in the part view;
+ * without it the package reads where its first write puts it.
+ */
+follows?: string, };
 
 /**
  * “Same page”: a tie from one entry of a part to another, kept with the entry it starts at: a transition
@@ -1936,7 +1989,12 @@ working?: { [key in string]?: Array<LiveAgent> },
  * “Same page”: per part that has any, what stands on its canvas, ready to lay out. Only the page that
  * ends a read carries it.
  */
-canvases?: Array<PartCanvas>, next: string | null, };
+canvases?: Array<PartCanvas>,
+/**
+ * “Document”: the plan in one reading order, from what belongs to the whole project to the last part. Only
+ * the page that ends a read carries it.
+ */
+document?: Array<DocumentPart>, next: string | null, };
 
 /**
  * A file path relative to the project root and the sentence in the plan.

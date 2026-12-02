@@ -277,7 +277,7 @@ fn launch(
         .find(|i| i.element.key == a.package)
         .ok_or_else(|| invalid("The package is missing from the plan."))?;
     let element = &item.element;
-    let ElementBody::Package { part, package } = &element.body else {
+    let ElementBody::Package { part, package, .. } = &element.body else {
         return Err(invalid("Build needs a package."));
     };
     if package.state != PackageState::Ready {

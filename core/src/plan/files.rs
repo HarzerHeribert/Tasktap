@@ -791,7 +791,8 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
             text = outcome;
             ElementBody::Package {
                 part: at.ok_or_else(|| read_err("a package needs a part"))?,
-                package,
+                package: Box::new(package),
+                follows: field("Follows"),
             }
         }
     };
@@ -963,8 +964,15 @@ pub(super) fn render(e: &PlanElement) -> String {
             }
         }
         Proof { run, .. } => meta("Run", run),
-        Package { part, package } => {
+        Package {
+            part,
+            package,
+            follows,
+        } => {
             meta("At", part);
+            if let Some(follows) = follows {
+                meta("Follows", follows);
+            }
             meta(
                 "State",
                 serde_json::to_value(package.state)

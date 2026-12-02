@@ -1,20 +1,16 @@
-/** Notes keep their board positions and packages have separate files. The part pane remembers
- * its reading order for these lists. Unknown keys follow in the order supplied by the core. */
-export function readingOrder<T extends {key:string}>(project: string, part: string, kind: string, entries: T[]) {
-  let saved: unknown;
-  try { saved = JSON.parse(localStorage.getItem(orderKey(project,part,kind)) ?? '[]'); } catch { /* Storage may be unavailable. */ }
-  const order: string[] = Array.isArray(saved) ? saved.filter((key): key is string => typeof key === 'string') : [];
-  const rank = new Map(order.map((key,index) => [key,index]));
-  return [...entries].sort((a,b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
-}
+import type { PlanPage } from '../../../core/proto/protocol.ts';
 
-function orderKey(project: string, part: string, kind: string) {
-  return 'tasktap.part-order.' + project + '/' + part + '/' + kind;
-}
+const ranks = new WeakMap<PlanPage, Map<string, number>>();
 
-export function rememberPosition(project: string, part: string, kind: string, key: string, after: string | null, entries: {key:string}[]) {
-  const order = readingOrder(project,part,kind,entries).map(e => e.key);
-  order.splice(after ? order.indexOf(after) + 1 : 0, 0, key);
-  // Saving the entry already succeeded even if this window cannot persist its reading preference.
-  try { localStorage.setItem(orderKey(project,part,kind),JSON.stringify(order)); } catch { /* Use file order on the next visit. */ }
+/** “Document”: entries in the plan's one reading order, as the service gives it on the page that ends a read, the
+ *  same in every window. Packages and pins read as they were added, and one the person put after another stands
+ *  there (`follows`). An entry the page does not list yet keeps the order it was given in, after the listed ones. */
+export function readingOrder<T extends { key: string }>(page: PlanPage, entries: T[]): T[] {
+  let rank = ranks.get(page);
+  if (!rank) {
+    rank = new Map((page.document ?? []).flatMap((part) => part.entries).map((entry, at) => [entry.key, at]));
+    ranks.set(page, rank);
+  }
+  const at = (key: string) => rank.get(key) ?? rank.size;
+  return [...entries].sort((a, b) => at(a.key) - at(b.key));
 }

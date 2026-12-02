@@ -28,10 +28,25 @@ async function check() {
   const tab = id => page.locator('.tab[data-id="' + id + '"]');
   const ending = id => page.locator('[data-ending="' + id + '"]');
   const state = id => core.rpc('terminal.runs', {id});
+  // Asked again until it holds. `page.waitForFunction` takes the Promise of an async predicate as true at once, so a
+  // wait for the service's word is made here.
+  const until = async (what, holds) => {
+    const end = Date.now() + 8000;
+    while (!(await holds())) {
+      if (Date.now() > end) throw new Error('No ' + what + ' within 8 s');
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+  const runs = id => page.evaluate(id => __ws.call('terminal.runs', {id}), id);
+  // The typed command itself runs: a login shell's own start runs programs of its own (/etc/zprofile's path_helper,
+  // /etc/zshrc's locale on a Mac), which the service names as running too.
   const run = async (id, command) => {
     await page.waitForFunction(id => __ws.engines.get(id)?.attached, id);
     await page.evaluate(({id,command}) => __ws.engines.get(id).type(command + '\r'), {id, command});
-    await page.waitForFunction(async id => (await __ws.call('terminal.runs', {id})).state === 'running', id);
+    await until(command + ' running', async () => {
+      const now = await runs(id);
+      return now.state === 'running' && now.what.includes(command);
+    });
   };
   const shot = async name => {
     if (film || process.env.TASKTAP_COUNTDOWN_OUT) {
@@ -63,7 +78,8 @@ async function check() {
     const sentence=second.getByRole('textbox',{name:'Start sentence 1',exact:true});
     await sentence.fill('Count each cue.');
     await sentence.press('Tab');
-    await page.waitForFunction(async () => (await __ws.call('settings.sentences',{}))[0].text === 'Count each cue.');
+    await until('the sentence written in the other window', async () =>
+      (await page.evaluate(() => __ws.call('settings.sentences',{})))[0].text === 'Count each cue.');
     assert.equal(await page.getByRole('radio').count(), 0);
     for (const window of [second,page]) {
       await window.bringToFront();
@@ -78,8 +94,8 @@ async function check() {
       const id = await launch(title);
       await page.waitForFunction(id => __ws.engines.get(id)?.attached, id);
       await page.evaluate(id => __ws.engines.get(id).type("printf '%s%s\\n' shell ready\r"), id);
-      await page.waitForFunction(async id => __ws.text().includes('shellready')
-        && (await __ws.call('terminal.runs',{id})).state === 'idle',id);
+      await until('an idle shell', async () =>
+        await page.evaluate(() => __ws.text().includes('shellready')) && (await runs(id)).state === 'idle');
       return id;
     };
     const idle = await idleShell('Shell');

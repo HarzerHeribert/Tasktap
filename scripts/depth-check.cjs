@@ -172,6 +172,43 @@ async function plane(page, far = false) {
   const layered = found.filter((f) => layers(f.shadow).filter(isShadow).length > (far ? 0 : 1));
   assert.deepEqual(layered, [], (far ? 'a shadow at the far level' : 'more than one shadow') + ' inside the plane');
 }
+/** The height of the first element `selector` finds, every frame for `ms` from before `act` runs; -1 while there is
+ *  none. */
+async function heights(page, selector, act, ms = 520) {
+  const sampled = page.evaluate(([sel, ms]) => new Promise((done) => {
+    const out = [], t0 = performance.now();
+    const tick = () => {
+      const el = document.querySelector(sel);
+      out.push(el ? Math.round(el.getBoundingClientRect().height * 10) / 10 : -1);
+      if (performance.now() - t0 < ms) requestAnimationFrame(tick);
+      else done(out);
+    };
+    requestAnimationFrame(tick);
+  }), [selector, ms]);
+  await page.waitForTimeout(40);
+  await act();
+  return sampled;
+}
+/** A fold's heights, frame by frame: opening they pass through values between nothing and what it holds and end at
+ *  rest on its height; closing they pass through values between its height and nothing and end with the fold gone;
+ *  under reduced motion the height comes, or goes, at once. */
+function folds(seen, how, what) {
+  const there = seen.filter((h) => h >= 0), last = seen.at(-1), top = Math.max(...there);
+  const between = there.filter((h) => h > 1 && h < top - 1);
+  if (how === 'opens') {
+    assert.ok(top > 8 && last === top && seen.slice(-6).every((h) => h === top), what + ' does not end at rest on its height ' + JSON.stringify(seen));
+    assert.ok(between.length >= 2 && between.some((h, i) => i && h > between[i - 1]), what + ' does not grow through its height ' + JSON.stringify(seen));
+  } else if (how === 'closes') {
+    assert.equal(last, -1, what + ' stays in the page ' + JSON.stringify(seen));
+    assert.ok(between.length >= 2 && between.some((h, i) => i && h < between[i - 1]), what + ' does not shrink through its height ' + JSON.stringify(seen));
+  } else if (how === 'at once') {
+    assert.deepEqual(there.filter((h) => h !== top), [], what + ' moves ' + JSON.stringify(seen));
+    assert.ok(top > 8, what + ' did not open ' + JSON.stringify(seen));
+  } else {
+    assert.equal(last, -1, what + ' stays in the page ' + JSON.stringify(seen));
+    assert.deepEqual(there.filter((h) => h !== top), [], what + ' moves ' + JSON.stringify(seen));
+  }
+}
 /** The motions running inside an element, by name, with their delays; and whether any still runs. */
 const motions = (l) => l.evaluate((e) => e.getAnimations({ subtree: true }).map((a) => ({ name: a.animationName, delay: a.effect.getTiming().delay, state: a.playState,
   at: a.effect.target === e ? 'self' : [...e.querySelectorAll('*')].indexOf(a.effect.target) })));
@@ -284,40 +321,55 @@ async function board(browser, url) {
   await pressable(page, old.locator('.rule-keys .btn').last(), 'key', 'a rule\'s key');
   step('a rule and an assumption with no known writer show no dot and no name; rule keys are ordinary keys, rows flat');
 
-  // The Record: an opened run's lines arrive one after another and hang under it on tree lines.
+  // The Record: an opened run grows by its own row while its lines arrive one after another and hang under it on tree
+  // lines; it closes by its row again.
   await page.locator('.path-heading .path-up').first().click();
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
   const head = page.locator('.record-run[data-run="run-1"] .record-run-head .record-row');
   await head.waitFor();
-  await head.click();
-  const lines = page.locator('.record-run[data-run="run-1"] .record-run-lines');
-  await lines.waitFor();
-  const moving = await motions(lines);
+  const runFold = '.record-run[data-run="run-1"] .record-run-lines';
+  const lines = page.locator(runFold);
+  let moving = [];
+  const opening = await heights(page, runFold, async () => {
+    await head.click();
+    await lines.waitFor();
+    moving = await motions(lines);
+  });
   const arriving = moving.filter((m) => m.name === 'line-in').map((m) => m.delay);
   assert.ok(arriving.length >= 3 && arriving.every((d, i) => !i || d > arriving[i - 1]), 'the lines arrive one after another ' + JSON.stringify(arriving));
+  folds(await opening, 'opens', 'the run');
   const tree = await lines.locator('.record-line').first().evaluate((e) => { const s = getComputedStyle(e, '::before'); return { radius: s.borderBottomLeftRadius, left: s.borderLeftWidth, bottom: s.borderBottomWidth }; });
   assert.deepEqual(tree, { radius: '6px', left: '1px', bottom: '1px' }, 'a line hangs on a rounded tree line');
-  await stillAfter(page, lines, 900, 'the opened run');
-  step('an opened run\'s lines arrive one after another on rounded tree lines, then it is still');
+  await stillAfter(page, lines, 600, 'the opened run');
+  assert.equal(await lines.getAttribute('data-moving'), null, 'the opened run is still on its way');
+  folds(await heights(page, runFold, () => head.click()), 'closes', 'the run');
+  assert.equal(await lines.count(), 0, 'the closed run stays in the page');
+  step('an opened run grows by its row, its lines arriving one after another on rounded tree lines, rests with nothing running, and closes by its row');
 
-  // Reduced motion: the same run opens at once, without a motion.
-  await head.click();
+  // Reduced motion: the same run opens and closes at once, without a motion.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await head.click();
-  await lines.waitFor();
+  folds(await heights(page, runFold, () => head.click()), 'at once', 'the run under reduced motion');
   assert.deepEqual((await motions(lines)).filter((m) => m.state === 'running'), [], 'a motion under reduced motion');
+  folds(await heights(page, runFold, () => head.click()), 'gone at once', 'the run under reduced motion');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  step('under reduced motion the run opens at once');
+  step('under reduced motion the run opens and closes at once');
 
-  // The List: an opened part's entries arrive one after another.
+  // The List: a part, the open points and an open point's detail open by their row with their lines in turn.
   await page.locator('.path-heading .path-up').first().click();
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'List' }).click();
-  await page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click();
-  const fold = page.locator('tr.outline-open .fold').first();
-  await fold.waitFor();
-  assert.ok((await motions(fold)).some((m) => m.name === 'line-in'), 'an opened part\'s entries arrive in the List');
-  await stillAfter(page, fold, 900, 'the opened part');
-  step('a part opened in the List brings its entries in turn, then is still');
+  const partFold = 'tr.outline-open:not([data-outline-content="open-points"]) .fold';
+  folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'opens', 'a part in the List');
+  const fold = page.locator(partFold).first();
+  await stillAfter(page, fold, 600, 'the opened part');
+  folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'closes', 'a part in the List');
+  const pointsFold = 'tr.outline-open[data-outline-content="open-points"] .fold';
+  folds(await heights(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click()), 'opens', 'the open points');
+  await stillAfter(page, page.locator(pointsFold), 600, 'the open points');
+  const pointFold = '.outline-point .fold';
+  folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'opens', 'an open point\'s detail');
+  await stillAfter(page, page.locator(pointFold), 600, 'an open point\'s detail');
+  folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'closes', 'an open point\'s detail');
+  step('a part, the open points and a point\'s detail open in the List by their row, rest with nothing running, and close by their row');
 
   // Far: no shadow under anything in the project board's plane.
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' }).click();

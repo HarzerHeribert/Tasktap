@@ -540,16 +540,17 @@ fn a_follow_up_about_board_entries_types_the_words_and_one_line_per_entry() {
     {
         agent
             .until("prompt:About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").");
+        // The terminal's own echo of the paste may stand between the
+        // prompts on the screen: each line is found as a prompt, in order.
         let text = agent.text();
-        let from = text
-            .find("prompt:make it ring softer")
-            .expect("the follow-up's first line");
-        let said: Vec<&str> = text[from..]
-            .split("prompt:")
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect();
-        assert_eq!(said, lines, "{text}");
+        let mut at = 0;
+        for line in lines {
+            let prompt = format!("prompt:{line}");
+            let found = text[at..].find(&prompt).unwrap_or_else(|| {
+                panic!("{line:?} was not read as a prompt in its order: {text}")
+            });
+            at += found + prompt.len();
+        }
     }
     // A Windows console hands a line reader the whole paste as one line with
     // its line breaks taken: the same words and entries in the same order.

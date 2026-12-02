@@ -37,9 +37,22 @@ async function check(browser, url, record) {
     const size = await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
     assert(Math.abs(pos.x+pos.width/2-size.w/2)<1);
     assert(Math.abs(pos.y-(16+(size.h-32-pos.height)/3))<1);
+    // The popup is gone 140 ms after it is dismissed: its leaving is read in the page, on the frame after it lets go of
+    // its dialog role, not by a second call that a busy machine may send after the popup has left.
+    await page.locator('.sheet').evaluate(el => {
+      window.__leaving = new Promise(done => {
+        const seen = new MutationObserver(() => {
+          seen.disconnect();
+          requestAnimationFrame(() => done(el.getAnimations().map(a => ({
+            frames:a.effect.getKeyframes().map(f=>f.transform),time:a.effect.getTiming().duration
+          }))));
+        });
+        seen.observe(el, { attributes:true });
+      });
+    });
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
-    assert((await sample()).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
+    assert((await page.evaluate(() => window.__leaving)).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
     await page.locator('.sheet').waitFor({state:'detached'});
     assert(await newTask.evaluate(el=>document.activeElement===el), 'Escape returns keyboard focus to New Task');
     if (record) {

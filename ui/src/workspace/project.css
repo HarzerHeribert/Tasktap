@@ -398,10 +398,13 @@
   :is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.canvas-key,.strip .put-key){
     transition:transform var(--t-switch) var(--ease)}}
 .way-back kbd{font:var(--f-small);color:var(--fg3);background:none;padding:0}
-.view-foot{position:sticky;bottom:var(--sp3);display:flex;margin-top:var(--sp3);pointer-events:none}
+/* The way back or offer under the List, the Rules, the Record and the Vision takes no room in the view's layout, as on
+   the board: its ground has no height where the view ends and keeps to the pane's foot while the view runs on below;
+   the key hangs under it. Its going --t-offer later moves no row, even in a view scrolled to its end. */
+.view-foot{position:sticky;bottom:calc(2 * var(--sp3) + var(--ctl-h));height:0;pointer-events:none}
 .view-foot:empty{display:none}
 .view-foot>*{pointer-events:auto}
-.view-foot>.board-offer{position:static}
+.view-foot>.board-offer{position:absolute;top:var(--sp3);left:0}
 .question-words{color:var(--fg2)}
 .plan-row .plan-row{margin-left:var(--sp4);border-bottom:0}
 /* A section lights while the person rests on the tool that adds to it, so the rail and the page read as one. */
@@ -414,9 +417,9 @@
 .part-targets>strong{font:var(--f-label);margin-inline-end:var(--sp2)}
 .part-targets .btn{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .part-pin{position:relative}
-.part-foot{grid-column:1/-1;display:flex;min-width:0}
-.part-foot:empty{display:none}
-.part-foot>.board-offer{position:static}
+/* The same in a part view: the foot's row stays, without height, and the key hangs under it. */
+.part-foot{grid-column:1/-1;position:relative;height:0;min-width:0}
+.part-foot>.board-offer{position:absolute;top:0;left:0}
 .fresh-mark{padding:var(--sp2) 0;border-bottom:1px solid var(--line)}
 .fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
 .package-working{gap:var(--sp2)}

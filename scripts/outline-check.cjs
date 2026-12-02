@@ -124,6 +124,30 @@ const ringWatch = (page, selector) => page.evaluate((selector) => new Promise((d
   requestAnimationFrame(tick);
 }), selector);
 
+/** With the view scrolled to its end, `row` (the last that matches) and `key` every frame, from while a way back stands
+ *  in `foot` until it has gone. */
+const wayBackGoes = (page, foot, row, key) => page.evaluate(([foot, row, key]) => new Promise((done) => {
+  const pane = document.querySelector('.project-page');
+  pane.scrollTop = pane.scrollHeight;
+  const box = (e) => e && (({ x, y, width, height }) => ({ x, y, width, height }))(e.getBoundingClientRect());
+  const frames = [], t0 = performance.now();
+  const tick = () => {
+    const at = [...document.querySelectorAll(row)].at(-1);
+    frames.push({ row: box(at), key: key ? box(at?.querySelector(key)) : null, top: pane.scrollTop, stands: !!document.querySelector(foot + ' .way-back') });
+    if (frames.filter((f) => !f.stands).length > 2 || performance.now() - t0 > 8000) done(frames);
+    else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}), [foot, row, key]);
+/** While the way back goes no row moves, and a row's key stays inside the row as it stood. */
+function restsWhileWayBackGoes(frames, view) {
+  assert.ok(frames[0].stands && frames[0].top > 0 && !frames.at(-1).stands, 'The way back stands while the ' + view + ' rests at its end, and goes');
+  const rest = frames[0].row, same = (b) => JSON.stringify(b) === JSON.stringify(rest);
+  assert.deepEqual(frames.map((f) => f.row).filter((b) => !same(b)), [], 'The way back going moves no row of the ' + view + ' from ' + JSON.stringify(rest));
+  const inside = (k) => k && k.x + k.width <= rest.x + rest.width + 0.5 && k.y >= rest.y && k.y + k.height <= rest.y + rest.height;
+  if (frames[0].key !== null) assert.deepEqual(frames.map((f) => f.key).filter((k) => !inside(k)), [], 'The key stays inside its row while the way back goes: ' + JSON.stringify(rest));
+}
+
 async function check(browser, url, width) {
   const page = await visit(browser, url, 'list', 'normal', (s) => outlinePlan(s.plan));
   const shot = async (state) => {
@@ -352,6 +376,37 @@ async function check(browser, url, width) {
     // Enter on a part's row opens its part view as before.
     await page.keyboard.press('Enter');
     await page.locator('.part-worktable').waitFor();
+
+    // Fault of 2 December 2026, twice on GitHub's Mac runner (WebKit at 1180 px: “Selecting a part row moves nothing”,
+    // then “The key stays inside its row”): the way back of the point removed above took room at the List's foot, and
+    // when it went, --t-offer after its press, the List lost that room; scrolled to its end, every row slid down by it,
+    // once between the row's measure and its press, once before its key was read. A part view's way back took its
+    // foot's row and the gap before it. Now a way back takes no room. A point of the timer set aside in its part view
+    // gives a fresh way back; the List takes it over, the Stage clock's row selected with its key, the List at its end.
+    await page.locator('.path-up').click();
+    await part('part/timer').focus();
+    await page.keyboard.press('Enter');
+    const challenges = page.locator('.part-section[aria-label=Challenges]');
+    await challenges.locator('.section-toggle').click();
+    const setAside = async (n) => {
+      await challenges.locator('.challenge-words').nth(n).click();
+      await page.getByRole('button', { name: 'Close this point unanswered', exact: true }).click();
+      await page.locator('.way-back').waitFor();
+      // The pointer on the way back keeps it; away, it goes --t-linger later.
+      await page.mouse.move(2, 2);
+    };
+    await setAside(0);
+    await page.locator('.path-up').click();
+    if (!/\bselected\b/.test(await clock.getAttribute('class'))) await clock.locator('td[data-column=Part]').click();
+    await clock.locator('.row-end-key .btn').waitFor();
+    await page.mouse.move(2, 2);
+    restsWhileWayBackGoes(await wayBackGoes(page, '.view-foot', 'tr.outline-row.selected', '.row-end-key .btn'), 'List');
+    // The same in the timer's long part view, read at its last section's heading.
+    await part('part/timer').focus();
+    await page.keyboard.press('Enter');
+    if (await challenges.locator('.section-toggle').getAttribute('aria-expanded') !== 'true') await challenges.locator('.section-toggle').click();
+    await setAside(1);
+    restsWhileWayBackGoes(await wayBackGoes(page, '.part-foot', '.part-worktable .part-tool-heading'), 'part view');
     assert.deepEqual(page.errors, []);
     console.log(name, width, 'outline rows, keyboard, backlog, detail, Show on board and the way back passed');
   } finally {

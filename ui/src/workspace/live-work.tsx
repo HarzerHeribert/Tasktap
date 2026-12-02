@@ -105,9 +105,12 @@ function hint(mark: LiveMark) {
   return agentName(mark.agent) + ' ' + mark.word + ' since ' + since + (mark.refusal ? ' — ' + mark.refusal : '');
 }
 
-function AgentAtWork({ mark }: { mark: LiveMark }) {
+/** “Same page”: the agent's mark at the place it acts, lit and still, with the activity in words where there is room
+ *  (“Writing in Core”); the place itself carries the motion (a sweep while it is live), never the mark. */
+function AgentAtWork({ mark, name }: { mark: LiveMark; name?: string }) {
   const title = hint(mark);
-  const content = <><Glyph agent={mark.agent} size={14} working={!mark.refusal}/><span>{mark.word}</span></>;
+  const words = mark.word.charAt(0).toUpperCase() + mark.word.slice(1) + (name ? ' in ' + name : '');
+  const content = <><Glyph agent={mark.agent} size={14}/><span class="live-words">{words}</span></>;
   const terminal = mark.terminal;
   if (!terminal) return <span class="live-outside" title={title} aria-label={title}>{content}</span>;
   const show = () => {
@@ -117,11 +120,11 @@ function AgentAtWork({ mark }: { mark: LiveMark }) {
   return <button type="button" title={title} aria-label={title} onClick={show}>{content}</button>;
 }
 
-export function LiveMarks({ at, position }: { at: string; position?: XY }) {
+export function LiveMarks({ at, position, name }: { at: string; position?: XY; name?: string }) {
   const marks = useContext(LivePlaces).get(at);
   const [more, expand] = useState(false);
   if (!marks?.length) return null;
-  const item = (mark: LiveMark) => <AgentAtWork key={JSON.stringify([mark.agent, mark.terminal])} mark={mark}/>;
+  const item = (mark: LiveMark) => <AgentAtWork key={JSON.stringify([mark.agent, mark.terminal])} mark={mark} name={name}/>;
   const refusal = marks.find(m => m.refusal)?.refusal;
   const content = <div class="live-marks" data-live-at={at} onMouseDown={e => e.stopPropagation()}
     onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>

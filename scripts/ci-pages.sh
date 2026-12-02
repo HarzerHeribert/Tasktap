@@ -47,6 +47,7 @@ lane() {
       both outline-check
       both glance-check
       both part-canvas-check
+      both drawings-check
       both beside-check
       both rules-check
       both keys-check
@@ -61,6 +62,7 @@ lane() {
       check project-registry-check
       check same-page-service
       both same-page-check
+      both arrivals-check
       ;;
     *) echo "Unknown page lane: $1" >&2; return 2 ;;
   esac

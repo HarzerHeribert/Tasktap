@@ -158,11 +158,11 @@ async function landingPictures() {
     ]);
     // “Same page”: the part opens as its canvas, its picture a mock board and its steps a flow board.
     await page.locator(timer).dblclick();
-    await page.locator('.board-plane .flow-node').first().waitFor();
+    await page.locator('.board-plane [data-board-key^="flow/"] .diagram-node').first().waitFor();
     await page.locator('.board-plane [data-board-key="picture/timer.svg"] .face-art img').waitFor();
     const part = await photograph(page, 'part', [
       ['picture', '.board-plane [data-board-key="picture/timer.svg"] .face-art img', 24, 110],
-      ...[64, 112, 64].map((lift, i) => ['step' + i, '[data-step="flow/timer/' + i + '"].flow-node', lift, 16]),
+      ...[64, 112, 64].map((lift, i) => ['step' + i, '.board-plane [data-node="flow/timer/' + i + '"]', lift, 16]),
     ]);
     const pagePath = path.join(site, 'index.html');
     const markup = fs.readFileSync(pagePath, 'utf8');

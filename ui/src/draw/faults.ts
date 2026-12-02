@@ -2,6 +2,7 @@
 // boxes of node lines and edge words from the measure, lines sampled every 1.5 px along their
 // exact paths, heads and group boxes. Runs anywhere, with no DOM.
 import { insideShape } from './geom.ts';
+import { CARD } from './flow.ts';
 import { FONTS } from './text.ts';
 import type { Font, Laid, LaidNode, Measure, Model, Pt, Rect, Seg } from './model.ts';
 
@@ -30,6 +31,24 @@ function textBoxes(lines: string[], cx: number, top: number, f: Font, measure: M
     const w = measure(l, f);
     return { x: cx - w / 2, y: base + i * f.lh - m.asc, w, h: m.asc + m.desc };
   });
+}
+
+/** Boxes of a node's words as the drawing places them: centred, or a flow step's from the card's left inset with its
+ *  second line under the name. */
+export function nodeText(n: LaidNode, measure: Measure): Rect[] {
+  if (!n.start) {
+    const f = n.subject ? FONTS.subject : FONTS.node;
+    return textBoxes(n.lines, n.x, n.y - (n.lines.length * f.lh) / 2, f, measure);
+  }
+  const f = FONTS.step, g = FONTS.word;
+  const height = n.lines.length * f.lh + (n.note ? g.lh + 2 : 0);
+  const top = n.y - height / 2, x = n.x - n.w / 2 + CARD.padX;
+  const at = (lines: string[], font: Font, y: number): Rect[] => {
+    const m = measure.metrics(font);
+    const base = y + (font.lh - (m.asc + m.desc)) / 2 + m.asc;
+    return lines.map((l, i) => ({ x, y: base + i * font.lh - m.asc, w: measure(l, font), h: m.asc + m.desc }));
+  };
+  return [...at(n.lines, f, top), ...(n.note ? at([n.note], g, top + n.lines.length * f.lh + 2) : [])];
 }
 
 /** Points along a path at every `step` px of its length, then its end; curves by arc length. */
@@ -98,10 +117,7 @@ export function faults(laid: Laid, model: Model, measure: Measure): Faults {
   const found: Record<FaultKind, string[]> = { textOverflow: [], wordOnNode: [], wordOnWord: [], lineThroughNode: [], lineThroughWord: [], outside: [], groupClash: [] };
   const W = Math.ceil(laid.width), H = Math.ceil(laid.height);
 
-  const nodes = laid.nodes.map((n) => {
-    const f = n.subject ? FONTS.subject : FONTS.node;
-    return { n, box: boxOfNode(n), texts: textBoxes(n.lines, n.x, n.y - (n.lines.length * f.lh) / 2, f, measure) };
-  });
+  const nodes = laid.nodes.map((n) => ({ n, box: boxOfNode(n), texts: nodeText(n, measure) }));
   const words = laid.edges.flatMap((e) => {
     if (!e.label) return [];
     const l = e.label;

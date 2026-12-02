@@ -421,4 +421,127 @@ On the branch's last code (after the checks above were rewritten): `cd ui && npm
 - **Small pictures drawn inside the plane** keep the `url(#prism-glow)` filter inside their own svg (`ui/src/drawings/hand.ts`); the check holds boxes in the plane to no filter, since WebKit composites a filtered box, not a filter inside an svg's drawing. Those pictures are package A's.
 - **Diagram words between 86 % and 100 %** stay as the drawing module sets them (above).
 - In one photographing run WebKit at device scale 4 returned two key crops blank (a card under the pointer, the opened entry); the same states in the next run, and in the page checks, are whole. The committed photographs are from a run without blanks.
+
+## Drawings and live arrivals
+
+Branch `build/sp-style-a` (from `build/same-page` at 7c9487f3), the style wave's package A: sections A and C of the
+work order `tapped-work/briefs/sp-style.md`. The owner on the drawings: “The Graphics are in ugly boxes not easy to read
+or understand and are outright kinda ugly”; and on motion: “The whiteboard reacting and showing live updates when an
+agent does something is a requirement though, via fancy animations.” His plan (`tapped-review`) was photographed before
+anything changed and after, by `scripts/same-page-look.cjs` against a fixture core built from this branch:
+`output/same-page/style/a/before/` and `…/after/` (Core, Board, Challenges, Workspace window, Site and Project
+surface, each as it opens, at 100 %, 50 % and 20 %, an entry opened from a badge, and the project board with its List,
+Rules and Record, Chromium and WebKit at device scale 2).
+
+### The drawings: one look
+
+| What | Before | After |
+|---|---|---|
+| A drawn board (flow, states, architecture) | the drawing stood on the ground; nodes in bordered boxes | one surface `--draw-board` (one step above the ground) with one hairline ring and one soft shadow, radius 12, 16 px from its edge to a node (`ui/src/draw/draw.css`) |
+| A node | an SVG rect with a 1 px stroke | an HTML surface one step above its board, `--draw-node`, a hairline ring drawn as a shadow, no border, radius 8; the subject tinted steel, a neighbour quieter in its words |
+| A line | 1.4 px, open chevron heads, curves and 7 px corners | 1.5 px, right angles with elbows of 10 (8 to 12; the two elbows of a jog under 16 meet at half the jog), a filled head 8 long and 7 wide, a 6.5 px ring port where it leaves a node; idle `--draw-line`, the active line `--draw-active` (the accent, `--lit-ice`) |
+| Edge words | beside or across lines | beside their line in their own room, `--fg2` (7.5 : 1 on the board) |
+| A flow | a grid of buttons two to a row with an arrow turning down | one row of equal cards left to right (`ui/src/draw/flow.ts`): words from a 12 px inset, the name on two lines at most and cut after a whole word, a second line only when the step's sentence fits whole; the arrow from a step's right port into the next step's left side; up to ten in a row, more in equal rows joined by one line under the row; a branch leaves one port to a second row, a join enters one port; returns and skips run in lanes under the row |
+| Playing a flow | the lit step | the step in play tinted with a sweep crossing it, a comet along the arrow to the next, done steps ticked; while it plays the path taken is solid in the accent and the rest quiet and dashed; at its end it rests with the path solid and every step ticked, until the next press |
+| States | arcs everywhere | a small cycle round its ring keeps its arcs; every other states diagram the orthogonal line (both drawn on the samples: `output/same-page/style/a/states-arcs-elbows.png`) |
+| A chosen state | — | a press on a node of a selected board tints it in the accent and lights its lines; the others step back to `--fg2` |
+| Ties between boards and connections between cards | cubic curves; their words cut a gap in the wire | the same orthogonal line with rounded elbows and ring ports (`connection-route.ts`): straight across between facing cards, a small jog straightened or grown to 16, round a card in the way, never entering or leaving where a key stands at the card's edge; their words beside the wire, never on it |
+| The small picture per kind | a glyph in a framed box | marks joined by short lines, one lit, no frame, legible at 28 px high |
+| A part's List flow | the same grid that turned down | one row of equal cards, each as wide as the longest name needs on one line (rows keep their height) from 184 to 320 px, a longer name ending in “…” with the full name as its title; the row scrolls sideways, the drawings' line between the cards |
+
+The draw module's own fault checks (`ui/src/draw/draw.test.ts`) pass on every sample and on the 234 random graphs with
+the flow's new layout; `scripts/part-canvas-check.cjs` runs the same checks on the drawings as the page draws them, in
+both engines.
+
+### Live arrivals
+
+What an agent writes shows as it happens (`ui/src/workspace/arrivals.ts`, `arrivals.css`). The director compares what
+the plane showed after the last render with what it shows now, while an agent's write is arriving: a page that carries
+an entry an agent wrote or changed, a board item an agent placed, a new point, or an entry that went where an agent's
+live mark stands (the command signals where it acts before it writes) opens a window of 1.5 s. The person's own
+removals and edits move nothing.
+
+| Arrival | What moves |
+|---|---|
+| A new board | settles in (opacity, 10 px and 2 % of scale, 320 ms); its neighbours slide from where they stood |
+| A drawing | its new nodes appear in order, then each new line draws from its start to its end: the path is laid over in short straight pieces that grow in turn from their first point, and the line shows whole when they are done |
+| A tie or connection | draws from the giving end to the receiving one, the same way; its words and head come at its end |
+| A rule, point or assumption | its badge appears, or its count ticks: the new number arrives from below with one short emphasis |
+| A title | its words write themselves in |
+| A changed sentence (a board's name, a title, an opened entry) | shows its old words struck for a second, then the new ones arrive, and rests |
+| A removed board or card | fades where it stood and goes |
+| A part's card on the project board | its new picture appears and one sweep crosses the card |
+| The agent's mark | stands at the place it acts, lit and still, with the activity in words where there is room (“Writing in Core”) |
+
+A place an agent acts at is live for as long as the service reports its mark (three seconds after each command): it
+carries a still tint, one band of light crosses it as the agent begins there, and the tint goes with the mark. Nothing
+loops: the motion check lets only the working sign repeat, so a place that stays live rests tinted rather than
+sweeping again. Many writes at once are one burst: on screen only, 70 ms
+apart, the whole burst within 1.2 s; what lands off screen does not move and is marked “new”. Only transform and opacity
+move. With reduced motion or still effects an arrival is its end state with one still outline for 0.7 s, and a live place
+a quiet tint. Nothing loops without a cause: the working marks on the cards and at a place are still. The camera never
+moves for an agent's write: the opening framing follows the boards only while they first take their sizes
+(`board-view.ts`).
+
+### Proven by
+
+- `scripts/drawings-check.cjs` (new, workspace lane, both engines), on the canvas fixture with one more part, Lines: a
+  surface of one ring and at most one blurred shadow, no filter and no thing with two blurred shadows inside the plane;
+  every line 1.5 px, heads 8 by 7 and filled, ports 6.5 px, elbows 8 to 12; nodes without a border, ringed, radius 8,
+  one step above their board; edge words 4.5 : 1 or more; as many lines as the data states; ties with ring ports, no
+  curve, words off the wire; a played flow; the Core's cycle in arcs and its architecture at right angles; flows of
+  four and eight steps in one row of equal cards with arrows side to side, eleven in rows of six and five joined under
+  the first, a branch from one port to a second row and a join into one port.
+- `scripts/arrivals-check.cjs` (new, behaviour lane, both engines), against a real service with a fixture Claude Code
+  session writing through `tasktap project`: each arrival above passes through its arriving state and rests; a burst of
+  ten components in one write arrives staggered at most 70 ms apart and is done within 1.2 s; a live place carries its
+  tint, one band and words, rests while the agent still acts, and loses them when the mark ends; with reduced motion nothing moves and the still emphasis stands;
+  the camera does not move; with nobody acting and nothing pressed no element of the canvas, the project board, the
+  List, the Rules or the Record has a running animation.
+- Rewritten to the new design: `connection-arrangements.cjs` (ties are orthogonal with round elbows, their length is
+  the way along the axes plus the stubs and the way round a card between, their words never on the wire, a neighbour
+  moves a shared end along its side), `part-canvas-check` (the diagrams' fault reading of HTML nodes, the played step,
+  the badge's number in its own span, and its name's word “rule” from the keys round), `part-delivery-shots` (a part's
+  flow is one row at every width, a long name stays on one line ending in “…” in a card at its most width, equal to
+  the others).
+
+### Photographs
+
+`output/same-page/style/a/`, Chromium and WebKit at device scale 2: `before/` and `after/` (his plan: Core, Board,
+Challenges, Workspace window, Site and Project surface as each opens, at 100 %, 50 % and 20 %, an entry from a badge,
+and the project board at 100 %, 50 %, 30 % and 20 % with its List, Rules and Record; `list-flow-*` the fixture's
+flow in a part's List at 360, 720 and 1180 px); `fixture/` (the timer with a flow,
+states, an architecture and ties; a flow while it plays and at its end; the Core; the Lines part with flows of four,
+eight and eleven steps and a branch; `play-*` the flow in play as a series of frames); `arrivals/` (each arrival as a
+series of frames, 70 ms apart: `1-board`, `2-drawing`, `3-tie`, `4-badge`, `5-title`, `6-changed`, `7-removed`,
+`8-live`, `9-burst`, `10-card`); `states-arcs-elbows.png` (the states samples drawn both ways). The keys of every rank
+are package B's.
+
+### Verification
+
+On this package's last code (`core/` is unchanged by it), each command once after the other:
+
+- `ui`: `npm run check` and `npm run build` exit 0 (0 min 8 s); `node --check` on every `scripts/*.cjs` exit 0
+  (0 min 4 s); `ruby scripts/workflows-test.rb` exit 0 (0 min 3 s).
+- `core/`: `cargo fmt --check` exit 0 (0 min 1 s), `cargo clippy --workspace --all-targets -- -D warnings` exit 0
+  (0 min 21 s), `cargo test --workspace --no-fail-fast` exit 0 (2 min 6 s).
+- `scripts/ci-pages.sh`, each with a fresh short `RUNNER_TEMP` and `CI=true`: `workspace-pages` exit 0 (8 min 8 s),
+  `layout` exit 0 (8 min 48 s), `integration false` exit 0 (8 min 18 s), `integration true` exit 0 (9 min 52 s),
+  `behavior` exit 0 (1 min 32 s).
+- Faults these runs found, repaired before the runs above: the named-values rule (numbers in the arrivals and the
+  play, now `--draw-` values), the motion rule (the live sweep repeated; a live place now rests tinted after one
+  band), the row rule (a List step's name wrapped; it now stays on one line), a tie that ran the length of a sliver
+  between two cards apart on both axes through a proof's key, a List arrow narrower than its cell, a straight tie
+  waited for as a box (`entries-check`), and two scripts that still read a canvas flow as buttons or its diagram's
+  name from an SVG title (`same-page-check`, `landing-pictures`). None failed once and passed alone.
+
+### Limits
+
+- A part's List keeps a step's name on one line, because the row rule (`scripts/row-check.cjs`, rule 1) names
+  `.flow-node`: a card grows to 320 px, and a longer name ends in “…”, which the browser may place inside a word. The
+  work order's “wrapping to two lines, never cut mid-word” holds on the canvas, where the flow is drawn; in the List
+  it would need the row rule to let a flow card wrap.
+- A place an agent acts at shows its band once, as the agent begins there, and then a still tint while the mark
+  lasts; a band repeating for as long as the agent acts would need the motion rule to let more than the working sign
+  repeat.
 - Native checks were not run.

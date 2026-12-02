@@ -3,6 +3,7 @@ import { FONTS, wrap } from './text.ts';
 import { layered } from './layered.ts';
 import { ring } from './ring.ts';
 import { compound } from './compound.ts';
+import { flowCards, rows } from './flow.ts';
 import { placeLabels } from './labels.ts';
 import { rerouteAll } from './route.ts';
 import { flatten, boxOf, inflate, overlaps, segHitsRect, segsCross, insideShape, mapSegs, endDir } from './geom.ts';
@@ -13,10 +14,12 @@ import type {
 
 export const LIMITS: Limits = { maxWidth: 640, maxHeight: 520, maxNodes: 24, maxEdges: 40 };
 
-// Arrow head: line width, length and half width.
-export const STROKE = 1.4;
-export const HEAD = 7;
-export const HEAD_HALF = 3.4;
+// “Same page”, the drawings: one line everywhere, 1.5 px wide, its head a filled triangle 8 px long and 7 px wide.
+export const STROKE = 1.5;
+export const HEAD = 8;
+export const HEAD_HALF = 3.5;
+/** The radius of a rounded elbow. */
+export const ELBOW = 10;
 
 const NO_GROUP = '\u0000none';
 
@@ -26,6 +29,7 @@ export function prepare(model: Model, measure: Measure): Prepared {
   const bandOf = new Map<string, number>();
   const order: string[] = [];
   for (const n of model.nodes) { const k = n.group ?? NO_GROUP; if (!bandOf.has(k)) { bandOf.set(k, order.length); order.push(k); } }
+  const flow = model.kind === 'flow';
   const nodes = model.nodes.map((n): PNode => {
     const f = n.subject ? FONTS.subject : FONTS.node;
     let t = wrap(n.name, f, 180, measure);
@@ -34,7 +38,7 @@ export function prepare(model: Model, measure: Measure): Prepared {
     const one = t.lines.length === 1;
     const h = (one ? 36 : t.lines.length * f.lh + 20) + (n.subject ? 8 : 0);
     const w = Math.max(states ? 88 : n.subject ? 96 : model.kind === 'flow' ? 96 : 116, Math.ceil(t.width) + 2 * pad + 2);
-    const rx = states ? (one ? h / 2 : 16) : n.subject ? 8 : 7;
+    const rx = 8;
     const p: PNode = { id: n.id, idx: n.idx, name: n.name, lines: t.lines, w, h, rx, subject: !!n.subject, band: bandOf.get(n.group ?? NO_GROUP)! };
     if (n.group !== undefined) p.group = n.group;
     if (n.pin) p.pin = n.pin;
@@ -58,6 +62,7 @@ export function prepare(model: Model, measure: Measure): Prepared {
     return { id: e.id, idx: i, from: e.from, to: e.to, label, dashed: e.dashed };
   });
   const groups = model.groups.map((g) => ({ id: g.id, name: g.name, band: bandOf.get(g.id)!, labelW: Math.ceil(measure(g.name, FONTS.group)) }));
+  if (flow) flowCards(nodes, new Map(model.nodes.flatMap((n) => (n.note ? [[n.id, n.note] as [string, string]] : []))), FONTS.step, FONTS.word, measure);
   return { kind: model.kind, nodes, edges, groups };
 }
 
@@ -81,26 +86,31 @@ function hubFlips(G: Prepared): string[] {
   return loose.slice(0, Math.floor(list.length / 2)).map((e) => e.id);
 }
 
-function candidates(G: Prepared, opts: Limits): Candidate[] {
+function candidates(G: Prepared, opts: Limits & { statesLines?: 'arcs' | 'elbows' }): Candidate[] {
   const k = G.kind;
   const c: Candidate[] = [];
   const flips = hubFlips(G);
   const bands = G.groups.length > 0;
   if (k === 'states') {
-    c.push({ family: 'layered', dir: 'LR', style: 'curved' }, { family: 'layered', dir: 'TB', style: 'curved' });
-    for (const rowGap of [84, 108, 136]) c.push({ family: 'ring', rowGap });
+    // “Same page”, the drawings: drawn both ways on the samples, a small cycle reads best as arcs round a ring, and
+    // every other states diagram as the drawings' one orthogonal line with rounded elbows (docs/build/same-page.md,
+    // “Drawings and live arrivals”). `statesLines: 'arcs'` draws the layers with arcs as before, for that comparison.
+    const style = opts.statesLines === 'arcs' ? 'curved' : 'orthogonal';
+    c.push({ family: 'layered', dir: 'LR', style }, { family: 'layered', dir: 'TB', style });
+    if (opts.statesLines !== 'elbows') for (const rowGap of [84, 108, 136]) c.push({ family: 'ring', rowGap });
   } else if (k === 'architecture') {
     c.push({ family: 'layered', dir: 'LR', style: 'orthogonal', flip: flips, bands, uniform: 'rank' }, { family: 'layered', dir: 'TB', style: 'orthogonal', flip: flips, bands, uniform: 'rank' });
     if (!bands) c.push({ family: 'layered', dir: 'LR', style: 'curved', flip: flips, uniform: 'rank' }, { family: 'layered', dir: 'TB', style: 'curved', flip: flips, uniform: 'rank' });
     if (bands) for (const [dir, inner] of [['LR', 'TB'], ['TB', 'LR'], ['LR', 'LR'], ['TB', 'TB']] as [Dir, Dir][]) c.push({ family: 'compound', dir, inner, style: 'orthogonal', uniform: 'rank' });
   } else {
-    // A flow in one row keeps each step's own width; wrapped rows share one width so columns line up.
-    c.push({ family: 'layered', dir: 'LR', style: 'orthogonal', wrap: opts.maxWidth, uniform: 'rank' }, { family: 'layered', dir: 'LR', style: 'orthogonal', wrap: opts.maxWidth, uniform: 'all' }, { family: 'layered', dir: 'TB', style: 'orthogonal', uniform: 'all' });
+    // A flow is one row of equal cards, wrapped above ten (flow.ts).
+    c.push({ family: 'rows', style: 'orthogonal' });
   }
   return c;
 }
 
 function run(G: Prepared, cand: Candidate, seed: Map<string, number> | null, prevLayers: Map<string, number> | null): Layout | null {
+  if (cand.family === 'rows') return rows(G);
   if (cand.family === 'ring') return ring(G, { rowGap: cand.rowGap ?? 0 });
   if (cand.family === 'compound') return compound(G, { dir: cand.dir ?? 'LR', inner: cand.inner ?? 'TB', style: cand.style ?? 'orthogonal', uniform: cand.uniform });
   return layered(G, { dir: cand.dir, style: cand.style, uniform: cand.uniform, flip: cand.flip, bands: cand.bands, wrap: cand.wrap, seed, prevLayers });
@@ -261,7 +271,8 @@ function applyPins(L: Layout, G: Prepared, style: Style): Layout {
 }
 
 function toLaid(L: Layout, meta: Meta): Laid {
-  const nodes = L.nodes.map((n): LaidNode => ({ id: n.id, idx: n.idx, name: n.name, x: n.x, y: n.y, w: n.w, h: n.h, rx: n.rx, lines: n.lines, subject: n.subject, group: n.group, pinned: !!n.pinned }));
+  const nodes = L.nodes.map((n): LaidNode => ({ id: n.id, idx: n.idx, name: n.name, x: n.x, y: n.y, w: n.w, h: n.h, rx: n.rx, lines: n.lines, subject: n.subject, group: n.group, pinned: !!n.pinned,
+    ...(n.start ? { start: true } : {}), ...(n.note ? { note: n.note } : {}) }));
   const edges = L.edges.map((e): LaidEdge => ({
     id: e.id, from: e.from, to: e.to, segs: e.segs, head: e.head,
     label: e.label ? { x: e.label.x, y: e.label.y, w: e.label.w, h: e.label.h, lines: e.label.lines } : null,
@@ -289,7 +300,7 @@ export function layoutModel(model: Model, measure: Measure, opts: LayoutOptions 
     return { refused: `This diagram holds ${model.nodes.length} things and ${model.edges.length} lines; the app draws up to ${o.maxNodes} things and ${o.maxEdges} lines, so it reads best split into parts.` };
   }
   const G = prepare(model, measure);
-  let list = candidates(G, o);
+  let list = candidates(G, { ...o, ...(opts.statesLines ? { statesLines: opts.statesLines } : {}) });
   let seed: Map<string, number> | null = null;
   let prevLayers: Map<string, number> | null = null;
   if (previous) {

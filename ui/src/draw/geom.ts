@@ -65,7 +65,10 @@ export function rounded(pts: Pt[], radius = 6): Seg[] {
   const run: Pt[] = [clean[0]!];
   for (let i = 1; i < clean.length - 1; i++) {
     const a = run[run.length - 1]!, b = clean[i]!, c = clean[i + 1]!;
-    if (Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) < 0.01) continue;
+    // Straight on within a hundredth of a radian (the sine of the turn), so a run that drifts by a fraction of a pixel
+    // never takes an elbow.
+    const turn = Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+    if (turn < 0.01 || turn < 0.01 * Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y)) continue;
     run.push(b);
   }
   if (clean.length > 1) run.push(clean[clean.length - 1]!);
@@ -73,7 +76,9 @@ export function rounded(pts: Pt[], radius = 6): Seg[] {
   for (let i = 1; i < run.length - 1; i++) {
     const a = run[i - 1]!, b = run[i]!, c = run[i + 1]!;
     const la = Math.hypot(b.x - a.x, b.y - a.y), lc = Math.hypot(c.x - b.x, c.y - b.y);
-    const r = Math.min(radius, la / 2, lc / 2);
+    // A run shared by two elbows gives each half of it; the first run, from where the line leaves, is the first
+    // elbow's alone.
+    const r = Math.min(radius, i === 1 ? la : la / 2, lc / 2);
     const p1 = { x: b.x + ((a.x - b.x) / la) * r, y: b.y + ((a.y - b.y) / la) * r };
     const p2 = { x: b.x + ((c.x - b.x) / lc) * r, y: b.y + ((c.y - b.y) / lc) * r };
     segs.push({ t: 'L', x: p1.x, y: p1.y }, { t: 'Q', x1: b.x, y1: b.y, x: p2.x, y: p2.y });

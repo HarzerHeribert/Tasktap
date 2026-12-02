@@ -391,7 +391,7 @@ async function terminalAndBeside(browser, url, ctx) {
     assert.ok(Math.abs(z - 1) < 1e-3 || (z < 1 && (framed.w / z > port.w - 32 || framed.h / z > port.h - 32)), 'the newest entry is framed at reading size, not fitted to everything: ' + z);
     for (const kind of ['mock', 'flow']) assert.ok(await pane.locator(`.canvas-board-frame[data-kind=${kind}]`).count() > 0, 'a ' + kind + ' board shows');
     assert.ok(await pane.locator('.canvas-board-frame[data-kind=mock] img').count() >= 4, 'the mocks show their pictures');
-    assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .flow-node`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
+    assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .diagram-node`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
       ['Agent asks', 'Mark turns amber', 'Menu names it', 'Terminal opens'], 'the flow shows its steps in order');
     step('Open beside pairs Project with the terminal and opens Menu bar icon as a canvas of the service\'s ' + canvas.boards.length + ' boards in ' + canvas.groups.join(', ') + ', at ' + z.toFixed(2) + ' on the newest entry; the keyboard stays in the terminal');
 
@@ -498,7 +498,8 @@ async function planAlone(browser, url, ctx, tiles) {
       assert.ok((await text(board('architecture/core'))).includes(node), 'the architecture draws ' + node);
     for (const words of ['Not running', 'Running', 'Waiting 60 s', 'a window opens', 'nothing left', 'something starts', '60 s pass'])
       assert.ok((await text(board('states/core'))).includes(words), 'the states draw ' + words);
-    assert.equal(await board('architecture/core').locator('svg title').first().textContent(), 'Architecture');
+    // The drawing is one picture named after its board.
+    assert.equal(await board('architecture/core').locator('figure.canvas-diagram').evaluate((f) => document.getElementById(f.getAttribute('aria-labelledby'))?.textContent), 'Architecture');
     assert.equal(await board(ctx.proof).locator('code').textContent(), 'cargo test reconnect');
     assert.equal(await board(ctx.proof).locator('.canvas-key', { hasText: 'Run in a terminal' }).count(), 1);
     assert.equal(await page.locator('[data-dock-key="' + ctx.protocol + '"]').count(), 1, 'the protocol docks under the architecture');

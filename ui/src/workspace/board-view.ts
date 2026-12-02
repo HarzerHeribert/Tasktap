@@ -1,6 +1,7 @@
 // Only the board plane moves during wheel and native WebKit gesture events.
 // Layout and card rendering stay outside the pointer's hot path.
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { arriving } from './arrivals.ts';
 import { nextFrame } from '../frame.ts';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
@@ -286,6 +287,9 @@ export function useBoardView(project: string, scope = '') {
   }, [project, scope]);
   const resized = (cards: HTMLElement[]) => {
     const key = focusedPlace.current;
+    // “Same page”: the camera never moves by itself because an agent wrote something; the opening framing follows
+    // the boards only while they first take their sizes.
+    if (arriving()) return;
     if (framing.current === 'opening') fit(undefined, true);
     else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key, false, focusedReading.current);
   };

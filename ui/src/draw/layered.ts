@@ -439,10 +439,12 @@ export function layered(G: Prepared, o: LayeredOptions): Layout {
     }
     const groups = [...new Set(bent.map((_, i) => find(i)))].map((g) => bent.filter((_, i) => find(i) === g));
     const n = groups.length;
-    const gw = Math.max(base, 24 + Math.max(0, n - 1) * 8);
+    // “Same page”, the drawings: a channel stands 16 from either side of its gap, so that both its elbows are round at
+    // 8 at least.
+    const gw = !n ? base : n === 1 ? Math.max(base, 24) : 32 + (n - 1) * 8;
     gapAfter.set(k, gw);
     if (!n) continue;
-    const chanAt = (i: number): number => (n === 1 ? gw / 2 : 12 + (i * (gw - 24)) / (n - 1));
+    const chanAt = (i: number): number => (n === 1 ? gw / 2 : 16 + (i * (gw - 32)) / (n - 1));
     const crossings = (order: GapSeg[][]): number => {
       const xs = new Map(order.map((g, i) => [g, chanAt(i)]));
       const lines: { g: GapSeg[]; h1: number[]; v: number[]; h2: number[] }[] = [];
@@ -559,7 +561,7 @@ export function layered(G: Prepared, o: LayeredOptions): Layout {
           ? [P(a.r, aBottom), P(a.r, gy1), P(margin, gy1), P(margin, gy2), P(b.r, gy2), P(b.r, bTop)]
           : [P(a.r, a.c - a.ol / 2), P(a.r, rowShift[ja]!.top - 18), P(margin, rowShift[ja]!.top - 18), P(margin, rowShift[jb]!.bottom + 18), P(b.r, rowShift[jb]!.bottom + 18), P(b.r, b.c + b.ol / 2)];
       }
-      segs = rounded(pts, 8);
+      segs = rounded(pts, 10);
     } else {
       const s = c.solid;
       const line = (k: number): number => s[k]!.c + lineOff(c, k);
@@ -583,7 +585,7 @@ export function layered(G: Prepared, o: LayeredOptions): Layout {
         if (e2 > r2 + 0.01) raw.push({ t: 'L', x: e2, y: ob });
         if (k + 1 < s.length - 1) raw.push({ t: 'L', x: exitR(b, 0), y: ob });
       }
-      if (ortho) segs = rounded(raw.map((p) => P(p.x, p.y)), 7);
+      if (ortho) segs = rounded(raw.map((p) => P(p.x, p.y)), 10);
       else segs = toXY(raw);
     }
     if (c.rev) segs = reverseSegs(segs);

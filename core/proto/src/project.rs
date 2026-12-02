@@ -169,7 +169,51 @@ pub struct PlanPage {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<PartCanvas>>", optional))]
     pub canvases: Vec<PartCanvas>,
+    /// “Document”: the plan in one reading order, from what belongs to the whole project to the last part. Only
+    /// the page that ends a read carries it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<DocumentPart>>", optional))]
+    pub document: Vec<DocumentPart>,
     pub next: Option<String>,
+}
+
+/// “Document”: the whole project, then each part in the order the plan lists them, with its entries in reading
+/// order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DocumentPart {
+    /// The part's key. Absent for what belongs to the whole project, which comes first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub part: Option<String>,
+    pub entries: Vec<DocumentEntry>,
+}
+
+/// “Document”: one paragraph of the document: an existing entry by its key, and where it stands.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DocumentEntry {
+    /// An element's key, a pin's key, `picture/<file>` for a picture shown on a part's canvas, or
+    /// `challenge/<point>` for an open point.
+    pub key: String,
+    pub section: DocumentSection,
+    /// What it looks like: the group the entry stands in on its part's canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub group: Option<String>,
+    /// What it looks like: the canvas board the entry is drawn on (`PartCanvas.boards`); a proof, a picture and a
+    /// pin standing as a board are their own board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub board: Option<String>,
+}
+
+words! {
+    /// “Document”: the sections of a part, in reading order. `about`: the part's own sentence, or the purpose and
+    /// the vision lines; `built`: its packages; `looks`: its canvas and screen drawings; `pinned`: its pins;
+    /// `rules`: its decisions; `assumed`: its assumptions; `open`: its open points, then its questions;
+    /// `other`: blocks of a newer plan format.
+    pub enum DocumentSection { About, Built, Looks, Pinned, Rules, Assumed, Open, Other }
 }
 
 /// “Same page”: a part's canvas: its groups and the boards standing in them.
@@ -341,6 +385,12 @@ pub struct BoardPin {
     pub says: String,
     pub agent: Option<String>,
     pub body: PinBody,
+    /// “Document”: the entry this pin reads after among its part's pins: another pin of the part, or the part
+    /// itself for the top. Kept where the person put a note in the part view; without it the pin reads where its
+    /// first write puts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub follows: Option<String>,
 }
 
 words! {
@@ -620,7 +670,14 @@ pub enum ElementBody {
     },
     Package {
         part: String,
-        package: PackageFields,
+        /// Boxed: a package's fields are the largest body, and every edit carries one element.
+        package: Box<PackageFields>,
+        /// “Document”: the entry this package reads after among its part's packages: another package of the part,
+        /// or the part itself for the top (`Follows:` in its file). Kept where the person put it in the part view;
+        /// without it the package reads where its first write puts it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        follows: Option<String>,
     },
 }
 

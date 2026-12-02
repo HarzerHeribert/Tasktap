@@ -246,6 +246,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
         puts: vec![],
         working: Default::default(),
         canvases: vec![],
+        document: vec![],
         activity: None,
         project_id: id(2),
         rev: rev(9),

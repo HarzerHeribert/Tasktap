@@ -1142,6 +1142,7 @@ fn shapes_put_through_the_board_edit_are_read_as_sentences() {
                 color: "blue".into(),
                 weight: 2,
             },
+            follows: None,
         }),
     };
     let rev = b.read().rev;
@@ -1218,6 +1219,7 @@ fn agreed_draw_back_keeps_the_board_position_and_reuses_the_part_picture() {
                     }],
                 },
             },
+            follows: None,
         }),
     };
     ok::<call::BoardWrite>(
@@ -1638,6 +1640,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
                     words: "Keep the words.".into(),
                     file: None,
                 },
+                follows: None,
             }),
         }],
         remove: vec![],
@@ -1745,6 +1748,7 @@ fn an_upload_is_private_until_used_and_history_tickets_are_consumed_once() {
             agent: None,
             says: "Dial".into(),
             body: PinBody::Picture { file: file.clone() },
+            follows: None,
         }),
     };
     let mut edit = EditBoard {
@@ -1911,6 +1915,7 @@ fn replacing_a_pin_by_an_identical_new_action_invalidates_the_old_undo() {
                 words: "Read the time".into(),
                 file: None,
             },
+            follows: None,
         }),
     };
     let mut edit = EditBoard {
@@ -3284,5 +3289,312 @@ fn an_unseen_write_says_whether_it_added_the_entry_and_a_take_back_is_taken_back
     assert_eq!(
         text(&mut b, "part/kettle").as_deref(),
         Some("Heats the water.")
+    );
+}
+
+/// “Document”: what one more window reads of the plan as one text.
+fn document_of(client: &mut Client, id: ProjectId) -> Vec<DocumentPart> {
+    ok::<call::PlanRead>(
+        client,
+        &ReadPlan {
+            since_record: None,
+            project_id: Some(id),
+            since: None,
+            cursor: None,
+        },
+    )
+    .document
+}
+
+#[test]
+fn the_plan_reads_as_one_document_in_the_same_order_in_every_window() {
+    let mut b = canvas_bench("tt-document");
+    let root = b.root.clone();
+    let id = b.id;
+    let run = |args: &[&str]| stdout(cli(&root, args));
+    run(&["step", "Wind", "--at", "Clock", "--says", "Wind it."]);
+    run(&["step", "Set", "--at", "Clock", "--says", "Set the time."]);
+    run(&["state", "Still", "--at", "Clock", "--says", "It stands."]);
+    run(&[
+        "component",
+        "Dial",
+        "--at",
+        "Clock",
+        "--says",
+        "Shows the hours.",
+    ]);
+    run(&["component", "Hand", "--at", "Clock", "--says", "Points."]);
+    run(&[
+        "proof",
+        "Ticks",
+        "--at",
+        "Clock",
+        "--run",
+        "cargo test ticks",
+        "--says",
+        "The clock ticks once a second.",
+    ]);
+    run(&["group", "Later", "--at", "Clock"]);
+    run(&[
+        "decide",
+        "--at",
+        "Clock",
+        "The clock keeps time.",
+        "--because",
+        "proofs/clock/ticks",
+    ]);
+    run(&[
+        "decide",
+        "Nothing rings at night.",
+        "--because",
+        "proofs/clock/ticks",
+    ]);
+    run(&["assume", "--at", "Dial", "The dial is round."]);
+    // Each package has a file of its own: they read as they were added, not by name.
+    run(&[
+        "package",
+        "Face",
+        "--at",
+        "Clock",
+        "--says",
+        "Draw the face.",
+    ]);
+    run(&[
+        "package",
+        "Bell",
+        "--at",
+        "Clock",
+        "--says",
+        "Ring the bell.",
+    ]);
+    run(&[
+        "package",
+        "Case",
+        "--at",
+        "Clock",
+        "--says",
+        "Build the case.",
+    ]);
+    let oil = run(&[
+        "pin",
+        "Oil the hands",
+        "--at",
+        "Clock",
+        "--says",
+        "Oil the hands",
+    ]);
+    let oil = oil.trim().to_owned();
+    stdout(outside(
+        &b,
+        "claude",
+        &[
+            "challenge",
+            "gap",
+            "--at",
+            "Clock",
+            "--says",
+            "Nobody winds it on Sundays.",
+        ],
+    ));
+    run(&["question", "--at", "Clock", "Which hour rings?"]);
+    run(&["state", "Ringing", "--at", "Alarm", "--says", "It rings."]);
+
+    // The person puts a package at the top of the part and a note at the top of its pins, moves the states into a
+    // group of their own and drags the proof to the canvas's upper left: groups reorder the reading, places do not.
+    let page = b.read();
+    let mut gear = item(&page, "package/face").element.clone();
+    gear.key = "package/gear".into();
+    gear.name = "Gear".into();
+    gear.text = "Cut the gear.".into();
+    let ElementBody::Package { follows, .. } = &mut gear.body else {
+        panic!("a package expected")
+    };
+    *follows = Some("part/clock".into());
+    let write = |element: PlanElement, rev: Rev| EditPlan {
+        project_id: Some(id),
+        edit: PlanEdit::Write {
+            element,
+            after: None,
+        },
+        if_rev: Some(rev),
+    };
+    let mut elsewhere = gear.clone();
+    elsewhere.key = "package/spring".into();
+    let ElementBody::Package { follows, .. } = &mut elsewhere.body else {
+        unreachable!()
+    };
+    *follows = Some("package/ringing".into());
+    let refused = b
+        .device
+        .call::<call::PlanWrite>(&write(elsewhere, page.rev))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "A package follows its part or another package of its part."
+    );
+    ok::<call::PlanWrite>(&mut b.device, &write(gear, page.rev));
+    assert!(
+        fs::read_to_string(root.join(".tasktap/project/packages/gear.md"))
+            .unwrap()
+            .contains("\nFollows: part/clock\n")
+    );
+    let note = |key: &str, follows: &str| BoardItem {
+        key: key.into(),
+        x: 0,
+        y: 400,
+        part: Some("part/clock".into()),
+        by_person: None,
+        scope: None,
+        group: None,
+        title: None,
+        pin: Some(BoardPin {
+            author: None,
+            placed_by_person: None,
+            says: "Wind it on Sundays.".into(),
+            agent: None,
+            body: PinBody::Note {
+                words: "Wind it on Sundays.".into(),
+                file: None,
+            },
+            follows: Some(follows.into()),
+        }),
+    };
+    let board = |put: Vec<BoardItem>, rev: Rev| EditBoard {
+        action: None,
+        plan: None,
+        restore_order: None,
+        project_id: Some(id),
+        if_rev: rev,
+        put,
+        remove: vec![],
+    };
+    let rev = b.read().rev;
+    let refused = b
+        .device
+        .call::<call::BoardWrite>(&board(vec![note("pin/sunday", "part/alarm")], rev))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "A pin follows its part or another pin of its part."
+    );
+    ok::<call::BoardWrite>(
+        &mut b.device,
+        &board(vec![note("pin/sunday", "part/clock")], rev),
+    );
+    let placed = |key: &str, group: Option<&str>, x: i32, y: i32| BoardItem {
+        key: key.into(),
+        x,
+        y,
+        part: None,
+        by_person: Some(true),
+        scope: Some("part/clock".into()),
+        group: group.map(Into::into),
+        title: None,
+        pin: None,
+    };
+    let rev = b.read().rev;
+    ok::<call::BoardWrite>(
+        &mut b.device,
+        &board(
+            vec![
+                placed("states/clock", Some("Face"), 900, 40),
+                placed("proofs/clock/ticks", None, 0, 0),
+            ],
+            rev,
+        ),
+    );
+
+    let page = b.read();
+    let key = |pick: &dyn Fn(&ElementBody) -> bool| {
+        page.items
+            .iter()
+            .find(|i| pick(&i.element.body))
+            .map(|i| i.element.key.clone())
+            .unwrap()
+    };
+    let project_rule = key(&|b| matches!(b, ElementBody::Decision { at: None, .. }));
+    let clock_rule = key(&|b| matches!(b, ElementBody::Decision { at: Some(_), .. }));
+    let question = key(&|b| matches!(b, ElementBody::Question { .. }));
+    let [point] = page.challenges.as_slice() else {
+        panic!("one point expected")
+    };
+    let point = format!("challenge/{}", point.id.uuid());
+    use DocumentSection::*;
+    let entry = |key: &str, section, on: Option<(&str, &str)>| DocumentEntry {
+        key: key.into(),
+        section,
+        group: on.map(|(g, _)| g.into()),
+        board: on.map(|(_, b)| b.into()),
+    };
+    let flow = Some(("Flow", "flow/clock"));
+    let face = Some(("Face", "states/clock"));
+    let architecture = Some(("Architecture", "architecture/clock"));
+    let proofs = Some(("Proofs", "proofs/clock/ticks"));
+    let expected = vec![
+        DocumentPart {
+            part: None,
+            entries: vec![entry(&project_rule, Rules, None)],
+        },
+        DocumentPart {
+            part: Some("part/clock".into()),
+            entries: vec![
+                entry("part/clock", About, None),
+                entry("package/gear", Built, None),
+                entry("package/face", Built, None),
+                entry("package/bell", Built, None),
+                entry("package/case", Built, None),
+                entry("flow/clock/wind", Looks, flow),
+                entry("flow/clock/set", Looks, flow),
+                entry("states/clock/still", Looks, face),
+                entry("components/clock/dial", Looks, architecture),
+                entry("components/clock/hand", Looks, architecture),
+                entry("proofs/clock/ticks", Looks, proofs),
+                entry("pin/sunday", Pinned, None),
+                entry(&oil, Pinned, None),
+                entry(&clock_rule, Rules, None),
+                entry("assumed/the-dial-is-round", Assumed, None),
+                entry(&point, Open, None),
+                entry(&question, Open, None),
+            ],
+        },
+        DocumentPart {
+            part: Some("part/alarm".into()),
+            entries: vec![
+                entry("part/alarm", About, None),
+                entry(
+                    "states/alarm/ringing",
+                    Looks,
+                    Some(("States", "states/alarm")),
+                ),
+            ],
+        },
+    ];
+    assert_eq!(page.document, expected);
+    // A second window, as on another device, reads the same order.
+    let mut other = b._core.device();
+    assert_eq!(document_of(&mut other, id), expected);
+    // An agent's change of the package keeps where the person put it.
+    run(&[
+        "package",
+        "package/gear",
+        "--at",
+        "Clock",
+        "--says",
+        "Cut the brass gear.",
+    ]);
+    assert_eq!(document_of(&mut other, id), {
+        let mut again = expected.clone();
+        again[1].entries.retain(|e| e.key != "package/gear");
+        again[1]
+            .entries
+            .insert(1, entry("package/gear", Built, None));
+        again
+    });
+    assert!(
+        fs::read_to_string(root.join(".tasktap/project/packages/gear.md"))
+            .unwrap()
+            .contains("\nFollows: part/clock\n")
     );
 }

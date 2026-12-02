@@ -1383,6 +1383,7 @@ mod tests {
                             to: format!("part/dial-{i}"),
                             relation: Default::default(),
                         },
+                        follows: None,
                     }),
                 },
             );

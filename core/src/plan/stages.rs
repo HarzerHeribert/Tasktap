@@ -39,7 +39,7 @@ pub(super) fn facts(items: &[PlanItem], runs: &[PackageRun]) -> StageFacts {
     let mut in_build = HashSet::new();
     let mut departed = HashSet::new();
     for item in items {
-        let ElementBody::Package { part, package } = &item.element.body else {
+        let ElementBody::Package { part, package, .. } = &item.element.body else {
             continue;
         };
         let Some(fact) = parts.get_mut(part) else {

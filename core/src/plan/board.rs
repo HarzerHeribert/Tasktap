@@ -1216,6 +1216,7 @@ impl Plan {
                     says,
                     agent,
                     body,
+                    follows: None,
                 }),
             }],
             vec![],
@@ -1595,6 +1596,25 @@ impl Plan {
                 return Err(invalid("Attach a pin to a part."));
             }
             let old = self.board.items.get(&i.key);
+            // “Document”: a pin put among its part's pins follows the part or another pin of it.
+            let follows = |i: &BoardItem| i.pin.as_ref().and_then(|p| p.follows.clone());
+            if let Some(f) = follows(&i)
+                && old.and_then(follows).as_ref() != Some(&f)
+                && !(i.scope.is_none()
+                    && i.part.as_ref().is_some_and(|part| {
+                        *part == f
+                            || (f != i.key
+                                && next.items.get(&f).is_some_and(|o| {
+                                    o.scope.is_none()
+                                        && o.part.as_ref() == Some(part)
+                                        && o.pin.is_some()
+                                }))
+                    }))
+            {
+                return Err(invalid(
+                    "A pin follows its part or another pin of its part.",
+                ));
+            }
             if old != Some(&i) {
                 let verb = match old {
                     None => "added",
@@ -1879,6 +1899,7 @@ mod tests {
                     words: "Wind it daily.".into(),
                     file: None,
                 },
+                follows: None,
             }),
             ..item(key, scope)
         }

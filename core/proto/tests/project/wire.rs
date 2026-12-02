@@ -133,14 +133,15 @@ pub fn calls(seen: &mut Vec<Name>) {
         pictures: vec![],
         body: ElementBody::Package {
             part: "part/core".into(),
-            package: PackageFields {
+            package: Box::new(PackageFields {
                 kept_with_picture: None,
                 not_handling: vec!["Running the project command".into()],
                 cleared_first: vec!["The two waves".into()],
                 pieces_to_reuse: vec!["The core call table".into()],
                 depends_on: vec![],
                 state: PackageState::Draft,
-            },
+            }),
+            follows: None,
         },
     };
     // Give the Project tab a useful first page while package 1 builds the reader.
@@ -275,6 +276,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         puts: vec![],
         working: Default::default(),
         canvases: vec![],
+        document: vec![],
     };
     example::<call::ChallengeRead>(
         ChallengePart {
@@ -1011,6 +1013,7 @@ pub fn calls(seen: &mut Vec<Name>) {
                         words: "The dial.".into(),
                         file: None,
                     },
+                    follows: None,
                 }),
             }],
             remove: vec![],

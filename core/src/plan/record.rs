@@ -419,9 +419,12 @@ pub(super) fn version(root: &Path, draft: Option<&Path>) -> Result<Option<String
 }
 
 /// The portable receipts include outside writers whose process never used this
-/// device's socket. The device remembers acknowledgements separately.
-pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Error> {
+/// device's socket. The device remembers acknowledgements separately. Beside the newest writes, each entry's
+/// record line of the write that last added it (“Document”: packages and pins read in the order they were added).
+pub(super) type Written = (BTreeMap<String, Option<Latest>>, BTreeMap<String, String>);
+pub(super) fn latest(root: &Path) -> Result<Written, Error> {
     let mut latest = BTreeMap::new();
+    let mut born = BTreeMap::new();
     for name in files::listed(root, "record", "jsonl")? {
         let row = read_line(&name, &files::document(root, &name)?.ok_or_else(conflict)?)?;
         // The service places a new part's or the purpose's card beside a write: that place alone is no entry the
@@ -448,6 +451,9 @@ pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Er
                 added.insert(b.at.as_str());
             }
         }
+        for at in &added {
+            born.insert((*at).to_owned(), row.id.clone());
+        }
         for b in row.blocks.iter().flatten() {
             latest.insert(
                 b.at.clone(),
@@ -460,5 +466,5 @@ pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Er
             );
         }
     }
-    Ok(latest)
+    Ok((latest, born))
 }

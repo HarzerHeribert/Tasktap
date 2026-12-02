@@ -4,6 +4,7 @@ mod agreement;
 mod assets;
 mod board;
 mod canvas;
+mod document;
 mod rules;
 pub(crate) mod said;
 pub(crate) use canvas::{canvas_item, scoped_prefix};
@@ -100,6 +101,8 @@ pub(crate) struct Plan {
     pub rev: Rev,
     record_version: Option<String>,
     latest: BTreeMap<String, Option<Latest>>,
+    /// Per entry, the record line of the write that last added it.
+    born: BTreeMap<String, String>,
     observed: std::time::Instant,
     writer: Option<Writer>,
 }
@@ -328,8 +331,10 @@ impl Plan {
         // revision survives a restart and changes on a branch checkout.
         let rev = Rev::new(u64::from_str_radix(&hash[..13], 16).unwrap()).unwrap();
         let record_version = record::version(root, draft_root.as_deref())?;
+        let (latest, born) = record::latest(root)?;
         Ok(Self {
-            latest: record::latest(root)?,
+            latest,
+            born,
             record_version,
             root: root.into(),
             draft_root,
@@ -590,6 +595,26 @@ impl Plan {
             _ => None,
         };
         self.check_canvas_entry(e, &lookup)?;
+        // “Document”: a package put among its part's packages follows the part or another of them.
+        if let ElementBody::Package {
+            part,
+            follows: Some(follows),
+            ..
+        } = &e.body
+        {
+            let kept = lookup(&e.key).is_some_and(|old| {
+                matches!(&old.body, ElementBody::Package { follows: f, .. } if f.as_ref() == Some(follows))
+            });
+            let sibling = follows != &e.key
+                && lookup(follows).is_some_and(
+                    |f| matches!(&f.body, ElementBody::Package { part: p, .. } if p == part),
+                );
+            if !kept && follows != part && !sibling {
+                return Err(invalid(
+                    "A package follows its part or another package of its part.",
+                ));
+            }
+        }
         if let Some((owner, part)) = owner {
             let parent = lookup(owner).ok_or_else(|| missing(owner))?;
             if part && parent.body != ElementBody::Part {
@@ -1842,6 +1867,7 @@ mod review_tests {
                         words: s.into(),
                         file: None,
                     },
+                    follows: None,
                 }),
             })
             .collect();

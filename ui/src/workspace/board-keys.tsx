@@ -78,7 +78,7 @@ export function ZoomControl({ port, camera, zoomTo, fit }: {
  *  “Keys that say their outcome”: the way back after a removal or an undo states what happened (`said`) beside its
  *  key, and ⌘Z takes it wherever the keyboard is but in a field or a terminal (`undo`). */
 /** What a key shows while the pointer or the keyboard is on it (outcome.tsx `foretell`). */
-export type Preview = { onPointerEnter: (e: Event) => void; onPointerLeave: (e: Event) => void; onFocus: (e: Event) => void; onBlur: (e: Event) => void };
+export type Preview = { ref: (key: Element | null) => void; onPointerEnter: (e: Event) => void; onPointerLeave: (e: Event) => void; onFocus: (e: Event) => void; onBlur: (e: Event) => void };
 /** `plan`: the person's own Go back on a plan entry, which ⌘Z on the board takes before the board's own history. */
 type Offer = { id: number; label: string; keys?: string; run: () => unknown; until: number; said?: string; undo?: boolean; preview?: Preview; plan?: boolean };
 const offers = new Map<string, Offer>();
@@ -135,6 +135,8 @@ export function OfferKey({ project }: { project: string }) {
   const key = (
     <button type="button" class={o.said ? 'btn way-back-key' : 'btn board-offer'} key={o.id}
       aria-keyshortcuts={o.undo ? 'Meta+Z' : undefined}
+      // The preview knows a key by this: without it the key's pointer and keyboard would tell it nothing to mark.
+      ref={o.preview?.ref}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerEnter={(e) => { keep(); o.preview?.onPointerEnter(e); }} onPointerLeave={(e) => { release(); o.preview?.onPointerLeave(e); }}
       onFocus={(e) => { keep(); o.preview?.onFocus(e); }} onBlur={(e) => { release(); o.preview?.onBlur(e); }}

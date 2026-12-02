@@ -426,3 +426,32 @@ eight and eleven steps and a branch; `play-*` the flow in play as a series of fr
 series of frames, 70 ms apart: `1-board`, `2-drawing`, `3-tie`, `4-badge`, `5-title`, `6-changed`, `7-removed`,
 `8-live`, `9-burst`, `10-card`); `states-arcs-elbows.png` (the states samples drawn both ways). The keys of every rank
 are package B's.
+
+### Verification
+
+On this package's last code (`core/` is unchanged by it), each command once after the other:
+
+- `ui`: `npm run check` and `npm run build` exit 0 (0 min 8 s); `node --check` on every `scripts/*.cjs` exit 0
+  (0 min 4 s); `ruby scripts/workflows-test.rb` exit 0 (0 min 3 s).
+- `core/`: `cargo fmt --check` exit 0 (0 min 1 s), `cargo clippy --workspace --all-targets -- -D warnings` exit 0
+  (0 min 21 s), `cargo test --workspace --no-fail-fast` exit 0 (2 min 6 s).
+- `scripts/ci-pages.sh`, each with a fresh short `RUNNER_TEMP` and `CI=true`: `workspace-pages` exit 0 (8 min 8 s),
+  `layout` exit 0 (8 min 48 s), `integration false` exit 0 (8 min 18 s), `integration true` exit 0 (9 min 52 s),
+  `behavior` exit 0 (1 min 32 s).
+- Faults these runs found, repaired before the runs above: the named-values rule (numbers in the arrivals and the
+  play, now `--draw-` values), the motion rule (the live sweep repeated; a live place now rests tinted after one
+  band), the row rule (a List step's name wrapped; it now stays on one line), a tie that ran the length of a sliver
+  between two cards apart on both axes through a proof's key, a List arrow narrower than its cell, a straight tie
+  waited for as a box (`entries-check`), and two scripts that still read a canvas flow as buttons or its diagram's
+  name from an SVG title (`same-page-check`, `landing-pictures`). None failed once and passed alone.
+
+### Limits
+
+- A part's List keeps a step's name on one line, because the row rule (`scripts/row-check.cjs`, rule 1) names
+  `.flow-node`: a card grows to 320 px, and a longer name ends in “…”, which the browser may place inside a word. The
+  work order's “wrapping to two lines, never cut mid-word” holds on the canvas, where the flow is drawn; in the List
+  it would need the row rule to let a flow card wrap.
+- A place an agent acts at shows its band once, as the agent begins there, and then a still tint while the mark
+  lasts; a band repeating for as long as the agent acts would need the motion rule to let more than the working sign
+  repeat.
+- Native checks were not run.

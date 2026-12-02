@@ -96,10 +96,12 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
 // “Hands on the board”: the core owns the inverse. Each successful reversal
 // returns the identity for the opposite direction, including after reopening a tab.
 type BoardStep = { id: string; before: string[]; after: string[]; words: BoardStepWords };
-type Histories = { undo: BoardStep[]; redo: BoardStep[] };
+/** `writing`: the board edits on their way to the service; an undo or redo waits for them, so that it takes back the
+ *  person's latest edit and not the one before it. */
+type Histories = { undo: BoardStep[]; redo: BoardStep[]; writing: Promise<unknown> };
 const boardHistories = new Map<string, Histories>();
 export function useBoardHistory(project: string, select: (keys: string[]) => void, failed: (e: unknown) => void = () => {}) {
-  const history = boardHistories.get(project) ?? { undo: [], redo: [] } as Histories;
+  const history = boardHistories.get(project) ?? { undo: [], redo: [], writing: Promise.resolve() } as Histories;
   boardHistories.set(project, history);
   // Section 1 of the owner's first try: Undo stands at the board's lower left for a moment after each edit, and Redo
   // after each undo, each with its shortcut (board-keys.tsx). ⌘Z and ⇧⌘Z work at any time. “Keys that say their
@@ -112,6 +114,7 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
         { preview: foretell(() => (direction === 'undo' ? step.words.undoes : step.words.redoes)) });
   };
   async function reverse(direction: 'undo' | 'redo') {
+    await history.writing;
     const step = history[direction].at(-1);
     if (!step) return;
     const result = await call('plan.board_history', { project_id: project, action_id: step.id, direction });
@@ -121,6 +124,12 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
     offerNext(direction === 'undo' ? 'redo' : 'undo');
   }
   return {
+    /** A board edit on its way: once it has landed, `landed` remembers it; an undo pressed meanwhile waits for both. */
+    writing<T>(edit: Promise<T>, landed: (result: T) => void): Promise<T> {
+      const done = edit.then((result) => (landed(result), result));
+      history.writing = Promise.all([history.writing, done]).catch(() => {});
+      return done;
+    },
     remember(id: string | null, before: string[], after: string[], words: BoardStepWords) {
       if (!id) return;
       history.undo.push({id, before, after, words});

@@ -16,7 +16,7 @@ use tasktap_proto::{
 pub const HELP: &str = "Usage:
   tasktap project where
   tasktap project read [--at <part or pin>]
-  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]
+  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]   A point says what would go wrong if it were ignored.
   tasktap project challenge finish
   tasktap project challenge finding <holds|fails> --says <observation>
   tasktap project purpose --says <sentence>

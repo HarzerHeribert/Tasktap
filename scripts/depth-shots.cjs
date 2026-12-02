@@ -6,6 +6,7 @@
 // with a run opened, the canvases of the named parts with an entry opened from a badge, and the task field with words
 // in it. Then, at device scale 4, each rank of key and surface at rest, under the pointer and pressed, cut out with a
 // margin, into `--out <folder>/keys/`, and one sheet per engine (`keys-<engine>.png`) that lays them side by side.
+// --keys-only leaves out the views and photographs the keys alone.
 //   node scripts/depth-shots.cjs --plan ~/projects/tapped-review --out output/same-page/style/b/before
 const fs = require('node:fs');
 const os = require('node:os');
@@ -243,7 +244,7 @@ async function main() {
     for (const name of engines) {
       const browser = await { chromium, webkit }[name].launch();
       try {
-        await served(async ({ service, project, root, shown }) => {
+        if (!process.argv.includes('--keys-only')) await served(async ({ service, project, root, shown }) => {
           const tab = await windowOf(browser, service, project, root, shown, 2);
           await views(tab, name, project);
           await tab.context().close();

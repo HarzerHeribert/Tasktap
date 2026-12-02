@@ -392,10 +392,10 @@
 .way-back .way-back-key:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
 /* Depth by rank: every ordinary key of the Project views, the strip and the task field (tokens.css). Pressed, the
    recipe turns over: the highlight goes, a shade falls along its top, and it shrinks a little. */
-:is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.selection-keys .btn,.canvas-key,.strip .put-key):active:not(:disabled){
+:is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.canvas-key,.strip .put-key):active:not(:disabled){
   box-shadow:var(--depth-key-down);transform:scale(var(--press-scale))}
 @media (prefers-reduced-motion:no-preference){
-  :is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.selection-keys .btn,.canvas-key,.strip .put-key){
+  :is(.project-page :is(.row-keys,.entry-editor,.package-editor,.record-line) .btn,.project-page .row-end-key .btn,.project-page .btn.record-older,.way-back .way-back-key,.canvas-key,.strip .put-key){
     transition:transform var(--t-switch) var(--ease)}}
 .way-back kbd{font:var(--f-small);color:var(--fg3);background:none;padding:0}
 .view-foot{position:sticky;bottom:var(--sp3);display:flex;margin-top:var(--sp3);pointer-events:none}
@@ -542,19 +542,29 @@ a.entry-token:hover{text-decoration-color:currentColor}
 .summary-row.selected>.plan-line{flex:1 1 320px;background:transparent}
 .summary-row.selected>.row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
 .summary-row.selected>:not(.plan-line,.row-keys){flex-basis:100%}
+/* A selected entry's detail and its keys open as one fold under its sentence (fold.tsx), and close the same way. */
+.summary-row>.fold-row{flex-basis:100%}
+.summary-row>.fold-row .row-keys{padding-block:var(--entry-key-gap);padding-inline-end:var(--entry-key-gap)}
 .part-worktable .part-flow{margin-top:var(--sp6)}
 
 /* ——— Depth by rank: motion that answers the person (tokens.css) ———
-   An opened fold's lines arrive one after another, and an opened entry's parts arrive in order, 80 ms apart, by
-   opacity and a few pixels' move (the house moves transform and opacity only, scripts/motion-check.cjs). Each runs
-   once, as the answer to the press that opened it, and leaves nothing behind (fill backwards only); reduced motion
+   A fold (fold.tsx) opens and closes by its own grid row, the one height the house lets move (the owner, 2026-12-02:
+   “Yes, exception only for folding open”; scripts/motion-check.cjs names it), while its lines arrive one after
+   another; an opened entry's parts arrive in order, 80 ms apart. Lines and parts move by opacity and a few pixels.
+   Each motion runs once, as the answer to the press, and leaves nothing behind (fill backwards only); reduced motion
    and still effects show the end at once (parts.css). */
+.fold-row{display:grid;grid-template-rows:0fr}
+.fold-row[data-open]{grid-template-rows:1fr}
+.fold-row>*{min-height:0}
+.fold-row[data-moving]>*{overflow:clip}
 @media (prefers-reduced-motion:no-preference){
-  :root:not([data-effects=still],[data-effects=off]) .fold>*>*{animation:line-in var(--t-menu-in) var(--ease) var(--arrive,var(--t-instant)) backwards}
+  :root:not([data-effects=still],[data-effects=off]) .fold-row{transition:grid-template-rows var(--t-menu-out) var(--ease-fold)}
+  :root:not([data-effects=still],[data-effects=off]) .fold-row[data-open]{transition:grid-template-rows var(--t-menu-in) var(--ease)}
+  :root:not([data-effects=still],[data-effects=off]) .fold-row>*>*{animation:line-in var(--t-menu-in) var(--ease) var(--arrive,var(--t-instant)) backwards}
   :root:not([data-effects=still],[data-effects=off]) :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>*{animation:part-in var(--t-menu-in) var(--ease) var(--arrive,var(--t-instant)) backwards}
 }
-.fold>*>:nth-child(2){--arrive:var(--t-line)}.fold>*>:nth-child(3){--arrive:calc(2 * var(--t-line))}.fold>*>:nth-child(4){--arrive:calc(3 * var(--t-line))}
-.fold>*>:nth-child(5){--arrive:calc(4 * var(--t-line))}.fold>*>:nth-child(6){--arrive:calc(5 * var(--t-line))}.fold>*>:nth-child(n+7){--arrive:calc(6 * var(--t-line))}
+.fold-row>*>:nth-child(2){--arrive:var(--t-line)}.fold-row>*>:nth-child(3){--arrive:calc(2 * var(--t-line))}.fold-row>*>:nth-child(4){--arrive:calc(3 * var(--t-line))}
+.fold-row>*>:nth-child(5){--arrive:calc(4 * var(--t-line))}.fold-row>*>:nth-child(6){--arrive:calc(5 * var(--t-line))}.fold-row>*>:nth-child(n+7){--arrive:calc(6 * var(--t-line))}
 :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(2){--arrive:var(--t-part)}
 :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(3){--arrive:calc(2 * var(--t-part))}
 :is(.canvas-entry,.board-thing>.entry-open,.dock-row>.entry-open)>:nth-child(4){--arrive:calc(3 * var(--t-part))}

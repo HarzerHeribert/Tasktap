@@ -101,18 +101,29 @@ export function connectionLayout(
     const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT),
       rects: Box[] = [];
     const range = document.createRange();
+    const add = (r: DOMRect) => {
+      if (r.width && r.height)
+        rects.push({
+          x: box.x + (r.left - origin.left) / zoom,
+          y: box.y + (r.top - origin.top) / zoom,
+          w: r.width / zoom,
+          h: r.height / zoom,
+        });
+    };
     while (walker.nextNode()) {
       range.selectNodeContents(walker.currentNode);
-      for (const r of range.getClientRects())
-        if (r.width && r.height)
-          rects.push({
-            x: box.x + (r.left - origin.left) / zoom,
-            y: box.y + (r.top - origin.top) / zoom,
-            w: r.width / zoom,
-            h: r.height / zoom,
-          });
+      for (const r of range.getClientRects()) add(r);
     }
     return rects;
+  }, (key, box) => {
+    // A key on the card: a tie never enters or leaves where one stands at the card's edge.
+    const card = plane?.querySelector('[data-board-key="' + CSS.escape(key) + '"] .board-card');
+    if (!card) return [];
+    const origin = card.getBoundingClientRect(), zoom = Number(plane!.dataset.zoom) || 1;
+    return [...card.querySelectorAll('button')].map((k) => {
+      const r = k.getBoundingClientRect();
+      return { x: box.x + (r.left - origin.left) / zoom, y: box.y + (r.top - origin.top) / zoom, w: r.width / zoom, h: r.height / zoom };
+    }).filter((b) => b.w && b.h);
   });
 }
 export function edgesInBox(paths: Map<string, Route>, a: XY, b: XY) {

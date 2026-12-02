@@ -87,12 +87,16 @@ function orthogonal(p: XY, s: Side, q: XY, t: Side, walls: Box[], endpoints: Box
   const gap = opposite[s] === t ? normals[s].x * (q.x - p.x) + normals[s].y * (q.y - p.y) : Infinity;
   const stub = gap > 0 ? Math.min(STUB, gap / 2) : STUB;
   const a = out(p, s, stub), b = out(q, t, stub);
+  // Only the cards near the way are in it.
+  const lo = { x: Math.min(a.x, b.x) - 240, y: Math.min(a.y, b.y) - 240 }, hi = { x: Math.max(a.x, b.x) + 240, y: Math.max(a.y, b.y) + 240 };
+  const near = (w: Box) => w.x < hi.x && w.x + w.w > lo.x && w.y < hi.y && w.y + w.h > lo.y;
+  const local = walls.filter(near).map((w) => expand(w, 4)), own = endpoints.map((w) => expand(w, 2));
   const blocks = (pts: XY[]) => {
     for (let i = 1; i < pts.length; i++) {
       const u = pts[i - 1]!, v = pts[i]!;
-      if (walls.some((w) => crosses(u, v, expand(w, 4)))) return true;
+      if (local.some((w) => crosses(u, v, w))) return true;
       // Past the stubs the line keeps off its own two cards.
-      if (i > 1 && i < pts.length - 1 && endpoints.some((w) => crosses(u, v, expand(w, 2)))) return true;
+      if (i > 1 && i < pts.length - 1 && own.some((w) => crosses(u, v, w))) return true;
     }
     return false;
   };
@@ -125,16 +129,19 @@ function orthogonal(p: XY, s: Side, q: XY, t: Side, walls: Box[], endpoints: Box
       if (c < cost) { cost = c; best = pts; }
     }
   };
-  consider(ways([(a.x + b.x) / 2], [(a.y + b.y) / 2]));
+  const simple = ways([(a.x + b.x) / 2], [(a.y + b.y) / 2]);
+  consider(simple);
   if (!best || cramped(best)) {
-    // Round the cards in the way: lines along their sides, a little apart.
-    const near = [...walls, ...endpoints].filter((w) => {
-      const lo = { x: Math.min(a.x, b.x) - 200, y: Math.min(a.y, b.y) - 200 }, hi = { x: Math.max(a.x, b.x) + 200, y: Math.max(a.y, b.y) + 200 };
-      return w.x < hi.x && w.x + w.w > lo.x && w.y < hi.y && w.y + w.h > lo.y;
-    });
-    const xs = [...new Set(near.flatMap((w) => [w.x - GAP, w.x + w.w + GAP]))];
-    const ys = [...new Set(near.flatMap((w) => [w.y - GAP, w.y + w.h + GAP]))];
-    consider(ways(xs, ys));
+    // Round the cards in the way: lines along their sides, a little apart. First the cards the simple ways run into,
+    // then, if that is not enough, the nearest few.
+    const hit = (w: Box) => simple.some((mid) => { const pts = [p, ...mid, q]; return pts.some((v, i) => i > 0 && crosses(pts[i - 1]!, v, w)); });
+    const around = (ws: Box[]) => consider(ways([...new Set(ws.flatMap((w) => [w.x - GAP, w.x + w.w + GAP]))], [...new Set(ws.flatMap((w) => [w.y - GAP, w.y + w.h + GAP]))]));
+    const blockers = [...local, ...own].filter(hit);
+    around(blockers);
+    if (!best) {
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      around([...local, ...own].sort((u, v) => distance(center(u), mid) - distance(center(v), mid)).slice(0, 6));
+    }
   }
   return best ?? simplify([p, a, { x: b.x, y: a.y }, b, q]);
 }
@@ -213,8 +220,19 @@ function facing(box: Box, other: Box): Side[] {
   if ((!dy && dx) || (yGap < 0 && xGap >= 0)) return [h];
   return xGap >= yGap ? [h, v] : [v, h];
 }
-function end(id: string, key: string, box: Box, other: Box, side: Side): End {
-  const spans = freeSpans(box, side, [other]).sort(([a, b], [c, d]) => d! - c! - (b! - a!));
+/** What stands on a card at one of its sides (a key at its edge): a tie does not enter or leave there. Each is stretched across the side, so that the side's free spans leave it out. */
+function nearSide(box: Box, side: Side, inside: Box[]): Box[] {
+  const reach = 8;
+  return inside.flatMap((r) => {
+    if (side === 'right' && box.x + box.w - (r.x + r.w) < reach) return [{ x: r.x, y: r.y - 4, w: box.x + box.w - r.x + 4, h: r.h + 8 }];
+    if (side === 'left' && r.x - box.x < reach) return [{ x: box.x - 4, y: r.y - 4, w: r.x + r.w - box.x + 4, h: r.h + 8 }];
+    if (side === 'bottom' && box.y + box.h - (r.y + r.h) < reach) return [{ x: r.x - 4, y: r.y, w: r.w + 8, h: box.y + box.h - r.y + 4 }];
+    if (side === 'top' && r.y - box.y < reach) return [{ x: r.x - 4, y: box.y - 4, w: r.w + 8, h: r.y + r.h - box.y + 4 }];
+    return [];
+  });
+}
+function end(id: string, key: string, box: Box, other: Box, side: Side, inside: Box[] = []): End {
+  const spans = freeSpans(box, side, [other, ...nearSide(box, side, inside)]).sort(([a, b], [c, d]) => d! - c! - (b! - a!));
   const [low, high] = spans[0] ?? [0, 1],
     target = center(other);
   return {
@@ -227,9 +245,9 @@ function end(id: string, key: string, box: Box, other: Box, side: Side): End {
     order: horizontal(side) ? target.y : target.x,
   };
 }
-function facingEnds(l: Link, a: Box, b: Box): [End, End] {
-  const starts = (l.startSide ? [l.startSide] : facing(a, b)).map((s) => end(l.key, l.from, a, b, s));
-  const ends = (l.endSide ? [l.endSide] : facing(b, a)).map((t) => end(l.key, l.to, b, a, t));
+function facingEnds(l: Link, a: Box, b: Box, keys: (key: string, box: Box) => Box[]): [End, End] {
+  const starts = (l.startSide ? [l.startSide] : facing(a, b)).map((s) => end(l.key, l.from, a, b, s, keys(l.from, a)));
+  const ends = (l.endSide ? [l.endSide] : facing(b, a)).map((t) => end(l.key, l.to, b, a, t, keys(l.to, b)));
   if (starts.length === 1 && ends.length === 1) return [starts[0]!, ends[0]!];
   let pair: [End, End] = [starts[0]!, ends[0]!],
     shortest = Infinity;
@@ -253,10 +271,10 @@ const contains = (a: Box, b: Box) =>
   b.w > 0 && b.h > 0 && b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
 const opposite: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 
-function plan(l: Link, source: Box, target: Box, boxes: Box[], words: (key: string, box: Box) => Box[]): Stroke {
+function plan(l: Link, source: Box, target: Box, boxes: Box[], words: (key: string, box: Box) => Box[], keys: (key: string, box: Box) => Box[]): Stroke {
   const walls = boxes.filter((b) => b !== source && b !== target);
   const forward = contains(source, target);
-  if (!forward && !contains(target, source)) return { ends: facingEnds(l, source, target), walls, endpoints: [source, target], above: false };
+  if (!forward && !contains(target, source)) return { ends: facingEnds(l, source, target, keys), walls, endpoints: [source, target], above: false };
   // Inside a containing card the outer port faces inward on the same border, across from the inner card.
   const outer = forward ? source : target, inner = forward ? target : source;
   walls.push(...words(forward ? l.from : l.to, outer));
@@ -284,6 +302,8 @@ export function routes(
   things: Map<string, Box>,
   links: Link[],
   words: (key: string, box: Box) => Box[] = () => [],
+  /** The keys standing on a card, where no tie may enter or leave. */
+  keys: (key: string, box: Box) => Box[] = () => [],
 ) {
   const boxes = [...things.values()],
     groups = new Map<string, End[]>(),
@@ -292,7 +312,7 @@ export function routes(
     const a = things.get(l.from),
       b = things.get(l.to);
     if (!a || !b) continue;
-    const stroke = plan(l, a, b, boxes, words);
+    const stroke = plan(l, a, b, boxes, words, keys);
     edges.set(l.key, stroke);
     for (const e of stroke.ends) {
       const group = e.key + ' ' + e.side,

@@ -164,9 +164,12 @@
   white-space: nowrap;
 }
 .selection-keys[hidden] { display: none; }
-/* Depth by rank: the keys on the floating ground are ordinary keys (project.css). */
-.selection-keys .btn { min-height: var(--ctl-h); display: flex; align-items: center; gap: var(--sp2); border: 0; background: var(--entry-key); box-shadow: var(--depth-key); }
-.selection-keys .btn:hover { background: var(--flow-edge); box-shadow: var(--depth-key-hover); }
+/* The keys over a selected card are words with their chord on the floating ground, which alone carries the depth (the
+   owner, choosing between tiles in the bar and flat words: “flat words as before”): no fill, ring or shadow at rest, a
+   faint wash under the pointer and the keyboard, a deeper tone pressed, and nothing moves. */
+.selection-keys .btn { min-height: var(--ctl-h); display: flex; align-items: center; gap: var(--sp2); border: 0; background: none; box-shadow: none; }
+.selection-keys .btn:is(:hover, :focus-visible) { background: var(--hover); box-shadow: none; }
+.selection-keys .btn:active:not(:disabled) { background: var(--sel); box-shadow: none; transform: none; }
 .selection-keys .btn kbd { font: var(--f-small); color: var(--fg3); background: none; padding: 0; }
 .selection-keys .plan-actions { display: contents; }
 /* Undo after an edit and a failed action's line share the board's lower left. */

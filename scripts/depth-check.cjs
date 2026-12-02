@@ -110,6 +110,43 @@ async function pressable(page, key, expected, where) {
   assert.equal(rank(down.shadow), 'pressed', where + ' pressed ' + down.shadow);
   assert.ok(Math.abs(scaleOf(down.transform) - 0.97) < 0.005, where + ' pressed is scaled ' + down.transform);
 }
+/** A key inside a floating ground: a word with its chord, flat at rest (no fill, ring or shadow), a faint wash under the
+ *  pointer and under the keyboard, pressed by its tone alone (no shadow turned over, no scale). */
+async function floatingWord(page, key, where) {
+  const clear = 'rgba(0, 0, 0, 0)';
+  await page.mouse.move(2, 2);
+  await key.evaluate((k) => k.blur());
+  await page.waitForTimeout(150);
+  const rest = await style(key);
+  assert.deepEqual([rank(rest.shadow), rest.background.startsWith(clear) ? 'clear' : rest.background, rest.filter], ['flat', 'clear', 'none'], where + ' at rest is not a flat word ' + JSON.stringify(rest));
+  // The keyboard comes onto the key: focused, and a key pressed while it holds the focus. Chromium then shows the focus
+  // as the keyboard's; WebKit keeps a button's focus from the pointer's kind (it does not tab to buttons either), so
+  // there the keyboard's wash is read in Chromium alone.
+  await key.focus();
+  await page.keyboard.press('Shift');
+  if (name === 'chromium' || await key.evaluate((k) => k.matches(':focus-visible'))) {
+    assert.ok(await key.evaluate((k) => document.activeElement === k && k.matches(':focus-visible')), where + ' did not take the keyboard');
+    const focused = await style(key);
+    assert.equal(rank(focused.shadow), 'flat', where + ' under the keyboard wears a shadow ' + focused.shadow);
+    assert.notEqual(focused.background, rest.background, where + ' has no wash under the keyboard');
+  }
+  await key.evaluate((k) => k.blur());
+  const b = await key.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(150);
+  const hover = await style(key);
+  assert.equal(rank(hover.shadow), 'flat', where + ' under the pointer wears a shadow ' + hover.shadow);
+  assert.notEqual(hover.background, rest.background, where + ' has no wash under the pointer');
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  const down = await style(key);
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  await key.evaluate((k) => k.blur());
+  assert.equal(rank(down.shadow), 'flat', where + ' pressed wears a shadow ' + down.shadow);
+  assert.equal(scaleOf(down.transform), 1, where + ' pressed moves ' + down.transform);
+  assert.ok(down.background !== rest.background && down.background !== hover.background, where + ' pressed keeps its tone ' + JSON.stringify([rest.background, hover.background, down.background]));
+}
 /** A row, a quiet key or a chip: flat, with a wash under the pointer. */
 async function flat(page, l, where) {
   await page.mouse.move(2, 2);
@@ -175,15 +212,17 @@ async function board(browser, url) {
   await flat(page, page.locator('nav[aria-label="Plan view"] button:not([aria-pressed=true])').first(), 'a quiet key of the view switch');
   step('the plane holds a ring and one shadow and no filter; the task field is a light field, its send key the main key, the view switch quiet');
 
-  // A selected note an agent added: the key at it is an ordinary key on a panel; its chip in the task field is flat.
+  // A selected note an agent added: the floating ground at it is a surface, and every key inside it is a word with its
+  // chord (the owner: “flat words as before”); its chip in the task field is flat.
   await thing(page, 'pin/long').locator('.board-card').first().click();
   const panel = page.locator('.selection-keys:not([hidden])');
   await panel.locator('.btn').first().waitFor();
   assert.equal(rank((await style(panel)).shadow), 'surface', 'the floating keys\' ground');
-  await pressable(page, panel.locator('.btn').first(), 'key', 'a floating key');
+  const words = panel.locator('.btn');
+  for (let n = 0; n < await words.count(); n++) await floatingWord(page, words.nth(n), 'the floating key “' + (await words.nth(n).textContent()).trim() + '”');
   const chip = page.locator('.project-composer :is(.about-chip, .board-task-chip)').first();
   if (await chip.count()) await flat(page, chip, 'the chip in the task field');
-  step('the keys at a selection are ordinary keys on a surface; the chip is flat');
+  step('the keys at a selection are flat words with their chord on a surface: a wash under the pointer and the keyboard, a tone pressed, nothing moves; the chip is flat');
 
   // The board's own Undo and Redo name their thing and show their outcome.
   await thing(page, 'part/timer').locator('.board-card').first().click();

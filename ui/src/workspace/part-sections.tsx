@@ -1,7 +1,4 @@
 import { DeliveryRings } from './delivery.tsx';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { twoLines } from '../draw/flow.ts';
-import { canvasMeasure } from '../draw/text.ts';
 import '../draw/draw.css';
 import type { ComponentChildren } from 'preact';
 import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
@@ -37,20 +34,6 @@ export function InsertPlace({ label, add, arrow, end }: { label: string; add: ()
   </button>;
 }
 
-/** A step's name on two lines at most, broken between words; a longer name ends in “…” after a whole word. */
-function StepName({ name }: { name: string }) {
-  const ref = useRef<HTMLElement>(null);
-  const [shown, show] = useState(name);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !el.clientWidth) return;
-    const s = getComputedStyle(el);
-    const font = { size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 500, lh: parseFloat(s.lineHeight) || 18 };
-    show(twoLines(name, font, el.clientWidth, canvasMeasure(s.fontFamily)).join(' '));
-  }, [name]);
-  return <strong ref={ref}>{shown}</strong>;
-}
-
 /** “Same page”, the drawings: a flow is one row, left to right, of equal cards; a long flow scrolls sideways in its
  *  section and never turns down to a second row. */
 export function FlowPicture({ page, steps, selected, select, edit, fresh, after, nameField, editingKey, insert }: {
@@ -60,7 +43,7 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
 }) {
   const cells: (PlanElement | null)[] = [...steps];
   if (nameField && !editingKey) cells.splice(after ? steps.findIndex(e => e.key === after) + 1 : 0, 0, null);
-  return <div class="flow-picture" role="group" aria-label="Flow steps">
+  return <div class="flow-picture" role="group" aria-label="Flow steps"><div class="flow-steps">
     {cells.map((step, i) => {
       const next = cells[i + 1];
       const field = !step || step.key === editingKey;
@@ -77,11 +60,11 @@ export function FlowPicture({ page, steps, selected, select, edit, fresh, after,
             }
           }}>
           <span class="mark-column"><AuthorMark author={step.author} fresh={fresh(step.key)}/></span>
-          <StepName name={step.name}/><span class="entry-end"><DeliveryRings page={page} at={step.key}/></span>
+          <strong>{step.name}</strong><span class="entry-end"><DeliveryRings page={page} at={step.key}/></span>
         </button>}
         {!field && <InsertPlace arrow end={i === cells.length - 1} label={next ? 'Add a step between ' + step.name + ' and ' + next.name : 'Add a step after ' + step.name} add={() => insert(step.key)}/>}
         {field && <span class="flow-arrow" data-end={i === cells.length - 1 || undefined} aria-hidden="true"><span class="insert-line"/>{next && <svg class="arrow-head" viewBox="0 0 8 7"><path d="M0 0 8 3.5 0 7z"/></svg>}</span>}
       </div>;
     })}
-  </div>;
+  </div></div>;
 }

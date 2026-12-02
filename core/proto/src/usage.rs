@@ -4,7 +4,8 @@
 //! Every document here reads with the fields it does not know ignored, and
 //! a counter or a window an agent does not report is absent, never zero.
 
-use crate::ids::{ProjectId, TerminalId, Time};
+use crate::ids::{ProjectId, SessionId, TerminalId, ThoughtId, Time};
+use crate::{LiveWord, PackageState};
 use serde::{Deserialize, Serialize};
 
 /// How a figure is known.
@@ -84,6 +85,58 @@ pub struct UsageTurn {
     #[serde(default)]
     pub sub_agent: bool,
     pub tokens: Tokens,
+    /// Its writes to its project's plan, oldest first: each record line of
+    /// the writer's agent made while this turn was under way. A sub-agent's
+    /// turn takes those made while its own session's thread was in no turn.
+    /// Empty in a stored row.
+    #[serde(default)]
+    pub writes: Vec<TurnWrite>,
+}
+
+/// How a write to the plan was tied to the turn that made it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum Joined {
+    /// The record line names the session or its terminal, and the write fell
+    /// in this turn of it.
+    Session,
+    /// The record line names neither; this turn was the only one of the
+    /// writer's agent in the project under way at that time.
+    Time,
+}
+
+/// One write to the plan in a turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct TurnWrite {
+    pub time: Time,
+    /// The part of the entry written (`part/<name>`); absent for an entry of
+    /// the whole project and for one no longer in the plan.
+    pub part: Option<String>,
+    pub joined: Joined,
+}
+
+/// What made an agent wait on the person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum WaitSource {
+    /// It asked a question.
+    Question,
+    /// It needed a permission.
+    Permission,
+}
+
+/// One wait of a session on the person: from when its question or its
+/// permission opened until it was answered or withdrawn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageWait {
+    pub start: Time,
+    /// Absent while it still waits.
+    pub end: Option<Time>,
+    pub source: WaitSource,
 }
 
 /// One session of an agent on this machine, with its sub-agents.
@@ -131,6 +184,13 @@ pub struct UsageSession {
     /// Turns on that day left out of `turns` to keep the answer small.
     #[serde(default)]
     pub more_turns: u32,
+    /// Its waits on the person that overlap the day asked for, oldest first;
+    /// empty in a stored row.
+    #[serde(default)]
+    pub waits: Vec<UsageWait>,
+    /// It ran as a worker in a pane of Tasktap's.
+    #[serde(default)]
+    pub worker: bool,
 }
 
 /// The tokens of one agent, model and project on one day.
@@ -221,6 +281,115 @@ pub struct AgentLimits {
     /// A reading is under way.
     #[serde(default)]
     pub reading: bool,
+    /// Claude Code's own reading of the week, as the provider's figures and
+    /// words; absent where the provider gave none.
+    #[serde(default)]
+    pub provider: Option<ProviderReading>,
+}
+
+/// What `get_usage` says of the week beyond its windows, read by field name;
+/// every figure and word here is the provider's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderReading {
+    /// When the provider said it.
+    pub read: Time,
+    /// When the weekly window the shares count in began.
+    #[serde(default)]
+    pub window_started: Option<Time>,
+    /// `seven_day_breakdown.rows`: the share of the weekly window's use per
+    /// surface (Claude Code, chats, Cowork, other).
+    #[serde(default)]
+    pub surfaces: Vec<ProviderShare>,
+    /// `weekly_scoped_shares`: how much of the weekly allowance a model's
+    /// own window may take and has taken.
+    #[serde(default)]
+    pub models: Vec<ProviderModelShare>,
+    /// `behaviors.day`: today.
+    #[serde(default)]
+    pub day: Option<ProviderHabits>,
+    /// `behaviors.week`: the last seven days.
+    #[serde(default)]
+    pub week: Option<ProviderHabits>,
+}
+
+/// One surface's part of the weekly window.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderShare {
+    /// The provider's key: `claude_code`, `chat`, `cowork`, `other`.
+    pub key: String,
+    /// The provider's own name of it.
+    pub name: Option<String>,
+    /// Its share of the window's use, 0 to 100.
+    pub percent: Option<f64>,
+    /// Its use as a share of the weekly limit, 0 to 100.
+    pub percent_of_limit: Option<f64>,
+}
+
+/// One model's own window measured against the weekly allowance.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderModelShare {
+    /// The model or group the window is scoped to, by the provider's name.
+    pub name: String,
+    /// What it has taken of the weekly allowance, 0 to 100.
+    pub used_percent_of_weekly: Option<f64>,
+    /// What it may take of the weekly allowance, 0 to 100.
+    pub allowance_percent_of_weekly: Option<f64>,
+}
+
+/// The provider's reading of one period's use.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderHabits {
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub requests: Option<u64>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub sessions: Option<u64>,
+    /// Which habits drive the use (`subagent_heavy`, `long_context`,
+    /// `cron` for sessions active over many hours), by the provider's keys.
+    #[serde(default)]
+    pub habits: Vec<ProviderHabit>,
+    /// The provider's advice, each with its own short title.
+    #[serde(default)]
+    pub advice: Vec<ProviderAdvice>,
+    /// Which kinds of sub-agent, skill, plugin and tool server took what share.
+    #[serde(default)]
+    pub agents: Vec<ProviderNamed>,
+    #[serde(default)]
+    pub skills: Vec<ProviderNamed>,
+    #[serde(default)]
+    pub plugins: Vec<ProviderNamed>,
+    #[serde(default)]
+    pub mcp_servers: Vec<ProviderNamed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderHabit {
+    pub key: String,
+    /// The share of the use it drives, 0 to 100.
+    pub percent: Option<f64>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub count: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderAdvice {
+    pub key: String,
+    pub percent: Option<f64>,
+    /// The provider's short title.
+    pub title: String,
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProviderNamed {
+    pub name: String,
+    pub percent: Option<f64>,
 }
 
 /// How the service knows one agent's figures.
@@ -249,6 +418,244 @@ pub struct ReadUsage {
     /// Read the limits again now, where an agent allows it.
     #[serde(default)]
     pub refresh: bool,
+    /// Narrows `sessions` to this project and adds its view (`project`).
+    #[serde(default)]
+    pub project: Option<ProjectId>,
+    /// The first and last day `projects` and `project` count, `YYYY-MM-DD` in
+    /// `zone`, inclusive, within the last 30 days; the seven days ending
+    /// today when absent.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+}
+
+/// Days, `YYYY-MM-DD` in the zone asked for, inclusive.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsagePeriod {
+    pub from: String,
+    pub to: String,
+}
+
+/// Where a live session stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum NowState {
+    Starting,
+    Working,
+    /// It waits on the person: a question or a permission is open.
+    Waiting,
+    /// At its prompt, its turn ended.
+    Prompt,
+}
+
+/// What a live mark says a session does: a verb and a place in the plan.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct NowDoing {
+    pub word: LiveWord,
+    /// The mark's place: an entry's key, a part's, or a package's.
+    pub at: String,
+    /// The part that place belongs to, where the plan says.
+    pub part: Option<String>,
+    /// The place's name in the plan.
+    pub name: Option<String>,
+    pub since: Time,
+}
+
+/// One live session of Tasktap's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageNow {
+    pub session: SessionId,
+    pub agent: String,
+    /// The agent's own id of the session, once its hooks named it.
+    pub agent_session: Option<String>,
+    pub project: ProjectId,
+    pub terminal: Option<TerminalId>,
+    pub state: NowState,
+    /// What its live marks say it does; empty where no mark says.
+    pub doing: Vec<NowDoing>,
+    /// Since when it is in `state`: when its wait began, when the service saw
+    /// it start working, or when its last turn ended; absent where the
+    /// service did not see the change.
+    pub since: Option<Time>,
+    /// Its tokens with its sub-agents as of its last turn read; absent
+    /// before one was read.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub tokens: Option<u64>,
+    /// When that turn ended.
+    pub tokens_at: Option<Time>,
+    /// It runs as a worker in a pane of Tasktap's.
+    pub worker: bool,
+}
+
+/// One project's tokens over the period.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageShare {
+    /// Absent for the sessions whose folder is in no project.
+    pub project: Option<ProjectId>,
+    pub tokens: Tokens,
+    /// The part of `tokens` sub-agents used.
+    pub sub_agents: Tokens,
+    pub sessions: u32,
+}
+
+/// One part's tokens and writes over the period. A turn's tokens, its
+/// sub-agents' included, go to the parts it wrote to in the share of its
+/// writes there; a turn that wrote to no part goes to the row without one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsagePart {
+    /// `part/<name>`; absent for the turns that wrote to no part.
+    pub part: Option<String>,
+    /// Its name in the plan; absent for a part no longer in it.
+    pub name: Option<String>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub tokens: u64,
+    /// The part of `tokens` that is estimated: from turns that wrote to more
+    /// than one part, or sub-agents tied to a turn by time. The rest is
+    /// measured.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub estimated: u64,
+    pub writes: u32,
+    pub turns: u32,
+}
+
+/// Where counted lines come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum LinesFrom {
+    /// Git's own numbers of the commits in the project's folder.
+    Commits,
+    /// A package's worktree, not yet kept: its changes as last measured.
+    Package,
+}
+
+/// Lines added and removed, measured, by part and, where certain, by session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageLines {
+    /// The part the files belong to: through the project's code registry
+    /// for commits, the package's part for a worktree. Absent for files no
+    /// part holds.
+    pub part: Option<String>,
+    pub from: LinesFrom,
+    /// The package of a worktree's lines.
+    pub package: Option<String>,
+    /// The agent and its own id of the session the lines are attributed to:
+    /// for commits, only when a commit names one agent as its co-author and
+    /// one session of that agent in the project was in a turn at the commit's
+    /// time; for a worktree, its worker's session.
+    pub agent: Option<String>,
+    pub session: Option<String>,
+    pub joined: Option<Joined>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub added: u64,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub removed: u64,
+    /// Files whose lines were counted; a binary file counts none.
+    pub files: u32,
+    /// Commits counted; none for a worktree.
+    pub commits: u32,
+}
+
+/// One package run of the project in the period.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageRun {
+    /// `package/<name>`.
+    pub package: String,
+    pub part: Option<String>,
+    pub thought: ThoughtId,
+    pub state: PackageState,
+    pub agent: Option<String>,
+    /// The agent's own id of its worker's session.
+    pub session: Option<String>,
+    pub terminal: Option<TerminalId>,
+    pub started: Time,
+    /// When its run last changed: its return, its keeping.
+    pub last: Time,
+    /// Its worker's session's tokens with sub-agents, as read.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub tokens: Option<u64>,
+    /// Its worktree's changes as last measured; absent before a measure.
+    /// A kept run's lines are in its commits as well.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub added: Option<u64>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub removed: Option<u64>,
+    pub files: Option<u32>,
+}
+
+/// One sub-agent's tokens in a session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SubAgentSpent {
+    /// The agent's own id of the sub-agent (its file or thread).
+    pub id: String,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub tokens: u64,
+}
+
+/// Where one session's tokens went over the period: its own thread and
+/// each sub-agent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsageSpent {
+    pub agent: String,
+    pub session: String,
+    pub terminal: Option<TerminalId>,
+    pub worker: bool,
+    pub first: Time,
+    pub last: Time,
+    /// Its tokens in the period, sub-agents included.
+    pub tokens: Tokens,
+    /// The part of `tokens` its own thread used.
+    pub main: Tokens,
+    /// Its sub-agents, the largest first.
+    pub sub_agents: Vec<SubAgentSpent>,
+    /// Sub-agents left out of `sub_agents` to keep the answer small.
+    pub more_sub_agents: u32,
+}
+
+/// How many of the period's writes of agents to the plan were tied to a turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WriteCoverage {
+    /// Every line of an agent's in the project's record in the period.
+    pub writes: u32,
+    pub by_session: u32,
+    pub by_time: u32,
+}
+
+/// One project's figures over the period.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectUsage {
+    pub project: ProjectId,
+    /// Every part of the plan in its order, then the parts no longer in it
+    /// that turns wrote to, then the turns that wrote to no part.
+    pub parts: Vec<UsagePart>,
+    pub writes: WriteCoverage,
+    /// Lines per part, source and session.
+    pub lines: Vec<UsageLines>,
+    /// Whether the lines were read: unknown with the reason in
+    /// `lines_note` when the folder is no git checkout or git could not be
+    /// asked.
+    pub lines_known: Known,
+    pub lines_note: Option<String>,
+    /// When git's numbers were last read.
+    pub lines_read: Option<Time>,
+    pub runs: Vec<UsageRun>,
+    /// The sessions with turns in the period, the largest first.
+    pub sessions: Vec<UsageSpent>,
+    /// Sessions left out of `sessions` to keep the answer small.
+    pub more_sessions: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -262,8 +669,86 @@ pub struct UsageView {
     pub limits: Vec<AgentLimits>,
     /// The last 30 days, oldest first.
     pub days: Vec<UsageDay>,
-    /// The sessions with turns on the day asked for.
+    /// The sessions with turns on the day asked for; of the project asked
+    /// for only, where one is.
     pub sessions: Vec<UsageSession>,
+    /// The days `projects` and `project` count.
+    pub period: UsagePeriod,
+    /// Every live session of Tasktap's, across projects.
+    pub now: Vec<UsageNow>,
+    /// Tokens per project over the period, the largest first.
+    pub projects: Vec<UsageShare>,
+    /// The project asked for.
+    pub project: Option<ProjectUsage>,
+}
+
+/// `fixture.usage`: figures a page check gives the service instead of an
+/// agent's files, git and the plan's record. Only a core built with its test
+/// fixtures answers it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FixtureUsage {
+    /// Sessions with their turns, stored as a reading would.
+    #[serde(default)]
+    pub sessions: Vec<UsageSession>,
+    #[serde(default)]
+    pub limits: Vec<AgentLimits>,
+    #[serde(default)]
+    pub waits: Vec<FixtureWait>,
+    #[serde(default)]
+    pub writes: Vec<FixtureWrite>,
+    #[serde(default)]
+    pub commits: Vec<FixtureCommit>,
+    /// Live sessions given as they are.
+    #[serde(default)]
+    pub now: Vec<UsageNow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FixtureWait {
+    pub agent: String,
+    /// The agent's own id of the session.
+    pub session: String,
+    pub start: Time,
+    pub end: Option<Time>,
+    pub source: WaitSource,
+}
+
+/// A record line of an agent's: when it wrote and where in the plan.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FixtureWrite {
+    pub project: ProjectId,
+    pub agent: String,
+    /// The agent's own id of the session, as a line from a Tasktap terminal
+    /// names it; absent as from an outside agent.
+    pub session: Option<String>,
+    pub time: Time,
+    /// The entry's key; `part/<name>` is that part.
+    pub place: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FixtureCommit {
+    pub project: ProjectId,
+    pub time: Time,
+    /// The agent its co-author line names.
+    pub agent: Option<String>,
+    pub files: Vec<FixtureFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FixtureFile {
+    pub path: String,
+    /// The part, in place of the code registry's.
+    pub part: Option<String>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub added: Option<u64>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub removed: Option<u64>,
 }
 
 /// `session.turn_usage`: a session's turn ended, or its agent reported

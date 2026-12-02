@@ -1265,3 +1265,65 @@ fn automatic_keep_names_conflicts_in_the_worker_terminal_and_resumes_after_repai
         "Personal edit and worker change"
     );
 }
+
+/// “Statistics”: a package run is named with its part, and the lines of the
+/// project's commits are git's own numbers.
+#[test]
+fn statistics_name_each_run_by_its_part_and_count_the_lines_git_counts() {
+    let (mut s, root) = setup();
+    let id = s.w.ok::<call::PackageLaunch>(&request(s.project, "face"));
+    returned(&mut s, id);
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["log", "--numstat", "--format="])
+        .output()
+        .unwrap();
+    let (mut added, mut removed) = (0u64, 0u64);
+    for line in String::from_utf8(out.stdout).unwrap().lines() {
+        let mut f = line.split('\t');
+        if let (Some(Ok(a)), Some(Ok(d))) = (
+            f.next().map(str::parse::<u64>),
+            f.next().map(str::parse::<u64>),
+        ) {
+            added += a;
+            removed += d;
+        }
+    }
+    let args = tasktap_proto::ReadUsage {
+        day: None,
+        zone: 0,
+        refresh: true,
+        project: Some(s.project),
+        from: None,
+        to: None,
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let project = loop {
+        let p = s.w.ok::<call::UsageRead>(&args).project.unwrap();
+        let counted: u64 = p.lines.iter().map(|l| l.added).sum();
+        if (p.runs.iter().any(|r| r.part.is_some()) && counted == added)
+            || std::time::Instant::now() > until
+        {
+            break p;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let run = project.runs.iter().find(|r| r.thought == id).unwrap();
+    assert_eq!(
+        (
+            run.package.as_str(),
+            run.part.as_deref(),
+            run.agent.as_deref()
+        ),
+        ("package/face", Some("part/clock"), Some("fixture"))
+    );
+    assert!(run.started <= run.last);
+    let commits = project
+        .lines
+        .iter()
+        .filter(|l| l.from == tasktap_proto::LinesFrom::Commits);
+    let counted = commits.fold((0, 0), |(a, d), l| (a + l.added, d + l.removed));
+    assert_eq!(counted, (added, removed));
+    assert!(added > 0);
+}

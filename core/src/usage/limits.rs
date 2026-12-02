@@ -7,7 +7,10 @@
 //! could not read is unknown; neither is ever zero.
 
 use serde_json::Value;
-use tasktap_proto::{LimitKind, LimitSource, LimitState, Time, UsageLimit};
+use tasktap_proto::{
+    LimitKind, LimitSource, LimitState, ProviderAdvice, ProviderHabit, ProviderHabits,
+    ProviderModelShare, ProviderNamed, ProviderReading, ProviderShare, Time, UsageLimit,
+};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// The id the control request is sent under.
@@ -40,6 +43,7 @@ pub struct Reading {
     pub plan: Option<String>,
     pub limited: Option<bool>,
     pub windows: Vec<UsageLimit>,
+    pub provider: Option<ProviderReading>,
 }
 
 /// One line of Claude Code's output: none until the answer to the request.
@@ -244,6 +248,122 @@ pub fn claude_reading(v: &Value, read: Time) -> Result<Reading, String> {
         plan: v["subscription_type"].as_str().map(str::to_owned),
         limited: v["rate_limits_available"].as_bool(),
         windows: out,
+        provider: provider(v, rl, read),
+    })
+}
+
+/// Rows of a list the provider gives, at most this many.
+const ROWS: usize = 32;
+
+fn text(w: &Value, keys: &[&str]) -> Option<String> {
+    let t = keys.iter().find_map(|k| w.get(*k)?.as_str())?.trim();
+    (!t.is_empty()).then(|| t.chars().take(200).collect())
+}
+
+fn share(w: &Value, keys: &[&str]) -> Option<f64> {
+    (keys.iter().find_map(|k| w.get(*k)?.as_f64())).filter(|p| p.is_finite() && *p >= 0.)
+}
+
+fn rows<'a>(w: Option<&'a Value>, key: &str) -> impl Iterator<Item = &'a Value> {
+    (w.and_then(|w| w.get(key)).and_then(Value::as_array))
+        .into_iter()
+        .flatten()
+        .take(ROWS)
+}
+
+/// What `get_usage` says of the week beyond its windows, by field name, each
+/// field it does not name absent: the share of the weekly window per surface,
+/// each model's share of the weekly allowance, and the provider's reading of
+/// the day and the week. The fix it offers as a prompt for an agent is no
+/// figure and is left unread.
+fn provider(v: &Value, rl: &Value, read: Time) -> Option<ProviderReading> {
+    let breakdown = rl.get("seven_day_breakdown").filter(|b| b.is_object());
+    let behaviors = v.get("behaviors").filter(|b| b.is_object());
+    let limits = rl.get("limits").and_then(Value::as_array);
+    let models: Vec<ProviderModelShare> = rows(Some(rl), "weekly_scoped_shares")
+        .filter_map(|s| {
+            // The window it measures is the limit at its index.
+            let limit = (s.get("limit_index").and_then(Value::as_u64))
+                .and_then(|i| limits?.get(usize::try_from(i).ok()?));
+            let name = limit
+                .and_then(|l| {
+                    (l.pointer("/scope/model/display_name")
+                        .and_then(Value::as_str))
+                    .or_else(|| l.pointer("/scope/model/id").and_then(Value::as_str))
+                    .or_else(|| l.pointer("/scope/surface").and_then(Value::as_str))
+                    .map(str::to_owned)
+                    .or_else(|| text(l, &["kind"]))
+                })
+                .or_else(|| text(s, &["name", "display_name"]))?;
+            Some(ProviderModelShare {
+                name: name.chars().take(200).collect(),
+                used_percent_of_weekly: share(s, &["used_percent_of_weekly"]),
+                allowance_percent_of_weekly: share(s, &["allowance_percent_of_weekly"]),
+            })
+        })
+        .collect();
+    let surfaces: Vec<ProviderShare> = rows(breakdown, "rows")
+        .filter_map(|r| {
+            Some(ProviderShare {
+                key: text(r, &["key"])?,
+                name: text(r, &["display_name", "name"]),
+                percent: share(r, &["percent"]),
+                percent_of_limit: share(r, &["percent_of_limit"]),
+            })
+        })
+        .collect();
+    let habits = |b: Option<&Value>| {
+        let b = b.filter(|b| b.is_object())?;
+        let named = |key: &str| {
+            rows(Some(b), key)
+                .filter_map(|r| {
+                    Some(ProviderNamed {
+                        name: text(r, &["name", "display_name", "key"])?,
+                        percent: share(r, &["pct", "percent"]),
+                    })
+                })
+                .collect()
+        };
+        Some(ProviderHabits {
+            requests: b.get("request_count").and_then(Value::as_u64),
+            sessions: b.get("session_count").and_then(Value::as_u64),
+            habits: rows(Some(b), "behaviors")
+                .filter_map(|r| {
+                    Some(ProviderHabit {
+                        key: text(r, &["key"])?,
+                        percent: share(r, &["pct", "percent"]),
+                        count: r.get("count").and_then(Value::as_u64),
+                    })
+                })
+                .collect(),
+            advice: rows(Some(b), "recommendations")
+                .filter_map(|r| {
+                    Some(ProviderAdvice {
+                        key: text(r, &["key"])?,
+                        percent: share(r, &["pct", "percent"]),
+                        title: text(r, &["title"])?,
+                        detail: text(r, &["detail"]),
+                    })
+                })
+                .collect(),
+            agents: named("agents"),
+            skills: named("skills"),
+            plugins: named("plugins"),
+            mcp_servers: named("mcp_servers"),
+        })
+    };
+    let day = habits(behaviors.and_then(|b| b.get("day")));
+    let week = habits(behaviors.and_then(|b| b.get("week")));
+    if surfaces.is_empty() && models.is_empty() && day.is_none() && week.is_none() {
+        return None;
+    }
+    Some(ProviderReading {
+        read,
+        window_started: time_of(breakdown.and_then(|b| b.get("window_started_at"))),
+        surfaces,
+        models,
+        day,
+        week,
     })
 }
 
@@ -349,6 +469,115 @@ mod tests {
             ]
         );
         assert_eq!((r.plan.as_deref(), r.limited), (Some("max"), Some(true)));
+    }
+
+    /// The rest of the same answer (figures and names changed): the share of
+    /// the weekly window per surface, a model's share of the weekly
+    /// allowance, and the provider's reading of the day and the week, with a
+    /// field this reader does not know and the fix it offers as a prompt.
+    #[test]
+    fn the_providers_reading_of_the_week_passes_through_by_field_name() {
+        let answer = json!({
+            "subscription_type": "max",
+            "rate_limits": {
+                "seven_day": {"utilization": 21, "resets_at": "2026-12-07T22:00:00Z"},
+                "limits": [
+                    {"kind": "weekly_all", "group": "weekly", "percent": 21, "scope": null},
+                    {"kind": "weekly_scoped", "group": "weekly", "percent": 15,
+                     "scope": {"model": {"id": null, "display_name": "Fable"}, "surface": null}}
+                ],
+                "seven_day_breakdown": {
+                    "as_of": "2026-12-01T21:35:04.551468+00:00",
+                    "window_started_at": "2026-11-30T22:00:00.521494+00:00",
+                    "rows": [
+                        {"key": "claude_code", "display_name": "Claude Code", "percent": 100, "percent_of_limit": 21},
+                        {"key": "chat", "display_name": "Chats", "percent": 0, "percent_of_limit": 0},
+                        {"display_name": "A row without its key"}
+                    ]
+                },
+                "weekly_scoped_shares": [{"limit_index": 1, "used_percent_of_weekly": 8, "allowance_percent_of_weekly": 50}],
+                "a_newer_field": {"rows": [1, 2]}
+            },
+            "behaviors": {
+                "day": {"request_count": 4000, "session_count": 5, "behaviors": [], "recommendations": []},
+                "week": {
+                    "recommendations": [
+                        {"key": "cron", "pct": 100, "title": "Review sessions active over many hours", "detail": "whole sessions with requests in 8 or more separate hours"},
+                        {"key": "agent", "pct": 74, "title": "Check which model \"general-purpose\" subagents use"},
+                        {"key": "untitled", "pct": 3}
+                    ],
+                    "fix": {"keys": ["agent"], "messages": ["Fix what /usage flagged."]},
+                    "request_count": 9000,
+                    "session_count": 60,
+                    "behaviors": [
+                        {"key": "subagent_heavy", "pct": 100, "count": 3},
+                        {"key": "long_context", "pct": 87, "count": 6000}
+                    ],
+                    "agents": [{"name": "general-purpose", "pct": 74}],
+                    "skills": [],
+                    "plugins": [],
+                    "mcp_servers": [],
+                    "something_new": 1
+                }
+            }
+        });
+        let p = claude_reading(&answer, t(5)).unwrap().provider.unwrap();
+        assert_eq!(p.read, t(5));
+        assert_eq!(p.window_started, Some(t(1_796_076_000_521)));
+        let surfaces: Vec<_> = (p.surfaces.iter())
+            .map(|s| {
+                (
+                    s.key.as_str(),
+                    s.name.as_deref(),
+                    s.percent,
+                    s.percent_of_limit,
+                )
+            })
+            .collect();
+        assert_eq!(
+            surfaces,
+            [
+                ("claude_code", Some("Claude Code"), Some(100.), Some(21.)),
+                ("chat", Some("Chats"), Some(0.), Some(0.)),
+            ]
+        );
+        assert_eq!(p.models.len(), 1);
+        assert_eq!(
+            (
+                p.models[0].name.as_str(),
+                p.models[0].used_percent_of_weekly,
+                p.models[0].allowance_percent_of_weekly
+            ),
+            ("Fable", Some(8.), Some(50.))
+        );
+        let day = p.day.unwrap();
+        assert_eq!((day.requests, day.sessions), (Some(4000), Some(5)));
+        let week = p.week.unwrap();
+        assert_eq!((week.requests, week.sessions), (Some(9000), Some(60)));
+        let habits: Vec<_> = (week.habits.iter())
+            .map(|h| (h.key.as_str(), h.percent, h.count))
+            .collect();
+        assert_eq!(
+            habits,
+            [
+                ("subagent_heavy", Some(100.), Some(3)),
+                ("long_context", Some(87.), Some(6000))
+            ]
+        );
+        // Advice without a title of the provider's is none.
+        let titles: Vec<_> = week.advice.iter().map(|a| a.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Review sessions active over many hours",
+                "Check which model \"general-purpose\" subagents use"
+            ]
+        );
+        assert_eq!(week.agents[0].name, "general-purpose");
+        assert_eq!(week.agents[0].percent, Some(74.));
+        // An answer that says nothing of the week has no reading of it.
+        let bare = json!({"rate_limits": {"seven_day": {"utilization": 1}}});
+        assert_eq!(claude_reading(&bare, t(5)).unwrap().provider, None);
     }
 
     #[test]

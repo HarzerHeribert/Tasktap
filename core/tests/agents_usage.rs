@@ -275,6 +275,9 @@ fn a_turns_end_reads_its_session_on_with_its_sub_agents_and_the_view_draws_it() 
         day: None,
         zone: 0,
         refresh: false,
+        project: None,
+        from: None,
+        to: None,
     };
     let view = view_when(&mut s, &args, |v| {
         v.sessions.first().is_some_and(|s| s.tokens.total == 230)
@@ -374,6 +377,9 @@ fn sessions_run_outside_tasktap_are_found_by_the_background_pass() {
         day: None,
         zone: 0,
         refresh: true,
+        project: None,
+        from: None,
+        to: None,
     };
     let view = view_when(&mut s, &args, |v| {
         v.read.is_some() && !v.reading && v.sessions.len() == 3

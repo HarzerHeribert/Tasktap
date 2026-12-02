@@ -417,6 +417,26 @@ impl Book {
 
 /// “Agreement and stages”. Grouped writes update the same code fingerprints
 /// as a single sentence, once per owner, inside the edit's transaction.
+/// “Statistics”: the project's code registry, asked which element holds a
+/// file: its own mapping, the deepest mapped folder around it, or the one
+/// element all its mapped declarations share.
+pub(crate) struct Owners(Book);
+impl Owners {
+    pub(crate) fn load(root: &Path) -> Result<Self, Error> {
+        Book::load(root).map(Self)
+    }
+    pub(crate) fn of(&self, path: &str) -> Option<&str> {
+        if let Some(b) = self.0.owner(&file(path)) {
+            return Some(&b.at);
+        }
+        let mut ats = (self.0.bindings.iter())
+            .filter(|b| matches!(&b.code, CodePiece::Symbol { path: p, .. } if p == path))
+            .map(|b| b.at.as_str());
+        let first = ats.next()?;
+        ats.all(|at| at == first).then_some(first)
+    }
+}
+
 pub(crate) fn written_entries(
     root: &Path,
     source: &Path,

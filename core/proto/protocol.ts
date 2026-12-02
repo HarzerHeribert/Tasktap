@@ -220,7 +220,12 @@ limited: boolean | null, windows: Array<UsageLimit>,
 /**
  * A reading is under way.
  */
-reading: boolean, };
+reading: boolean,
+/**
+ * Claude Code's own reading of the week, as the provider's figures and
+ * words; absent where the provider gave none.
+ */
+provider: ProviderReading | null, };
 
 /**
  * Something an agent does only when the person lets it: a switch in its
@@ -1165,6 +1170,18 @@ export type FinishDictation = { id: DictationId, as?: FinishAs | null, };
  */
 export type FixtureClock = { now: Time, };
 
+export type FixtureCommit = { project: ProjectId, time: Time,
+/**
+ * The agent its co-author line names.
+ */
+agent: string | null, files: Array<FixtureFile>, };
+
+export type FixtureFile = { path: string,
+/**
+ * The part, in place of the code registry's.
+ */
+part: string | null, added: number | null, removed: number | null, };
+
 /**
  * One launch: the terminal it started takes the session's id, and carries
  * the session token a real launch puts in the agent's environment.
@@ -1267,6 +1284,41 @@ chunk: number,
  * Offsets of the sent bytes where the core puts a plain mark, ascending.
  */
 marks?: Array<Offset>, };
+
+/**
+ * `fixture.usage`: figures a page check gives the service instead of an
+ * agent's files, git and the plan's record. Only a core built with its test
+ * fixtures answers it.
+ */
+export type FixtureUsage = {
+/**
+ * Sessions with their turns, stored as a reading would.
+ */
+sessions: Array<UsageSession>, limits: Array<AgentLimits>, waits: Array<FixtureWait>, writes: Array<FixtureWrite>, commits: Array<FixtureCommit>,
+/**
+ * Live sessions given as they are.
+ */
+now: Array<UsageNow>, };
+
+export type FixtureWait = { agent: string,
+/**
+ * The agent's own id of the session.
+ */
+session: string, start: Time, end: Time | null, source: WaitSource, };
+
+/**
+ * A record line of an agent's: when it wrote and where in the plan.
+ */
+export type FixtureWrite = { project: ProjectId, agent: string,
+/**
+ * The agent's own id of the session, as a line from a Tasktap terminal
+ * names it; absent as from an outside agent.
+ */
+session: string | null, time: Time,
+/**
+ * The entry's key; `part/<name>` is that part.
+ */
+place: string, };
 
 export type FolderStart = { readme: string | null, sources: number, folders: Array<string>, };
 
@@ -1418,6 +1470,11 @@ export type Isolate = "busy" | "always" | "never";
 export type JoinBoard = { from: string, to: string, relation: ConnectionKind, says: string, if_rev: Rev, };
 
 /**
+ * How a write to the plan was tied to the turn that made it.
+ */
+export type Joined = "session" | "time";
+
+/**
  * How a figure is known.
  */
 export type Known = "measured" | "estimated" | "unknown";
@@ -1456,6 +1513,11 @@ export type LimitSource = "get_usage" | "status_line" | "rollout" | "status_payl
  * What the provider said of one window.
  */
 export type LimitState = { "state": "used", percent: number, resets: Time | null, } | { "state": "absent" } | { "state": "unknown", why: string, };
+
+/**
+ * Where counted lines come from.
+ */
+export type LinesFrom = "commits" | "package";
 
 /**
  * `own_model.list`: the models the server at `address` lists. No key is
@@ -1645,6 +1707,28 @@ export type NodeRole = "entry" | "subject" | "neighbour" | "option";
  * The editable fields of a note; a missing one is left as it is.
  */
 export type NotePatch = { text?: string | null, strokes?: Array<Array<[number, number]>> | null, };
+
+/**
+ * What a live mark says a session does: a verb and a place in the plan.
+ */
+export type NowDoing = { word: LiveWord,
+/**
+ * The mark's place: an entry's key, a part's, or a package's.
+ */
+at: string,
+/**
+ * The part that place belongs to, where the plan says.
+ */
+part: string | null,
+/**
+ * The place's name in the plan.
+ */
+name: string | null, since: Time, };
+
+/**
+ * Where a live session stands.
+ */
+export type NowState = "starting" | "working" | "waiting" | "prompt";
 
 /**
  * `projects.offer`: what Tasktap can look at, found by `stat` alone,
@@ -2193,6 +2277,38 @@ export type ProjectSettings = { plan_in_git: boolean, agents_md: boolean, };
 
 export type ProjectStage = "vision" | "plan" | "build";
 
+/**
+ * One project's figures over the period.
+ */
+export type ProjectUsage = { project: ProjectId,
+/**
+ * Every part of the plan in its order, then the parts no longer in it
+ * that turns wrote to, then the turns that wrote to no part.
+ */
+parts: Array<UsagePart>, writes: WriteCoverage,
+/**
+ * Lines per part, source and session.
+ */
+lines: Array<UsageLines>,
+/**
+ * Whether the lines were read: unknown with the reason in
+ * `lines_note` when the folder is no git checkout or git could not be
+ * asked.
+ */
+lines_known: Known, lines_note: string | null,
+/**
+ * When git's numbers were last read.
+ */
+lines_read: Time | null, runs: Array<UsageRun>,
+/**
+ * The sessions with turns in the period, the largest first.
+ */
+sessions: Array<UsageSpent>,
+/**
+ * Sessions left out of `sessions` to keep the answer small.
+ */
+more_sessions: number, };
+
 export type ProjectView = { stage: string, part: string | null, entries: Array<string>, };
 
 /**
@@ -2246,6 +2362,108 @@ terminal: TerminalId,
  * runs and the call is `conflict`.
  */
 seen?: string | null, };
+
+export type ProviderAdvice = { key: string, percent: number | null,
+/**
+ * The provider's short title.
+ */
+title: string, detail: string | null, };
+
+export type ProviderHabit = { key: string,
+/**
+ * The share of the use it drives, 0 to 100.
+ */
+percent: number | null, count: number | null, };
+
+/**
+ * The provider's reading of one period's use.
+ */
+export type ProviderHabits = { requests: number | null, sessions: number | null,
+/**
+ * Which habits drive the use (`subagent_heavy`, `long_context`,
+ * `cron` for sessions active over many hours), by the provider's keys.
+ */
+habits: Array<ProviderHabit>,
+/**
+ * The provider's advice, each with its own short title.
+ */
+advice: Array<ProviderAdvice>,
+/**
+ * Which kinds of sub-agent, skill, plugin and tool server took what share.
+ */
+agents: Array<ProviderNamed>, skills: Array<ProviderNamed>, plugins: Array<ProviderNamed>, mcp_servers: Array<ProviderNamed>, };
+
+/**
+ * One model's own window measured against the weekly allowance.
+ */
+export type ProviderModelShare = {
+/**
+ * The model or group the window is scoped to, by the provider's name.
+ */
+name: string,
+/**
+ * What it has taken of the weekly allowance, 0 to 100.
+ */
+used_percent_of_weekly: number | null,
+/**
+ * What it may take of the weekly allowance, 0 to 100.
+ */
+allowance_percent_of_weekly: number | null, };
+
+export type ProviderNamed = { name: string, percent: number | null, };
+
+/**
+ * What `get_usage` says of the week beyond its windows, read by field name;
+ * every figure and word here is the provider's.
+ */
+export type ProviderReading = {
+/**
+ * When the provider said it.
+ */
+read: Time,
+/**
+ * When the weekly window the shares count in began.
+ */
+window_started: Time | null,
+/**
+ * `seven_day_breakdown.rows`: the share of the weekly window's use per
+ * surface (Claude Code, chats, Cowork, other).
+ */
+surfaces: Array<ProviderShare>,
+/**
+ * `weekly_scoped_shares`: how much of the weekly allowance a model's
+ * own window may take and has taken.
+ */
+models: Array<ProviderModelShare>,
+/**
+ * `behaviors.day`: today.
+ */
+day: ProviderHabits | null,
+/**
+ * `behaviors.week`: the last seven days.
+ */
+week: ProviderHabits | null, };
+
+/**
+ * One surface's part of the weekly window.
+ */
+export type ProviderShare = {
+/**
+ * The provider's key: `claude_code`, `chat`, `cowork`, `other`.
+ */
+key: string,
+/**
+ * The provider's own name of it.
+ */
+name: string | null,
+/**
+ * Its share of the window's use, 0 to 100.
+ */
+percent: number | null,
+/**
+ * Its use as a share of the weekly limit, 0 to 100.
+ */
+percent_of_limit: number | null, };
 
 /**
  * `put`: writes plain data. Fields the state machine owns cannot be named
@@ -2376,7 +2594,17 @@ zone: number,
 /**
  * Read the limits again now, where an agent allows it.
  */
-refresh: boolean, };
+refresh: boolean,
+/**
+ * Narrows `sessions` to this project and adds its view (`project`).
+ */
+project: ProjectId | null,
+/**
+ * The first and last day `projects` and `project` count, `YYYY-MM-DD` in
+ * `zone`, inclusive, within the last 30 days; the seven days ending
+ * today when absent.
+ */
+from: string | null, to: string | null, };
 
 /**
  * Why a thought failed.
@@ -2909,6 +3137,15 @@ export type Status = "needs_you" | "captured" | "routed" | "working" | "done" | 
 export type StreamId = number;
 
 /**
+ * One sub-agent's tokens in a session.
+ */
+export type SubAgentSpent = {
+/**
+ * The agent's own id of the sub-agent (its file or thread).
+ */
+id: string, tokens: number, };
+
+/**
  * `sub`: a second one replaces the first; an empty list ends it.
  */
 export type Subscribe = { collections: Array<Collection>, };
@@ -3027,6 +3264,16 @@ session: string | null,
  */
 limits: Array<UsageLimit>, };
 
+/**
+ * One write to the plan in a turn.
+ */
+export type TurnWrite = { time: Time,
+/**
+ * The part of the entry written (`part/<name>`); absent for an entry of
+ * the whole project and for one no longer in the plan.
+ */
+part: string | null, joined: Joined, };
+
 export type UpdateFailureOperation = "check" | "download" | "install";
 
 /**
@@ -3054,6 +3301,120 @@ name: string, state: LimitState,
  * When the provider said it.
  */
 read: Time, source: LimitSource, };
+
+/**
+ * Lines added and removed, measured, by part and, where certain, by session.
+ */
+export type UsageLines = {
+/**
+ * The part the files belong to: through the project's code registry
+ * for commits, the package's part for a worktree. Absent for files no
+ * part holds.
+ */
+part: string | null, from: LinesFrom,
+/**
+ * The package of a worktree's lines.
+ */
+package: string | null,
+/**
+ * The agent and its own id of the session the lines are attributed to:
+ * for commits, only when a commit names one agent as its co-author and
+ * one session of that agent in the project was in a turn at the commit's
+ * time; for a worktree, its worker's session.
+ */
+agent: string | null, session: string | null, joined: Joined | null, added: number, removed: number,
+/**
+ * Files whose lines were counted; a binary file counts none.
+ */
+files: number,
+/**
+ * Commits counted; none for a worktree.
+ */
+commits: number, };
+
+/**
+ * One live session of Tasktap's.
+ */
+export type UsageNow = { session: SessionId, agent: string,
+/**
+ * The agent's own id of the session, once its hooks named it.
+ */
+agent_session: string | null, project: ProjectId, terminal: TerminalId | null, state: NowState,
+/**
+ * What its live marks say it does; empty where no mark says.
+ */
+doing: Array<NowDoing>,
+/**
+ * Since when it is in `state`: when its wait began, when the service saw
+ * it start working, or when its last turn ended; absent where the
+ * service did not see the change.
+ */
+since: Time | null,
+/**
+ * Its tokens with its sub-agents as of its last turn read; absent
+ * before one was read.
+ */
+tokens: number | null,
+/**
+ * When that turn ended.
+ */
+tokens_at: Time | null,
+/**
+ * It runs as a worker in a pane of Tasktap's.
+ */
+worker: boolean, };
+
+/**
+ * One part's tokens and writes over the period. A turn's tokens, its
+ * sub-agents' included, go to the parts it wrote to in the share of its
+ * writes there; a turn that wrote to no part goes to the row without one.
+ */
+export type UsagePart = {
+/**
+ * `part/<name>`; absent for the turns that wrote to no part.
+ */
+part: string | null,
+/**
+ * Its name in the plan; absent for a part no longer in it.
+ */
+name: string | null, tokens: number,
+/**
+ * The part of `tokens` that is estimated: from turns that wrote to more
+ * than one part, or sub-agents tied to a turn by time. The rest is
+ * measured.
+ */
+estimated: number, writes: number, turns: number, };
+
+/**
+ * Days, `YYYY-MM-DD` in the zone asked for, inclusive.
+ */
+export type UsagePeriod = { from: string, to: string, };
+
+/**
+ * One package run of the project in the period.
+ */
+export type UsageRun = {
+/**
+ * `package/<name>`.
+ */
+package: string, part: string | null, thought: ThoughtId, state: PackageState, agent: string | null,
+/**
+ * The agent's own id of its worker's session.
+ */
+session: string | null, terminal: TerminalId | null, started: Time,
+/**
+ * When its run last changed: its return, its keeping.
+ */
+last: Time,
+/**
+ * Its worker's session's tokens with sub-agents, as read.
+ */
+tokens: number | null,
+/**
+ * Its worktree's changes as last measured; absent before a measure.
+ * A kept run's lines are in its commits as well.
+ */
+added: number | null, removed: number | null, files: number | null, };
 
 /**
  * One session of an agent on this machine, with its sub-agents.
@@ -3104,7 +3465,29 @@ turns: Array<UsageTurn>,
 /**
  * Turns on that day left out of `turns` to keep the answer small.
  */
-more_turns: number, };
+more_turns: number,
+/**
+ * Its waits on the person that overlap the day asked for, oldest first;
+ * empty in a stored row.
+ */
+waits: Array<UsageWait>,
+/**
+ * It ran as a worker in a pane of Tasktap's.
+ */
+worker: boolean, };
+
+/**
+ * One project's tokens over the period.
+ */
+export type UsageShare = {
+/**
+ * Absent for the sessions whose folder is in no project.
+ */
+project: ProjectId | null, tokens: Tokens,
+/**
+ * The part of `tokens` sub-agents used.
+ */
+sub_agents: Tokens, sessions: number, };
 
 /**
  * How the service knows one agent's figures.
@@ -3118,6 +3501,28 @@ turns: boolean, limits: Known,
  * What a reader of its figures should know.
  */
 note: string | null, };
+
+/**
+ * Where one session's tokens went over the period: its own thread and
+ * each sub-agent.
+ */
+export type UsageSpent = { agent: string, session: string, terminal: TerminalId | null, worker: boolean, first: Time, last: Time,
+/**
+ * Its tokens in the period, sub-agents included.
+ */
+tokens: Tokens,
+/**
+ * The part of `tokens` its own thread used.
+ */
+main: Tokens,
+/**
+ * Its sub-agents, the largest first.
+ */
+sub_agents: Array<SubAgentSpent>,
+/**
+ * Sub-agents left out of `sub_agents` to keep the answer small.
+ */
+more_sub_agents: number, };
 
 /**
  * One turn of a session, or one part of it on one model: for Copilot,
@@ -3135,7 +3540,14 @@ end: Time, model: string | null,
 /**
  * A sub-agent's turn, counted in its parent session.
  */
-sub_agent: boolean, tokens: Tokens, };
+sub_agent: boolean, tokens: Tokens,
+/**
+ * Its writes to its project's plan, oldest first: each record line of
+ * the writer's agent made while this turn was under way. A sub-agent's
+ * turn takes those made while its own session's thread was in no turn.
+ * Empty in a stored row.
+ */
+writes: Array<TurnWrite>, };
 
 export type UsageView = {
 /**
@@ -3151,14 +3563,46 @@ reading: boolean, sources: Array<UsageSource>, limits: Array<AgentLimits>,
  */
 days: Array<UsageDay>,
 /**
- * The sessions with turns on the day asked for.
+ * The sessions with turns on the day asked for; of the project asked
+ * for only, where one is.
  */
-sessions: Array<UsageSession>, };
+sessions: Array<UsageSession>,
+/**
+ * The days `projects` and `project` count.
+ */
+period: UsagePeriod,
+/**
+ * Every live session of Tasktap's, across projects.
+ */
+now: Array<UsageNow>,
+/**
+ * Tokens per project over the period, the largest first.
+ */
+projects: Array<UsageShare>,
+/**
+ * The project asked for.
+ */
+project: ProjectUsage | null, };
+
+/**
+ * One wait of a session on the person: from when its question or its
+ * permission opened until it was answered or withdrawn.
+ */
+export type UsageWait = { start: Time,
+/**
+ * Absent while it still waits.
+ */
+end: Time | null, source: WaitSource, };
 
 /**
  * `[min, max]`, both inclusive.
  */
 export type Versions = [number, number];
+
+/**
+ * What made an agent wait on the person.
+ */
+export type WaitSource = "question" | "permission";
 
 export type WatchCode = { project_id: ProjectId, since: string | null, };
 
@@ -3228,6 +3672,15 @@ files: number, insertions: number, deletions: number, };
  * “The workspace”. Publish the terminal before the worker starts its first turn.
  */
 export type WorkerKind = "package" | "challenge" | "trial" | "draft" | "read_back" | "reviewer";
+
+/**
+ * How many of the period's writes of agents to the plan were tied to a turn.
+ */
+export type WriteCoverage = {
+/**
+ * Every line of an agent's in the project's record in the period.
+ */
+writes: number, by_session: number, by_time: number, };
 
 export type WriteDraft = { project_id: ProjectId, if_rev: Rev, draft: DraftProject, };
 
@@ -3368,4 +3821,5 @@ export type Calls = {
   "fixture.copy_completed": { args: Settle; result: null; access: "device" };
   "fixture.clock": { args: FixtureClock; result: null; access: "device" };
   "fixture.records": { args: FixtureRecords; result: Revision; access: "device" };
+  "fixture.usage": { args: FixtureUsage; result: null; access: "device" };
 };

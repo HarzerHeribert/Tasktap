@@ -171,6 +171,7 @@ pub(crate) fn signal(cx: &mut Cx, args: SignalWork) -> Result<(), Error> {
             },
         );
     }
+    crate::usage::touched(cx.core);
     Ok(())
 }
 pub(crate) fn watch(cx: &mut Cx, args: WatchCode) -> Option<Control> {
@@ -230,8 +231,11 @@ fn finish(core: &mut Core, matches: impl Fn(&Source) -> bool) {
             }
         }
     }
-    if changed && core.live.timer.is_none() {
-        schedule(core);
+    if changed {
+        crate::usage::touched(core);
+        if core.live.timer.is_none() {
+            schedule(core);
+        }
     }
 }
 fn schedule(core: &mut Core) {
@@ -249,6 +253,7 @@ fn schedule(core: &mut Core) {
             if let Some(core) = weak.upgrade() {
                 let mut core = core.borrow_mut();
                 core.live.timer = None;
+                let mut gone = false;
                 for board in core.live.boards.values_mut() {
                     let n = board.marks.len();
                     board
@@ -256,13 +261,23 @@ fn schedule(core: &mut Core) {
                         .retain(|s| s.expires.is_none_or(|end| end > Instant::now()));
                     if n != board.marks.len() {
                         board.changed();
+                        gone = true;
                     }
+                }
+                if gone {
+                    crate::usage::touched(&mut core);
                 }
                 schedule(&mut core);
             }
         })
         .abort_handle(),
     );
+}
+/// “Statistics”: every standing mark, with its project.
+pub(crate) fn marks(core: &Core) -> Vec<(ProjectId, LiveMark)> {
+    (core.live.boards.iter())
+        .flat_map(|(p, b)| b.marks.iter().map(move |s| (*p, s.mark.clone())))
+        .collect()
 }
 pub(crate) fn disconnected(core: &mut Core, link: &Rc<Link>) {
     let owner = Rc::as_ptr(link) as usize;
@@ -291,6 +306,7 @@ pub(crate) fn worker(
             refusal: None,
         },
     );
+    crate::usage::touched(core);
 }
 pub(crate) fn ended(core: &mut Core, t: TerminalId) {
     finish(
@@ -320,6 +336,7 @@ pub(crate) fn code(core: &mut Core, s: &Session, at: &str, path: &str, done: boo
             refusal: None,
         },
     );
+    crate::usage::touched(core);
     if done {
         code_finished(core, t, path);
     }

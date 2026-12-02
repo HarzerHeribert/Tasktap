@@ -208,6 +208,7 @@ table! {
     FixtureCopyCompleted "fixture.copy_completed" Device (Settle) -> ();
     FixtureClock "fixture.clock" Device (crate::args::FixtureClock) -> ();
     FixtureRecords "fixture.records" Device (crate::args::FixtureRecords) -> Revision;
+    FixtureUsage "fixture.usage" Device (crate::FixtureUsage) -> ();
 }
 
 /// Who may make a call (design §2): authorization is per call.

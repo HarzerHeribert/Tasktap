@@ -90,6 +90,7 @@ pub const MIGRATIONS: &[&str] = &[
     "CREATE TABLE plan_sources (project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
      session TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(session,kind)) STRICT;",
     SCHEMA_USAGE,
+    SCHEMA_USAGE_STATS,
 ];
 
 /// A SHA-256 digest: of a device key, a session token or a call's arguments.
@@ -2561,6 +2562,18 @@ CREATE TABLE usage_limits (agent TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
 DELETE FROM plan_usage WHERE agent IN ('claude', 'codex', 'agy');
 ";
 
+/// “Statistics” (`usage/stats.rs`): when each wait on the person began and
+/// ended, and git's numbers of each commit of a project's last 31 days with
+/// the head they were read at, so that a commit is read once.
+const SCHEMA_USAGE_STATS: &str = "
+CREATE TABLE IF NOT EXISTS usage_waits (id TEXT PRIMARY KEY, start INTEGER NOT NULL, end INTEGER, data TEXT NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS usage_wait_start ON usage_waits(start);
+CREATE TABLE IF NOT EXISTS usage_commits (project TEXT NOT NULL, hash TEXT NOT NULL, time INTEGER NOT NULL,
+  data TEXT NOT NULL, PRIMARY KEY(project, hash)) STRICT;
+CREATE INDEX IF NOT EXISTS usage_commit_time ON usage_commits(project, time);
+CREATE TABLE IF NOT EXISTS usage_heads (project TEXT PRIMARY KEY, head TEXT NOT NULL, read INTEGER NOT NULL) STRICT;
+";
+
 type Follows = std::collections::HashMap<String, crate::usage::read::Follow>;
 type MessagesSeen = std::collections::HashMap<String, crate::usage::read::Count>;
 /// A turn's part: its agent, session, key and figures.
@@ -2768,6 +2781,123 @@ impl Tx<'_> {
             "DELETE FROM usage_seen WHERE key NOT IN (SELECT key FROM usage_files)",
             [],
         )?;
+        self.db.execute(
+            "DELETE FROM usage_waits WHERE end IS NOT NULL AND end < ?1",
+            [turns as i64],
+        )?;
+        self.db
+            .execute("DELETE FROM usage_commits WHERE time < ?1", [turns as i64])?;
         Ok(())
+    }
+
+    /// A wait that began on `question`, unless one on it is under way.
+    /// True when it is new.
+    pub(crate) fn usage_wait_began(
+        &self,
+        question: &str,
+        w: &crate::usage::stats::Wait,
+    ) -> Result<bool> {
+        let n = self.db.execute(
+            "INSERT INTO usage_waits(id, start, end, data) SELECT ?1, ?2, ?3, ?4
+             WHERE NOT EXISTS (SELECT 1 FROM usage_waits WHERE data->>'question'=?5 AND end IS NULL)
+             ON CONFLICT(id) DO NOTHING",
+            params![
+                format!("{question}@{}", w.start.get()),
+                w.start.get() as i64,
+                w.end.map(|e| e.get() as i64),
+                serde_json::to_string(w)?,
+                question,
+            ],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Ends the wait under way on `question`. True when one did.
+    pub(crate) fn usage_wait_ended(&self, question: &str, end: Time) -> Result<bool> {
+        let n = self.db.execute(
+            "UPDATE usage_waits SET end=?2, data=json_set(data, '$.end', ?2)
+             WHERE data->>'question'=?1 AND end IS NULL",
+            params![question, end.get() as i64],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// The waits under way at some time in `[from, to)`.
+    pub(crate) fn usage_waits(&self, from: u64, to: u64) -> Result<Vec<crate::usage::stats::Wait>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT data FROM usage_waits WHERE start < ?2 AND (end IS NULL OR end >= ?1) ORDER BY start",
+        )?;
+        let rows = q.query_map([from as i64, to as i64], |r| r.get::<_, String>(0))?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+
+    /// The head of a project's git checkout whose commits are kept.
+    pub(crate) fn usage_head(&self, project: ProjectId) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT head FROM usage_heads WHERE project=?1",
+                [key(&project)?],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Keeps the commits read at `head`; `replace` forgets the ones kept before.
+    pub(crate) fn usage_put_commits(
+        &self,
+        project: ProjectId,
+        head: &str,
+        read: Time,
+        replace: bool,
+        commits: &[(String, crate::usage::stats::Commit)],
+    ) -> Result<()> {
+        let p = key(&project)?;
+        if replace {
+            self.db
+                .execute("DELETE FROM usage_commits WHERE project=?1", [&p])?;
+        }
+        for (hash, c) in commits {
+            self.db.execute(
+                "INSERT INTO usage_commits(project, hash, time, data) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(project, hash) DO UPDATE SET time=excluded.time, data=excluded.data",
+                params![p, hash, c.time as i64, serde_json::to_string(c)?],
+            )?;
+        }
+        self.db.execute(
+            "INSERT INTO usage_heads(project, head, read) VALUES (?1, ?2, ?3)
+             ON CONFLICT(project) DO UPDATE SET head=excluded.head, read=excluded.read",
+            params![p, head, read.get() as i64],
+        )?;
+        Ok(())
+    }
+
+    /// When a project's commits were last read.
+    pub(crate) fn usage_commits_read(&self, project: ProjectId) -> Result<Option<Time>> {
+        let read: Option<i64> = self
+            .db
+            .query_row(
+                "SELECT read FROM usage_heads WHERE project=?1",
+                [key(&project)?],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(read.and_then(|r| Time::new(r as u64)))
+    }
+
+    /// A project's commits made in `[from, to)`.
+    pub(crate) fn usage_commits(
+        &self,
+        project: ProjectId,
+        from: u64,
+        to: u64,
+    ) -> Result<Vec<crate::usage::stats::Commit>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT data FROM usage_commits WHERE project=?1 AND time >= ?2 AND time < ?3 ORDER BY time",
+        )?;
+        let rows = q.query_map(params![key(&project)?, from as i64, to as i64], |r| {
+            r.get::<_, String>(0)
+        })?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
     }
 }

@@ -53,6 +53,7 @@ Each window: kind (five-hour, weekly, model, spend, other), the provider's name,
 - `usage.read` (device) `{day?, zone, refresh}` → `{read, reading, sources[], limits[], days[], sessions[]}`: per agent how its figures are known; each agent's plan, whether it has subscription limits and its windows; tokens per day for the last 30 days by agent, model and project with the sub-agents' part; the sessions with turns on `day` in `zone`, each with terminal, folder, project, models, first and last time, counters, sub-agent counters, the agent's cost estimate, `known`, `note`, `unread`, when it was read, and its turns on that day (at most 120 a session and 2,400 in all; `more_turns` counts the rest).
 - `session.turn_usage` (session) `{transcript?, session?, limits[]}`.
 - `glance.usage` is the time the figures last changed: the notice a view reads again on.
+- The statistics views' figures beyond tokens and limits (the parts each turn wrote to, waits on the person, lines per part, live sessions, shares per project, Claude Code's own reading of the week, the view of one project, `fixture.usage`) are in `docs/build/many-views-statistics-service.md`.
 
 ## Traps
 

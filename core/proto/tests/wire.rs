@@ -799,10 +799,39 @@ fn every_call_round_trips() {
         del: vec![],
     })];
     round_trip::<call::FixtureRecords>(FixtureRecords { sets }, Revision { rev: rev(8) }, seen);
+    let usage = FixtureUsage {
+        waits: vec![FixtureWait {
+            agent: "claude".into(),
+            session: "0c9e".into(),
+            start: time(10),
+            end: None,
+            source: WaitSource::Question,
+        }],
+        writes: vec![FixtureWrite {
+            project: id(2),
+            agent: "claude".into(),
+            session: Some("0c9e".into()),
+            time: time(12),
+            place: "part/core".into(),
+        }],
+        commits: vec![FixtureCommit {
+            project: id(2),
+            time: time(14),
+            agent: Some("claude".into()),
+            files: vec![FixtureFile {
+                path: "core/src/a.rs".into(),
+                part: Some("part/core".into()),
+                added: Some(3),
+                removed: Some(1),
+            }],
+        }],
+        ..FixtureUsage::default()
+    };
+    round_trip::<call::FixtureUsage>(usage, (), seen);
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 126);
+    assert_eq!(Name::ALL.len(), 127);
 }
 
 #[test]
@@ -859,7 +888,7 @@ fn access_follows_the_authorization_table() {
         ]
     );
     assert!(by(Access::Device).contains(&"plan.board_file"));
-    assert_eq!(by(Access::Device).len(), 85);
+    assert_eq!(by(Access::Device).len(), 86);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),

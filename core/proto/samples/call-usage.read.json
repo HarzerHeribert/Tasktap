@@ -1,1 +1,1 @@
-{"t":"call","id":1,"name":"usage.read","args":{"day":"2026-12-01","refresh":false,"zone":60}}
+{"t":"call","id":1,"name":"usage.read","args":{"day":"2026-12-01","from":"2026-11-25","project":"01930000-0000-7000-8000-000000000002","refresh":false,"to":"2026-12-01","zone":60}}

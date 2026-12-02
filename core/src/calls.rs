@@ -309,6 +309,10 @@ fn handler(name: Name) -> Option<Handler> {
         Name::FixtureClock => |cx, args| now::<call::FixtureClock>(cx, args, effects::clock),
         #[cfg(feature = "fixtures")]
         Name::FixtureRecords => |cx, args| now::<call::FixtureRecords>(cx, args, records::fixture),
+        #[cfg(feature = "fixtures")]
+        Name::FixtureUsage => {
+            |cx, args| now::<call::FixtureUsage>(cx, args, crate::usage::stats::fixture)
+        }
         #[cfg(not(feature = "fixtures"))]
         _ => return None,
     };

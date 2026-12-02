@@ -17,6 +17,8 @@
 
 pub(crate) mod limits;
 pub(crate) mod read;
+pub(crate) mod stats;
+pub(crate) use stats::touched;
 
 use crate::calls::{Caller, Cx, aside};
 use crate::serve::Core;
@@ -28,8 +30,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tasktap_proto::{
     AgentLimits, Code, Empty, Error, Known, LimitKind, LimitSource, LimitState, PlanUsage, Project,
-    ProjectId, ReadUsage, SessionId, TerminalId, ThoughtId, Time, TurnUsage, UsageDay, UsageLimit,
-    UsageSession, UsageSource, UsageTurn, UsageView,
+    ProjectId, ProviderReading, ReadUsage, SessionId, TerminalId, ThoughtId, Time, Tokens,
+    TurnUsage, UsageDay, UsageLimit, UsagePeriod, UsageSession, UsageSource, UsageTurn, UsageView,
+    UsageWait,
 };
 
 const DAY: u64 = 86_400_000;
@@ -60,6 +63,8 @@ pub struct State {
     pub changed: Time,
     claude_reading: bool,
     claude_last: Option<u64>,
+    /// What the statistics views draw beyond tokens and limits.
+    pub(crate) stats: stats::Stats,
 }
 
 /// The session of Tasktap's whose hook named a file.
@@ -256,12 +261,15 @@ fn list(wanted: Option<Vec<Wanted>>, follows: HashMap<String, Follow>, now: u64)
 /// Starts the background pass and keeps it up.
 pub(crate) fn start(core: &mut Core) {
     pass(core, None);
+    stats::gather(core);
     let me = core.me.clone();
     tokio::task::spawn_local(async move {
         loop {
             tokio::time::sleep(KEEP_UP).await;
             let Some(core) = me.upgrade() else { return };
-            pass(&mut core.borrow_mut(), None);
+            let mut core = core.borrow_mut();
+            pass(&mut core, None);
+            stats::gather(&mut core);
         }
     });
 }
@@ -431,6 +439,7 @@ fn store(
             None,
             found.limits.clone(),
             None,
+            None,
         )?;
     }
     let id = (found.follow.session.clone())
@@ -455,6 +464,8 @@ fn store(
         turns: vec![],
         more_turns: 0,
         unread: 0,
+        waits: vec![],
+        worker: false,
     });
     for t in &found.turns {
         let time = Time::new(t.time).filter(|t| t.get() > 0).unwrap_or(now);
@@ -465,6 +476,7 @@ fn store(
             model: t.model.clone(),
             sub_agent: t.sub_agent,
             tokens: kind.tokens(&t.count),
+            writes: vec![],
         };
         tx.usage_add_turn(agent, &id, &t.key, &turn)?;
         s.tokens.add(&turn.tokens);
@@ -532,6 +544,7 @@ fn merge_limits(
     limited: Option<bool>,
     windows: Vec<UsageLimit>,
     source: Option<LimitSource>,
+    provider: Option<ProviderReading>,
 ) -> crate::store::Result<bool> {
     let old = tx.usage_limits()?.into_iter().find(|l| l.agent == agent);
     let mut l = old.clone().unwrap_or_else(|| AgentLimits {
@@ -540,7 +553,9 @@ fn merge_limits(
         limited: None,
         windows: vec![],
         reading: false,
+        provider: None,
     });
+    l.provider = provider.or(l.provider);
     if let Some(source) = source {
         l.windows.retain(|w| w.source != source);
     }
@@ -603,7 +618,7 @@ pub(crate) fn turn(cx: &mut Cx, args: TurnUsage) -> Result<(), Error> {
             .map(|l| UsageLimit { read: now, ..l })
             .collect();
         let changed = effects::write(cx.core, |tx| {
-            merge_limits(tx, kind.id(), None, None, limits, None).map_err(effects::stored)
+            merge_limits(tx, kind.id(), None, None, limits, None, None).map_err(effects::stored)
         })?;
         if changed {
             self::changed(cx.core);
@@ -720,6 +735,7 @@ fn refresh_claude(core: &mut Core, asked: bool) {
                     reading.limited,
                     reading.windows,
                     source,
+                    reading.provider,
                 )
                 .map_err(effects::stored)
             });
@@ -884,8 +900,22 @@ pub(crate) fn view(cx: &mut Cx, args: ReadUsage) -> Result<UsageView, Error> {
     if args.refresh {
         refresh_claude(cx.core, true);
         pass(cx.core, None);
+        stats::gather(cx.core);
     }
     let first = today - DAYS as i64 + 1;
+    let named = |text: &Option<String>, or: i64| match text {
+        Some(text) => {
+            day_parse(text).ok_or_else(|| Error::new(Code::Invalid, "The day is not a date."))
+        }
+        None => Ok(or),
+    };
+    let (period_from, period_to) = (named(&args.from, today - 6)?, named(&args.to, today)?);
+    if !(first <= period_from && period_from <= period_to && period_to <= today) {
+        return Err(Error::new(
+            Code::Invalid,
+            "The period is not within the last 30 days.",
+        ));
+    }
     let (from, to) = (day_start(first, args.zone), day_start(today + 1, args.zone));
     let (day_from, day_to) = (day_start(day, args.zone), day_start(day + 1, args.zone));
     let since = from.min(day_from);
@@ -947,12 +977,39 @@ pub(crate) fn view(cx: &mut Cx, args: ReadUsage) -> Result<UsageView, Error> {
             None => ts.push((turn, t)),
         }
     }
+    let found = stats::read(
+        cx.core,
+        stats::Read {
+            now,
+            zone: args.zone,
+            period: (
+                day_start(period_from, args.zone),
+                day_start(period_to + 1, args.zone),
+            ),
+            day: (day_from, day_to),
+            project: args.project,
+            turns: &turns,
+            sessions: &sessions,
+        },
+    )?;
     let mut given = 0;
     let mut day_sessions = vec![];
     for (key, ts) in of_day {
         let Some(mut s) = sessions.get(&key).cloned() else {
             continue;
         };
+        if args.project.is_some_and(|p| s.project != Some(p)) {
+            continue;
+        }
+        let ts: Vec<(String, UsageTurn)> = (ts.into_iter())
+            .map(|(turn, mut t)| {
+                let at = (key.0.clone(), key.1.clone(), turn.clone());
+                t.writes = found.joins.writes.get(&at).cloned().unwrap_or_default();
+                (turn, t)
+            })
+            .collect();
+        s.waits = found.waits.get(&key).cloned().unwrap_or_default();
+        s.worker = s.terminal.is_some_and(|t| found.workers.contains(&t));
         let mut ts: Vec<UsageTurn> = ts.into_iter().map(|(_, t)| t).collect();
         ts.sort_by_key(|t| t.time);
         let room = TURNS_PER_SESSION.min(TURNS.saturating_sub(given));
@@ -985,6 +1042,7 @@ pub(crate) fn view(cx: &mut Cx, args: ReadUsage) -> Result<UsageView, Error> {
                 limited: None,
                 windows: vec![],
                 reading: true,
+                provider: None,
             }),
         }
     }
@@ -995,6 +1053,13 @@ pub(crate) fn view(cx: &mut Cx, args: ReadUsage) -> Result<UsageView, Error> {
         limits,
         days: days.into_values().collect(),
         sessions: day_sessions,
+        period: UsagePeriod {
+            from: day_name(period_from),
+            to: day_name(period_to),
+        },
+        now: found.now,
+        projects: found.projects,
+        project: found.project,
     })
 }
 

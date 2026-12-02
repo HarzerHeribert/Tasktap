@@ -328,6 +328,7 @@ pub fn published(core: &mut Core, change: Option<Change>) {
         crate::plan::record::flush_runs(core);
     }
     crate::packages::review_return(core, &change);
+    crate::usage::stats::observe(core, &change);
     let withdrawn = questions::absorb(core, &change);
     core.publish(Some(change));
     questions::release(core, &withdrawn);

@@ -305,7 +305,7 @@ class WorkflowTest < Minitest::Test
         settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
         z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check same-page-service test-folder-check
         value-check motion-check row-check frames-check record-check look-project-check]
-      both = %w[tools-check entries-check board-hands-check connection-check challenge-check packages-check countdown-check terminal-controls-check window-join-check outline-check glance-check part-canvas-check beside-check rules-check keys-check depth-check same-page-check drawings-check arrivals-check two-drawings-check document-check one-entry-check proof-check name-reveal-check]
+      both = %w[tools-check entries-check board-hands-check connection-check challenge-check packages-check countdown-check terminal-controls-check window-join-check outline-check glance-check part-canvas-check beside-check rules-check keys-check depth-check same-page-check drawings-check arrivals-check two-drawings-check document-check one-entry-check proof-check name-reveal-check statistics-check]
       ordinary = calls.reject { |row| %w[state-pictures.cjs states-check.cjs].include?(row.first) }
       assert_equal (expected + both + both).map { |file| file + '.cjs' }.sort, ordinary.map(&:first).sort
       both.each do |file|

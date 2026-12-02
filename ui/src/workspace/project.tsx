@@ -8,7 +8,7 @@ import { ChallengeCount, Failed, Loading, Refused } from '../signs/index.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardItem, ElementBody, PlanEdit, PlanElement, PlanPage, ProjectRecord, SeenWrite, WriteReceipt } from '../../../core/proto/protocol.ts';
-import { records, redraw } from '../page.ts';
+import { records, redraw, serves } from '../page.ts';
 import { planBody, type PlanTool } from './plan-tools.ts';
 import { Capture } from '../capture.tsx';
 import { ProjectRecordView } from './project-record.tsx';
@@ -19,6 +19,7 @@ import { carriedEntry, carry, enterCanvas, selection, selectBoard } from './boar
 import { choosePartMode, partMode, scopeOfKey } from './part-canvas.ts';
 import { showOnBoard } from './board-view.ts';
 import { DocumentView } from './document.tsx';
+import { ProjectStatistics, StatisticsIcon } from './statistics.tsx';
 import { PartViewSwitch } from './part-canvas.tsx';
 import { ProjectFacts } from './project-facts.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
@@ -184,7 +185,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     if (editing) return stopEditing();
     if (selected) return select('');
     if (challenge) return setChallenge('');
-    if (reader.review === 'rules' || reader.review === 'record' || reader.review === 'document') return arriveOnBoard();
+    if (reader.review === 'rules' || reader.review === 'record' || reader.review === 'document' || reader.review === 'statistics') return arriveOnBoard();
     const item = page?.items.find(i => i.element.key === reader.review)?.element;
     if (item?.body.kind !== 'package') return to();
     const part = item.body.part;
@@ -537,6 +538,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {!!page.document?.length && <button type="button" onClick={() => to('document')}>Document</button>}
       {hasRules && <button type="button" onClick={() => to('rules')}>Rules</button>}
       {page.record_version && <button type="button" onClick={() => to('record')}>Record</button>}
+      {serves('usage.read') && <><span class="plan-view-apart" aria-hidden="true"/><button type="button" class="plan-view-stats" onClick={() => to('statistics')}><StatisticsIcon/>Statistics</button></>}
     </nav>}
   </header>;
   const openRecord = (line: ProjectRecord) => {
@@ -574,7 +576,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {page.items.length ? <VisionLines page={page} fresh={visit.writes}/> : <ProjectStart page={page}/>}
       <div class="view-foot"><OfferKey project={project}/></div>
     </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} name={projectName} page={page} back={arriveOnBoard}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
-      version={page.record_version} back={arriveOnBoard} historical={historical} visit={openRecord}/> : reader.review === 'document' ? <DocumentView key={project} project={project} name={projectName}
+      version={page.record_version} back={arriveOnBoard} historical={historical} visit={openRecord}/> : reader.review === 'statistics' ? <ProjectStatistics key={project} project={project} name={projectName} back={arriveOnBoard}/> : reader.review === 'document' ? <DocumentView key={project} project={project} name={projectName}
       page={page} back={arriveOnBoard} open={to} openList={() => { showList(true); to(); }}/> : showLook ? <>
       {path('Look')}
       <Look project={project} page={page} looks={looks} expanded row={row}/>

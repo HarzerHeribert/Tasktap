@@ -15,6 +15,8 @@ import { I, Seat, elapsed, madeAt, when } from '../ui.tsx';
 import { tip } from '../keys.ts';
 import { mac } from '../system.ts';
 import { MenuButton } from './chrome.tsx';
+import { serves } from '../page.ts';
+import { StatisticsIcon } from './statistics.tsx';
 
 const ORDER = { asks: 0, working: 1, ready: 2, failed: 3, ended: 4, shell: 5 } as Record<string, number>;
 
@@ -102,6 +104,8 @@ export function Sidebar() {
         <button type="button" class="ib" title={tip(sidebarAction, '⌃⌘S')} aria-label={sidebarAction} onClick={() => command('sidebar')}><I n="sidebar" /></button>
       </div>
       <nav class="tree" aria-label="Projects">
+        {serves('usage.read') && <button type="button" class={`row stat-place${ui.view === 'statistics' ? ' sel' : ''}`} aria-current={ui.view === 'statistics' ? 'page' : undefined}
+          onClick={() => show('statistics')}><StatisticsIcon/><span class="lbl">Statistics</span></button>}
         <div class="sec"><span>Projects</span></div>
         {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} waits={waiting.has(p.id)} />)}
         <button type="button" class="row new-project" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>

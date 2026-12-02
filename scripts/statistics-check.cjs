@@ -1,0 +1,433 @@
+// “Many views”, Statistics: the two windows (ui/src/workspace/statistics.tsx) on a real Tasktap service built with its
+// test fixtures, given its figures through `fixture.usage` (docs/build/many-views-statistics-service.md). Across
+// projects, at the top of the sidebar: what runs now and where, the amber of an agent that waits on the person, each
+// agent's limits as meters with the limit, the reset and the time gone, an absent window absent and an unknown one
+// unknown, tokens per day by agent, which project took what, the sub-agents' part, and Claude Code's own reading of the
+// week as the provider's figures and words. Inside one project, beside its readings of the plan: the same figures by
+// part, today's lanes named by the part each stretch wrote to with a tick per write (hollow where tied by time), amber
+// where an agent waited, now at the right running with the clock; lines per part, and a project whose changed lines lie
+// in no part says so in one statement; where each session's tokens went. Every figure against the fixture's numbers,
+// no money anywhere, nothing that takes or gives room while figures change (measured on every frame), the end state at
+// once where motion is reduced, and no sideways scroll at a phone's width.
+// node scripts/statistics-check.cjs [--webkit] [--pictures <dir>]
+const { temporaryFolder } = require('./test-folder.cjs');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const engine = require('./check-browser.cjs');
+const { open, serve } = require('./motion-pages.cjs');
+const { scene } = require('./instrument-fixtures.cjs');
+const { planService } = require('./project-surface-check.cjs');
+
+const name = engine.name();
+const at = process.argv.indexOf('--pictures');
+const out = at > 0 ? path.resolve(process.argv[at + 1]) : '';
+if (out) fs.mkdirSync(out, { recursive: true });
+const step = (words) => console.log(name + ': ' + words);
+const M = 1e6, MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+// Figures keep their unit on their line with a no-break space; the assertions read it as a plain space.
+const plain = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v).replace(/\u00a0/g, ' ')));
+const deepEqual = assert.deepEqual, equal = assert.equal;
+Object.assign(assert, { deepEqual: (a, b, m) => deepEqual(plain(a), b, m), equal: (a, b, m) => equal(typeof a === 'string' ? plain(a) : a, b, m) });
+
+const uuid7 = (n) => {
+  const hex = (Date.now() + n).toString(16).padStart(12, '0') + crypto.randomUUID().replace(/-/g, '').slice(12);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+};
+
+/** A git checkout with one old commit, written by hand: the service asks git for its numbers, and this check runs no
+ *  program of its own. */
+function checkout(root) {
+  const g = path.join(root, '.git');
+  for (const d of ['objects', 'refs/heads', 'refs/tags']) fs.mkdirSync(path.join(g, d), { recursive: true });
+  fs.writeFileSync(path.join(g, 'HEAD'), 'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(g, 'config'), '[core]\n\trepositoryformatversion = 0\n\tbare = false\n');
+  const object = (type, body) => {
+    const raw = Buffer.concat([Buffer.from(type + ' ' + body.length + '\0'), body]);
+    const id = crypto.createHash('sha1').update(raw).digest('hex');
+    fs.mkdirSync(path.join(g, 'objects', id.slice(0, 2)), { recursive: true });
+    fs.writeFileSync(path.join(g, 'objects', id.slice(0, 2), id.slice(2)), zlib.deflateSync(raw));
+    return id;
+  };
+  const tree = object('tree', Buffer.alloc(0));
+  const who = 'Fixture <fixture@example.com> 1600000000 +0000';
+  fs.writeFileSync(path.join(g, 'refs/heads/main'), object('commit', Buffer.from(`tree ${tree}\nauthor ${who}\ncommitter ${who}\n\nStart.\n`)) + '\n');
+}
+
+function plan(root, parts) {
+  const dir = path.join(root, '.tasktap/project');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'parts.md'), '# Parts\n\n' + parts.map(([n, key]) => '## ' + n + '\nKey: part/' + key + '\n\n' + n + ' does its part.\n').join('\n'));
+  checkout(root);
+}
+
+/** The figures the service is given, in millions of tokens, and what each window must show of them. */
+function figures(T, P, Q, L) {
+  const day = new Date(T).setHours(0, 0, 0, 0);
+  const h = (hh, mm = 0) => day + hh * HOUR + mm * MIN;
+  const ago = (k) => day - k * DAY + 12 * HOUR;
+  const tokens = (m) => ({ input: Math.round(m * M * 0.1), output: Math.round(m * M * 0.02), cache_read: Math.round(m * M * 0.8), cache_write: Math.round(m * M) - Math.round(m * M * 0.1) - Math.round(m * M * 0.02) - Math.round(m * M * 0.8), reasoning: null, total: Math.round(m * M) });
+  const turn = (from, to, m, sub = false) => ({ time: from, end: to, model: 'fixture-model', sub_agent: sub, tokens: tokens(m), writes: [] });
+  const session = (agent, id, project, turns, worker = false) => {
+    const total = turns.reduce((n, t) => n + t.tokens.total, 0) / M, sub = turns.filter((t) => t.sub_agent).reduce((n, t) => n + t.tokens.total, 0) / M;
+    return { agent, session: id, terminal: null, folder: null, project, models: ['fixture-model'], first: turns[0].time, last: Math.max(...turns.map((t) => t.end)),
+      tokens: tokens(total), sub_agents: tokens(sub), agent_cost_usd: 12.5, known: 'measured', note: agent === 'agy' ? 'Antigravity’s transcript can miss a generation.' : null,
+      unread: 0, read: T - 2 * MIN, turns, more_turns: 0, waits: [], worker };
+  };
+  const old = [100, 200, 150, 120, 80, 160];
+  const sessions = [
+    session('claude', 'cc-1', P, [turn(h(8, 30), h(9, 40), 30), turn(h(9), h(9, 30), 20, true), turn(h(10), h(10, 45), 12), turn(h(14, 10), h(14, 30), 10)]),
+    session('codex', 'cx-1', P, [turn(h(11, 40), h(14, 2), 121)], true),
+    session('claude', 'cc-2', P, [turn(h(7, 30), h(8, 45), 40), turn(h(9, 10), h(9, 50), 15)]),
+    session('agy', 'ag-1', P, [turn(h(12), h(12, 50), 31)]),
+    session('claude', 'cc-old', P, old.flatMap((m, i) => [turn(ago(6 - i), ago(6 - i) + 40 * MIN, m * 0.4), turn(ago(6 - i) + 5 * MIN, ago(6 - i) + 30 * MIN, m * 0.6, true)])),
+    session('codex', 'cx-old', P, [turn(ago(5), ago(5) + HOUR, 300), turn(ago(3), ago(3) + HOUR, 250), turn(ago(1), ago(1) + HOUR, 280), turn(ago(1) + 10 * MIN, ago(1) + 40 * MIN, 80, true)]),
+    session('codex', 'cx-q', Q, [turn(ago(2), ago(2) + HOUR, 90)]),
+    session('claude', 'cc-3', Q, [turn(h(13), h(14, 20), 9)]),
+    session('claude', 'cc-x', null, [turn(ago(4), ago(4) + HOUR, 40)]),
+    session('agy', 'ag-l', L, [turn(h(11), h(12, 30), 25)]),
+  ];
+  const read = T - 3 * MIN;
+  const limits = [
+    { agent: 'claude', plan: 'max', limited: true, reading: false, windows: [
+      { kind: 'weekly', name: 'seven_day', state: { state: 'used', percent: 24.9, resets: T + 5 * DAY }, read, source: 'get_usage' },
+      { kind: 'five_hour', name: 'five_hour', state: { state: 'absent' }, read, source: 'get_usage' },
+      { kind: 'model', name: 'Fable', state: { state: 'used', percent: 17, resets: null }, read, source: 'get_usage' },
+      { kind: 'spend', name: 'spend', state: { state: 'absent' }, read, source: 'get_usage' },
+    ], provider: { read, window_started: T - 2 * DAY, day: null,
+      surfaces: [{ key: 'claude_code', name: 'Claude Code', percent: 100, percent_of_limit: 21 }],
+      models: [{ name: 'Fable', used_percent_of_weekly: 8, allowance_percent_of_weekly: 50 }],
+      week: { requests: 9528, sessions: 63, habits: [{ key: 'subagent_heavy', percent: 100, count: 3 }, { key: 'long_context', percent: 87, count: 2 }],
+        advice: [{ key: 'long_context', percent: 87, title: 'Start fresh when you switch tasks', detail: 'run /clear' }],
+        agents: [{ name: 'general-purpose', percent: 74 }], skills: [], plugins: [], mcp_servers: [] } } },
+    { agent: 'codex', plan: 'pro', limited: true, reading: false, provider: null, windows: [
+      { kind: 'weekly', name: 'codex', state: { state: 'used', percent: 1.2, resets: T + 6 * DAY }, read, source: 'rollout' },
+      { kind: 'five_hour', name: 'codex', state: { state: 'unknown', why: 'The agent named no share used.' }, read, source: 'rollout' },
+    ] },
+    { agent: 'agy', plan: null, limited: null, reading: false, provider: null, windows: [
+      { kind: 'other', name: 'gemini-pro', state: { state: 'used', percent: 38, resets: T + 3 * HOUR }, read, source: 'status_payload' },
+    ] },
+  ];
+  const waits = [{ agent: 'claude', session: 'cc-2', start: h(8, 50), end: h(9, 5), source: 'question' }, { agent: 'claude', session: 'cc-3', start: h(14, 31), end: null, source: 'question' }];
+  const w = (agent, session, time, place) => ({ project: P, agent, session, time, place });
+  const writes = [
+    w('claude', 'cc-1', h(8, 45), 'part/workspace-window'), w('claude', 'cc-1', h(9, 15), 'part/workspace-window'), w('claude', 'cc-1', h(10, 20), 'part/workspace-window'), w('claude', 'cc-1', h(14, 20), 'part/workspace-window'),
+    w('codex', 'cx-1', h(12), 'part/record'), w('codex', 'cx-1', h(13), 'part/record'), w('codex', null, h(13, 40), 'part/record'),
+    w('claude', 'cc-2', h(8), 'part/core'), w('claude', 'cc-2', h(8, 20), 'part/core'), w('claude', 'cc-2', h(9, 30), 'part/site'),
+    w('agy', 'ag-1', h(12, 30), 'part/site'),
+  ];
+  const file = (p, part, added, removed) => ({ path: p, part, added, removed });
+  const commits = [
+    { project: P, time: h(13, 30), agent: 'claude', files: [file('ui/board.ts', 'part/board', 120, 14), file('ui/window.ts', 'part/workspace-window', 60, 20), file('README.md', null, 5, 1)] },
+    { project: P, time: h(10), agent: null, files: [file('core/a.rs', 'part/core', 30, 3)] },
+    { project: Q, time: h(12), agent: 'codex', files: [file('notes/a.md', null, 300, 100), file('notes/b.md', null, 100, 20)] },
+  ];
+  const live = (agent, agent_session, project, state, since, m, doing = [], worker = false, n = 0) =>
+    ({ session: uuid7(n), agent, agent_session, project, terminal: null, state, doing, since, tokens: m === null ? null : Math.round(m * M), tokens_at: since, worker });
+  const now = [
+    live('claude', 'cc-1', P, 'working', h(14, 10), 72, [{ word: 'writing', at: 'part/workspace-window', part: 'part/workspace-window', name: 'Workspace window', since: h(14, 20) }], false, 1),
+    live('codex', 'cx-1', P, 'working', h(11, 40), 121, [{ word: 'building', at: 'package/board-order', part: 'part/board', name: 'Board order', since: h(11, 40) }], true, 2),
+    live('claude', 'cc-3', Q, 'waiting', h(14, 31), 9, [], false, 3),
+    live('agy', 'ag-l', L, 'prompt', null, null, [], false, 4),
+  ];
+  return { day, h, ago, fixture: { sessions, limits, waits, writes, commits, now } };
+}
+
+/** Every box a figure change could move: the bands, their rows and the lanes. */
+const BOXES = `(() => {
+  const all = [...document.querySelectorAll('.stat-band, .stat-two > section, .stat-rows > *, .stat-now-row, .stat-lane-label, .stat-track, .stat-meter-row, .stat-kpis > div, .stat-day, .stat-flame-row')];
+  // Where layout put each box, transforms left out: a bar rising by its scale takes no room.
+  const box = (e) => { let x = 0, y = 0; for (let n = e; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return [y, x, e.offsetWidth, e.offsetHeight].join(','); };
+  const sideways = [...document.querySelectorAll('.statistics, .project-page')].some((s) => s.scrollWidth > s.clientWidth);
+  return all.map(box).join(';') + (sideways ? ';sideways' : '');
+})()`;
+/** Records the boxes on every frame from now on into window.__frames. */
+const WATCH = `(() => {
+  window.__frames = []; window.__rises = 0;
+  const rising = () => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.statistics') && a.effect.getKeyframes().some((k) => /scale/.test(k.transform ?? ''))).length;
+  // Only what is on screen moves: a rising bar outside the view is a fault.
+  const away = () => document.getAnimations().filter((a) => { const t = a.effect?.target; if (!t?.closest?.('.statistics') || a instanceof CSSAnimation) return false; const r = t.getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight; }).length;
+  window.__away = 0;
+  const tick = () => { window.__frames.push(${BOXES}); window.__rises = Math.max(window.__rises, rising()); window.__away = Math.max(window.__away, away()); if (window.__frames.length < 600) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+})()`;
+
+async function main() {
+  const temp = temporaryFolder(path.join(os.tmpdir(), 'stv-'));
+  const root = path.join(temp, 'tapped'), notes = path.join(temp, 'notes');
+  plan(root, [['Board', 'board'], ['Core', 'core'], ['Record', 'record'], ['Site', 'site'], ['Workspace window', 'workspace-window']]);
+  plan(notes, [['Notes', 'notes']]);
+  const records = scene('beside'), P = records.ids.projects.cuegrid, Q = records.ids.projects.fieldnotes, L = records.ids.projects.ledger;
+  const T = new Date().setHours(14, 40, 0, 0);
+  const zone = -new Date(T).getTimezoneOffset();
+  const F = figures(T, P, Q, L);
+  const core = await planService(temp);
+  const device = core.rpc;
+  const server = await serve(path.resolve(__dirname, '../ui/dist'));
+  let browser;
+  try {
+    browser = await engine.launch();
+    await device('fixture.clock', { now: T });
+    await device('project.add', { id: P, folder: root });
+    await device('project.add', { id: Q, folder: notes });
+    await device('fixture.usage', F.fixture);
+    // The service reads the agents' folders, each project's plan and its git in the background; the figures are whole once all are read.
+    const ask = (project) => device('usage.read', { day: null, zone, refresh: false, project, from: null, to: null });
+    for (let i = 0; ; i++) {
+      const [p, q] = [await ask(P), await ask(Q)];
+      if (p.read !== null && p.project?.lines_known === 'measured' && q.project?.lines_known === 'measured' && p.project.parts.length) break;
+      if (i > 150) throw new Error('the service never read the projects: ' + JSON.stringify([p.project?.lines_note, q.project?.lines_note]));
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    const served = await ask(P);
+    step('the service holds the figures');
+
+    const shown = structuredClone(records);
+    Object.assign(shown.projects.find((p) => p.id === P), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === Q), { folder: notes });
+    shown.agents.push({ ...shown.agents.find((a) => a.id === 'claude'), id: 'agy', name: 'Antigravity' });
+    shown.liveFromService = true;
+    delete shown.projectPlan;
+    const VIEW = { width: 1440, height: 900 };
+    // The overview in the workspace window, a project's statistics in the window of its plan.
+    const openPage = async (query) => {
+      const p = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: await core.connect(), fixed: T,
+        query, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(P) + ');' });
+      p.setDefaultTimeout(20000);
+      await p.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+      pages.push(p);
+      return p;
+    };
+    const pages = [];
+    let page = await openPage('');
+    const text = (sel) => page.locator(sel).evaluateAll((els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+    const shot = async (file) => { if (out) await page.screenshot({ path: path.join(out, name + '-' + file + '.png'), fullPage: false }); };
+    const scrollShots = async (file, scroller) => {
+      if (!out) return;
+      const n = await page.evaluate((s) => { const el = document.querySelector(s); return Math.ceil(el.scrollHeight / el.clientHeight); }, scroller);
+      for (let i = 0; i < n; i++) {
+        await page.evaluate(([s, k]) => { const el = document.querySelector(s); el.scrollTop = k * (el.clientHeight - 80); }, [scroller, i]);
+        await page.waitForTimeout(1300);
+        await shot(file + '-' + (i + 1));
+      }
+      await page.evaluate((s) => (document.querySelector(s).scrollTop = 0), scroller);
+    };
+
+    // ——— Across projects, at the top of the sidebar ———
+    const place = page.locator('.side .tree > .stat-place');
+    assert.equal(await page.locator('.side .tree > *').first().evaluate((e) => e.classList.contains('stat-place')), true, 'Statistics stands first in the sidebar, where Home once stood');
+    await place.click();
+    await page.locator('.statistics .stat-now-row').first().waitFor();
+    assert.equal(await place.getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('.bar .crumb b').textContent(), 'Statistics');
+    await page.waitForTimeout(1400);
+    await scrollShots('overview', '.statistics');
+
+    // Now: the one that waits on the person first, in the amber, never pulsing; working marks pulse.
+    const nowRows = await page.locator('.stat-now-row').evaluateAll((rows) => rows.map((r) => ({
+      text: [...r.children].slice(1).map((c) => c.textContent.replace(/\s+/g, ' ').trim()), state: r.dataset.state,
+      working: !!r.querySelector('[data-sign=working]'), tone: r.querySelector('.amark')?.getAttribute('data-tone') ?? null,
+      doing: getComputedStyle(r.querySelector('.stat-doing')).color, since: r.querySelector('.stat-since').dataset.value, tokens: r.querySelector('[data-figure=now-tokens]').dataset.value })));
+    const asks = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--asks)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+    const hm = (t) => page.evaluate((x) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(x), t);
+    assert.deepEqual(nowRows.map((r) => r.state), ['waiting', 'working', 'working', 'prompt']);
+    assert.deepEqual(nowRows[0].text, ['Claude Code', 'fieldnotes', 'waits on you in its terminal', 'since ' + await hm(F.h(14, 31)), '9 Mtokens']);
+    assert.equal(nowRows[0].doing, asks, 'the wait is said in the amber');
+    assert.equal(nowRows[0].tone, 'asks');
+    assert.equal(nowRows[0].working, false, 'a waiting agent’s mark stands still');
+    assert.deepEqual(nowRows[1].text, ['Claude Code', 'tapped', 'writes in Workspace window', 'since ' + await hm(F.h(14, 10)), '72 Mtokens']);
+    assert.deepEqual(nowRows[2].text, ['Codex', 'tapped', 'builds the package Board order', 'since ' + await hm(F.h(11, 40)), '121 Mtokens']);
+    assert.ok(nowRows[1].working && nowRows[2].working, 'a working agent’s mark is in motion');
+    assert.deepEqual(nowRows[3].text, ['Antigravity', 'ledger-api', 'at its prompt', 'unknown', 'unknown'], 'what the service did not see is unknown, never a zero or a time');
+    assert.equal(nowRows[3].tokens, '');
+    step('now: waiting first in amber, the working marks in motion, the unknown said so');
+
+    // Limits: meters with the limit at their end, the reset, the time gone; absent and unknown said so, never drawn as zero.
+    const limits = await page.locator('.stat-agent-limits').evaluateAll((blocks) => blocks.map((b) => ({ agent: b.dataset.agent, head: b.querySelector('header').textContent,
+      rows: [...b.querySelectorAll('.stat-meter-row')].map((r) => ({ state: r.dataset.state, label: r.querySelector('.stat-meter-label').textContent, value: r.querySelector('.stat-figure').textContent,
+        meter: !!r.querySelector('.stat-meter'), fill: r.querySelector('.stat-meter > i') ? r.querySelector('.stat-meter > i').getBoundingClientRect().width / r.querySelector('.stat-meter').getBoundingClientRect().width : null,
+        gone: r.querySelector('.stat-meter > s') ? parseFloat(r.querySelector('.stat-meter > s').style.left) : null,
+        words: [...r.querySelectorAll('.stat-meter-words')].map((x) => x.textContent) })) })));
+    assert.deepEqual(limits.map((l) => l.agent), ['claude', 'codex', 'agy']);
+    assert.match(limits[0].head, /^Claude CodeMax planread at /);
+    const [weekly, five, fable, spend] = limits[0].rows;
+    assert.deepEqual([weekly.label, weekly.value, weekly.state], ['Weekly', '24.9 %', 'used']);
+    assert.ok(Math.abs(weekly.fill - 0.249) < 0.01, 'the weekly meter is filled to its share: ' + weekly.fill);
+    assert.ok(Math.abs(weekly.gone - 100 * 2 / 7) < 0.01, 'the time gone stands at two of seven days');
+    assert.match(weekly.words[0], /^resets .+measured$/);
+    assert.equal(weekly.words[1], '28.6 % of the week goneestimated');
+    assert.deepEqual([five.label, five.value, five.state, five.fill, five.words[0]], ['Five hours', 'none', 'absent', null, 'this plan has no such windowabsent']);
+    assert.deepEqual([fable.label, fable.value, fable.gone], ['Fable', '17 %', null]);
+    assert.deepEqual([spend.label, spend.value, spend.state, spend.words[0]], ['Beyond the plan', 'switched off', 'absent', 'no spending past the planabsent']);
+    const [cxWeekly, cxFive] = limits[1].rows;
+    assert.deepEqual([cxWeekly.value, cxFive.label, cxFive.value, cxFive.meter, cxFive.words[0]], ['1.2 %', 'Five hours', 'unknown', false, 'The agent named no share used.unknown'], 'an unknown window draws no meter');
+    assert.deepEqual([limits[2].rows[0].label, limits[2].rows[0].value], ['gemini-pro', '38 %']);
+    step('limits: meters with reset and time gone, absent and unknown windows said so');
+
+    // Tokens per day by agent: seven stacks, today's in full, each agent on its own tone.
+    const days = await page.locator('.stat-day').evaluateAll((cols) => cols.map((c) => ({ value: +c.dataset.value, today: c.hasAttribute('data-today'),
+      parts: [...c.querySelectorAll('.stat-stack > i')].map((i) => [i.dataset.agent, +i.dataset.value, i.dataset.tone]), h: c.querySelector('.stat-stack').getBoundingClientRect().height })));
+    assert.deepEqual(days.map((d) => d.value / M), [100, 500, 190, 370, 170, 520, 313]);
+    assert.deepEqual(days.map((d) => d.today), [false, false, false, false, false, false, true]);
+    assert.deepEqual(days[6].parts, [['claude', 136 * M, 'ice'], ['codex', 121 * M, 'steel'], ['agy', 56 * M, 'mauve']]);
+    assert.ok(Math.abs(days[5].h / days[1].h - 520 / 500) < 0.02, 'the stacks stand in the ratio of their days');
+    const legend = await page.locator('.stat-legend-row').evaluateAll((rows) => rows.map((r) => [r.dataset.agent, r.querySelector('.stat-name').textContent, r.querySelector('[data-figure=agent-tokens]').textContent, r.querySelector('.stat-known').textContent]));
+    assert.deepEqual(legend, [['claude', 'Claude Code', '986 M', 'measured'], ['codex', 'Codex', '1,121 M', 'measured'], ['agy', 'Antigravity', '56 M', 'measured, can be short']]);
+    // Which project took what, and the sub-agents' part.
+    const shares = await page.locator('.stat-days-block ~ section .stat-share-row').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent)));
+    assert.deepEqual(shares, [['tapped', '', '92 %', '1,999 M'], ['fieldnotes', '', '5 %', '99 M'], ['ledger-api', '', '1 %', '25 M'], ['in no project', '', '2 %', '40 M']]);
+    const subs = await page.locator('.stat-sub-row').evaluateAll((rows) => rows.map((r) => [r.dataset.agent, r.querySelector('[data-figure=sub]')?.textContent ?? r.querySelector('.stat-sub-figure').textContent, r.querySelector('.stat-known')?.textContent]));
+    assert.deepEqual(subs, [['claude', '506 million', 'measured'], ['codex', '80 million', 'measured'], ['agy', 'not reported', 'unknown']]);
+    const provider = await page.locator('.stat-provider-row').evaluateAll((rows) => rows.map((r) => [r.children[0].textContent, r.children[1].textContent]));
+    assert.deepEqual(provider, [['9,528 requests in 63 sessions', 'provider\'s figure'], ['100 % of the week’s use came from Claude Code', 'provider\'s figure'],
+      ['Fable took 8 % of the weekly allowance, of 50 % it may take', 'provider\'s figure'], ['Heavy use of sub-agents 100 %, long contexts 87 %', 'provider\'s figure'],
+      ['Start fresh when you switch tasks', 'provider\'s words'], ['Sub-agents by kind: general-purpose 74 %', 'provider\'s figure']]);
+    const noMoney = async () => assert.doesNotMatch(await page.locator('main').innerText(), /\$|€|£|USD|\bcost|\bprice/i, 'no money figure anywhere');
+    await noMoney();
+    step('days, projects, sub-agents and the provider’s reading as the fixture gives them; no money');
+
+    // ——— Inside the project ———
+    const overview = page;
+    page = await openPage('?project=' + P + '&tab=project');
+    const plan = page.locator('.plan-view-switch .plan-view-stats');
+    await plan.waitFor();
+    assert.equal(await plan.evaluate((b) => b.previousElementSibling.classList.contains('plan-view-apart')), true, 'Statistics stands after the readings, behind a divider');
+    await plan.click();
+    await page.locator('.project-statistics .stat-kpis').waitFor();
+    await page.locator('.project-statistics .stat-track').first().waitFor();
+    await page.waitForTimeout(1400);
+    const scroller = '.project-page';
+    await scrollShots('project', scroller);
+    const kpi = await page.locator('.stat-kpis > div').evaluateAll((ds) => ds.map((d) => d.textContent.replace(/\s+/g, ' ').trim()));
+    // A worker is a session in one of Tasktap's worker panes, which the service knows by its own terminals; a fixture has none.
+    assert.equal(served.project.sessions.filter((s) => s.worker).length, 0);
+    assert.deepEqual(kpi, ['1,999 Mtokens, 92 % of all your projects’', '6sessions, none of them a worker in a pane', '29 %of the tokens here went to sub-agents',
+      '11plan writes by agents, 10 tied to their session, 1 by time']);
+    const parts = await page.locator('[aria-label="Tokens by part"] .stat-share-row').evaluateAll((rows) => rows.map((r) => [r.dataset.part, r.children[0].textContent, +r.querySelector('[data-figure=tokens]').dataset.value]));
+    const want = served.project.parts.filter((x) => x.tokens > 0).sort((a, b) => (a.part === null) - (b.part === null) || b.tokens - a.tokens);
+    assert.deepEqual(parts, want.map((x) => [x.part ?? '', x.part ? x.name : 'no part written', x.tokens]));
+    assert.equal(parts.reduce((n, x) => n + x[2], 0), 1999 * M, 'the parts add up to the project’s tokens');
+    assert.equal(parts.find((x) => x[0] === 'part/record')[2], 121 * M, 'the codex stretch that wrote only to Record gives it its tokens');
+    const lines = await page.locator('.stat-line-row').evaluateAll((rows) => rows.map((r) => [r.children[0].textContent, r.querySelector('[data-figure=lines]').textContent]));
+    assert.deepEqual(lines, [['Board', '+120 −14'], ['Workspace window', '+60 −20'], ['Core', '+30 −3'], ['no part', '+5 −1']]);
+    step('the project’s figures by part, as the service splits them');
+
+    // Lanes: one per session today, stretches named by the part, amber waits, ticks per write, now at the right.
+    const lanes = await page.locator('.stat-track').evaluateAll((tracks) => tracks.map((t) => ({ lane: t.dataset.lane,
+      blocks: [...t.querySelectorAll('.stat-block')].map((b) => ({ kind: b.dataset.kind, label: b.dataset.label, live: b.hasAttribute('data-live'), byTime: b.hasAttribute('data-by-time'),
+        ticks: [...b.querySelectorAll('.stat-write')].map((i) => i.hasAttribute('data-by-time')), sheen: !!b.querySelector('.stat-sheen[data-sign=working]'),
+        colour: getComputedStyle(b).color, left: b.getBoundingClientRect().left })) })));
+    assert.deepEqual(lanes.map((l) => l.lane), ['claude:cc-2', 'claude:cc-1', 'codex:cx-1', 'agy:ag-1']);
+    const cc2 = lanes[0].blocks, cc1 = lanes[1].blocks, cx1 = lanes[2].blocks;
+    assert.deepEqual(lanes[3].blocks.map((b) => [b.label, b.ticks.length]), [['Site', 1]]);
+    assert.deepEqual(cc2.map((b) => [b.kind, b.label, b.ticks.length]), [['work', 'Core', 2], ['wait', 'Waits', 0], ['work', 'Site', 1]]);
+    assert.equal(cc2[1].colour, asks, 'a wait on the person is amber');
+    assert.deepEqual(cc1.map((b) => [b.label, b.live, b.sheen]), [['Workspace window', false, false], ['Workspace window', false, false], ['Workspace window', true, true]]);
+    assert.deepEqual(cx1.map((b) => [b.label, b.ticks, b.live]), [['Record', [false, false, true], true]], 'the write tied by time is hollow');
+    const nowLine = await page.locator('.stat-now-line').evaluate((n) => ({ x: n.getBoundingClientRect().left, label: n.textContent, track: n.parentElement.getBoundingClientRect() }));
+    assert.equal(nowLine.label, await hm(T));
+    assert.ok(nowLine.x > nowLine.track.left + nowLine.track.width * 0.9, 'now stands at the right');
+    // The hover card of a stretch: who, where, when, tokens and writes.
+    await page.locator('.stat-track[data-lane="codex:cx-1"] .stat-block').hover();
+    const card = await text('.stat-card');
+    assert.deepEqual(card, [`Codex in Record${await hm(F.h(11, 40))} to now, 121 M tokens3 plan writes, 1 tied by time`]);
+    await page.mouse.move(5, 5);
+    // The lanes run with the clock: ten minutes on, every stretch stands further left and now names the new time.
+    await page.clock.setFixedTime(T + 10 * MIN);
+    await page.waitForFunction((t) => +document.querySelector('.stat-now-line').dataset.at >= t, T + 10 * MIN, { timeout: 5000 });
+    const moved = await page.locator('.stat-track[data-lane="claude:cc-2"] .stat-block').first().evaluate((b) => b.getBoundingClientRect().left);
+    assert.ok(moved < cc2[0].left - 0.5, 'the lanes move with the clock: ' + moved + ' ' + cc2[0].left);
+    assert.equal(await page.locator('.stat-now-line b').textContent(), await hm(T + 10 * MIN));
+    await page.clock.setFixedTime(T);
+    step('lanes by part with amber waits, ticks and a hover card; now runs with the clock');
+
+    // Where each session's tokens went: the largest first, its own thread and each sub-agent.
+    const spent = await page.locator('.stat-spent-row').evaluateAll((rows) => rows.map((r) => [r.dataset.session, r.getAttribute('aria-pressed'), +r.querySelector('[data-figure=session-tokens]').dataset.value]));
+    assert.deepEqual(spent.map((s) => s[0]), ['codex:cx-old', 'claude:cc-old', 'codex:cx-1', 'claude:cc-1', 'claude:cc-2', 'agy:ag-1']);
+    assert.equal(spent[0][1], 'true');
+    await page.locator('.stat-spent-row[data-session="claude:cc-1"]').click();
+    const flame = await page.locator('.stat-flame').evaluate((f) => ({ session: f.dataset.session, main: +f.querySelector('[data-figure=main]').dataset.value, sub: +f.querySelector('[data-figure=sub-agents]').dataset.value,
+      words: [...f.querySelectorAll('.stat-flame-row:nth-child(2) .stat-flame-block')].map((b) => b.textContent) }));
+    assert.deepEqual(flame, { session: 'claude:cc-1', main: 52 * M, sub: 20 * M, words: ['Main thread72 %', 'Sub-agents28 %'] });
+    await page.locator('.stat-spent-row[data-session="agy:ag-1"]').click();
+    assert.equal(await page.locator('.stat-flame-none').textContent(), 'unknown, sub-agents not reported', 'an agent that reports no sub-agents says so, never a zero');
+    await noMoney();
+    step('where a session went, its own thread and sub-agents');
+
+    // Nothing takes or gives room while figures change: more tokens and lines arrive, the notice comes, and every box
+    // keeps its place on every frame while the bars rise.
+    const notice = (n) => page.evaluate((k) => { const g = window.__fake.records.glance ?? {}; window.__fake.push({ t: 'change', rev: 9000 + k, sets: [{ c: 'glance', put: [{ ...g, rev: 9000 + k, usage: 9000 + k }] }] }); }, n);
+    const more = (n) => device('fixture.usage', { sessions: [{ ...F.fixture.sessions[0], session: 'cc-1', turns: [{ time: F.h(14, 31) + n * MIN, end: F.h(14, 33) + n * MIN, model: 'fixture-model', sub_agent: false, tokens: { input: null, output: null, cache_read: null, cache_write: null, reasoning: null, total: 40 * M }, writes: [] }] }],
+      limits: [], waits: [], writes: [], commits: [{ project: P, time: F.h(14, 32) + n * MIN, agent: 'claude', files: [{ path: 'ui/c.ts', part: 'part/core', added: 400, removed: 80 }] }], now: [] });
+    const settle = (ms) => page.waitForTimeout(ms);
+    const stable = async (label) => {
+      // What earlier steps set moving has come to rest first, so that each motion counted here is this change's.
+      await page.waitForFunction(() => document.getAnimations().every((a) => a instanceof CSSAnimation || a.playState !== 'running'));
+      const before = await page.evaluate(BOXES);
+      await page.evaluate(WATCH);
+      await more(Number(label.length));
+      await notice(label.length);
+      await page.waitForFunction(() => window.__frames.length >= 90, null, { timeout: 15000 });
+      const frames = await page.evaluate(() => window.__frames);
+      const changed = frames.findIndex((f) => f !== frames[0]);
+      assert.equal(changed, -1, label + ': a box moved on frame ' + changed + '\n' + frames[0].split(';').filter((b, i) => b !== frames[Math.max(0, changed)].split(';')[i]).join(' | ') + '\n' + frames[Math.max(0, changed)].split(';').filter((b, i) => b !== frames[0].split(';')[i]).join(' | '));
+      assert.equal(before, frames[0], label + ': a box moved before the first frame was measured');
+      assert.ok(await page.evaluate(() => window.__rises) > 0, label + ': the changed bars rose');
+      assert.equal(await page.evaluate(() => window.__away), 0, label + ': only what is on screen moves');
+    };
+    const rose = () => page.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.statistics') && a.effect.getKeyframes().some((k) => /scale/.test(k.transform ?? ''))).length);
+    await page.evaluate(() => document.querySelector('.project-page').scrollTop = 0);
+    await stable('project');
+    assert.ok(await page.locator('[aria-label="Tokens by part"] .stat-share-row[data-part="part/workspace-window"]').count());
+    const linesAfter = await page.locator('.stat-line-row[data-part="part/core"] [data-figure=lines]').textContent();
+    assert.equal(linesAfter, '+430 −83', 'the new commit’s lines arrived');
+    step('figures changed in place on every frame');
+
+    // Motion only where it is allowed: with motion reduced the bars stand at their new figure at once.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => document.querySelector('.project-page').scrollTop = 0);
+    await more(11);
+    await notice(11);
+    await page.waitForFunction(() => document.querySelector('.stat-line-row[data-part="part/core"] [data-figure=lines]')?.textContent === '+830 −163');
+    assert.equal(await rose(), 0, 'nothing rises where motion is reduced');
+    const sheen = await page.locator('.stat-sheen').first().evaluate((s) => getComputedStyle(s).animationName);
+    assert.equal(sheen, 'none', 'the sheen stands still where motion is reduced');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    step('reduced motion shows the end state');
+
+    // The project whose changed lines lie in no part says so in one statement where its rows would stand.
+    page = await openPage('?project=' + Q + '&tab=project');
+    await page.locator('.plan-view-switch .plan-view-stats').click();
+    await page.locator('[aria-label="Lines per part"] .stat-statement').waitFor();
+    assert.deepEqual(await text('[aria-label="Lines per part"] .stat-statement'), ['+400 −120 lines, none in a part: no changed file is mapped to one.']);
+    assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);
+    await shot('outside');
+    step('lines that lie in no part are one statement');
+
+    // A phone's width: no sideways scroll in either window.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    const sideways = () => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.statistics, .project-page')].flatMap((e) => e.scrollWidth - e.clientWidth > 0 ? [e.scrollWidth - e.clientWidth, ...[...e.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5).slice(0, 4).map((c) => c.className?.baseVal ?? c.className)] : [0])]);
+    await shot('narrow-project');
+    assert.ok((await sideways()).every((d) => d <= 0), 'no sideways scroll in a project: ' + await sideways());
+    page = overview;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    assert.ok((await sideways()).every((d) => d <= 0), 'no sideways scroll across projects: ' + await sideways());
+    await scrollShots('narrow-overview', '.statistics');
+    step('no sideways scroll at a phone’s width');
+    for (const p of pages) assert.deepEqual(p.errors, [], 'the page reported no error');
+    console.log(name + ': both Statistics windows passed.');
+  } finally {
+    await browser?.close();
+    await server.close();
+    await core.close();
+  }
+}
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

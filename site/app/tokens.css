@@ -170,6 +170,7 @@
   --t-row:380ms;       /* a row arriving in a list */
   --t-cheer:700ms;     /* the light after an action that worked */
   --t-play:1200ms;     /* a tool's drawing, once */
+  --t-rise:1100ms;     /* a statistics bar or meter rising to its new figure */
   --t-step:70ms;       /* between two things that arrive together */
   --t-line:50ms;       /* between the lines of a fold as it opens (Depth by rank) */
   --t-part:80ms;       /* between the parts of an opened entry as they arrive (Depth by rank) */

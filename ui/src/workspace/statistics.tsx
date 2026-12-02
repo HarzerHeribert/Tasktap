@@ -1,0 +1,438 @@
+// “Many views”, Statistics: the figures of every agent on this machine, across projects (its own place at the top of
+// the sidebar) and inside one project (a view of the project beside its readings of the plan). One call, `usage.read`,
+// read again on its notice (`glance.usage`). Every figure says how it is known; a window an account does not have is
+// absent and anything unknown is said so, never drawn as zero; no money. Unlike the plan, this page may move: a bar or
+// a meter rises to a new figure, a working agent's mark pulses, a working stretch has its sheen and the lanes run with
+// the clock. Each motion follows the app's rules: transform and opacity only, named values, nothing that is off screen,
+// and the end state at once where motion is reduced or switched off.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import type { AgentLimits, UsageNow, UsageSpent, UsageView } from '../../../core/proto/protocol.ts';
+import { agentName, call, records, serves } from '../page.ts';
+import { Glyph, when } from '../ui.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
+import { duration, motionAllowed, timing } from '../motion/timing.ts';
+import * as R from './statistics-read.ts';
+import './statistics.css';
+
+/** The place's icon: three bars on a base line, on the icon set's 16 px grid. */
+export function StatisticsIcon() {
+  return <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 12.75V8M8 12.75V3.25M12.75 12.75v-6.5M1.75 12.75h12.5" /></svg>;
+}
+
+const message = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, '');
+const projectLabel = (id: string | null) => (id ? records.projects.get(id)?.name ?? 'A closed project' : 'in no project');
+const clock = (t: number) => when(t);
+const RESET = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const FIRST = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** `usage.read`, read again whenever the service says the figures changed. Limits older than five minutes are asked
+ *  for again once a visit (Claude Code's are read by a short process of its own, no model request). */
+export function useUsageView(project?: string) {
+  const [got, set] = useState<{ view?: UsageView; error?: string; project?: string }>({});
+  const [attempt, again] = useState(0);
+  const asked = useRef(false);
+  const notice = records.glance?.usage ?? 0;
+  useEffect(() => {
+    if (!serves('usage.read')) return;
+    let here = true;
+    const ask = (refresh: boolean) => call('usage.read', { day: null, zone: -new Date().getTimezoneOffset(), refresh, project: project ?? null, from: null, to: null });
+    void ask(false).then((view) => {
+      if (!here) return;
+      set({ view, project });
+      const oldest = Math.min(...view.limits.flatMap((l) => l.windows.map((w) => w.read)));
+      if (!asked.current && Number.isFinite(oldest) && Date.now() - oldest > 5 * R.MINUTE) {
+        asked.current = true;
+        void ask(true).then((v) => here && set({ view: v, project }), () => {});
+      }
+    }, (e) => here && set((g) => ({ ...g, error: message(e) })));
+    return () => { here = false; };
+  }, [project, notice, attempt]);
+  const view = got.project === project ? got.view : undefined;
+  return { view, error: got.error, retry: () => again((n) => n + 1) };
+}
+
+/** The time, read again every `ms` while the page is shown. */
+function useClock(ms: number) {
+  const [at, tick] = useState(Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => !document.hidden && tick(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return at;
+}
+
+const onScreen = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && r.width > 0;
+};
+/** A bar or a meter rises from the figure it showed to the one it shows now, by its own scale along `axis`; the first
+ *  time from nothing. A bar that falls starts no further out than its track (`room`: the scale that fills it), so it
+ *  never reaches past what holds it. Only on screen, and never where motion is reduced: there it stands at its figure
+ *  at once. */
+function useRise<T extends HTMLElement>(value: number, axis: 'X' | 'Y', order = 0, room = 1) {
+  const ref = useRef<T>(null);
+  const was = useRef(0);
+  useLayoutEffect(() => {
+    const el = ref.current, from = was.current;
+    was.current = value;
+    if (!el || from === value || value <= 0 || !motionAllowed() || !onScreen(el)) return;
+    const r = Math.min(room, from / value);
+    if (r === 1) return;
+    el.animate([{ transform: `scale${axis}(${r})` }, { transform: 'none' }], { ...timing('--t-rise'), delay: from ? 0 : order * duration('--t-step') });
+  }, [value]);
+  return ref;
+}
+
+/** Something that holds words arrives in place when what it shows changes (`key`): it fades in from just below, never
+ *  scaled, so its words never stretch. Only on screen, and not where motion is reduced. */
+function useArrive<T extends HTMLElement>(key: string) {
+  const ref = useRef<T>(null);
+  const was = useRef('');
+  useLayoutEffect(() => {
+    const el = ref.current, first = !was.current;
+    was.current = key;
+    if (!el || first || !motionAllowed() || !onScreen(el)) return;
+    el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], timing('--t-row'));
+  }, [key]);
+  return ref;
+}
+
+/** How a figure is known, in its own quiet words beside it. */
+function Known({ k, more, title }: { k: R.Knowledge; more?: string; title?: string }) {
+  return <span class="stat-known" data-known={k} title={title}>{R.KNOWN_WORDS[k]}{more ? ', ' + more : ''}</span>;
+}
+function Head({ title, children }: { title: string; children?: ComponentChildren }) {
+  return <header class="stat-head"><h2>{title}</h2>{children}</header>;
+}
+/** A share as a bar that rises; `out` for what lies outside the projects or the parts. */
+function Bar({ value, of, out = false, estimated = 0, order = 0 }: { value: number; of: number; out?: boolean; estimated?: number; order?: number }) {
+  const ref = useRise<HTMLElement>(value, 'X', order, value > 0 ? of / value : 1);
+  const w = of > 0 ? (value / of) * 100 : 0;
+  return <span class="stat-bar"><i ref={ref} data-out={out || undefined} style={{ width: w + '%', '--est': value > 0 ? (estimated / value) * 100 + '%' : '0%' }} /></span>;
+}
+const Figure = ({ name, value, children }: { name: string; value: number | string | null; children: ComponentChildren }) =>
+  <span class="stat-figure" data-figure={name} data-value={value ?? ''}>{children}</span>;
+
+// ——— Across projects ———
+
+export function Statistics() {
+  const u = useUsageView();
+  const at = useClock(30_000);
+  return <section class="statistics" aria-label="Statistics">
+    {u.view ? <div class="stat-page">
+      <NowBand view={u.view} />
+      <LimitsBand view={u.view} at={at} />
+      {/* Before the service's first reading of the agents' files its counts are not zeros but not yet known. */}
+      {u.view.read === null ? <section class="stat-band"><Loading label="Reading the agents’ files" /></section> : <><div class="stat-band stat-two">
+        <DaysChart view={u.view} />
+        <ProjectShares view={u.view} />
+      </div>
+      <div class="stat-band stat-two">
+        <SubAgents view={u.view} />
+        <ProviderBand view={u.view} />
+      </div></>}
+    </div> : u.error ? <Failed>{u.error} <button type="button" class="btn" onClick={u.retry}>Read the figures again</button></Failed> : <Loading label="Reading the figures" />}
+  </section>;
+}
+
+function NowBand({ view }: { view: UsageView }) {
+  const rows = R.nowRows(view.now);
+  return <section class="stat-band" aria-label="Now">
+    <Head title="Now">{rows.length > 0 && <span class="stat-known">tokens as of each session’s last turn</span>}</Head>
+    {rows.length ? <div class="stat-now">{rows.map((n) => <NowRow key={n.session} n={n} />)}</div> : <p class="stat-none">No session runs now.</p>}
+  </section>;
+}
+function NowRow({ n }: { n: UsageNow }) {
+  return <div class="stat-now-row" data-session={n.session} data-state={n.state}>
+    <Glyph agent={n.agent} size={18} working={n.state === 'working'} tone={n.state === 'waiting' ? 'asks' : undefined} />
+    <span class="stat-name">{agentName(n.agent)}</span>
+    <span class="stat-project">{projectLabel(n.project)}</span>
+    <span class="stat-doing" data-tone={n.state === 'waiting' ? 'asks' : n.state === 'prompt' || n.state === 'starting' ? 'quiet' : undefined}>{R.doingWords(n)}</span>
+    <span class="stat-since" data-figure="since" data-value={n.since ?? ''}>{n.since ? 'since ' + clock(n.since) : <Known k="unknown" />}</span>
+    <Figure name="now-tokens" value={n.tokens}>{n.tokens === null ? <Known k="unknown" /> : <>{R.tokens(n.tokens)}<i>tokens</i></>}</Figure>
+  </div>;
+}
+
+function LimitsBand({ view, at }: { view: UsageView; at: number }) {
+  const used = new Set(R.perDay(view).agents.map((a) => a.agent));
+  const order = view.sources.map((s) => s.agent), rank = (a: string) => order.indexOf(a) + 1 || order.length + 1;
+  // Every agent that used tokens this week has its column, an agent whose limits were never read with that said.
+  const none = (agent: string): AgentLimits => ({ agent, plan: null, limited: null, windows: [], reading: false, provider: null });
+  const limits = [...view.limits.filter((l) => l.windows.length || l.limited === false || used.has(l.agent)),
+    ...[...used].filter((a) => !view.limits.some((l) => l.agent === a)).map(none)].sort((a, b) => rank(a.agent) - rank(b.agent));
+  if (!limits.length) return null;
+  return <section class="stat-band" aria-label="Limits">
+    <Head title="Limits" />
+    <div class="stat-limits">{limits.map((l) => <AgentLimitsBlock key={l.agent} l={l} at={at} />)}</div>
+  </section>;
+}
+function AgentLimitsBlock({ l, at }: { l: AgentLimits; at: number }) {
+  const meters = R.meters(l, at);
+  const read = Math.max(0, ...l.windows.map((w) => w.read));
+  return <div class="stat-agent-limits" data-agent={l.agent}>
+    <header><Glyph agent={l.agent} size={16} /><b>{agentName(l.agent)}</b>{l.plan && <span class="stat-plan">{R.planWords(l.plan)}</span>}
+      {read > 0 && <span class="stat-known" data-figure="limits-read" data-value={read}>read at {clock(read)}</span>}</header>
+    {l.limited === false && <div class="stat-meter-row" data-state="absent"><span class="stat-meter-label">Subscription limits</span><span class="stat-figure">none</span>
+      <span class="stat-meter" data-none="" /><span class="stat-meter-words">this account has none<Known k="absent" /></span></div>}
+    {meters.map((m, i) => <MeterRow key={m.key} m={m} order={i} />)}
+    {!meters.length && l.limited !== false && <p class="stat-meter-words">No limits read<Known k="unknown" /></p>}
+  </div>;
+}
+function MeterRow({ m, order }: { m: R.Meter; order: number }) {
+  const ref = useRise<HTMLElement>(m.fraction ?? 0, 'X', order, m.fraction ? 1 / m.fraction : 1);
+  return <div class="stat-meter-row" data-window={m.key} data-state={m.state}>
+    <span class="stat-meter-label">{m.label}</span>
+    <Figure name="limit" value={m.state === 'used' ? m.fraction! * 100 : m.state}>{m.value}</Figure>
+    {m.state === 'used' && <span class="stat-meter" role="meter" aria-label={m.label} aria-valuenow={Math.round(m.fraction! * 1000) / 10} aria-valuemin={0} aria-valuemax={100}>
+      <i ref={ref} style={{ width: m.fraction! * 100 + '%' }} />{m.elapsed !== undefined && <s style={{ left: m.elapsed * 100 + '%' }} />}</span>}
+    {m.state === 'absent' && <span class="stat-meter" data-none="" />}
+    <span class="stat-meter-words">{m.state === 'used' ? (m.resets ? 'resets ' + RESET.format(m.resets) : 'no reset named') : m.words}
+      <Known k={m.state === 'used' ? 'measured' : m.state} /></span>
+    {m.elapsed !== undefined && <span class="stat-meter-words" data-figure="elapsed" data-value={m.elapsed * 100}><i class="stat-time-mark" />{R.percent(m.elapsed * 100)} {m.span} gone<Known k="estimated" /></span>}
+  </div>;
+}
+
+function DaysChart({ view, project }: { view: UsageView; project?: string }) {
+  const d = R.perDay(view, project), sc = R.scale(d.max);
+  const last = d.days.length - 1;
+  return <section class="stat-days-block" aria-label="Tokens per day">
+    <Head title={'Tokens per day, ' + R.periodWords(view.period)} />
+    <div class="stat-days" style={{ '--days': d.days.length }}>
+      <div class="stat-scale" aria-hidden="true">{sc.lines.map((v) => <span key={v} style={{ bottom: (v / sc.top) * 100 + '%' }}>{v === 0 ? '0' : R.tokens(v)}</span>)}</div>
+      {d.days.map((s, i) => <DayColumn key={s.day} s={s} top={sc.top} today={i === last} order={i} />)}
+    </div>
+    <div class="stat-legend">{d.agents.map((a) => <div key={a.agent} class="stat-legend-row" data-agent={a.agent}>
+      <i class="stat-swatch" data-tone={R.toneOf(a.agent)} /><Glyph agent={a.agent} size={14} /><span class="stat-name">{agentName(a.agent)}</span>
+      <Figure name="agent-tokens" value={a.tokens}>{R.tokens(a.tokens)}</Figure>
+      <Known k={a.known} more={R.SHORT[a.agent]} title={view.sources.find((s) => s.agent === a.agent)?.note ?? undefined} /></div>)}</div>
+  </section>;
+}
+function DayColumn({ s, top, today, order }: { s: R.DayStack; top: number; today: boolean; order: number }) {
+  const ref = useRise<HTMLDivElement>(s.total, 'Y', order, s.total > 0 ? top / s.total : 1);
+  const title = [R.dayLabel(s.day) + ': ' + R.tokens(s.total) + ' tokens', ...s.parts.filter((p) => p.tokens > 0).map((p) => agentName(p.agent) + ' ' + R.tokens(p.tokens))].join('\n');
+  return <div class="stat-day" data-day={s.day} data-value={s.total} data-today={today || undefined} title={title}>
+    <div class="stat-plot"><div ref={ref} class="stat-stack" style={{ height: (s.total / top) * 100 + '%' }}>
+      {s.parts.filter((p) => p.tokens > 0).map((p) => <i key={p.agent} data-agent={p.agent} data-value={p.tokens} data-tone={R.toneOf(p.agent)} style={{ flexGrow: p.tokens }} />)}
+    </div></div>
+    <span class="stat-day-label"><span>{R.dayLabel(s.day).split(' ')[0]} </span>{R.dayLabel(s.day).split(' ')[1]}</span>
+  </div>;
+}
+
+function ProjectShares({ view }: { view: UsageView }) {
+  const s = R.projectShares(view);
+  return <section aria-label="Which project took what">
+    <Head title="Which project took what"><Known k="measured" /></Head>
+    {s.rows.length ? <div class="stat-rows">{s.rows.map((r, i) => <div key={r.project ?? ''} class="stat-share-row" data-project={r.project ?? ''}>
+      <span class="stat-name" data-quiet={r.project === null || undefined}>{projectLabel(r.project)}</span>
+      <Bar value={r.tokens.total} of={s.total} out={r.project === null} order={i} />
+      <Figure name="share" value={(r.tokens.total / s.total) * 100}>{R.share(r.tokens.total, s.total)}</Figure>
+      <Figure name="tokens" value={r.tokens.total}>{R.tokens(r.tokens.total)}</Figure>
+    </div>)}</div> : <p class="stat-none">No tokens in these days.</p>}
+  </section>;
+}
+
+function SubAgents({ view }: { view: UsageView }) {
+  const agents = R.perDay(view).agents;
+  return <section aria-label="Sub-agents">
+    <Head title="Sub-agents’ part of the week" />
+    <div class="stat-rows">{agents.map((a, i) => <div key={a.agent} class="stat-sub-row" data-agent={a.agent}>
+      <Glyph agent={a.agent} size={16} /><span class="stat-name">{agentName(a.agent)}</span>
+      {R.SUB_AGENTS_READ.has(a.agent) ? <>
+        <span class="stat-sub-figure"><Figure name="sub" value={a.sub}>{R.tokensLong(a.sub)}</Figure><span> of {R.tokensLong(a.tokens)}</span></span>
+        <Bar value={a.sub} of={a.tokens} order={i} />
+        <Figure name="sub-share" value={a.tokens ? (a.sub / a.tokens) * 100 : 0}>{R.share(a.sub, a.tokens)}</Figure>
+        <Known k={a.known} />
+      </> : <><span class="stat-sub-figure" data-figure="sub" data-value="">not reported</span><Known k="unknown" /></>}
+    </div>)}</div>
+  </section>;
+}
+
+function ProviderBand({ view }: { view: UsageView }) {
+  const p = view.limits.find((l) => l.agent === 'claude')?.provider;
+  if (!p) return null;
+  const rows = R.providerRows(p);
+  if (!rows.length) return null;
+  return <section class="stat-provider" aria-label="Claude Code’s own reading of the week">
+    <Head title="Claude Code’s own reading of the week"><span class="stat-known" data-figure="provider-read" data-value={p.read}>read at {clock(p.read)}</span></Head>
+    <div class="stat-rows">{rows.map((r) => <div key={r.key} class="stat-provider-row" data-row={r.key}><span>{r.text}</span><Known k={r.known} /></div>)}</div>
+  </section>;
+}
+
+// ——— Inside one project ———
+
+export function ProjectStatistics({ project, name, back }: { project: string; name: string; back: () => void }) {
+  const u = useUsageView(project);
+  const p = u.view?.project;
+  return <section class="project-statistics statistics" aria-label="Statistics">
+    <header class="part-heading path-heading">
+      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Statistics</h1>
+      <button type="button" class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
+    </header>
+    {u.view && p && u.view.read !== null ? <div class="stat-page">
+      <WeekBand view={u.view} project={project} name={name} />
+      <div class="stat-band stat-two">
+        <PartTokens view={u.view} />
+        <PartLines view={u.view} />
+      </div>
+      <Lanes view={u.view} project={project} name={name} />
+      <Spent view={u.view} />
+    </div> : u.error ? <Failed>{u.error} <button type="button" class="btn" onClick={u.retry}>Read the figures again</button></Failed> : <Loading label="Reading the figures" />}
+  </section>;
+}
+
+function WeekBand({ view, project, name }: { view: UsageView; project: string; name: string }) {
+  const f = R.projectFigures(view, project);
+  const w = view.project!.writes;
+  return <section class="stat-band" aria-label={'This week in ' + name}>
+    <Head title={'This week in ' + name}><Known k="measured" /></Head>
+    <div class="stat-kpis">
+      <div><Figure name="project-tokens" value={f.tokens}><b>{R.tokens(f.tokens)}</b></Figure><span>tokens, {R.share(f.tokens, f.all)} of all your projects’</span></div>
+      <div><Figure name="sessions" value={f.sessions}><b>{R.count(f.sessions)}</b></Figure>
+        <span data-figure="workers" data-value={f.workers}>{f.sessions === 1 ? 'session' : 'sessions'}, {f.workers === 0 && !f.workersAtLeast ? 'none of them a worker' : (f.workersAtLeast ? 'at least ' : '') + R.count(f.workers) + (f.workers === 1 ? ' of them a worker' : ' of them workers')} in a pane</span></div>
+      {view.project!.sessions.some((s) => R.SUB_AGENTS_READ.has(s.agent))
+        ? <div><Figure name="project-sub" value={f.tokens ? (f.sub / f.tokens) * 100 : 0}><b>{R.share(f.sub, f.tokens) || R.percent(0)}</b></Figure><span>of the tokens here went to sub-agents</span></div>
+        : <div><Figure name="project-sub" value=""><b>unknown</b></Figure><span>share of sub-agents: no agent here reports them</span></div>}
+      <div><Figure name="writes" value={w.writes}><b>{R.count(w.writes)}</b></Figure>
+        <span data-figure="writes-tied" data-value={w.by_session + ',' + w.by_time}>plan writes by agents{w.writes ? ', ' + R.count(w.by_session) + ' tied to their session' : ''}{w.by_time ? ', ' + R.count(w.by_time) + ' by time' : ''}{w.writes - w.by_session - w.by_time > 0 ? ', ' + R.count(w.writes - w.by_session - w.by_time) + ' to none' : ''}</span></div>
+    </div>
+  </section>;
+}
+
+function PartTokens({ view }: { view: UsageView }) {
+  const r = R.partRows(view.project!);
+  return <section aria-label="Tokens by part">
+    <Head title="Tokens by part">{r.estimated > 0
+      ? <Known k="estimated" more={R.share(r.estimated, r.total) + ' of them'} title="Turns that wrote to several parts are split by their writes; sub-agents tied by time count with their turn." />
+      : r.rows.length > 0 && <Known k="measured" />}</Head>
+    {r.rows.length ? <div class="stat-rows">{r.rows.map((x, i) => <div key={x.part ?? ''} class="stat-share-row" data-part={x.part ?? ''} data-estimated={x.estimated || undefined}>
+      <span class="stat-name" data-quiet={x.part === null || undefined}>{x.name}</span>
+      <Bar value={x.tokens} of={r.total} out={x.part === null} estimated={x.estimated} order={i} />
+      <Figure name="share" value={r.total ? (x.tokens / r.total) * 100 : 0}>{R.share(x.tokens, r.total)}</Figure>
+      <Figure name="tokens" value={x.tokens}>{R.tokens(x.tokens)}</Figure>
+    </div>)}</div> : <p class="stat-none">No turn in these days.</p>}
+  </section>;
+}
+
+function PartLines({ view }: { view: UsageView }) {
+  const p = view.project!;
+  const l = R.lineRows(p);
+  return <section aria-label="Lines per part">
+    <Head title="Lines per part">{p.lines_known !== 'unknown' && l.rows.length > 0 && <Known k="measured" />}</Head>
+    {p.lines_known === 'unknown' ? <p class="stat-statement" data-known="unknown">{p.lines_note ?? 'Lines are unknown.'}</p>
+      : l.outside ? <p class="stat-statement" data-figure="lines-outside" data-value={l.added + ',' + l.removed}>
+        <span class="stat-plus">+{R.count(l.added)}</span> <span class="stat-minus">−{R.count(l.removed)}</span> lines, none in a part: no changed file is mapped to one.</p>
+      : l.rows.length ? <div class="stat-rows">{l.rows.map((x, i) => <LineRow key={x.part ?? ''} x={x} most={l.most} order={i} />)}</div>
+      : <p class="stat-none">No line changed in these days.</p>}
+  </section>;
+}
+function LineRow({ x, most, order }: { x: R.LineRow; most: number; order: number }) {
+  const add = useRise<HTMLElement>(x.added, 'X', order, x.added ? most / x.added : 1), del = useRise<HTMLElement>(x.removed, 'X', order, x.removed ? most / x.removed : 1);
+  return <div class="stat-line-row" data-part={x.part ?? ''}>
+    <span class="stat-name" data-quiet={x.part === null || undefined}>{x.name}</span>
+    <span class="stat-diff"><i ref={add} data-add="" style={{ width: (x.added / most) * 100 + '%' }} /><i ref={del} style={{ width: (x.removed / most) * 100 + '%' }} /></span>
+    <Figure name="lines" value={x.added + ',' + x.removed}><span class="stat-plus">+{R.count(x.added)}</span> <span class="stat-minus">−{R.count(x.removed)}</span></Figure>
+    <span class="stat-known">{x.from === 'commits' ? (x.commits === 1 ? '1 commit' : R.count(x.commits) + ' commits') : x.underWay ? 'package under way' : x.from === 'both' ? 'commits and its package' : 'from its package'}</span>
+  </div>;
+}
+
+/** Who did what today: one lane per session, each working stretch named by the part it wrote to most, a tick for each
+ *  plan write (hollow where it was tied to the turn by time), amber where an agent waited on the person, and “now” at
+ *  the right, running with the clock. */
+function Lanes({ view, project, name }: { view: UsageView; project: string; name: string }) {
+  const at = useClock(1000);
+  const [hover, setHover] = useState<{ lane: number; block: number } | null>(null);
+  const tracks = useRef<HTMLDivElement>(null);
+  const names = new Map(view.project!.parts.flatMap((r) => (r.part ? [[r.part, r.name ?? r.part.replace(/^part\//, '')] as const] : [])));
+  const live = view.now.filter((n) => n.project === project);
+  const dayStart = new Date(at).setHours(0, 0, 0, 0);
+  const l = R.lanes(view.sessions, live, names, at, dayStart);
+  const x = (t: number) => ((t - l.start) / (l.end - l.start)) * 100;
+  // An hour is named where its words have room: a label's width from the one before it and from now's.
+  const width = tracks.current?.clientWidth ?? 800, room = (a: number, b: number) => (Math.abs(x(a) - x(b)) / 100) * width > 76;
+  const named: number[] = [];
+  for (const h of l.hours) if (room(h, at) && (!named.length || room(h, named.at(-1)!))) named.push(h);
+  const timed = l.lanes.reduce((n, lane) => n + lane.blocks.reduce((m, b) => m + b.timed, 0), 0);
+  const card = hover && l.lanes[hover.lane]?.blocks[hover.block];
+  const cardLane = hover && l.lanes[hover.lane];
+  return <section class="stat-band" aria-label="Who did what today">
+    <Head title="Who did what today">{timed > 0 && <Known k="by-time" more={R.count(timed) + (timed === 1 ? ' write' : ' writes')} />}</Head>
+    {l.lanes.length ? <div class="stat-lanes" style={{ '--lanes': l.lanes.length }} onMouseLeave={() => setHover(null)}>
+      <div class="stat-lane-labels">{l.lanes.map((lane) => <div key={lane.key} class="stat-lane-label" data-lane={lane.key}>
+        <Glyph agent={lane.agent} size={18} working={lane.state === 'working'} tone={lane.state === 'waiting' ? 'asks' : undefined} />
+        <span><b>{agentName(lane.agent)}</b><small data-figure="lane-tokens" data-value={lane.tokens ?? ''}>{lane.tokens === null ? 'tokens unknown' : (lane.more ? 'at least ' : '') + R.tokens(lane.tokens) + ' tokens'}</small></span>
+      </div>)}</div>
+      <div class="stat-tracks" ref={tracks}>
+        <div class="stat-axis" aria-hidden="true">{named.map((h) => <span key={h} style={{ left: x(h) + '%' }}>{clock(h)}</span>)}</div>
+        {l.hours.map((h) => <i key={h} class="stat-hour" style={{ left: x(h) + '%' }} />)}
+        {l.lanes.map((lane, li) => <div key={lane.key} class="stat-track" data-lane={lane.key}>
+          {lane.blocks.map((b, bi) => {
+            const label = b.kind === 'wait' ? 'Waits' : b.label;
+            const words = blockWords(lane.agent, b, at);
+            return <span key={b.kind + b.start} class="stat-block" tabIndex={0} aria-label={words.join(', ')} data-kind={b.kind} data-live={b.live || undefined}
+              data-by-time={b.byTime || undefined} data-label={label ?? ''} data-writes={b.writes} style={{ left: x(b.start) + '%', width: Math.max(0, x(b.end) - x(b.start)) + '%' }}
+              onMouseEnter={() => setHover({ lane: li, block: bi })} onFocus={() => setHover({ lane: li, block: bi })} onBlur={() => setHover(null)}>
+              {b.kind === 'work' && b.live && <i class="stat-sheen" data-sign="working" />}
+              {label && <b>{label}</b>}
+              {b.ticks.map((t, ti) => <i key={ti} class="stat-write" data-by-time={t.byTime || undefined} style={{ left: ((t.time - b.start) / Math.max(1, b.end - b.start)) * 100 + '%' }} />)}
+            </span>;
+          })}
+        </div>)}
+        <div class="stat-now-line" style={{ left: x(at) + '%' }} data-at={at}><b>{clock(at)}</b></div>
+        {card && cardLane && <div class="stat-card" role="tooltip" style={{ '--row': hover!.lane, ...(x(card.start) > 55 ? { right: 100 - Math.min(100, x(card.end)) + '%' } : { left: Math.max(0, x(card.start)) + '%' }) }}
+          data-below={hover!.lane < l.lanes.length - 2 || l.lanes.length < 3 || undefined}>
+          <header><Glyph agent={cardLane.agent} size={14} tone={card.kind === 'wait' ? 'asks' : undefined} />{blockWords(cardLane.agent, card, at)[0]}</header>
+          {blockWords(cardLane.agent, card, at).slice(1).map((w) => <span key={w}>{w}</span>)}
+        </div>}
+      </div>
+    </div> : <p class="stat-none">No session worked in {name} today.</p>}
+  </section>;
+}
+function blockWords(agent: string, b: R.Block, at: number) {
+  const span = clock(b.start) + ' to ' + (b.live ? 'now' : clock(Math.min(b.end, at)));
+  if (b.kind === 'wait') return [agentName(agent) + (b.live ? ' waits on you' : ' waited on you'), span + (b.source === 'permission' ? ', for a permission' : b.source === 'question' ? ', for an answer' : '')];
+  const head = agentName(agent) + (b.label ? ' in ' + b.label : '');
+  const figures = span + (b.turns ? ', ' + R.tokens(b.tokens) + ' tokens' : '');
+  const writes = b.writes ? R.count(b.writes) + (b.writes === 1 ? ' plan write' : ' plan writes') + (b.parts > 1 ? ' in ' + b.parts + ' parts' : '') + (b.timed ? ', ' + R.count(b.timed) + ' tied by time' : '') : 'no plan write';
+  return [head, figures, writes];
+}
+
+/** Where each session's tokens went: its own thread and its sub-agents, one block each, for the one chosen. */
+function Spent({ view }: { view: UsageView }) {
+  const p = view.project!;
+  const [chosen, choose] = useState('');
+  const key = (s: UsageSpent) => s.agent + ':' + s.session;
+  const sessions = p.sessions.slice(0, 6);
+  const s = sessions.find((x) => key(x) === chosen) ?? sessions[0];
+  if (!s) return null;
+  return <section class="stat-band" aria-label="Where each session’s tokens went">
+    <Head title="Where each session’s tokens went"><Known k="measured" /></Head>
+    <div class="stat-rows">{sessions.map((x) => <button key={key(x)} type="button" class="stat-spent-row" data-session={key(x)} aria-pressed={x === s} onClick={() => choose(key(x))}>
+      <Glyph agent={x.agent} size={16} /><span class="stat-name">{agentName(x.agent)}</span><span class="stat-first">{FIRST.format(x.first)}</span>
+      <span class="stat-split"><i data-main="" style={{ width: x.tokens.total ? (x.main.total / x.tokens.total) * 100 + '%' : '0%' }} /></span>
+      <Figure name="session-tokens" value={x.tokens.total}>{R.tokens(x.tokens.total)}</Figure>
+    </button>)}</div>
+    <Flame s={s} />
+  </section>;
+}
+function Flame({ s }: { s: UsageSpent }) {
+  const f = R.flame(s);
+  const reported = R.SUB_AGENTS_READ.has(s.agent);
+  const w = (n: number) => (f.total ? (n / f.total) * 100 : 0);
+  const whole = useArrive<HTMLDivElement>(s.agent + ':' + s.session);
+  let left = w(f.main);
+  return <div class="stat-flame" data-session={s.agent + ':' + s.session} ref={whole}>
+    <div class="stat-flame-row"><span class="stat-flame-block" style={{ left: '0%', width: '100%' }}><b>The whole session</b><span>{R.tokens(f.total)}</span></span></div>
+    <div class="stat-flame-row">
+      <span class="stat-flame-block" data-main="" data-figure="main" data-value={f.main} style={{ left: '0%', width: w(f.main) + '%' }}><b>Main thread</b><span>{R.share(f.main, f.total)}</span></span>
+      {reported ? f.sub > 0 && <span class="stat-flame-block" data-sub="" data-figure="sub-agents" data-value={f.sub} style={{ left: w(f.main) + '%', width: w(f.sub) + '%' }}><b>Sub-agents</b><span>{R.share(f.sub, f.total)}</span></span>
+        : <span class="stat-flame-none"><Known k="unknown" more="sub-agents not reported" /></span>}
+    </div>
+    {reported && f.sub > 0 && <div class="stat-flame-row">{[...f.subs.map((a) => ({ id: a.id, tokens: a.tokens, title: 'Sub-agent ' + a.id + ', ' + R.tokens(a.tokens) + ' tokens' })),
+      ...(f.rest > 0 ? [{ id: 'more', tokens: f.rest, title: R.count(f.more) + ' more sub-agents, ' + R.tokens(f.rest) + ' tokens' }] : [])].map((a) => {
+      const at = left;
+      left += w(a.tokens);
+      return <span key={a.id} class="stat-flame-block" data-one="" data-value={a.tokens} title={a.title} style={{ left: at + '%', width: w(a.tokens) + '%' }}>{a.id === 'more' && <b>{R.count(f.more)} more</b>}</span>;
+    })}</div>}
+  </div>;
+}

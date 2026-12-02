@@ -37,6 +37,7 @@ import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
 import { EmptyWindow, ForLater } from './later.tsx';
+import { Statistics } from './statistics.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
 import { effectsOf, power } from '../motion/motion.tsx';
 const effects = () => effectsOf(pref('motion_ambient'));
@@ -276,7 +277,7 @@ function Bar({ project }: { project: string | null }) {
   const focusLabel = focused ? 'Show all panes' : 'Focus pane';
   const newTask = <button type="button" class="newt" aria-label="New task" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" /><span class="new-task-label">New task</span></span><Key k="⌘N" /></button>;
   return (
-    <header class={`bar${project || ui.view === 'later' ? '' : ' bare'}`} data-tauri-drag-region>
+    <header class={`bar${project || ui.view === 'later' || ui.view === 'statistics' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && !ui.slide && !ui.peek && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
@@ -284,10 +285,10 @@ function Bar({ project }: { project: string | null }) {
           <b>{p?.name ?? 'Scratch'}</b>
           {p?.folder && <><span class="path" dir="rtl"><bdi dir="ltr">{shownPath(p.folder)}</bdi></span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
         </span>
-      ) : <span class="crumb" data-tauri-drag-region>{ui.view === 'later' && <b>For later</b>}</span>}
+      ) : <span class="crumb" data-tauri-drag-region>{ui.view === 'later' && <b>For later</b>}{ui.view === 'statistics' && <b>Statistics</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
-      {(project || ui.view === 'later') && (
+      {(project || ui.view === 'later' || ui.view === 'statistics') && (
         <span class="bar-r">
           {project && serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
@@ -428,7 +429,7 @@ function App() {
         <Bar project={project} />
         {records.glance?.retiring && <CoreUpdate />}
         {(!project || drawWindow || planWindow) && <EndingRows />}
-        {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'later' ? <ForLater /> : welcome.on ? <Welcome /> : <EmptyWindow />}
+        {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'later' ? <ForLater /> : ui.view === 'statistics' ? <Statistics /> : welcome.on ? <Welcome /> : <EmptyWindow />}
       </main>
       <Rail />
       <Sheets />
@@ -448,7 +449,7 @@ function listenToSpeech() {
 records.onchange = () => {
   followSpeech();
   listenToSpeech();
-  if (ui.ready && !ui.only && !['empty','later',LOOSE].includes(ui.view) && !records.projects.get(ui.view)?.open) {
+  if (ui.ready && !ui.only && !['empty','later','statistics',LOOSE].includes(ui.view) && !records.projects.get(ui.view)?.open) {
     const next = [...records.projects.values()].filter(p => p.kind === 'folder' && p.open && !ui.out.has(p.id));
     show(next.map(p => p.id).sort().at(-1) ?? 'empty');
   }

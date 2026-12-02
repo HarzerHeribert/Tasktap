@@ -116,7 +116,7 @@
         ? void window.__projectFixture(name,args).then(v => reply(id,v ?? records.stages?.[args.project_id] ?? fallback), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}))
         : reply(id,records.stages?.[args.project_id] ?? fallback);
     }
-    if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
+    if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part' || name === 'usage.read')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
     if (/^challenge\.|^package\.|^plan\.|^picture\.(pad|draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
       if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
         (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));

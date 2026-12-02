@@ -61,6 +61,8 @@ lane() {
       both depth-check
       both document-check
       both one-entry-check
+      # Against a real service: both Statistics windows on the figures `fixture.usage` gives.
+      both statistics-check
       check look-project-check
       ;;
     countdown) both countdown-check ;;

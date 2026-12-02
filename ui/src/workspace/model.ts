@@ -45,7 +45,7 @@ export const windowLabel = ONLY ? `ws-${planWindow ? 'plan-' : drawWindow ? 'dra
 const lastTerminal = new Map<string, string>();
 
 export const ui = {
-  /** 'empty', 'later', a project id, or LOOSE. */
+  /** 'empty', 'later', 'statistics', a project id, or LOOSE. */
   view: ONLY ?? 'empty',
   only: ONLY,
   /** The workspaces that are out, each in a window of its own: this page lets them go, and a click on their rows brings
@@ -340,7 +340,7 @@ export const textSize = (id: string) => layout(projectOf(id)).sizes[id] ?? curre
  *  preview in front in it. */
 export function current() {
   const project = ui.view;
-  if (project === 'empty' || project === 'later') return undefined;
+  if (project === 'empty' || project === 'later' || project === 'statistics') return undefined;
   if (drawWindow) return { project, surface:L.DRAW };
   if (planWindow) return { project, projectTab: true, pane: undefined, id: undefined, preview: undefined };
   const pane = L.selectedPane(layout(project)), at = pane?.active ?? undefined;
@@ -351,14 +351,14 @@ export function current() {
 
 export function show(view: string) {
   if (ui.only && view !== ui.only) return;
-  if (ui.ready && !['empty','later',LOOSE].includes(view) && !records.projects.get(view)?.open) return;
+  if (ui.ready && !['empty','later','statistics',LOOSE].includes(view) && !records.projects.get(view)?.open) return;
   if (ui.out.has(view)) return void call('host.window', { do: 'front', project: view }).catch(fail);
   ui.peek = false;
   if (view === 'empty') page.focus = '.empty-window .key';
   if (view === 'later') page.focus = '#find-thought';
   if (records.projects.get(view)?.kind === 'folder') localStorage.setItem('tasktap.lastProject', view);
   ui.view = view;
-  if (view !== 'empty' && view !== 'later') {
+  if (view !== 'empty' && view !== 'later' && view !== 'statistics') {
     const pane = L.selectedPane(layout(view));
     if (pane?.active) focusTerminal(pane.active);
   }

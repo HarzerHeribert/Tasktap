@@ -1357,7 +1357,13 @@ fn a_change_larger_than_a_frame_arrives_in_parts_of_one_revision_the_last_unmark
 #[test]
 fn a_snapshot_larger_than_the_queue_bound_reaches_a_slow_reader_with_every_change_after_it() {
     let data = Folder::new("tr");
-    let core = Core::start(&data);
+    // 32 MiB written and sent whole twice: 6 s on an idle Mac, 10 s with ten
+    // of its twelve cores busy, and past the usual minute with some thirty
+    // programs wanting a core (2 December 2026: the slow reader through at
+    // 55 s, the second subscription still on its way when the watchdog
+    // killed the core). The core closed no connection; a core that hangs
+    // still outlasts this.
+    let core = Core::start_patient(&data, &[], &[], std::time::Duration::from_secs(180));
     let mut w = core.device();
     // 160 finished thoughts of 200 KiB: 32 MiB live, four times what may be
     // queued for one connection.

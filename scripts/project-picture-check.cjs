@@ -314,6 +314,13 @@ async function main() {
     }, { key, id });
     await page.waitForFunction(() => [...document.querySelectorAll('.scratch-pad input')].some(f => f.value === 'Caption from the other window.'));
     assert.equal(await page.getByRole('dialog').count(),0);
+    // A sentence handed over to a pad that is open already, without one of its own, is the pad's too.
+    await page.getByLabel('What the sketch shows').fill('');
+    await page.evaluate(({ id }) => {
+      localStorage.setItem('tasktap.draw.again', JSON.stringify({ project: id, intent: { draft: 'A second sentence from the other window.', current: null } }));
+      __fake.emit({ do: 'focus', at: 'draw:tasktap.draw.again' });
+    }, { id });
+    await page.waitForFunction(() => document.querySelector('.scratch-pad input[aria-label="What the sketch shows"]')?.value === 'A second sentence from the other window.');
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
     await secondWindow.close();
     await page.evaluate((t) => __ws.focusSession(t), terminal);
@@ -718,7 +725,11 @@ async function main() {
     assert.equal(await panel.getByRole('button', {name:/^Agree/}).count(), 0);
     await panel.getByRole('button', {name:'Drawing view'}).click();
     await page.getByRole('menuitemradio',{name:'States',exact:true}).click();
-    assert.equal(await panel.locator('[data-point] input').count(), 0);
+    // The settled point keeps its field until the service has answered the settling.
+    for (let tries = 0; await panel.locator('[data-point] input').count(); tries++) {
+      assert.ok(tries < 180, 'The settled points keep no answer field');
+      await delay(50);
+    }
     assert.equal(await panel.getByRole('button', {name:'Change answer'}).count(), 2);
     await shot(page, 'picture-agreed');
     const agreed = await panel.getAttribute('data-picture');

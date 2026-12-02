@@ -305,21 +305,26 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check(pins(0));
   if (browserPage && !process.argv.includes('--webkit')) {
     await browserPage.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    // A sound picture: Chromium's clipboard refuses one whose chunk check fails, which a page still draws.
     await ask(`(() => { const data=new DataTransfer(); const bytes=Uint8Array.from(atob(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ioAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
       data.items.add(new File([bytes],'Tea.png',{type:'image/png'})); hand.clip('paste',data); return true; })()`);
     await check("hand.q('.picture img')?.complete && hand.q('.picture img').naturalWidth === 1");
     const png = browserPage.locator('.board-thing.picture .board-card');
     await png.focus();
     await browserPage.keyboard.press('Meta+c');
-    await browserPage.waitForFunction(
-      async () => {
+    // Read again until the copy is there: `waitForFunction` takes the Promise of an async predicate as true at once.
+    for (
+      let tries = 0;
+      !(await browserPage.evaluate(async () => {
         const entries = await navigator.clipboard.read();
         return entries.some((i) => i.types.includes('image/png') && i.types.includes('text/plain'));
-      },
-      null,
-      { timeout: 4000 },
-    );
+      }));
+      tries++
+    ) {
+      assert.ok(tries < 50, 'The copied picture and its name reach the clipboard within 4 s');
+      await wait(80);
+    }
     assert.equal(await browserPage.evaluate(() => navigator.clipboard.readText()), 'Tea');
     await browserPage.locator('.project-board').focus();
     await browserPage.keyboard.press('Meta+v');

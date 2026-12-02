@@ -88,6 +88,14 @@ class WorkflowTest < Minitest::Test
     assert ignored.success?
   end
 
+  # Playwright's wait in the page takes the Promise an async predicate returns as true at once: such a wait waits for
+  # nothing. A check that waits for the service's answer asks again from the check itself.
+  def test_no_page_check_waits_on_a_promise
+    root = File.expand_path('..', __dir__)
+    found = Dir[File.join(root, 'scripts', '*.cjs')].select { |file| File.read(file).match?(/waitForFunction\(\s*async\b/) }
+    assert_empty found.map { |file| File.basename(file) }, 'A wait whose predicate is async'
+  end
+
   def test_changed_paths_select_consumers
     ui = %w[behavior board interface workspace_pages host smoke]
     core = %w[core win_core mac_core]

@@ -15,6 +15,45 @@ pub use unix::*;
 #[cfg(windows)]
 pub use windows::*;
 
+#[cfg(test)]
+mod queue_tests {
+    use super::{Listener, connect, prepare};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    /// Clients that come at once connect while the core answers none of
+    /// them, as into a socket's listen queue: none waits for the core's turn
+    /// to be let in. Fault of 2 December 2026 (two hundred roles at once on
+    /// Windows, one of them answered after 5 s): the core's pipe took one
+    /// client at a time.
+    #[test]
+    fn clients_that_come_at_once_connect_while_the_core_answers_none() {
+        let data = std::env::temp_dir().join(format!("tt-queue-{}", std::process::id()));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let _within = runtime.enter();
+        prepare(&data).unwrap();
+        let listener = Listener::bind(&data).unwrap();
+        const BURST: usize = 16;
+        let (connected, came) = mpsc::channel();
+        for _ in 0..BURST {
+            let (data, connected) = (data.clone(), connected.clone());
+            std::thread::spawn(move || connected.send(connect(&data)));
+        }
+        let mut clients = Vec::new();
+        for i in 0..BURST {
+            let client = came.recv_timeout(Duration::from_secs(10));
+            let client = client.unwrap_or_else(|_| panic!("{i} of {BURST} connected"));
+            clients.push(client.unwrap());
+        }
+        drop(clients);
+        drop(listener);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+}
+
 /// “The workspace”: a Finder launch can inherit only 256 descriptors. Raise
 /// this process's soft limit before creating sockets, PTYs or the runtime.
 /// Leave the hard limit and an already larger soft limit alone.
@@ -1012,9 +1051,18 @@ mod windows {
         fs::create_dir_all(data)
     }
 
+    /// Instances a client can connect to at once, the pipe's counterpart of
+    /// a socket's listen queue. With one, every client that found it taken
+    /// waited for the next and all of them raced for it as it came, in no
+    /// order, each next one only once the core had accepted the last.
+    const WAITING: usize = 32;
+
     pub struct Listener {
-        /// The instance the next client connects to.
-        next: NamedPipeServer,
+        /// The instances clients connect to, unanswered until accepted.
+        waiting: Vec<NamedPipeServer>,
+        /// Where the next look for a connected instance starts, so that none
+        /// waits behind instances connected after it.
+        turn: usize,
         name: String,
         user: Vec<u8>,
     }
@@ -1024,22 +1072,49 @@ mod windows {
             let name = pipe(data)?;
             // Fails when any process, of any user, holds the name already:
             // the core never shares its name.
-            let next = ServerOptions::new()
+            let first = ServerOptions::new()
                 .first_pipe_instance(true)
                 .create(&name)?;
+            let mut waiting = vec![first];
+            while waiting.len() < WAITING {
+                waiting.push(ServerOptions::new().create(&name)?);
+            }
             let user = user_of(current())?;
-            Ok(Listener { next, name, user })
+            Ok(Listener {
+                waiting,
+                turn: 0,
+                name,
+                user,
+            })
         }
 
         /// The next connection from a process of the core's own user, which
         /// is the Unix peer check; any other is closed unanswered.
         pub async fn accept(&mut self) -> io::Result<Stream> {
+            use std::future::Future;
+            use std::task::Poll;
             loop {
-                let connected = self.next.connect().await;
-                // The next instance exists before this one is handed over, so
-                // a client finds the name busy only for that moment.
+                let (at, connected) = {
+                    let (turn, count) = (self.turn, self.waiting.len());
+                    // A connection is not lost when a wait for it is dropped:
+                    // the instance's next wait finds it connected.
+                    let mut waits: Vec<_> = (self.waiting.iter())
+                        .map(|instance| Box::pin(instance.connect()))
+                        .collect();
+                    std::future::poll_fn(|cx| {
+                        for at in (0..count).map(|k| (turn + k) % count) {
+                            if let Poll::Ready(connected) = waits[at].as_mut().poll(cx) {
+                                return Poll::Ready((at, connected));
+                            }
+                        }
+                        Poll::Pending
+                    })
+                    .await
+                };
+                self.turn = (at + 1) % self.waiting.len();
+                // A new instance takes its place before this one is handed over.
                 let fresh = ServerOptions::new().create(&self.name)?;
-                let stream = std::mem::replace(&mut self.next, fresh);
+                let stream = std::mem::replace(&mut self.waiting[at], fresh);
                 // An error is a client that left before it was accepted.
                 if connected.is_ok()
                     && same_user(peer(&stream, GetNamedPipeClientProcessId), &self.user)

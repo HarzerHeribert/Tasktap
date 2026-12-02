@@ -394,6 +394,8 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   if (!route.request || intent.face || intent.question || intent.boardPin) {
     if (provided !== cap) Object.assign(cap, { agent, local, weight });
     rememberRoute(project, { terminal, intent });
+    // The pad takes the sentence when it has none, also when it is open already and reads no more on its own.
+    if (draft) void padFor(project, intent.boardPin).load(draft);
   }
   if (!drawWindow) {
     setLayout(project,L.openDraw(layout(project),intent.boardPin ? L.PROJECT : terminal,ui.narrow));

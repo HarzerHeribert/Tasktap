@@ -285,10 +285,14 @@ async function main() {
       package: 'package/the-contract',
       attempt: '01930000-0000-7000-8000-000000000113',
     });
-    await page.waitForFunction(async project=>{
+    // Asked again until it holds: `waitForFunction` takes the Promise of an async predicate as true at once.
+    for (let tries = 0; !(await page.evaluate(async project=>{
       const activity=await __ws.call('package.activity',project);
       return activity.runs.some(r=>r.package==='package/the-contract' && r.state==='kept') && activity.checks.some(c=>c.at==='package/the-contract' && c.readers===2);
-    },id);
+    },id)); tries++) {
+      assert.ok(tries < 240, 'The contract is kept and read by both reviewers within 12 s');
+      await new Promise(done=>setTimeout(done,50));
+    }
     await page.evaluate(id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),id);
     await page.locator('.package-name').filter({hasText:'The contract'}).click();
     // The last reviewer can take the foreground between opening the package

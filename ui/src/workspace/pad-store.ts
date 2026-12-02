@@ -32,6 +32,8 @@ class PadStore {
   private writing?: ScratchPad;
   private loading?: Promise<void>;
   private timer?: number;
+  /** A sentence handed over (from the Composer, also of another window): the pad takes it while it has none. */
+  private handed = '';
 
   readonly project: string;
   readonly pin?: string;
@@ -41,6 +43,8 @@ class PadStore {
   }
 
   load(caption = '') {
+    // A sentence that comes while the pad is still being read is taken once it has been read.
+    if (caption) this.handed = caption;
     return (this.loading ??= (async () => {
       await this.flush();
       let pad;
@@ -64,8 +68,12 @@ class PadStore {
         if (draft.version === this.saved.version || followsWrite) this.change(draft);
         localStorage.removeItem(key);
       }
-      if (caption && !this.value.caption) this.change({ ...this.value, caption });
     })()
+      .then(() => {
+        const handed = this.handed;
+        this.handed = '';
+        if (handed && this.value && !this.value.caption) this.change({ ...this.value, caption: handed });
+      })
       .catch((e) => {
         this.error = e instanceof Error ? e.message : String(e);
       })

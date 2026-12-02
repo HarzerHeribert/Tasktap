@@ -438,7 +438,8 @@ async function glide(browser, url, reduced) {
     assert.deepEqual(await watched, reduced ? { start: 'jump', arrival: '1' } : { start: '1', arrival: '1' }, 'The ring stands from the glide\'s start and when the camera arrives');
     await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
     await page.waitForTimeout(800);
-    const frames = await page.evaluate(() => window.__camera);
+    // A frame is its place to a hundredth of a pixel: an engine reports the same place with float noise far below anything drawn.
+    const frames = (await page.evaluate(() => window.__camera)).map((m) => m.replace(/-?\d+\.\d+/g, (n) => String(Math.round(Number(n) * 100) / 100)));
     const distinct = [...new Set(frames)];
     if (reduced) assert.equal(distinct.length, 1, 'With reduced motion the camera jumps: ' + distinct.join(' | '));
     else assert.ok(distinct.length >= 4, 'The camera glides through the frames: ' + distinct.join(' | '));

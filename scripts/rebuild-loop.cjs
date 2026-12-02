@@ -56,10 +56,14 @@ async function connectPage(page, core, url, query = '') {
   const address = url + '/workspace.html' + query;
   const socket = net.createConnection(core.address);
   await once(socket, 'connect');
+  // A core may end while its page still lives: a check closes the core on purpose, or a check ends. The app's own
+  // bridge then drops what the page still sends and starts the page over. Here such a frame is dropped as well; any
+  // other fault of the connection still ends the check.
+  socket.on('error', error => { if (!['EPIPE', 'ECONNRESET'].includes(error.code)) throw error; });
   await page.exposeBinding('windowWire', ({ frame }, bytes) => {
     assert.equal(frame, page.mainFrame());
     assert.equal(frame.url(), address);
-    socket.write(Buffer.from(bytes));
+    if (!socket.destroyed) socket.write(Buffer.from(bytes));
   });
   await page.exposeBinding('windowReady', ({ frame }) => {
     assert.equal(frame, page.mainFrame());

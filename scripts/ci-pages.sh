@@ -47,6 +47,7 @@ lane() {
       both outline-check
       both glance-check
       both part-canvas-check
+      both drawings-check
       both beside-check
       both rules-check
       both keys-check

@@ -668,8 +668,9 @@ async function readable(browser, url) {
   const badges = await page.$$eval('.board-plane .canvas-badge', (els) => els.map((b) => {
     const g = b.querySelector('svg').getBoundingClientRect(), r = b.getBoundingClientRect();
     const range = document.createRange(); range.selectNodeContents(b); const rects = [...range.getClientRects()].filter((x) => x.width > 0);
-    const text = [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
-    const t = document.createRange(); const node = [...b.childNodes].find((n) => n.nodeType === 3); t.selectNodeContents(node); const tr = [...t.getClientRects()];
+    // The number stands in its own span, so that its count can tick when an agent's entry arrives.
+    const count = b.querySelector('.canvas-badge-count'), text = count.textContent;
+    const t = document.createRange(); t.selectNodeContents(count.firstChild); const tr = [...t.getClientRects()];
     return { label: b.getAttribute('aria-label'), kind: b.dataset.kind, text, h: r.height, px: parseFloat(getComputedStyle(b).fontSize), glyph: { x: g.left, y: g.top + g.height / 2, r: g.right }, lines: tr.length,
       number: tr[0] ? { x: tr[0].left, y: tr[0].top + tr[0].height / 2 } : null, parent: b.parentElement.closest('[data-board-key]')?.dataset.boardKey };
   }));
@@ -686,7 +687,7 @@ async function readable(browser, url) {
   const squeezed = await page.evaluate(() => {
     const caption = document.querySelector('.canvas-caption'), was = caption.style.maxWidth;
     caption.style.maxWidth = '120px';
-    const out = [...caption.querySelectorAll('.canvas-badge')].map((b) => { const r = document.createRange(); r.selectNodeContents([...b.childNodes].find((n) => n.nodeType === 3)); return r.getClientRects().length; });
+    const out = [...caption.querySelectorAll('.canvas-badge')].map((b) => { const r = document.createRange(); r.selectNodeContents(b.querySelector('.canvas-badge-count').firstChild); return r.getClientRects().length; });
     caption.style.maxWidth = was;
     return out;
   });

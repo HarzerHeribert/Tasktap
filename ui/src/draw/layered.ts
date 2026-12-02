@@ -439,10 +439,12 @@ export function layered(G: Prepared, o: LayeredOptions): Layout {
     }
     const groups = [...new Set(bent.map((_, i) => find(i)))].map((g) => bent.filter((_, i) => find(i) === g));
     const n = groups.length;
-    const gw = Math.max(base, 24 + Math.max(0, n - 1) * 8);
+    // “Same page”, the drawings: a channel stands 16 from either side of its gap, so that both its elbows are round at
+    // 8 at least.
+    const gw = !n ? base : n === 1 ? Math.max(base, 24) : 32 + (n - 1) * 8;
     gapAfter.set(k, gw);
     if (!n) continue;
-    const chanAt = (i: number): number => (n === 1 ? gw / 2 : 12 + (i * (gw - 24)) / (n - 1));
+    const chanAt = (i: number): number => (n === 1 ? gw / 2 : 16 + (i * (gw - 32)) / (n - 1));
     const crossings = (order: GapSeg[][]): number => {
       const xs = new Map(order.map((g, i) => [g, chanAt(i)]));
       const lines: { g: GapSeg[]; h1: number[]; v: number[]; h2: number[] }[] = [];

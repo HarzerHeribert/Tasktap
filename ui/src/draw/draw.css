@@ -53,7 +53,7 @@
 .diagram-node[data-role=subject] .diagram-text { font: var(--f-title); }
 .diagram-note { display: block; margin-top: 2px; font: var(--f-small); color: var(--fg2); }
 .diagram-node[data-role=subject] { background: var(--draw-subject-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--lit-steel) 70%, transparent); }
-.diagram-node[data-role=neighbour] { background: var(--draw-board); color: var(--fg2); }
+.diagram-node[data-role=neighbour] { box-shadow: 0 0 0 1px var(--draw-ring); color: var(--fg2); }
 .diagram-node.movable { cursor: grab; }
 .canvas-diagram[data-chosen] .diagram-node:not([data-state=chosen]) { color: var(--fg2); }
 .diagram-node[data-state=chosen] { background: var(--draw-active-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--draw-active) 70%, transparent); }

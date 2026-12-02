@@ -527,28 +527,38 @@ fn a_follow_up_about_board_entries_types_the_words_and_one_line_per_entry() {
         ..typed(f, "make it ring softer")
     });
     s.tick(HOLD_MS);
-    // The fixture agent reads the paste line by line and says each line it read as a prompt.
-    agent.until("prompt:About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").");
+    let lines = [
+        "make it ring softer",
+        "About \"Ringing\" in Alarm clock (tasktap project read --at \"states/alarm-clock/ringing\").",
+        "About \"States\" in Alarm clock (tasktap project read --at \"states/alarm-clock\").",
+        "About \"Alarm clock\" (tasktap project read --at \"part/alarm-clock\").",
+        "About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").",
+    ];
+    // On Mac and Linux the fixture agent reads the paste line by line and says
+    // each line it read as a prompt.
+    #[cfg(unix)]
+    {
+        agent
+            .until("prompt:About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").");
+        let text = agent.text();
+        let from = text
+            .find("prompt:make it ring softer")
+            .expect("the follow-up's first line");
+        let said: Vec<&str> = text[from..]
+            .split("prompt:")
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        assert_eq!(said, lines, "{text}");
+    }
+    // A Windows console hands a line reader the whole paste as one line with
+    // its line breaks taken: the same words and entries in the same order.
+    #[cfg(windows)]
+    {
+        let whole = format!("prompt:{}", lines.concat());
+        agent.until(&whole);
+    }
     let text = agent.text();
-    let from = text
-        .find("prompt:make it ring softer")
-        .expect("the follow-up's first line");
-    let said: Vec<&str> = text[from..]
-        .split("prompt:")
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect();
-    assert_eq!(
-        said,
-        [
-            "make it ring softer",
-            "About \"Ringing\" in Alarm clock (tasktap project read --at \"states/alarm-clock/ringing\").",
-            "About \"States\" in Alarm clock (tasktap project read --at \"states/alarm-clock\").",
-            "About \"Alarm clock\" (tasktap project read --at \"part/alarm-clock\").",
-            "About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").",
-        ],
-        "{text}"
-    );
     assert!(!text.contains("Selected on the board"), "{text}");
     assert!(!text.contains("persons_words"), "{text}");
     assert_eq!(s.w.model.thought(f).text, "make it ring softer");

@@ -736,7 +736,7 @@ reader, so its words stand in the page once.
 
 ### Photographs
 
-Outside the repository, in `/Users/eneas/projects/tapped-work/shots/live/`, Chromium and WebKit at device scale 2: on a
+Outside the repository, in `tapped-work/shots/live/`, Chromium and WebKit at device scale 2: on a
 copy of his plan against a real service, `board-two-*` (two parts' cards breathing in phase, 28 frames 100 ms apart),
 `canvas-begin-*`, `canvas-two-*` and `canvas-end-*` (two boards of the Core's canvas as the agent begins, breathing in
 phase, and the breath ending), `list-560-*` and `list-reveal-pointer-*`, `list-reveal-keyboard-*` (a part's name shown

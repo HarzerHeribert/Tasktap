@@ -90,13 +90,13 @@ Each the smallest hunk: `core/src/terminal.rs` (a `proof` on a live terminal, it
 1. The service runs a proof: `core/tests/proofs.rs` `a_pressed_proof_runs_in_its_own_terminal_and_its_outcome_is_recorded` (passed, failed with 3, the terminal named, in the project's folder, going on as the shell, the same press again starting nothing).
 2. The outcome is recorded: the same test and `a_run_the_service_ended_with_itself_is_interrupted`, `a_signal_ends_a_run_without_a_status` (unix), `one_run_at_a_time_and_closing_its_terminal_interrupts_it`, `a_changed_command_says_so_and_no_write_runs_a_proof`; `read --at` and `read` in those tests.
 3. Safe: the table above.
-4. The window: `scripts/proof-check.cjs` (board lane, both engines), photographs in `/Users/eneas/projects/tapped-work/shots/proofs/`.
+4. The window: `scripts/proof-check.cjs` (board lane, both engines), photographs in `tapped-work/shots/proofs/`.
 5. For the other views: Seam above.
 6. Checks: the service tests above, `an_agent_runs_a_proof_only_by_its_explicit_command`, `ui/src/workspace/proof-run.test.ts`, `proof-check`.
 
 ## Photographs
 
-On a copy of his real plan (`tapped-review`), served by this branch's service, Chromium and WebKit at device scale 2, with two short proofs of the check's own (`sleep 1.5; exit 0`, `sleep 0.5; exit 1`) written by an outside agent: `/Users/eneas/projects/tapped-work/shots/proofs/` — `0-core-canvas` (the Core's canvas), `0-own-the-service-s-tests-pass` (his own proof, never run here: Claude Code's mark before its command, the fact's row empty), `1-before`, `2-preview` (the pointer on the key, the command marked), `3-running` (live tint and band, “Running since”), `4-passed`, `5-failed`, `6-changed` (the person changed the command: no mark, “Not run since its command changed”), `7-record` (the run opened to its facts).
+On a copy of his real plan (`tapped-review`), served by this branch's service, Chromium and WebKit at device scale 2, with two short proofs of the check's own (`sleep 1.5; exit 0`, `sleep 0.5; exit 1`) written by an outside agent: `tapped-work/shots/proofs/` — `0-core-canvas` (the Core's canvas), `0-own-the-service-s-tests-pass` (his own proof, never run here: Claude Code's mark before its command, the fact's row empty), `1-before`, `2-preview` (the pointer on the key, the command marked), `3-running` (live tint and band, “Running since”), `4-passed`, `5-failed`, `6-changed` (the person changed the command: no mark, “Not run since its command changed”), `7-record` (the run opened to its facts).
 
 ## Verification
 

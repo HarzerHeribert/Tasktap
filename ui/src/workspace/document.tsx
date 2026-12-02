@@ -420,4 +420,3 @@ function groundWords(element: PlanElement, page: PlanPage): ComponentChildren {
     default: return 'No ground, so it binds no one.';
   }
 }
-

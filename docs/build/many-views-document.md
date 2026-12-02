@@ -71,7 +71,7 @@ Shared files this package touched, each in its smallest hunk: `ui/src/workspace/
 
 ## Photographs
 
-His plan (a copy of `tapped-review` served by this branch's service), Chromium and WebKit at device scale 2, 1440 by 900 and 390 wide, in `/Users/eneas/projects/tapped-work/shots/document/`: the Document's top, the Core, its pictures, its rules, the Project surface, the Core's rule selected with its way, the canvas reached by it, the List, the Rules and the Record each opened on that rule, the Document opened on it again, and the narrow Document. The fixture's photographs come from `node scripts/document-check.cjs --pictures <dir>` and `node scripts/one-entry-check.cjs --pictures <dir>`.
+His plan (a copy of `tapped-review` served by this branch's service), Chromium and WebKit at device scale 2, 1440 by 900 and 390 wide, in `tapped-work/shots/document/`: the Document's top, the Core, its pictures, its rules, the Project surface, the Core's rule selected with its way, the canvas reached by it, the List, the Rules and the Record each opened on that rule, the Document opened on it again, and the narrow Document. The fixture's photographs come from `node scripts/document-check.cjs --pictures <dir>` and `node scripts/one-entry-check.cjs --pictures <dir>`.
 
 ## Verification
 

@@ -2061,7 +2061,8 @@ fn nothing_reruns_after_a_crash() {
         let mut c = core.device();
         let _v = open(&mut c, &args(id, Some(start.clone()), None, 1), false);
         let waited = Instant::now();
-        while !mark.exists() {
+        // The line, not only the file: the file is made a moment before its line is written.
+        while std::fs::read_to_string(&mark).unwrap_or_default() != "ran\n" {
             assert!(waited.elapsed() < PATIENCE, "the fixture never ran");
             std::thread::sleep(Duration::from_millis(20));
         }

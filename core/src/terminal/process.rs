@@ -325,7 +325,9 @@ fn thread(name: &str, run: impl FnOnce() + Send + 'static) -> io::Result<()> {
 /// output ends. Once the core no longer listens it still reads, so that
 /// whatever holds the terminal is never blocked writing to it.
 fn read(slave: Slave, plan: Plan, mut reader: Box<dyn Read + Send>, tx: mpsc::Sender<Report>) {
-    let mut listening = match spawn(slave, plan, &tx) {
+    // Dropped as the reader begins to read.
+    let (reading, begun) = plain::sync_channel::<()>(0);
+    let mut listening = match spawn(slave, plan, &tx, begun) {
         Ok(group) => tx.blocking_send(Report::Started(group)).is_ok(),
         Err(why) => {
             let _ = tx.blocking_send(Report::Failed(why));
@@ -333,6 +335,7 @@ fn read(slave: Slave, plan: Plan, mut reader: Box<dyn Read + Send>, tx: mpsc::Se
         }
     };
     let mut buf = vec![0; READ];
+    drop(reading);
     loop {
         let n = match reader.read(&mut buf) {
             Ok(0) => break,
@@ -351,7 +354,12 @@ fn read(slave: Slave, plan: Plan, mut reader: Box<dyn Read + Send>, tx: mpsc::Se
 /// Starts the child and the thread that waits for its exit, and returns
 /// what ends its tree.
 #[cfg(unix)]
-fn spawn(slave: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group, String> {
+fn spawn(
+    slave: Slave,
+    plan: Plan,
+    tx: &mpsc::Sender<Report>,
+    begun: plain::Receiver<()>,
+) -> Result<Group, String> {
     let (started, result) = plain::sync_channel(1);
     let exited = tx.clone();
     // Make the waiter first. Even a machine that refuses another thread
@@ -364,14 +372,15 @@ fn spawn(slave: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group, S
         match launch {
             Ok((group, mut owner, mut reports)) => {
                 let _ = started.send(Ok(group));
-                // The core holds its own end of the terminal until the child
-                // has exited. On a Mac, closing a terminal's last end waits
-                // about half a second for what is unread in it and then
-                // throws that away; while this end is open, the child's exit
-                // waits instead until the reader, which begins as it hears
-                // that the child started, has read all of it.
-                let code = crate::terminal_owner::exit_code(&mut reports);
+                // The core lets go of its own end of the terminal only once
+                // the reader, which begins as it hears that the child
+                // started, reads. On a Mac, closing a terminal's last end
+                // waits about half a second for what is unread in it and
+                // then throws that away; where the child has printed and
+                // exited already, this end is the last one.
+                let _ = begun.recv();
                 drop(slave);
+                let code = crate::terminal_owner::exit_code(&mut reports);
                 let _ = exited.blocking_send(Report::Exited(code));
                 let _ = owner.wait();
             }
@@ -401,7 +410,12 @@ fn held_after_start() {
 /// On Windows the child is made in its job, so that whatever it starts,
 /// however early, ends with the terminal (design §9, "Stopping").
 #[cfg(windows)]
-fn spawn(console: Slave, plan: Plan, tx: &mpsc::Sender<Report>) -> Result<Group, String> {
+fn spawn(
+    console: Slave,
+    plan: Plan,
+    tx: &mpsc::Sender<Report>,
+    _begun: plain::Receiver<()>,
+) -> Result<Group, String> {
     let job =
         sys::Job::new().map_err(|e| format!("cannot hold the child's processes together: {e}"))?;
     let argv: Vec<OsString> = match plan.argv.is_empty() {

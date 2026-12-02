@@ -7,7 +7,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { CanvasBoard } from '../../../core/proto/protocol.ts';
 import { flatten, fmt, toD, trimEnd } from './geom.ts';
-import { motionAllowed } from '../motion/timing.ts';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
 import './draw.css';
 import { layoutModel } from './layout.ts';
 import type { LayoutResult, Measure, Model, Previous, Seg } from './model.ts';
@@ -190,7 +190,7 @@ export function Diagram({ project, board, movable = false, played, chosen: point
     if (!e) return;
     const pts = pathPoints(e.segs);
     const run = el.animate(pts.map((p, i) => ({ transform: 'translate(' + fmt(p.x) + 'px,' + fmt(p.y) + 'px)', opacity: i === 0 || i === pts.length - 1 ? 0 : 1 })),
-      { duration: 260, easing: 'linear' });
+      { duration: duration('--draw-comet'), easing: token('--ease-linear') });
     return () => run.cancel();
   }, [played?.at, laid]);
   if (!result || !measure) return <div class="canvas-diagram-wait" aria-busy="true" />;

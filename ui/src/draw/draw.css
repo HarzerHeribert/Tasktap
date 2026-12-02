@@ -20,6 +20,15 @@
   --draw-stroke: 1.5px;
   --draw-radius-board: 12px;
   --draw-radius-node: 8px;
+  --draw-step-h: 44px;              /* a flow step in a part's List */
+  /* The arrivals' and the play's times (arrivals.ts, diagram.tsx): a board settling in, a node appearing, a line
+     drawing itself, a count ticking, an entry leaving, the still emphasis under reduced motion, the comet, the sweep
+     through a step, the live sweep and the one sweep across a card. */
+  --draw-settle: 320ms; --draw-appear: 260ms; --draw-stroke-in: 380ms; --draw-tick: 300ms; --draw-leave: 300ms;
+  --draw-still: 700ms; --draw-comet: 260ms; --draw-sweep: 820ms; --draw-live: 2.6s; --draw-sweep-once: 900ms;
+  --draw-word-in: 220ms;
+  --draw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --draw-port: 6.5px;               /* a ring port's width: radius 3.25 */
   --draw-pad: 10px;                 /* with the drawing's own 6 px margin, 16 px from the surface's edge to a node */
 }
 
@@ -47,11 +56,11 @@
   border: 0; border-radius: var(--draw-radius-node); background: var(--draw-node); box-shadow: 0 0 0 1px var(--draw-ring-node);
   overflow: hidden; color: var(--fg); text-align: center; white-space: nowrap;
 }
-.diagram-node[data-start] { align-items: flex-start; padding-left: 12px; text-align: start; }
+.diagram-node[data-start] { align-items: flex-start; padding-left: var(--sp3); text-align: start; }
 .diagram-text { display: block; font: var(--f-small); }
 .diagram-node[data-start] .diagram-text { font: var(--f-label); }
 .diagram-node[data-role=subject] .diagram-text { font: var(--f-title); }
-.diagram-note { display: block; margin-top: 2px; font: var(--f-small); color: var(--fg2); }
+.diagram-note { display: block; margin-top: var(--optical-inset); font: var(--f-small); color: var(--fg2); }
 .diagram-node[data-role=subject] { background: var(--draw-subject-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--lit-steel) 70%, transparent); }
 .diagram-node[data-role=neighbour] { box-shadow: 0 0 0 1px var(--draw-ring); color: var(--fg2); }
 .diagram-node.movable { cursor: grab; }
@@ -63,7 +72,7 @@
 .diagram-sweep { position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--draw-active) 16%, transparent) 50%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { animation: diagram-sweep var(--t-sweep, 820ms) var(--ease-glide) both; }
+  :root:not([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { animation: diagram-sweep var(--draw-sweep) var(--ease-glide) both; }
 }
 @media (prefers-reduced-motion: reduce) { .diagram-node[data-state=current] .diagram-sweep { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); } }
 :root:is([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); }

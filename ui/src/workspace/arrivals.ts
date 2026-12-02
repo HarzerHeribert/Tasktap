@@ -10,7 +10,7 @@
 // arriving (the window `ARRIVING` after the page that carried it).
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PlanPage } from '../../../core/proto/protocol.ts';
-import { motionAllowed } from '../motion/timing.ts';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
 import './arrivals.css';
 
 /** How long after an agent's write its arrivals may start. */
@@ -20,8 +20,9 @@ export const STAGGER = 70;
 export const BURST = 1200;
 /** The most arrivals one burst moves. */
 const MOST = 24;
-const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const SETTLE = 320, APPEAR = 260, DRAW = 380, TICK = 300, LEAVE = 300, STILL = 700;
+// The times and the curve, read from draw.css when an arrival starts.
+const t = (name: string) => duration('--draw-' + name);
+const ease = () => token('--draw-ease');
 
 let until = 0;
 /** The keys an agent's write removed, which leave visibly. */
@@ -128,7 +129,7 @@ function draw(path: SVGGeometryElement, delay: number, duration: number) {
     layer.appendChild(piece);
     const at = 'translate(' + a.x + 'px,' + a.y + 'px) ';
     runs.push(piece.animate([{ transform: at + 'scale(0) translate(' + -a.x + 'px,' + -a.y + 'px)' }, { transform: at + 'scale(1) translate(' + -a.x + 'px,' + -a.y + 'px)' }],
-      { delay: delay + (walked / length) * duration, duration: Math.max(1, (len / length) * duration), fill: 'backwards', easing: 'linear' }));
+      { delay: delay + (walked / length) * duration, duration: Math.max(1, (len / length) * duration), fill: 'backwards', easing: token('--ease-linear') }));
     walked += len;
   }
   // The line itself, its head and its words wait under the pieces and show whole at the end; its port shows from the
@@ -153,7 +154,7 @@ function play(list: { el: Element; run: (delay: number) => void; length: number 
 /** Marks an element as arrived for a moment without moving it: the end state with one still emphasis. */
 function still(el: Element) {
   el.setAttribute('data-arrived', '');
-  window.setTimeout(() => el.removeAttribute('data-arrived'), STILL);
+  window.setTimeout(() => el.removeAttribute('data-arrived'), t('still'));
 }
 
 /** The arrivals of agents' writes on the board whose plane is `plane`. `scope` resets the comparison when the person
@@ -184,7 +185,7 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
         gone.inert = true;
         el.appendChild(gone);
         if (!inView(gone, view)) { gone.remove(); continue; }
-        const leave = gone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: LEAVE, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+        const leave = gone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: t('leave'), easing: token('--ease-fold'), fill: 'forwards' });
         void leave.finished.catch(() => {}).finally(() => gone.remove());
       }
     });
@@ -211,31 +212,31 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
       if (!old) {
         if (s.kind === 'board') {
           newBoards.add(key.slice(2));
-          add(s, 0, SETTLE, (delay) => s.el.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { delay, duration: SETTLE, easing: EASE, fill: 'backwards' }));
+          add(s, 0, t('settle'), (delay) => s.el.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('settle'), easing: ease(), fill: 'backwards' }));
         } else if (s.kind === 'title') {
           const words = [...s.el.querySelectorAll('.canvas-title-sentence > span')];
-          add(s, 0, SETTLE + words.length * 30, (delay) => words.forEach((w, i) => w.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { delay: delay + Math.min(i * 30, 600), duration: 220, easing: EASE, fill: 'backwards' })));
+          add(s, 0, t('settle') + words.length * 30, (delay) => words.forEach((w, i) => w.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { delay: delay + Math.min(i * 30, 600), duration: t('word-in'), easing: ease(), fill: 'backwards' })));
         } else if (s.kind === 'node' || s.kind === 'dock' || s.kind === 'thumb') {
-          add(s, s.kind === 'node' ? 1 : 3, APPEAR, (delay) => s.el.animate([{ opacity: 0, transform: s.kind === 'dock' ? 'translateY(-4px)' : 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { delay, duration: APPEAR, easing: EASE, fill: 'backwards' }));
+          add(s, s.kind === 'node' ? 1 : 3, t('appear'), (delay) => s.el.animate([{ opacity: 0, transform: s.kind === 'dock' ? 'translateY(-4px)' : 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('appear'), easing: ease(), fill: 'backwards' }));
         } else if (s.kind === 'line' || s.kind === 'tie') {
-          add(s, 2, DRAW, (delay) => draw(s.el as SVGGeometryElement, delay, DRAW));
+          add(s, 2, t('stroke-in'), (delay) => draw(s.el as SVGGeometryElement, delay, t('stroke-in')));
         } else if (s.kind === 'badge') {
-          add(s, 3, TICK, (delay) => s.el.animate([{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { delay, duration: TICK, easing: EASE, fill: 'backwards' }));
+          add(s, 3, t('tick'), (delay) => s.el.animate([{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { delay, duration: t('tick'), easing: ease(), fill: 'backwards' }));
         }
         continue;
       }
       if ((s.kind === 'badge' || s.kind === 'count') && old.text !== s.text) {
         // A count ticks: the new number arrives from below, the badge takes one short emphasis.
         const number = s.el.querySelector('.canvas-badge-count') ?? s.el;
-        add(s, 3, TICK, (delay) => {
-          number.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { delay, duration: TICK, easing: EASE, fill: 'backwards' });
-          if (s.kind === 'badge') s.el.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { delay, duration: TICK, easing: EASE });
+        add(s, 3, t('tick'), (delay) => {
+          number.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('tick'), easing: ease(), fill: 'backwards' });
+          if (s.kind === 'badge') s.el.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { delay, duration: t('tick'), easing: ease() });
         });
       }
       // A neighbour makes room: it slides from where it stood to its new place.
       if ((s.kind === 'board' || s.kind === 'title') && (old.x !== s.x || old.y !== s.y) && old.el === s.el) {
         const dx = old.x - s.x, dy = old.y - s.y;
-        if (moving && inView(s.el, view)) s.el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: SETTLE, easing: EASE });
+        if (moving && inView(s.el, view)) s.el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: t('settle'), easing: ease() });
       }
     }
     // A part's card that something landed in: one sweep crosses it.
@@ -254,5 +255,5 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
 /** One directional sweep across a surface: a band of light enters from the left and leaves by the right, once. */
 function sweep(surface: Element) {
   surface.setAttribute('data-swept', '');
-  window.setTimeout(() => surface.removeAttribute('data-swept'), 950);
+  window.setTimeout(() => surface.removeAttribute('data-swept'), t('sweep-once') + 50);
 }

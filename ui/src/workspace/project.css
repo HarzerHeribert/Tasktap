@@ -448,11 +448,11 @@
 .part-section[data-tool=package]{--join-color:var(--tool-package)}
 .part-section[data-tool=look]{--join-color:var(--tool-look)}
 .entry-with-join,.insert-at-top{position:relative}
-.flow-picture{position:relative;display:flex;align-items:stretch;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 0 var(--sp1) 4px;margin-left:-4px}
+.flow-picture{position:relative;display:flex;align-items:stretch;overflow-x:auto;overscroll-behavior-x:contain;padding:var(--sp1) 0 var(--sp1) var(--sp1);margin-left:calc(-1 * var(--sp1))}
 .flow-cell{display:flex;align-items:stretch;flex:none}
-.flow-node,.flow-name{width:184px;min-height:44px;box-sizing:border-box;padding:var(--sp2) var(--flow-name-pad);border-radius:var(--draw-radius-node);font:var(--f-label)}
+.flow-node,.flow-name{width:184px;min-height:var(--draw-step-h);box-sizing:border-box;padding:var(--sp2) var(--flow-name-pad);border-radius:var(--draw-radius-node);font:var(--f-label)}
 /* A step's words start at the top, a one-line name in the middle of the card; its mark and ring stand on its first line. */
-.flow-node{display:flex;align-items:flex-start;gap:var(--sp2);padding-block:calc((44px - 1lh) / 2);text-align:left;background:var(--draw-node);box-shadow:0 0 0 1px var(--draw-ring-node)}
+.flow-node{display:flex;align-items:flex-start;gap:var(--sp2);padding-block:calc((var(--draw-step-h) - 1lh) / 2);text-align:left;background:var(--draw-node);box-shadow:0 0 0 1px var(--draw-ring-node)}
 .flow-node > :is(.mark-column,.entry-end){display:flex;align-items:center;height:1lh}
 .flow-node .mark-column{width:14px;flex:none}
 .flow-picture .flow-node strong{flex:1;min-width:0;white-space:normal;overflow-wrap:normal;word-break:normal;text-wrap:balance}
@@ -460,7 +460,7 @@
 .flow-node[aria-pressed=true]{background:var(--draw-active-fill);box-shadow:0 0 0 1px color-mix(in oklch,var(--draw-active) 70%,transparent)}
 /* The drawings' one line: a ring port where it leaves a step, 1.5 px, a filled head into the next step. */
 .flow-arrow{position:relative;display:flex;align-items:center;flex:0 0 44px;box-sizing:border-box;padding:0;color:var(--draw-line)}
-.flow-arrow::before{content:'';flex:none;width:6.5px;height:6.5px;margin-left:-3.25px;box-sizing:border-box;border-radius:var(--r-round);box-shadow:inset 0 0 0 1.5px currentColor;background:var(--bg)}
+.flow-arrow::before{content:'';flex:none;width:var(--draw-port);height:var(--draw-port);margin-left:calc(var(--draw-port) / -2);box-sizing:border-box;border-radius:var(--r-round);box-shadow:inset 0 0 0 1.5px currentColor;background:var(--bg)}
 .insert-line{height:1px;flex:1;background:currentColor;opacity:.5}
 .flow-arrow .insert-line{height:1.5px;opacity:1}
 .arrow-head{width:8px;height:7px;flex:none;fill:currentColor;stroke:none}

@@ -8,14 +8,14 @@
 .board-thing[data-live]:not(.canvas-board) > .board-card::after,
 .board-thing.canvas-board[data-live] .canvas-board-frame::after,
 .board-card[data-swept]::after {
-  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; transform: translateX(-100%);
+  content: ''; position: absolute; inset: 0; z-index: var(--layer-row); pointer-events: none; border-radius: inherit; opacity: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--draw-active) 14%, transparent) 50%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-effects=still], [data-effects=off]) :is(.board-thing[data-live]:not(.canvas-board) > .board-card, .board-thing.canvas-board[data-live] .canvas-board-frame)::after {
-    animation: arrival-live 2.6s var(--ease-glide) infinite; }
-  :root:not([data-effects=still], [data-effects=off]) .board-card[data-swept]:not(.board-thing[data-live] > *)::after { animation: arrival-sweep 900ms var(--ease-glide) both; }
-  :root:not([data-effects=still], [data-effects=off]) .arrival-now { animation: arrival-now 420ms var(--ease) both; }
+    animation: arrival-live var(--draw-live) var(--ease-glide) infinite; }
+  :root:not([data-effects=still], [data-effects=off]) .board-card[data-swept]:not(.board-thing[data-live] > *)::after { animation: arrival-sweep var(--draw-sweep-once) var(--ease-glide) both; }
+  :root:not([data-effects=still], [data-effects=off]) .arrival-now { animation: arrival-now var(--t-row) var(--ease) both; }
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.board-thing[data-live]:not(.canvas-board) > .board-card, .board-thing.canvas-board[data-live] .canvas-board-frame)::after { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); }

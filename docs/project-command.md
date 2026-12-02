@@ -7,7 +7,7 @@ An agent shows and changes a project's plan through `tasktap project`. Every wri
 ```text
 tasktap project where
 tasktap project read [--at <part or pin>]
-tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]
+tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]   A point says what would go wrong if it were ignored.
 tasktap project challenge finish
 tasktap project challenge finding <holds|fails> --says <observation>
 tasktap project purpose --says <sentence>
@@ -172,7 +172,7 @@ The agent that drew the part answers each point through the command, using the p
 
 ### Points without a challenge run
 
-A finding that needs work is an open point with its evidence. Any agent raises one at any time with the same command: in a Tasktap terminal, or outside it with `tasktap project --as <agent> challenge <kind> --at <element> --says <sentence> --detail-file <path>`. The sentence says the finding in one line; the detail holds the evidence (a file's lines, an observation, a command's output, up to 64 KB). `read --at <part>` prints the detail under the point's sentence, and the window shows it while the point is selected. A point raised outside a run prints `Raised the point <uuid>.`, belongs to the part of its element (a part, or a step, state, look, package, decision or question of that part) and is credited to the agent that raised it. Raising counts as no reading: it never makes a part Tested, and an open point keeps the part from becoming Tested. Answering, setting aside, trying and reopening keep their rules: the agent that drew the part, or the person, settles a point. Open points are the project's backlog.
+A finding that needs work is an open point with its evidence. A point says what would go wrong if it were ignored. Any agent raises one at any time with the same command: in a Tasktap terminal, or outside it with `tasktap project --as <agent> challenge <kind> --at <element> --says <sentence> --detail-file <path>`. The sentence says the finding in one line; the detail holds the evidence (a file's lines, an observation, a command's output, up to 64 KB). `read --at <part>` prints the detail under the point's sentence, and the window shows it while the point is selected. A point raised outside a run prints `Raised the point <uuid>.`, belongs to the part of its element (a part, or a step, state, look, package, decision or question of that part) and is credited to the agent that raised it. Raising counts as no reading: it never makes a part Tested, and an open point keeps the part from becoming Tested. Answering, setting aside, trying and reopening keep their rules: the agent that drew the part, or the person, settles a point. Open points are the project's backlog.
 
 Each prints `Recorded the challenge action.` The challenger's reports keep their delivery receipt. A session that answers another drawer's point is denied. The person can answer, set aside, try or reopen any point on the board; the point shows who settled it. A part is Tested when an independent reading of its current material finished and every point is settled, whoever settled it.
 

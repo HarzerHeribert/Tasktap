@@ -30,7 +30,11 @@ fn command_help_works_without_a_project_or_session() {
         ("project step", vec!["[--after <step>]"]),
         (
             "project challenge",
-            vec!["challenge finish", "challenge finding"],
+            vec![
+                "challenge finish",
+                "challenge finding",
+                "A point says what would go wrong if it were ignored.",
+            ],
         ),
         ("message read", vec!["message read <package-key>"]),
         ("message heads-up", vec!["<package-key> <text>"]),

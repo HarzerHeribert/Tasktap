@@ -252,6 +252,8 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     for line in [
         "Ask in your terminal, in plain words, and only what only the person can answer.",
         "A rule needs a ground",
+        // The owner's rule from an earlier project: a point says what would go wrong if it were ignored.
+        "A point says what would go wrong if it were ignored.",
     ] {
         assert_eq!(agents.matches(line).count(), 1, "{line} in {agents}");
     }

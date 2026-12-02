@@ -378,6 +378,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "When you put something into the plan, say in one sentence where.",
         "A backend gets states, components or a proof, not a rendered picture",
         "A diagram holds at most about eight things.",
+        "A point says what would go wrong if it were ignored.",
         "A rule needs a ground",
         "A rule states what the project is after, not an arbitrary number.",
         "Your own choice is an assumption",

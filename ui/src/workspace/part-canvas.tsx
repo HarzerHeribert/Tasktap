@@ -1,7 +1,7 @@
 // “Same page”, 3.3: what the boards of a part's canvas show. The board component (board.tsx) places them; these are
 // their faces: a board's name over what it holds, the counted badges of the entries tied to it, an entry opened beside
 // its board, a sentence placed as a title, a group's label with the Play key of a flow, and the List's rows.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { BoardItem, CanvasBoard, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
 import { Diagram, type Played } from '../draw/diagram.tsx';
@@ -279,7 +279,11 @@ export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
     const el = ref.current;
     if (el) measured({ x: el.offsetWidth, y: el.offsetHeight });
   }, [entry.key, entry.sentence, entry.detail]);
-  useEffect(() => {
+  // Escape takes one thing at a time: an opened entry first, and only the next Escape reaches the canvas (board.tsx:
+  // the selection, then the way out). The key is the entry's exactly while the entry stands: a layout effect takes it in
+  // the render that shows the entry and gives it back in the render that removes it. A passive effect would take it a
+  // frame late and give it back a frame late, so that a quick Escape would leave the part or be swallowed.
+  useLayoutEffect(() => {
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();

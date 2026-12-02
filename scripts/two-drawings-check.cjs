@@ -6,7 +6,8 @@
 // beside it. A choice says in place of its drawing what is missing until it weighs two options and has taken one; then
 // it shows its question, its options in order down one trunk, the one taken ringed with its ground under it in the
 // accent and its line active, the others stepped back with their words under them; the rule the plan already held,
-// named with --became, counts on it as a badge and opens there with its ground.
+// named with --became, counts on it as a badge and opens there with its ground; Escape closes it and leaves the part
+// only with the next Escape, also when both arrive before the page draws again.
 // Both follow the drawings' one look (one surface, nodes ringed without a border, 1.5 px lines, rounded elbows of 8 to
 // 12, heads 8 by 7, words beside lines at 4.5 to 1 or more) and the module's fault reading on the page: no word on a
 // node or on another word, no line through a node or a word, nothing outside its drawing, no text cut by its node. They
@@ -417,7 +418,10 @@ async function main() {
     await board(CHOICE).locator('.canvas-badge[data-kind=decision]').click();
     await page.locator('.canvas-entry[data-entry="' + rule + '"]').waitFor();
     assert.match(await page.locator('.canvas-entry[data-entry="' + rule + '"] .canvas-entry-ground').textContent(), /core\/src\/serve\.rs:20/);
+    // Escape takes one thing at a time: the opened entry first, the part's canvas stays.
     await page.keyboard.press('Escape');
+    await page.locator('.canvas-entry').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.board-worktable[data-scope="part/core"]').count(), 1, 'the first Escape did more than close the opened rule');
     step('the choice: its question over four options in order down one trunk, the one taken ringed with its glyph and "Proven by core/src/serve.rs:20" under it in ' + accent + ', its line active, the others stepped back with their words; its rule counts on it; the drawings\' look and no fault');
     await shot('5-choice', board(CHOICE));
 
@@ -427,7 +431,24 @@ async function main() {
     step('a second option taken is refused with a sentence');
 
     // 6. The small picture of each kind: on the part's card and in the part's List.
-    await page.keyboard.press('Escape');
+    // The way out: the rule opened again from its badge, then two Escapes that arrive before the page draws again, as a
+    // busy machine delivers them. Each key goes where the person's focus is; between them the page renders (in
+    // microtasks), and no frame and no timer runs. The first closes the rule, the second leaves for the project board.
+    await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the refusal\'s marks ending', 20000);
+    await board(CHOICE).locator('.canvas-badge[data-kind=decision]').click();
+    await page.locator('.canvas-entry[data-entry="' + rule + '"]').waitFor();
+    const order = await page.evaluate(async () => {
+      const shown = () => ({ entry: !!document.querySelector('.canvas-entry'), scope: document.querySelector('.board-worktable')?.dataset.scope ?? '' });
+      const escape = async () => {
+        const was = JSON.stringify(shown());
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        for (let turn = 0; turn < 50 && JSON.stringify(shown()) === was; turn++) await Promise.resolve();
+        return shown();
+      };
+      return [await escape(), await escape()];
+    });
+    assert.deepEqual(order, [{ entry: false, scope: 'part/core' }, { entry: false, scope: '' }], 'two Escapes before the page draws again do not close the rule and then leave the part: ' + JSON.stringify(order));
+    step('Escape closes the opened rule and keeps the part\'s canvas; the next Escape leaves for the project board, also when both arrive before the page draws again');
     await page.locator('.board-worktable:not([data-scope])').waitFor();
     await settle();
     const thumbs = await page.evaluate(() => [...document.querySelectorAll('.board-plane .kind-thumb')].map((t) => t.dataset.kind));

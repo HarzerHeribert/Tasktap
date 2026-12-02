@@ -101,7 +101,8 @@ async function photograph(browser, url, width, label, work) {
       await quiet();
     } else await frame('[data-board-key="pin/h-checks"]', 8, 160);
     await thing('pin/h-checks').locator('.board-card').click({ position: { x: 4, y: 4 } });
-    await page.locator('.board-tie').waitFor();
+    // A tie straight across has no height, so it is waited for as drawn rather than as a box.
+    await page.locator('.board-tie').waitFor({ state: 'attached' });
     await shoot('free', ['[data-board-key="' + timer + '"] > .board-card', '[data-board-key="pin/h-checks"]', '[data-board-key="pin/h-checks"] .entry-open']);
 
     // 3. The List closed: the open points' row above the parts.

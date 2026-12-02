@@ -310,6 +310,8 @@ async function main() {
     assert.ok(arrived.some((m) => m.board === LANES && m.node && m.from.includes('"opacity":0')), 'the steps of who does what do not arrive');
     await page.waitForTimeout(1600);
     await settle();
+    // An agent's place breathes while its mark stands, which is a cause; rest is asserted once nobody acts.
+    await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the agent\'s marks ending', 20000);
     assert.equal(await atRest(), 0, 'who does what still moves after it arrived');
     step('who does what builds itself as the agent writes its six steps and the handover\'s words, then rests');
 
@@ -378,6 +380,8 @@ async function main() {
     assert.ok((await moves(n)).some((m) => m.board === CHOICE && m.node && m.from.includes('"opacity":0')), 'the options do not arrive');
     await page.waitForTimeout(1600);
     await settle();
+    // An agent's place breathes while its mark stands, which is a cause; rest is asserted once nobody acts.
+    await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the agent\'s marks ending', 20000);
     assert.equal(await atRest(), 0, 'the choice still moves after it arrived');
     step('a choice says what is missing until it weighs two options and has taken one, then builds itself as its options arrive, and rests');
 

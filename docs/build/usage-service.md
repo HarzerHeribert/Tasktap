@@ -86,4 +86,3 @@ Claude Code 2.1.260 to 2.1.333 (most 2.1.317 and 2.1.332), Codex 0.169.0 to 0.17
 - The 30-day pass takes a few seconds and a seven-day pass about one second on a release build with a warm file cache.
 
 `node scripts/usage-real-check.cjs --live-limits` reads Claude Code's limits once through a normal build, without a model request. It was run on 2 December 2026 on a subscription without a five-hour window: the answer read as the weekly window, one model's weekly window, no five-hour window and no spend beyond the plan, each once. The reader follows that answer's real shape (`core/src/usage/limits.rs`, with a test of a whole answer).
-

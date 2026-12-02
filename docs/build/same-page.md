@@ -1,5 +1,7 @@
 # Same page
 
+The before and after photographs of the look and style rounds that this record names under `output/same-page/look/` and `output/same-page/style/` (about 240 MB) are kept outside the repository.
+
 The round that puts the person and the agents on the same page: an agent shows its plan and reasoning digestibly, the person can look before anything is built, a rule has an author, and any agent can continue from the plan. The specification is `tapped-work/briefs/same-page.md`; this file records what each package built.
 
 ## Service groundwork

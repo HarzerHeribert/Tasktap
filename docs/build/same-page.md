@@ -558,3 +558,95 @@ Branch `build/sp-style-c` (from `build/same-page` at 1cbb3cf3): three follow-ups
 - **⌘Z while a board edit is on its way.** On the joined branch `connection-check` failed once in Chromium under load: after the story's last drag, ⌘Z did not bring the Tea list back. The board's history remembers an edit only once the service has answered it, and ⌘Z went straight to the history, so an undo pressed while the drop was still being written took back the edit before it (the pen's connection) and the move stayed. Now every board edit on its way is held by the history (`writing` in `connection-edit.ts`, used by the board's `write`), and an undo or redo waits for them before it chooses its step. `depth-check` holds a move back at the service for 1.5 s, presses ⌘Z meanwhile and asserts that the move is what the board's history takes back; on the old code it took back the move before (`board-3` for `board-4`) in both engines. Neither a standing offer nor an arrival routes ⌘Z elsewhere: the board's Undo and Redo offers do not capture the key (only a way back after a removal does, by design), and the arrivals touch the camera's framing and the cards' transforms, never their places. After the change `connection-check` ran ten times in a row in each engine, the first four of each with all twelve cores kept busy: twenty passes.
 
 Verified on the follow-ups joined with `build/same-page` at e16e0407: `cd ui && npm run check && npm run build` exit 0; `node --check` on every `scripts/*.cjs` exit 0; `ruby scripts/workflows-test.rb` exit 0; in `core/` `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --no-fail-fast` exit 0 (2 min); `scripts/ci-pages.sh` `workspace-pages` (9 min), `layout` (9 min), `integration false` (8 min), `integration true` (10 min) and `behavior` (2 min), one after another with fresh short `RUNNER_TEMP` and `CI=true`, exit 0. An earlier pass on the code before the joined branch failed in `layout` on the sidebar's chevron (the `fold` class, above) and passed after the rename.
+
+## A way back that took room, and output a Mac threw away
+
+Branch `build/sp-flake` (from `build/same-page` at d9485489). Two checks failed on GitHub's Mac runner, on a commit
+that had passed them in two runs before and passed them here; `outline-check` then failed a second time on another
+run, four lines later. Both were faults of the app, not of the checks.
+
+**The List slid by 36 px under a press.** `outline-check` in WebKit at 1180 px: “Selecting a part row moves nothing”
+read the Stage clock row at 589 and, after the press on its Drawn cell, at 625. The cause was the way back of the point
+the check removes earlier (“Point removed”, “Put back the point”). It stood in the List's foot, a sticky row in the
+page's flow: a 12 px margin and a 24 px key. It stands `--t-offer` (5 s) and then leaves the page, and the List lost
+those 36 px at its end; scrolled to its end, the browser pulls the scroll back by what the page lost, so every row
+slides down by 36 px. Here the removal comes 3.5 to 3.8 s before the row is measured; on the loaded runner the 5 s ran
+out between the measure and the press. On the second run it ran out a moment later, after the press was read and before
+the row's key was: “The key stays inside its row” compares the key with the row as measured before the press, and
+the key had gone down with its row. Read every frame on the old code, with no press at all, in both engines at
+360, 720 and 1180 px: the row stands still until the frame the way back goes, and then stands 36 px lower (589 to 625,
+at 360 px 559 to 595); the page's height drops by 36 and its scroll by 36 in the same frame. Read every frame from
+entering the List to the press: the only movement is the List's own scroll to its selected entry as it opens, done
+before the row is measured. No fold opens late (the check runs with still effects, so a fold comes and goes in the
+same drawing, and an entered List draws its open rows open at once), no row arrives late, and neither the press nor
+the focus scrolls. A part view had the same fault with a larger step: its foot is a grid row with
+the grid's 24 px gap before it, and its way back going slid every row by 48 px.
+
+Now the way back takes no room in a view's layout, as on the board (“takes no room in its layout”, `board.css`): the
+List's, the Rules', the Record's and the Vision's foot is a sticky ground without height where the view ends, the key
+hangs under it, and the ground keeps to `2 × --sp3 + --ctl-h` above the pane's foot, so the key stands where it stood:
+12 px under the last row at the view's end, 12 px above the pane's foot while the view runs on below
+(`ui/src/workspace/project.css`, `.view-foot`). A part view's foot keeps its grid row without height and hangs the key
+under it (`.part-foot`). `outline-check` gains readings that do not wait on the timing of the earlier removal: a point
+of the timer set aside in its part view gives a fresh way back, the List takes it over with the Stage clock's row
+selected and its key standing, and with the List scrolled to its end the row's box and the key's box are read every
+frame until the way back has gone. The row must keep its box (“The way back going moves no row of the List”), and the
+key must stay inside the row as it stood when the reading began (“The key stays inside its row while the way back
+goes”). A second point set aside in the timer's long part view is read the same way at its last section's heading
+(“… of the part view”). On the old styles every one fails in both engines: the row from 559 to 595 at 360 px, the key
+at 600.5 under a row that ended at 593, the part view's heading 48 px lower. The existing assertions stand as they
+were.
+
+**A finished command showed none of its output.** `core/tests/terminals.rs`, `the_exit_code_is_recorded_and_marked`:
+the stream closed with exit code 7 and no bytes, where two lines (148 bytes) were printed. The core starts a terminal's
+child through its owner and kept its own end of the terminal (the pseudo-terminal's slave) until the owner said the
+child runs; it then closed that end, and only then let its reader begin. Where the child had printed and exited in that
+moment (the fixture prints two lines and exits at once; on a loaded machine the waiting thread is not scheduled), the
+core's end was the terminal's last, and on a Mac closing a terminal's last end waits about 0.6 s for its unread output
+and then throws it away. The reader, still waiting to hear that the child started, read nothing in time; its first read
+was the end of the output. Proven by a trace across the core and the owner, with timestamps, in 600 runs under load:
+in every run that lost the output the waiting thread's close of its end took 603 ms, the child's exit came right after
+it, and the reader's first read returned the end with no bytes. A small C program shows the same: a child that prints
+and exits while its parent reads 50 ms later keeps all of it while the parent holds a slave end, and loses all of it
+after 0.6 s where the child's own close is the last. A person would have seen a quick command end with its output
+missing.
+
+Now the waiting thread tells the reader that the child runs before anything else, waits until the reader reads, and
+only then lets go of the core's end (`core/src/terminal/process.rs`): where that end is the last, the reader reads
+while it closes. A first form held the core's end until the child exited, which keeps every byte however late the
+reader runs, but a terminal held by the core takes writes, so a program that lets go of its terminal and runs on no
+longer had its input refused; `input_the_terminal_cannot_write_is_never_reported_written` (`core/tests/launch.rs`)
+failed on it every time, and the second commit narrows it. What stays is the Mac's own half second: a terminal whose
+last end closes keeps its unread output that long, so a reader the machine does not run for half a second after a
+child prints and exits loses it, as it did before for a child whose own exit closes the terminal. A seam in builds
+with the test fixtures holds the waiting thread at the moment of the fault while a test keeps a file locked
+(`TASKTAP_FIXTURE_START_GATE`). The new test `what_a_program_printed_before_the_core_read_it_stays` holds it there
+until the program has printed and closed its ends as it exits (a file lock the program holds until it ends): on the
+old order it fails 20 times in 20 with the runner's message (`output length`, 0 against 148), and passes 20 in 20
+now.
+
+Found on the way: `nothing_reruns_after_a_crash` waited for its fixture's file and killed the core; under load the
+core could die between the file being made and its line being written, and the test then read an empty file. It now
+waits for the line. With dozens of test programs starting at once under load, opening a pseudo-terminal was now and
+then refused (`failed to openpty`, “Unknown error: -6”), before the change as after it; it is not this fault and was
+not looked into further.
+
+### Loops
+
+- `outline-check` 20 times in a row in each engine, the two engines side by side, the first eight of each with all
+  twelve cores kept busy: 40 passes. Before the second reading was added, 10 more in each engine had passed.
+- `the_exit_code_is_recorded_and_marked` under load (24 at once, fourteen more processes keeping every core busy):
+  before the change 6 of 600 runs lost the output (1 and 31 of 600 more with the trace slowing the core), every one with
+  the runner's message; after it 360 of 360 passed
+  (and 600 of 600 on the first form). `what_a_program_printed_before_the_core_read_it_stays` 360 of 360 under load.
+  The whole terminal tests with 64 threads at once under load: 6 of 6. `core/tests/launch.rs` under load: 48 of 48.
+
+### Verification
+
+On the last code commit, one after the other: `cd ui && npm run check` exit 0 and `npm run build` exit 0; `node --check`
+on every `scripts/*.cjs` exit 0; `ruby scripts/workflows-test.rb` exit 0; in `core/` `cargo fmt --check`,
+`cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --no-fail-fast` exit 0 (3 min).
+`scripts/ci-pages.sh`, each with a fresh short `RUNNER_TEMP` and `CI=true`: `workspace-pages` exit 0 (9 min, rules,
+workspace and craft-large passed) and `integration true` exit 0 (10 min, flat, board, craft-default and countdown passed).
+`node scripts/render-site.cjs` refreshed the demo (its photographs differ only in encoding) and
+`node scripts/verify-pages.cjs --fresh --stamp` passes after the last commit.

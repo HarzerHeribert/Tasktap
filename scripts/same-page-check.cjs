@@ -308,12 +308,14 @@ async function main() {
       words: { A: putSentence('Claude Code', putsOf(claude), nameOf), B: putSentence('Codex', putsOf(codex), nameOf) } };
 
     const server = await serve(path.resolve(__dirname, '../ui/dist'));
-    const browser = await engine.launch();
+    // A browser that cannot start must still let the page server go, or the check never ends.
+    let browser;
     try {
+      browser = await engine.launch();
       const tiles = await terminalAndBeside(browser, server.url, ctx);
       await planAlone(browser, server.url, ctx, tiles);
     } finally {
-      await browser.close();
+      await browser?.close();
       await server.close();
     }
     console.log(name + ' passed the round against a real service.');

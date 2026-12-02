@@ -101,8 +101,10 @@ async function main() {
   const core = await planService(temp);
   const device = core.rpc, sockets = [];
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await engine.launch();
+  // A browser that cannot start must still let the service and the page server go, or the check never ends.
+  let browser;
   try {
+    browser = await engine.launch();
     await device('project.add', { id: project, folder: root });
     await device('fixture.clock', { now: Date.now() });
     const route = { route: { confidence: 'clear', to: { project }, brief: 'Draw the Core', said: null }, refuse: null, unrecordable: false, pause: false, agent: null };
@@ -396,7 +398,7 @@ async function main() {
     step('the arrivals check passed.');
   } finally {
     for (const s of sockets) s.destroy();
-    await browser.close();
+    await browser?.close();
     await server.close();
     await core.close();
   }

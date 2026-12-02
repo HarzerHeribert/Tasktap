@@ -237,7 +237,7 @@ export function ProjectBoard(props: Props) {
       .map((el) => el.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey)
       .find((k) => k && k !== except && (!partOnly || k.startsWith('part/')));
   // Until a board is measured, its size is told from its kind.
-  const guessed: Record<string, XY> = { mock: { x: 480, y: 348 }, flow: { x: 560, y: 150 }, states: { x: 420, y: 260 }, architecture: { x: 500, y: 280 }, proof: { x: 420, y: 130 }, text: { x: 300, y: 200 } };
+  const guessed: Record<string, XY> = { mock: { x: 480, y: 348 }, flow: { x: 560, y: 150 }, states: { x: 420, y: 260 }, architecture: { x: 500, y: 280 }, proof: { x: 420, y: 130 }, text: { x: 300, y: 200 }, lanes: { x: 900, y: 320 }, choice: { x: 380, y: 300 } };
   const size = (key: string) => sizes[key] ?? (canvas?.boards.get(key) ? guessed[canvas.boards.get(key)!.kind]! : byKey.get(key)?.title ? { x: 360, y: 64 } : { x: 256, y: 100 });
   // “Same page”, 3.3: inside a part, the window lays the groups and their boards out. The width of a row is the room
   // the board had when the part opened, at 100 %, so that it holds still while the person is here; never narrower than

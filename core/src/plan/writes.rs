@@ -17,7 +17,14 @@ pub(super) fn document_kind(file: &str) -> bool {
     ) || file.split_once('/').is_some_and(|(dir, leaf)| {
         matches!(
             dir,
-            "flow" | "states" | "look" | "packages" | "components" | "proofs" | "groups"
+            "flow"
+                | "states"
+                | "look"
+                | "packages"
+                | "components"
+                | "proofs"
+                | "groups"
+                | "choices"
         ) && leaf.ends_with(".md")
             && !leaf.contains('/')
     })

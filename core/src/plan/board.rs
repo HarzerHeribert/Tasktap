@@ -196,7 +196,7 @@ impl Canvases {
                 } => flow_key(part, flow),
                 ElementBody::State { part, .. } => drawn_key("states", part),
                 ElementBody::Component { part, .. } => drawn_key("architecture", part),
-                ElementBody::Proof { .. } => (*key).to_owned(),
+                ElementBody::Proof { .. } | ElementBody::Choice { .. } => (*key).to_owned(),
                 _ => continue,
             };
             canvases.boards.insert(board, part);

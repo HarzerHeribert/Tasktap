@@ -54,7 +54,7 @@ type Undo = { inverse: PlanEdit; rev: number; record: string };
 const undoByProject = new Map<string, Undo>();
 /** The key that puts the caret into the project pane's Composer. */
 export const COMPOSER_KEY = '/';
-const names: Record<ElementBody['kind'], string> = { other: 'entry', purpose: 'purpose', vision: 'vision line', part: 'part', question: 'question', decision: 'decision', step: 'step', state: 'state', look: 'look', package: 'package', component: 'component', proof: 'proof', assumption: 'assumption', group: 'group' };
+const names: Record<ElementBody['kind'], string> = { other: 'entry', purpose: 'purpose', vision: 'vision line', part: 'part', question: 'question', decision: 'decision', step: 'step', state: 'state', look: 'look', package: 'package', component: 'component', proof: 'proof', assumption: 'assumption', group: 'group', choice: 'choice' };
 function prefix(body: ElementBody) {
   switch (body.kind) {
     case 'step': return 'flow/' + body.part.replace(/^part\//, '');

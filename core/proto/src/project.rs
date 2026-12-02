@@ -229,8 +229,9 @@ pub struct PartCanvas {
 }
 
 words! {
-    /// “Same page”: what a board on a part's canvas holds.
-    pub enum CanvasKind { Flow, States, Architecture, Proof, Mock, Text }
+    /// “Same page”: what a board on a part's canvas holds. “Two drawings”: `lanes`, a flow whose steps name who takes
+    /// them, drawn as who does what in order; `choice`, how a choice was made.
+    pub enum CanvasKind { Flow, States, Architecture, Proof, Mock, Text, Lanes, Choice }
 }
 
 /// “Same page”: one board on a part's canvas.
@@ -238,18 +239,24 @@ words! {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct CanvasBoard {
     /// `flow/<part>`, `flow/<part>/<flow>`, `states/<part>`, `architecture/<part>`, a proof's key,
-    /// `picture/<file>`, or a pin's key.
+    /// `picture/<file>`, a pin's key, or a choice's key.
     pub key: String,
     pub kind: CanvasKind,
-    /// "Flow", a named flow's name, "States", "Architecture", a proof's name, a picture's or a pin's sentence.
+    /// "Flow", a named flow's name, "States", "Architecture", a proof's name, a picture's or a pin's sentence, a
+    /// choice's question.
     pub name: String,
     /// The group it stands in: the one its board item names, else its kind's: "Flow", "States",
-    /// "Architecture", "Proofs", "Mocks" or "Texts".
+    /// "Architecture", "Proofs", "Mocks", "Texts", "Who does what" or "Choices".
     pub group: String,
-    /// What the app draws on a flow, states or architecture board.
+    /// What the app draws on a flow, states, architecture, lanes or choice board.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub drawing: Option<Drawing>,
+    /// “Two drawings”: why the drawing cannot be drawn truthfully yet, in one sentence that says what is missing. The
+    /// board shows this sentence in place of its drawing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub refused: Option<String>,
 }
 
 /// “Same page”: the nodes and the labelled, directed edges of a board the app draws, in the plan's order.
@@ -258,12 +265,50 @@ pub struct CanvasBoard {
 pub struct Drawing {
     pub nodes: Vec<DrawnNode>,
     pub edges: Vec<DrawnEdge>,
+    /// “Two drawings”: the lanes of who does what, one per actor, in the order each first takes a step.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<DrawnLane>>", optional))]
+    pub lanes: Vec<DrawnLane>,
+}
+
+words! {
+    /// “Two drawings”: who takes a step: the person, an agent by its product, the app itself, or an outside service.
+    pub enum ActorKind { Person, Agent, App, Service }
+}
+
+/// “Two drawings”: one lane of who does what: its name as the plan says it (“You” for the person, an agent's product
+/// name, “Tasktap”, a service's own name) and, for an agent, the agent whose mark it carries.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DrawnLane {
+    pub name: String,
+    pub actor: ActorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent: Option<String>,
+}
+
+words! {
+    /// “Two drawings”: what the option taken in a choice became.
+    pub enum TakenKind { Rule, Assumption }
+}
+
+/// “Two drawings”: the rule or assumption an option taken became, and what it stands on: a rule's ground, and whether
+/// it binds (a ground, or the person wrote it); an assumption binds no one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Taken {
+    pub kind: TakenKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub ground: Option<RuleGround>,
+    pub binds: bool,
 }
 
 words! {
     /// “Same page”: a node of a drawing: an entry of the part, the part itself as the subject of its
-    /// architecture, or another part it is joined to on the project board.
-    pub enum NodeRole { Entry, Subject, Neighbour }
+    /// architecture, or another part it is joined to on the project board. “Two drawings”: an option a choice weighed.
+    pub enum NodeRole { Entry, Subject, Neighbour, Option }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,6 +322,18 @@ pub struct DrawnNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub group: Option<String>,
+    /// “Two drawings”: on a lanes board, the index of the lane in `Drawing.lanes` the step stands in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub lane: Option<u32>,
+    /// “Two drawings”: on a lanes board, the step's position from the left; steps that happen together share one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub column: Option<u32>,
+    /// “Two drawings”: on a choice board, what the option taken became. Its node's key is that entry's key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub taken: Option<Taken>,
 }
 
 /// “Same page”: an edge of a drawing: the step that follows in a flow's order, or a tie of its kind, written as a
@@ -614,6 +671,15 @@ pub enum ElementBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(test, ts(as = "Option<Vec<ElementTie>>", optional))]
         ties: Vec<ElementTie>,
+        /// “Two drawings”: who takes the step (`step --by`): “You” for the person, an agent's product name, “Tasktap”
+        /// or an outside service. A flow whose steps name who takes them is drawn as who does what, in lanes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        by: Option<String>,
+        /// “Two drawings”: the key of the step this one happens together with (`step --with`): both share a column.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        with: Option<String>,
     },
     State {
         part: String,
@@ -652,6 +718,14 @@ pub enum ElementBody {
     Group {
         part: String,
     },
+    /// “Two drawings”: a choice of a part, in `choices/<part>.md`: its question (the entry's name) and the options
+    /// weighed, in the order they were written. The option taken became a rule or an assumption.
+    Choice {
+        part: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(as = "Option<Vec<ChoiceOption>>", optional))]
+        options: Vec<ChoiceOption>,
+    },
     Look {
         at: Option<String>,
         tokens: Option<String>,
@@ -679,6 +753,20 @@ pub enum ElementBody {
         #[cfg_attr(test, ts(optional))]
         follows: Option<String>,
     },
+}
+
+/// “Two drawings”: one option a choice weighed: its words, what it would mean (`option --says`), and for the option
+/// taken the key of the rule or assumption it became.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChoiceOption {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<String>", optional))]
+    pub says: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub became: Option<String>,
 }
 
 /// “Same page”: what a rule stands on.

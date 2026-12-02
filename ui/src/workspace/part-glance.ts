@@ -37,7 +37,7 @@ const words: Record<Fact, [string, string, string, string]> = {
 /** “3 mockups, 1 flow, 1 open point”; `short` is the List's column: “3 mocks, 1 flow”. */
 export const countWords = (counts: Count[], short = false) =>
   counts.map(({ fact, n }) => n + ' ' + words[fact][(short ? 2 : 0) + (n === 1 ? 0 : 1)]).join(', ');
-const factOf = (kind: CanvasKind): Fact => kind === 'states' || kind === 'architecture' ? 'diagram' : kind === 'text' ? 'file' : kind;
+const factOf = (kind: CanvasKind): Fact => kind === 'states' || kind === 'architecture' || kind === 'choice' ? 'diagram' : kind === 'text' ? 'file' : kind === 'lanes' ? 'flow' : kind;
 /** A rule binds when it has a ground or the person wrote it; a rule without either binds no one and is no fact. */
 const binds = (e: PlanElement) => e.body.kind === 'decision' && (!!e.body.ground || e.author?.kind === 'person');
 const mocksFirst = (a: CanvasBoard, b: CanvasBoard) => Number(b.kind === 'mock') - Number(a.kind === 'mock');

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layoutModel, LIMITS } from './layout.ts';
 import { faults } from './faults.ts';
+import { LANES_MAX } from './lanes.ts';
 import { parse } from './parse.ts';
-import { SAMPLES, PAIRS, PINNED } from './samples.ts';
+import { SAMPLES, PAIRS, PINNED, LANES, CHOICES, lanesModel, choiceModel } from './samples.ts';
 import { overlaps, boxOf } from './geom.ts';
 import type { Font, Kind, Laid, Measure, Model, Previous } from './model.ts';
 
@@ -178,4 +179,151 @@ test('the same input gives the same coordinates, and the previous layout survive
     assert.deepEqual(a.previous, b.previous, name);
     assert.deepEqual(JSON.parse(JSON.stringify(a.previous)), a.previous, name);
   }
+});
+
+// “Two drawings”: who does what and how a choice was made.
+const fit = (laid: Laid): number => laid.fit ?? 1;
+
+test('every drawing of who does what and every choice lays out without a fault', () => {
+  for (const [name, model] of [...Object.entries(LANES), ...Object.entries(CHOICES)]) {
+    const { laid } = laidOf(model);
+    const f = faults(laid, model, measure);
+    console.log(`${model.kind} ${name}: ${Math.round(laid.width)}x${Math.round(laid.height)}${laid.fit ? ' shown at ' + laid.fit.toFixed(2) : ''}, faults ${line(f.counts)}`);
+    assert.equal(six(f.counts), 0, `${name}: ${JSON.stringify(f.found)}`);
+  }
+});
+
+test('who does what: one lane per actor, one column per position, a line turns only where the work passes on', () => {
+  const model = LANES['how-a-part-gets-built']!;
+  const { laid } = laidOf(model);
+  assert.deepEqual(laid.lanes!.map((l) => [l.name, l.actor, l.agent ?? null]), [['You', 'person', null], ['Claude Code', 'agent', 'claude'], ['Codex', 'agent', 'codex'], ['Tasktap', 'app', null]]);
+  const at = new Map(laid.nodes.map((n) => [n.name, n]));
+  // Steps run left to right in order; a lane holds its steps on one height.
+  const xs = model.nodes.map((n) => at.get(n.name)!.x);
+  assert.deepEqual(xs, [...xs].sort((a, b) => a - b));
+  assert.equal(at.get('States the aim')!.y, at.get('Answers')!.y);
+  assert.equal(at.get('Raises points')!.y, at.get('Builds it')!.y);
+  for (const n of laid.nodes) {
+    const lane = laid.lanes![n.lane!]!;
+    assert.ok(n.y - n.h / 2 >= lane.top && n.y + n.h / 2 <= lane.top + lane.h, n.name + ' stands outside its lane');
+  }
+  // Every line has its words beside it, none on a step; a handover turns once with rounded elbows, a straight one none.
+  for (const e of laid.edges) {
+    const quads = e.segs.filter((s) => s.t === 'Q').length;
+    const same = at.get(laid.nodes.find((n) => n.id === e.from)!.name)!.y === laid.nodes.find((n) => n.id === e.to)!.y;
+    assert.equal(quads, same ? 0 : 2, e.from + '>' + e.to);
+  }
+  const words = laid.edges.find((e) => e.label)!;
+  assert.deepEqual(words.label!.lines, ['4 points']);
+});
+
+test('steps that happen together share a column', () => {
+  const { laid } = laidOf(LANES['together-and-words']!);
+  const at = new Map(laid.nodes.map((n) => [n.name, n]));
+  assert.equal(at.get('Runs the checks')!.x, at.get('Writes the notes')!.x);
+  assert.equal(at.get('Reads the notes')!.x, at.get('Publishes')!.x);
+  assert.ok(at.get('Runs the checks')!.y !== at.get('Writes the notes')!.y);
+  assert.equal(laid.edges.filter((e) => e.label).length, 3, 'every handover keeps its words');
+});
+
+test('a drawing too wide narrows its gaps, then its steps, then is shown smaller, and never wraps', () => {
+  const { laid } = laidOf(LANES['wide']!);
+  const rows = new Set(laid.nodes.map((n) => n.lane));
+  assert.equal(rows.size, 4, 'the steps stay in their four lanes');
+  const columns = [...new Set(laid.nodes.map((n) => Math.round(n.x)))];
+  assert.equal(columns.length, 14, 'one column per position');
+  assert.ok(laid.width * fit(laid) <= LANES_MAX.width + 12 + 0.5, 'wider than its widest width: ' + laid.width * fit(laid));
+  const narrow = laidOf(LANES['how-a-part-gets-built']!).laid;
+  assert.equal(narrow.fit, undefined, 'a drawing that fits is shown at its own size');
+  const card = laid.nodes[0]!.w, natural = narrow.nodes[0]!.w;
+  assert.ok(card <= natural, 'the steps did not narrow');
+});
+
+test('how a choice was made: the question, its options in order down one trunk, the one taken carrying its ground', () => {
+  const model = CHOICES['when-the-core-exits']!;
+  const { laid } = laidOf(model);
+  const [q, ...options] = laid.nodes;
+  assert.ok(q!.question && !options.some((o) => o.question));
+  const ys = options.map((o) => o.y);
+  assert.deepEqual(ys, [...ys].sort((a, b) => a - b), 'the options stand in the order written');
+  assert.ok(options.every((o) => o.w === options[0]!.w && o.x === options[0]!.x), 'the options are one width under each other');
+  const taken = options.filter((o) => o.taken);
+  assert.equal(taken.length, 1);
+  assert.deepEqual(taken[0]!.ground!.lines, ['Proven by core/src/serve.rs:20']);
+  assert.ok(options.filter((o) => !o.taken).every((o) => o.caption && !o.ground), 'every option not taken keeps its words and no ground');
+  // One line per option, all from one point at the question's foot.
+  assert.equal(laid.edges.length, options.length);
+  const starts = new Set(laid.edges.map((e) => Math.round(e.segs[0]!.x) + ',' + Math.round(e.segs[0]!.y)));
+  assert.equal(starts.size, 1);
+  for (const e of laid.edges) assert.ok(e.segs.every((s) => s.t !== 'C'), 'a line with a curve');
+});
+
+// Random drawings up to the limits, seeded.
+function randomLanes(seed: number, lanes: number, steps: number): Model {
+  const r = rng(seed);
+  const who = ['You', 'Claude Code', 'Codex', 'Tasktap', 'Antigravity', 'The release server', 'GitHub Actions', 'Copilot'].slice(0, lanes);
+  const list: [string, string, string?, boolean?][] = [];
+  let prev: string[] = [];
+  for (let i = 0; i < steps; i++) {
+    const together = i > 0 && r() < 0.25 && prev.length < lanes;
+    const free = together ? who.filter((w) => !prev.includes(w)) : who;
+    const by = free[Math.floor(r() * free.length)]!;
+    const k = 1 + Math.floor(r() * 4);
+    const name = Array.from({ length: k }, () => WORDS[Math.floor(r() * WORDS.length)]!.toLowerCase()).join(' ') + ' ' + i;
+    list.push([by, name[0]!.toUpperCase() + name.slice(1), r() < 0.5 ? 'in the ' + WORDS[Math.floor(r() * WORDS.length)]!.toLowerCase() : undefined, together]);
+    prev = together ? [...prev, by] : [by];
+  }
+  const model = lanesModel('Random ' + seed, list);
+  // Words on some handovers, between a step and one of the next column.
+  const words: [string, string, string][] = [];
+  for (const e of model.edges) if (r() < 0.3) words.push([model.nodes.find((n) => n.id === e.from)!.name, model.nodes.find((n) => n.id === e.to)!.name, VERBS[Math.floor(r() * VERBS.length)]!]);
+  return lanesModel('Random ' + seed, list, words);
+}
+function randomChoice(seed: number, count: number): Model {
+  const r = rng(seed);
+  const phrase = (n: number) => Array.from({ length: n }, () => WORDS[Math.floor(r() * WORDS.length)]!.toLowerCase()).join(' ');
+  const taken = Math.floor(r() * count);
+  const options = Array.from({ length: count }, (_, i): [string, string?, string?] => [
+    'Option ' + phrase(1 + Math.floor(r() * 12)), r() < 0.7 ? 'It would ' + phrase(2 + Math.floor(r() * 20)) + '.' : undefined,
+    i === taken ? (r() < 0.5 ? 'Proven by core/src/' + phrase(1).replace(/ /g, '-') + '.rs:' + (1 + i) : 'You said “' + phrase(3 + Math.floor(r() * 30)) + '”') : undefined]);
+  return choiceModel('Which ' + phrase(1 + Math.floor(r() * 10)) + '?', options);
+}
+
+test('random drawings of who does what and random choices up to the limits lay out without a fault', () => {
+  const bad: string[] = [];
+  let n = 0, slowest = 0;
+  for (const lanes of [1, 2, 3, 4, 6, 8]) for (const steps of [1, 3, 6, 10, 16, 24]) for (const seed of [1, 2, 3]) {
+    const model = randomLanes(seed * 131 + lanes * 7 + steps, lanes, steps);
+    const t0 = performance.now();
+    const r = layoutModel(model, measure);
+    slowest = Math.max(slowest, performance.now() - t0);
+    if (!('laid' in r)) throw new Error('refused within the limits: ' + r.refused);
+    n++;
+    const c = faults(r.laid, model, measure).counts;
+    if (six(c) > 0) bad.push(`lanes ${lanes} steps ${steps} (${seed}): ${line(c)}`);
+    assert.ok(r.laid.width * (r.laid.fit ?? 1) <= LANES_MAX.width + 12 + 0.5, 'wider than the widest width');
+  }
+  for (const count of [2, 3, 5, 8, 10]) for (const seed of [1, 2, 3, 4, 5]) {
+    const model = randomChoice(seed * 17 + count, count);
+    const r = layoutModel(model, measure);
+    if (!('laid' in r)) throw new Error('refused within the limits: ' + r.refused);
+    n++;
+    const c = faults(r.laid, model, measure).counts;
+    if (six(c) > 0) bad.push(`choice ${count} (${seed}): ${line(c)}`);
+  }
+  console.log(`random two drawings: ${n} laid out, slowest ${slowest.toFixed(0)} ms, with faults: ${bad.length}`);
+  for (const b of bad) console.log('  fault ' + b);
+  assert.deepEqual(bad, []);
+});
+
+test('a drawing of who does what or a choice over its limits is refused with a sentence', () => {
+  assert.deepEqual(layoutModel(randomLanes(9, 8, 25), measure), { refused: 'This drawing holds 25 steps in 8 lanes; the app draws up to 24 steps in 8 lanes, so it reads best split into parts.' });
+  const nine = lanesModel('Nine', Array.from({ length: 9 }, (_, i): [string, string] => ['Service ' + i, 'Step ' + i]));
+  assert.deepEqual(layoutModel(nine, measure), { refused: 'This drawing holds 9 steps in 9 lanes; the app draws up to 24 steps in 8 lanes, so it reads best split into parts.' });
+  const many = choiceModel('Which?', Array.from({ length: 11 }, (_, i): [string] => ['Option ' + i]));
+  assert.deepEqual(layoutModel(many, measure), { refused: 'This choice weighs 11 options; the app draws up to 10, so it reads best split into parts.' });
+});
+
+test('the same drawing of who does what or choice gives the same coordinates', () => {
+  for (const model of [...Object.values(LANES), ...Object.values(CHOICES)]) assert.deepEqual(laidOf(model).laid, laidOf(model).laid);
 });

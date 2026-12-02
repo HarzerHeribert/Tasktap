@@ -100,20 +100,27 @@ export function holderOf(page: PlanPage, scope: string, at: string): string | un
   return picture;
 }
 
+/** “Two drawings”: the choice on this canvas whose option taken became the entry `key`. */
+export const choiceOf = (page: PlanPage, scope: string, key: string): string | undefined =>
+  canvasOf(page, scope)?.boards.find((b) => b.kind === 'choice' && b.drawing?.nodes.some((n) => n.key === key && n.taken))?.key;
+
 /** Every decision, open point and assumption of the part, each with the board it counts on. An entry that stands as
  *  a title has no badge; an entry of the part that no board draws counts on the caption. */
 export function entriesOf(page: PlanPage, scope: string): CanvasEntry[] {
   const titled = new Set(titlesOf(page, scope).map((i) => i.key));
   const out: CanvasEntry[] = [];
   const belongs = (e: PlanElement, at: string) => {
+    // “Two drawings”: a rule or an assumption an option taken became hangs on its choice, wherever it stands.
+    const chose = choiceOf(page, scope, e.key);
+    if (chose) return chose;
     const holder = holderOf(page, scope, at);
     if (holder !== undefined) return holder;
     return onPart(e, scope, page.items) ? '' : undefined;
   };
   for (const { element: e } of page.items) {
     if (titled.has(e.key)) continue;
-    if (e.body.kind === 'decision' && e.body.at) {
-      const holder = belongs(e, e.body.at);
+    if (e.body.kind === 'decision' && (e.body.at || choiceOf(page, scope, e.key))) {
+      const holder = belongs(e, e.body.at ?? '');
       if (holder !== undefined) out.push({ key: e.key, kind: 'decision', sentence: e.text || e.name, holder, author: e.author, ground: e.body.ground, element: e });
     } else if (e.body.kind === 'assumption') {
       const holder = belongs(e, e.body.at);
@@ -275,7 +282,7 @@ export function scopeOfKey(page: PlanPage | undefined | null, key: string): stri
   const item = page.board?.find((i) => i.key === key);
   if (item) return item.scope ?? '';
   for (const c of page.canvases ?? []) {
-    if (c.boards.some((b) => b.key === key || b.drawing?.nodes.some((n) => n.key === key && n.role === 'entry'))) return c.part;
+    if (c.boards.some((b) => b.key === key || b.drawing?.nodes.some((n) => n.key === key && (n.role === 'entry' || n.taken)))) return c.part;
   }
   const point = key.startsWith('challenge/') ? page.challenges?.find((p) => 'challenge/' + p.id === key) : undefined;
   if (point && canvasOf(page, point.part)) return point.part;

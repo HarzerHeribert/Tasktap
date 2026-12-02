@@ -109,6 +109,7 @@ impl Plan {
                 | ElementBody::State { .. }
                 | ElementBody::Component { .. }
                 | ElementBody::Proof { .. }
+                | ElementBody::Choice { .. }
                     if listed.contains(e.key.as_str()) =>
                 {
                     continue;
@@ -117,6 +118,7 @@ impl Plan {
                 | ElementBody::State { .. }
                 | ElementBody::Component { .. }
                 | ElementBody::Proof { .. }
+                | ElementBody::Choice { .. }
                 | ElementBody::Look { .. } => DocumentSection::Looks,
                 ElementBody::Decision { .. } => DocumentSection::Rules,
                 ElementBody::Assumption { .. } => DocumentSection::Assumed,

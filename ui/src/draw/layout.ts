@@ -6,6 +6,8 @@ import { compound } from './compound.ts';
 import { flowCards, rows } from './flow.ts';
 import { placeLabels } from './labels.ts';
 import { rerouteAll } from './route.ts';
+import { layoutLanes } from './lanes.ts';
+import { layoutChoice } from './choice.ts';
 import { flatten, boxOf, inflate, overlaps, segHitsRect, segsCross, insideShape, mapSegs, endDir } from './geom.ts';
 import type {
   Candidate, Dir, Family, Laid, LaidEdge, LaidGroup, LaidNode, Layout, LayoutOptions, LayoutResult, Limits, Measure, Meta, Model,
@@ -296,6 +298,9 @@ function previousOf(laid: Laid, cand: Candidate): Previous {
 export function layoutModel(model: Model, measure: Measure, opts: LayoutOptions = {}): LayoutResult {
   const o = { ...LIMITS, ...opts };
   const previous = opts.previous ?? null;
+  // “Two drawings”: who does what and how a choice was made each have one layout of their own.
+  if (model.kind === 'lanes') return layoutLanes(model, measure);
+  if (model.kind === 'choice') return layoutChoice(model, measure);
   if (model.nodes.length > o.maxNodes || model.edges.length > o.maxEdges) {
     return { refused: `This diagram holds ${model.nodes.length} things and ${model.edges.length} lines; the app draws up to ${o.maxNodes} things and ${o.maxEdges} lines, so it reads best split into parts.` };
   }

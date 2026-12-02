@@ -125,6 +125,7 @@ fn paths(root: &Path, plan: Option<&Plan>) -> BTreeSet<PathBuf> {
         "components",
         "proofs",
         "groups",
+        "choices",
         "look",
         "packages",
         "board",
@@ -1029,6 +1030,8 @@ mod tests {
             part: "part/clock".into(),
             flow: None,
             ties: vec![],
+            by: None,
+            with: None,
         };
         write(one, entry("flow/clock/wind", "Wind", clock()));
         write(

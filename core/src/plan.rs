@@ -7,7 +7,11 @@ mod canvas;
 mod document;
 mod rules;
 pub(crate) mod said;
-pub(crate) use canvas::{canvas_item, scoped_prefix};
+pub(crate) use canvas::{canvas_item, lanes_of, scoped_prefix};
+/// A name as the plan's keys spell it.
+pub(crate) fn slug_of(name: &str) -> String {
+    files::slug(name)
+}
 pub(crate) use rules::{binds, ground_words, said_call};
 pub(crate) mod challenge;
 pub(crate) mod files;
@@ -225,7 +229,15 @@ impl Plan {
             return Err(files::read_err("project folder is missing"));
         }
         let mut names = vec!["purpose.md".into(), "vision.md".into(), "parts.md".into()];
-        for dir in ["flow", "states", "components", "proofs", "groups", "look"] {
+        for dir in [
+            "flow",
+            "states",
+            "components",
+            "proofs",
+            "groups",
+            "choices",
+            "look",
+        ] {
             names.extend(files::listed(root, dir, "md")?);
         }
         names.extend(["open.md".into(), "decided.md".into(), "assumed.md".into()]);
@@ -587,6 +599,7 @@ impl Plan {
             | ElementBody::Component { part, .. }
             | ElementBody::Proof { part, .. }
             | ElementBody::Group { part }
+            | ElementBody::Choice { part, .. }
             | ElementBody::Package { part, .. } => Some((part, true)),
             ElementBody::Decision { at: Some(at), .. }
             | ElementBody::Look { at: Some(at), .. }

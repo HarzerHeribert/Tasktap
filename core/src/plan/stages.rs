@@ -229,6 +229,8 @@ mod tests {
                     part: "part/one".into(),
                     flow: None,
                     ties: vec![],
+                    by: None,
+                    with: None,
                 },
             ),
             item(

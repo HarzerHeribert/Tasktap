@@ -30,18 +30,20 @@
   --draw-word-in: 220ms;
   --draw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --draw-port: 6.5px;               /* a ring port's width: radius 3.25 */
+  --draw-lane: rgb(255 255 255/.085); /* “Two drawings”: the hairline between two lanes of who does what */
+  --draw-lane-gap: 7px;             /* from a lane's mark to its name (lanes.ts MARK_GAP) */
   --draw-pad: 10px;                 /* with the drawing's own 6 px margin, 16 px from the surface's edge to a node */
 }
 
 /* The board's own surface. */
-.canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture]) {
+.canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture], [data-kind=lanes], [data-kind=choice]) {
   box-sizing: border-box; width: max-content; padding: var(--draw-pad); background: var(--draw-board);
   border-radius: var(--draw-radius-board); box-shadow: 0 0 0 1px var(--draw-ring), var(--draw-shadow);
 }
-.part-group-thumb-face > .canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture]) { box-shadow: 0 0 0 1px var(--draw-ring); }
+.part-group-thumb-face > .canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture], [data-kind=lanes], [data-kind=choice]) { box-shadow: 0 0 0 1px var(--draw-ring); }
 
 .canvas-diagram { position: relative; display: block; margin: 0; }
-.canvas-diagram > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.canvas-diagram > svg, .diagram-fit > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .diagram-wires path { fill: none; stroke: var(--draw-line); stroke-width: var(--draw-stroke); stroke-linecap: butt; stroke-linejoin: round; }
 .diagram-wires path.diagram-head { fill: var(--draw-line); stroke: none; }
 .diagram-ports circle { fill: var(--draw-board); stroke: var(--draw-line); stroke-width: var(--draw-stroke); }
@@ -89,3 +91,27 @@
 .diagram-word > span { display: block; font: var(--f-small); }
 .diagram-group { position: absolute; box-sizing: border-box; border-radius: var(--draw-radius-board); box-shadow: inset 0 0 0 1px var(--draw-ring); pointer-events: none; }
 .diagram-group-name { position: absolute; top: 4px; font: var(--f-small); color: var(--fg2); white-space: nowrap; }
+
+/* “Two drawings”. Who does what: hairlines between the lanes and nothing round them; each lane's name in the bright
+   tone after the agent's own mark, the app's mark, or none for the person and an outside service. A drawing wider than
+   its widest width is shown smaller as a whole (`.diagram-fit`). How a choice was made: the question in the title role,
+   the option taken ringed in the accent with the glyph of what it became and its ground under it in the accent, the
+   options not taken stepped back to the secondary tone with their words under them. */
+.diagram-fit { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.diagram-lanes line { stroke: var(--draw-lane); stroke-width: 1px; shape-rendering: crispEdges; }
+.diagram-lane { position: absolute; display: flex; align-items: center; gap: var(--draw-lane-gap); white-space: nowrap; font: var(--f-label); color: var(--fg); pointer-events: none; }
+.diagram-lane-mark { flex: none; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; color: var(--fg); }
+.diagram-lane-mark[data-app]::before { content: ""; width: 4px; height: 12px; border-radius: var(--r1); background: var(--fg2); transform: rotate(18deg); }
+.diagram-node[data-question] .diagram-text { font: var(--f-title); }
+.diagram-node[data-role=option]:not([data-taken]) { color: var(--fg2); box-shadow: 0 0 0 1px var(--draw-ring); }
+.diagram-node[data-taken] { background: var(--draw-active-fill); box-shadow: 0 0 0 1.5px var(--draw-active); }
+.diagram-taken-glyph { position: absolute; right: var(--sp3); top: 0; bottom: 0; width: 16px; height: 16px; margin-block: auto; color: var(--draw-active); }
+.diagram-taken-glyph svg { display: block; width: 100%; height: 100%; }
+.diagram-taken-glyph > svg path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.diagram-caption, .diagram-ground { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; white-space: nowrap; pointer-events: none; }
+.diagram-caption > span, .diagram-ground > span { display: block; font: var(--f-small); }
+.diagram-caption { color: var(--fg2); }
+.diagram-ground { color: var(--draw-active); }
+/* In the middle a drawing is its silhouette: lanes keep their hairlines, steps and options their shapes; words and marks
+   step back, as the other drawings' do (board.css). */
+.project-board[data-detail=middle] .canvas-board .canvas-diagram :is(.diagram-lane, .diagram-caption, .diagram-ground, .diagram-taken-glyph) { visibility: hidden; opacity: 0; }

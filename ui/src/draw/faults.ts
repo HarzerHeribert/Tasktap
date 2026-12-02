@@ -33,6 +33,13 @@ function textBoxes(lines: string[], cx: number, top: number, f: Font, measure: M
   });
 }
 
+/** Boxes of left-aligned text lines from `x`: an option's words and ground, a lane's name. */
+function leftBoxes(lines: string[], x: number, top: number, f: Font, measure: Measure): Rect[] {
+  const m = measure.metrics(f);
+  const base = top + (f.lh - (m.asc + m.desc)) / 2 + m.asc;
+  return lines.map((l, i) => ({ x, y: base + i * f.lh - m.asc, w: measure(l, f), h: m.asc + m.desc }));
+}
+
 /** Boxes of a node's words as the drawing places them: centred, or a flow step's from the card's left inset with its
  *  second line under the name. */
 export function nodeText(n: LaidNode, measure: Measure): Rect[] {
@@ -123,6 +130,15 @@ export function faults(laid: Laid, model: Model, measure: Measure): Faults {
     const l = e.label;
     return [{ id: e.id, box: union(textBoxes(l.lines, l.x + l.w / 2, l.y, FONTS.word, measure)) }];
   });
+  // “Two drawings”: an option's words and ground under it, a lane's name and mark, as words that nothing may cover.
+  for (const n of laid.nodes) for (const [tag, l] of [['caption', n.caption], ['ground', n.ground]] as const) {
+    if (l) words.push({ id: tag + ':' + n.id, box: union(leftBoxes(l.lines, l.x, l.y, FONTS.word, measure)) });
+  }
+  for (const [i, lane] of (laid.lanes ?? []).entries()) {
+    const l = lane.label;
+    words.push({ id: 'lane:' + i, box: union(leftBoxes(l.lines, l.x + lane.mark, l.y, FONTS.step, measure)) });
+    if (lane.mark) words.push({ id: 'mark:' + i, box: { x: l.x, y: l.y + l.h / 2 - 7, w: 14, h: 14 } });
+  }
   const lines = laid.edges.map((e) => {
     const pts = samplePath(e.segs);
     return { id: e.id, from: e.from, to: e.to, pts, box: bboxOf(pts), head: bboxOf(e.head) };

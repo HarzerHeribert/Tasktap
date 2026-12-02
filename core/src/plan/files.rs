@@ -432,6 +432,7 @@ pub(super) fn other_documents(root: &Path) -> Result<Vec<String>, Error> {
         "components",
         "proofs",
         "groups",
+        "choices",
         "look",
         "packages",
         "scratch",
@@ -730,6 +731,8 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
             part: scoped(),
             flow: field("In"),
             ties: ties(&meta)?,
+            by: field("Who"),
+            with: field("With"),
         },
         _ if file.starts_with("states/") => ElementBody::State {
             part: scoped(),
@@ -746,6 +749,10 @@ fn parse_block(file: &str, raw: &str) -> Result<PlanElement, Error> {
             run: field("Run").ok_or_else(|| read_err(format!("the proof {name} needs Run")))?,
         },
         _ if file.starts_with("groups/") => ElementBody::Group { part: scoped() },
+        _ if file.starts_with("choices/") => ElementBody::Choice {
+            part: scoped(),
+            options: options(&meta)?,
+        },
         _ if file.starts_with("look/") => ElementBody::Look {
             at,
             tokens: field("Tokens"),
@@ -832,6 +839,33 @@ fn ties(meta: &[(&str, &str)]) -> Result<Vec<ElementTie>, Error> {
     Ok(out)
 }
 
+/// “Two drawings”: a choice's options in the order written: `Option: <words>`, then its `Says: <what it would mean>`
+/// and, for the option taken, `Became: <key of the rule or assumption>`.
+fn options(meta: &[(&str, &str)]) -> Result<Vec<ChoiceOption>, Error> {
+    let mut out: Vec<ChoiceOption> = vec![];
+    for (key, value) in meta {
+        match *key {
+            "Option" => out.push(ChoiceOption {
+                name: (*value).into(),
+                says: String::new(),
+                became: None,
+            }),
+            "Says" | "Became" => {
+                let option = out
+                    .last_mut()
+                    .ok_or_else(|| read_err(format!("{key} stands after an Option")))?;
+                if *key == "Says" {
+                    option.says = (*value).into();
+                } else {
+                    option.became = Some((*value).into());
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
 pub(super) fn slug(name: &str) -> String {
     let words: String = name
         .to_lowercase()
@@ -883,6 +917,7 @@ pub(super) fn location(e: &PlanElement) -> Result<(String, String), Error> {
         Component { part, .. } => (format!("components/{}.md", leaf(part)?), "Components"),
         Proof { part, .. } => (format!("proofs/{}.md", leaf(part)?), "Proofs"),
         Group { part } => (format!("groups/{}.md", leaf(part)?), "Groups"),
+        Choice { part, .. } => (format!("choices/{}.md", leaf(part)?), "Choices"),
         Look { at, .. } => (
             format!(
                 "look/{}.md",
@@ -948,10 +983,41 @@ pub(super) fn render(e: &PlanElement) -> String {
         }
         Question { at } | Assumption { at } => meta("At", at),
         Step {
-            flow: group, ties, ..
+            flow: group,
+            ties,
+            by,
+            with,
+            ..
+        } => {
+            if let Some(group) = group {
+                meta("In", group);
+            }
+            if let Some(by) = by {
+                meta("Who", by);
+            }
+            if let Some(with) = with {
+                meta("With", with);
+            }
+            for tie in ties {
+                let words = TIES
+                    .iter()
+                    .find(|(_, r)| *r == tie.relation)
+                    .map_or("Joins", |(w, _)| *w);
+                meta(words, &format!("{} | {}", tie.to, tie.says));
+            }
         }
-        | State { group, ties, .. }
-        | Component { group, ties, .. } => {
+        Choice { options, .. } => {
+            for option in options {
+                meta("Option", &option.name);
+                if !option.says.is_empty() {
+                    meta("Says", &option.says);
+                }
+                if let Some(became) = &option.became {
+                    meta("Became", became);
+                }
+            }
+        }
+        State { group, ties, .. } | Component { group, ties, .. } => {
             if let Some(group) = group {
                 meta("In", group);
             }

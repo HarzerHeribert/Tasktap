@@ -29,6 +29,7 @@ const changes: Record<ElementBody['kind'], [ToolName, string]> = {
   proof: ['select', 'wrote a proof'],
   assumption: ['decision', 'wrote an assumption'],
   group: ['select', 'wrote a group'],
+  choice: ['decision', 'wrote a choice'],
 };
 export function toolArrivals(before: PlanPage, page: PlanPage): ToolArrival[] {
   const result: ToolArrival[] = [];

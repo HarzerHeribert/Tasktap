@@ -64,6 +64,8 @@ function look(plane: HTMLElement): Map<string, Seen> {
     const key = el.dataset.boardKey!;
     put('b:' + key, el, el.classList.contains('canvas-title') ? 'title' : 'board');
     for (const n of el.querySelectorAll<HTMLElement>('.canvas-diagram [data-node]')) put('n:' + key + '/' + n.dataset.node, n, 'node');
+    // “Two drawings”: a lane's name and hairline, an option's words and ground arrive as its node does.
+    for (const n of el.querySelectorAll<HTMLElement>('.canvas-diagram [data-arrives-with]')) put('n:' + key + '/' + n.dataset.arrivesWith, n, 'node');
     for (const l of el.querySelectorAll<SVGPathElement>('.canvas-diagram path[data-line]')) put('l:' + key + '/' + l.dataset.from + '>' + l.dataset.to, l, 'line');
     for (const b of el.querySelectorAll<HTMLElement>('.canvas-badge')) put('g:' + key + '/' + b.dataset.kind, b, 'badge', b.textContent ?? '');
     for (const t of el.querySelectorAll<HTMLElement>('.glance-thumb')) put('m:' + key + '/' + (t.title || t.dataset.kind), t, 'thumb');

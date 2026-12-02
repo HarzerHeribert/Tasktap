@@ -156,6 +156,8 @@ export function BoardFace({ page, project, board, item, played, chosen, movable 
     case 'flow':
     case 'states':
     case 'architecture':
+    case 'lanes':
+    case 'choice':
       return (
         <div class="canvas-board-frame" data-kind={board.kind} data-playing={played?.at ? '' : undefined}>
           <Diagram project={project} board={board} movable={movable} played={board.kind === 'flow' ? played : undefined} chosen={chosen} />

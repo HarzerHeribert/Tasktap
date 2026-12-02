@@ -35,10 +35,10 @@ export const newestKeys = (puts: SessionPuts, n = 3) => puts.parts.flatMap((p) =
 
 const elementGlyph: Record<ElementBody['kind'], DrawingName> = {
   other: 'note', purpose: 'note', vision: 'note', part: 'board', question: 'challenge', decision: 'decision', step: 'flow',
-  state: 'states', look: 'look', package: 'package', component: 'connection', proof: 'package', assumption: 'note', group: 'board',
+  state: 'states', look: 'look', package: 'package', component: 'connection', proof: 'package', assumption: 'note', group: 'board', choice: 'decision',
 };
 const pinGlyph: Record<PinBody['kind'], DrawingName> = { note: 'note', picture: 'picture', drawing: 'pen', line: 'connection', shape: 'pen', other: 'note' };
-const boardGlyph: Record<string, DrawingName> = { flow: 'flow', states: 'states', architecture: 'connection', proof: 'package', mock: 'picture', text: 'note' };
+const boardGlyph: Record<string, DrawingName> = { flow: 'flow', states: 'states', architecture: 'connection', proof: 'package', mock: 'picture', text: 'note', lanes: 'flow', choice: 'decision' };
 
 /** One entry, a board or a pin of the plan as the window names it: its name, and the drawing of the tool that makes
  *  its kind. Found on every canvas; a key the page does not hold keeps its key as its name. */

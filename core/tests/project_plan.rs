@@ -797,6 +797,8 @@ fn take_can_move_a_step_to_another_parts_file_and_seal_it() {
         part: "part/core".into(),
         flow: None,
         ties: vec![],
+        by: None,
+        with: None,
     };
     let edit = EditPlan {
         project_id: Some(b.id),
@@ -3158,6 +3160,8 @@ fn the_canvas_and_rule_refusals_say_what_to_do() {
             part: "part/clock".into(),
             flow: None,
             ties: vec![],
+            by: None,
+            with: None,
         },
         pictures: vec![],
     };

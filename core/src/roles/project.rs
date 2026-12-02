@@ -10,7 +10,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use tasktap_proto::{
-    self as proto, Call, ElementBody, PlacePicture, PlanAuthor, PlanEdit, PlanElement, call,
+    self as proto, Call, ChoiceOption, ElementBody, PlacePicture, PlanAuthor, PlanEdit,
+    PlanElement, call,
 };
 
 pub const HELP: &str = "Usage:
@@ -22,7 +23,7 @@ pub const HELP: &str = "Usage:
   tasktap project purpose --says <sentence>
   tasktap project vision <for-whom|done-when|left-out> --says <sentence>
   tasktap project part <name> [--says <sentence>]
-  tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>]
+  tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>] [--by <who takes it>] [--with <step>]   With --by on every step of a flow the app draws who does what in lanes: choose it when more than one actor is involved and the order matters. Who takes it: You, an agent by its product name, Tasktap or an outside service; --with names a step of another lane it happens together with.
   tasktap project state <name> --at <part> --says <sentence> [--in <group>]
   tasktap project component <name> --at <part> [--says <sentence>] [--in <group>]
   tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]
@@ -34,6 +35,8 @@ pub const HELP: &str = "Usage:
   tasktap project decide [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
   tasktap project assume --at <element> <sentence>
   tasktap project question --at <element> <question>
+  tasktap project choice <question> --at <part>   How a choice was made: choose it when something was decided once for a reason.
+  tasktap project option <words> --of <choice> [--says <what it would mean>] [--took [--said \"<the person's words>\" | --because <proof, record or path:line>] | --became <rule or assumption>]   The option taken becomes a rule with its ground, or without one an assumption, or is the rule or assumption the plan already holds; a choice is drawn with two options or more and the one taken.
   tasktap project remove <element>
   tasktap project agree <element> [--clear]
   tasktap project take-back <record-id>
@@ -160,6 +163,24 @@ pub enum Command {
         after: Option<String>,
         says: Option<String>,
         flow: Option<String>,
+        /// “Two drawings”: who takes the step, and the step it happens together with.
+        by: Option<String>,
+        with: Option<String>,
+    },
+    /// “Two drawings”: a choice's question on a part.
+    Choice {
+        question: String,
+        at: String,
+    },
+    /// “Two drawings”: an option a choice weighed; the one taken becomes a rule with its ground or an assumption, or is
+    /// the rule or assumption the plan already holds (`--became`).
+    Option {
+        name: String,
+        of: String,
+        says: Option<String>,
+        took: bool,
+        ground: Option<Ground>,
+        became: Option<String>,
     },
     Question {
         at: String,
@@ -224,7 +245,7 @@ fn detail(flags: &mut Flags) -> Result<Option<String>, Fail> {
 }
 
 fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
-    let mut flags = Flags::parse(args, &["--clear"])?;
+    let mut flags = Flags::parse(args, &["--clear", "--took"])?;
     let words = std::mem::take(&mut flags.words);
     let words: Vec<_> = words.iter().map(String::as_str).collect();
     let syntax = words;
@@ -478,6 +499,47 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 after,
                 says: flags.take("--says"),
                 flow: flags.take("--in"),
+                by: flags.take("--by"),
+                with: flags.take("--with"),
+            }
+        }
+        ["choice", question] => Command::Choice {
+            question: (*question).into(),
+            at: flags
+                .take("--at")
+                .ok_or_else(|| Fail(USAGE, "A choice needs --at <part>.".into()))?,
+        },
+        ["option", name] => {
+            let took = match flags.switches.iter().position(|s| s == "--took") {
+                Some(at) => {
+                    flags.switches.remove(at);
+                    true
+                }
+                None => false,
+            };
+            let ground = ground(&mut flags)?;
+            let became = flags.take("--became");
+            if became.is_some() && (took || ground.is_some()) {
+                return Err(Fail(
+                    USAGE,
+                    "Take an option now with --took and its ground, or name the rule or assumption it already became with --became, not both.".into(),
+                ));
+            }
+            if ground.is_some() && !took {
+                return Err(Fail(
+                    USAGE,
+                    "Only the option taken has a ground: add --took.".into(),
+                ));
+            }
+            Command::Option {
+                name: (*name).into(),
+                of: flags
+                    .take("--of")
+                    .ok_or_else(|| Fail(USAGE, "An option needs --of <choice>.".into()))?,
+                says: flags.take("--says"),
+                took,
+                ground,
+                became,
             }
         }
         ["question", question] => {
@@ -507,6 +569,39 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
     }
     flags.done()?;
     Ok(command)
+}
+
+/// The plan as the last write left it, read the way this command read it first.
+fn reloaded(root: &Path, in_terminal: bool) -> Result<plan::Plan, Fail> {
+    if in_terminal {
+        plan::Plan::load_drafts(
+            root,
+            std::env::var_os("TASKTAP_DATA").as_deref().map(Path::new),
+        )
+    } else {
+        plan::locked(root, Ok)
+    }
+    .map_err(failure)
+}
+
+/// “Two drawings”: after a write, the sentence that says why the board it went to is not drawn yet.
+fn not_drawn(root: &Path, in_terminal: bool, key: &str) -> Result<(), Fail> {
+    let plan = reloaded(root, in_terminal)?;
+    let why = plan
+        .canvases()
+        .into_iter()
+        .flat_map(|c| c.boards)
+        .find_map(|b| {
+            let holds = b.key == key
+                || b.drawing
+                    .as_ref()
+                    .is_some_and(|d| d.nodes.iter().any(|n| n.key == key));
+            holds.then_some(b.refused).flatten()
+        });
+    if let Some(why) = why {
+        println!("Not drawn yet: {why}");
+    }
+    Ok(())
 }
 
 /// “The project's folder”. Only markers for an active tool identify the writer.
@@ -737,6 +832,8 @@ fn execute(command: Command, outside_name: Option<String>) -> Result<(), Fail> {
                 .collect(),
         ),
         Command::Join { from, to, .. } => (Drawing, vec![from.clone(), to.clone()]),
+        Command::Choice { at, .. } => (Drawing, vec![at.clone()]),
+        Command::Option { of, .. } => (Drawing, vec![of.clone()]),
         Command::Part { name, .. } => (Drawing, vec![name.clone()]),
         Command::Purpose(_) | Command::Vision { .. } => (Writing, vec!["purpose".into()]),
         Command::Challenge(proto::ChallengeReport::Raise { at, .. }) => (Testing, vec![at.clone()]),
@@ -864,6 +961,9 @@ fn perform(
     let author = PlanAuthor::Agent {
         agent: outside_writer.clone(),
     };
+    // “Two drawings”: an option taken writes its rule, then its choice; the second write expects the plan as the first
+    // left it.
+    let rev = std::cell::Cell::new(plan.rev);
     let mut write = |client: &mut Option<Client>, edit| -> Result<(), Fail> {
         let element = match &edit {
             PlanEdit::Write { element, .. } => Some(element),
@@ -895,13 +995,13 @@ fn perform(
                 c,
                 &proto::EditPlan {
                     project_id: None,
-                    if_rev: Some(plan.rev),
+                    if_rev: Some(rev.get()),
                     edit,
                 },
             )?;
         } else {
             plan::locked(&root, |p| {
-                p.check(Some(plan.rev))?;
+                p.check(Some(rev.get()))?;
                 p.authored(&edit, &author)
             })
             .map_err(failure)?;
@@ -1337,6 +1437,158 @@ fn perform(
             };
             println!("{words}");
         }
+        Command::Choice { question, at } => {
+            let part = part_key(&at)?;
+            plan::nonblank("question", &question).map_err(failure)?;
+            let key = plan.fresh_key(&plan::scoped_prefix("choices", &part), &question);
+            write(
+                &mut client,
+                PlanEdit::Write {
+                    element: PlanElement {
+                        author: None,
+                        key: key.clone(),
+                        name: question.clone(),
+                        text: question,
+                        body: ElementBody::Choice {
+                            part,
+                            options: vec![],
+                        },
+                        pictures: vec![],
+                    },
+                    after: None,
+                },
+            )?;
+            return not_drawn(&root, client.is_some(), &key);
+        }
+        Command::Option {
+            name,
+            of,
+            says,
+            took,
+            ground,
+            became,
+        } => {
+            let became = became
+                .map(|b| {
+                    let entry = resolve(&b)?;
+                    match entry.body {
+                        ElementBody::Decision { .. } | ElementBody::Assumption { .. } => {
+                            Ok(entry.key.clone())
+                        }
+                        _ => Err(Fail(
+                            FAILED,
+                            format!("{b} is neither a rule nor an assumption."),
+                        )),
+                    }
+                })
+                .transpose()?;
+            let mut choice = resolve(&of)?.clone();
+            let ElementBody::Choice { options, .. } = &mut choice.body else {
+                return Err(Fail(FAILED, format!("{of} is not a choice.")));
+            };
+            let name = plan::nonblank("option", &name).map_err(failure)?.to_owned();
+            let live = |key: &Option<String>| {
+                key.as_deref().is_some_and(|k| {
+                    elements.iter().any(|e| {
+                        e.key == k
+                            && matches!(
+                                e.body,
+                                ElementBody::Decision { .. } | ElementBody::Assumption { .. }
+                            )
+                    })
+                })
+            };
+            let at = match options
+                .iter()
+                .position(|o| plan::slug_of(&o.name) == plan::slug_of(&name))
+            {
+                Some(at) => at,
+                None => {
+                    options.push(ChoiceOption {
+                        name: name.clone(),
+                        says: String::new(),
+                        became: None,
+                    });
+                    options.len() - 1
+                }
+            };
+            options[at].name = name.clone();
+            if let Some(says) = says {
+                options[at].says = says;
+            }
+            if took || became.is_some() {
+                if let Some(other) = options
+                    .iter()
+                    .enumerate()
+                    .find(|(i, o)| *i != at && live(&o.became))
+                    .map(|(_, o)| o.name.clone())
+                {
+                    return Err(Fail(
+                        FAILED,
+                        format!(
+                            "“{}” took “{other}”: a choice takes one option. Take back its rule or assumption first.",
+                            choice.name
+                        ),
+                    ));
+                }
+                if live(&options[at].became) && became.is_none() {
+                    return Err(Fail(FAILED, format!("“{name}” was taken already.")));
+                }
+                for o in options.iter_mut() {
+                    o.became = None;
+                }
+            }
+            if let Some(key) = became {
+                options[at].became = Some(key);
+            } else if took {
+                // The option taken becomes a rule with its ground, or without one an assumption; it stands at its
+                // choice.
+                let (prefix, body) = match ground {
+                    Some(given) => (
+                        "decided",
+                        ElementBody::Decision {
+                            at: Some(choice.key.clone()),
+                            ground: Some(grounded(given, client.is_some())?),
+                        },
+                    ),
+                    None => (
+                        "assumed",
+                        ElementBody::Assumption {
+                            at: choice.key.clone(),
+                        },
+                    ),
+                };
+                let key = plan.fresh_key(prefix, &name);
+                write(
+                    &mut client,
+                    PlanEdit::Write {
+                        element: PlanElement {
+                            author: None,
+                            key: key.clone(),
+                            name: name.clone(),
+                            text: name.clone(),
+                            body,
+                            pictures: vec![],
+                        },
+                        after: None,
+                    },
+                )?;
+                rev.set(reloaded(&root, client.is_some())?.rev);
+                let ElementBody::Choice { options, .. } = &mut choice.body else {
+                    unreachable!("a choice")
+                };
+                options[at].became = Some(key);
+            }
+            let key = choice.key.clone();
+            write(
+                &mut client,
+                PlanEdit::Write {
+                    element: choice,
+                    after: None,
+                },
+            )?;
+            return not_drawn(&root, client.is_some(), &key);
+        }
         Command::Question { at, question } => {
             let at = resolve(&at)?.key.clone();
             {
@@ -1508,7 +1760,13 @@ fn perform(
                     at,
                     after,
                     flow,
+                    by,
+                    with,
                 } => {
+                    let with = with
+                        .as_deref()
+                        .map(|w| resolve(w).map(|e| e.key.clone()))
+                        .transpose()?;
                     let preceding = after.as_deref().map(resolve).transpose()?;
                     // A step after a step of a named flow continues that flow unless --in names another.
                     let mut flow = flow;
@@ -1554,6 +1812,8 @@ fn perform(
                             part: part.clone(),
                             flow,
                             ties: vec![],
+                            by,
+                            with,
                         },
                         preceding.map(|e| e.key.clone()),
                         prefix,
@@ -1572,18 +1832,37 @@ fn perform(
             } else {
                 plan.fresh_key(&prefix, &name)
             };
-            let edit = PlanEdit::Write {
-                element: PlanElement {
-                    author: None,
-                    key,
-                    name: name.clone(),
-                    body,
-                    text,
-                    pictures: vec![],
-                },
-                after,
+            let element = PlanElement {
+                author: None,
+                key: key.clone(),
+                name: name.clone(),
+                body,
+                text,
+                pictures: vec![],
             };
-            return write(&mut client, edit);
+            // “Two drawings”: a step of who does what stands where it can be drawn truthfully.
+            let lanes = matches!(&element.body, ElementBody::Step { by: Some(_), .. });
+            if let ElementBody::Step { part, flow, .. } = &element.body
+                && lanes
+            {
+                let before = plan.flow_steps(part, flow.as_deref());
+                let mut steps = before.clone();
+                let at = after
+                    .as_ref()
+                    .and_then(|a| steps.iter().position(|s| s.key == *a))
+                    .map_or(steps.len(), |i| i + 1);
+                steps.insert(at, &element);
+                if let (true, Err(why)) = (plan::lanes_of(&before).is_ok(), plan::lanes_of(&steps))
+                {
+                    return Err(Fail(FAILED, why));
+                }
+            }
+            let edit = PlanEdit::Write { element, after };
+            write(&mut client, edit)?;
+            if lanes {
+                return not_drawn(&root, client.is_some(), &key);
+            }
+            return Ok(());
         }
     }
     Ok(())
@@ -1635,6 +1914,8 @@ mod tests {
                 after: Some("Point".into()),
                 says: Some("The person takes the picture.".into()),
                 flow: None,
+                by: None,
+                with: None,
             }
         );
     }

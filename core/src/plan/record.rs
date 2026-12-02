@@ -89,6 +89,7 @@ fn tool(body: &ElementBody) -> &'static str {
         ElementBody::Proof { .. } => "Proof",
         ElementBody::Assumption { .. } => "Assumption",
         ElementBody::Group { .. } => "Group",
+        ElementBody::Choice { .. } => "Choice",
         ElementBody::Look { .. } => "Look",
         ElementBody::Decision { .. } => "Decision",
         ElementBody::Question { .. } => "Question",

@@ -6,12 +6,12 @@ import { blockSentence } from './written.ts';
 
 const ELEMENT_NOUN: Record<ElementBody['kind'], string> = {
   decision: 'rule', assumption: 'assumption', question: 'question', part: 'part', step: 'step', state: 'state', component: 'component',
-  proof: 'proof', look: 'look', package: 'package', vision: 'vision line', purpose: 'purpose', group: 'group', other: 'document',
+  proof: 'proof', look: 'look', package: 'package', vision: 'vision line', purpose: 'purpose', group: 'group', other: 'document', choice: 'choice',
 };
 const PIN_NOUN: Record<string, string> = { note: 'note', picture: 'picture', drawing: 'drawing', shape: 'shape', line: 'connection', other: 'pin' };
 const TOOL_NOUN: Record<string, string> = {
   Challenge: 'point', Decision: 'rule', Question: 'question', Part: 'part', Flow: 'step', States: 'state', Architecture: 'component',
-  Proof: 'proof', Assumption: 'assumption', Group: 'group', Look: 'look', Package: 'package', Vision: 'vision line', Document: 'document',
+  Proof: 'proof', Assumption: 'assumption', Group: 'group', Choice: 'choice', Look: 'look', Package: 'package', Vision: 'vision line', Document: 'document',
   Registry: 'file', Pen: 'drawing', Note: 'note', Picture: 'picture', Pin: 'pin', Board: 'board', Agreement: 'agreement',
 };
 

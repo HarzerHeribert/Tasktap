@@ -57,7 +57,264 @@ pub(super) const KINDS: &str =
 pub(super) const LEADS: &str =
     "A transition between states and a branch between steps lead to: use --as leads-to.";
 
+/// “Two drawings”: the lane of who takes a step: the person, an agent by its product name, the app, or an outside
+/// service by the name the plan gives it.
+pub(crate) fn lane_of(by: &str) -> DrawnLane {
+    let by = by.trim();
+    let low = by.to_lowercase();
+    if matches!(low.as_str(), "you" | "the person" | "person") {
+        return DrawnLane {
+            name: "You".into(),
+            actor: ActorKind::Person,
+            agent: None,
+        };
+    }
+    if low == "tasktap" {
+        return DrawnLane {
+            name: "Tasktap".into(),
+            actor: ActorKind::App,
+            agent: None,
+        };
+    }
+    match crate::agents::all()
+        .into_iter()
+        .find(|a| a.name().eq_ignore_ascii_case(by) || a.id().eq_ignore_ascii_case(by))
+    {
+        Some(agent) => DrawnLane {
+            name: agent.name().into(),
+            actor: ActorKind::Agent,
+            agent: Some(agent.id().into()),
+        },
+        None => DrawnLane {
+            name: by.into(),
+            actor: ActorKind::Service,
+            agent: None,
+        },
+    }
+}
+
+/// “Two drawings”: who does what in a flow whose steps name who takes them: its lanes in the order each actor first
+/// takes a step, and each step's lane and column; or the one sentence that says what keeps it from being drawn
+/// truthfully. A step takes the column after the step before it, unless it happens together with a step of that
+/// column (`--with`); one lane holds one step per column; a tie between two of its steps is the words of a handover
+/// and goes to a step of the next column.
+pub(crate) fn lanes_of(steps: &[&PlanElement]) -> Result<LanesOf, String> {
+    let mut lanes: Vec<DrawnLane> = vec![];
+    let mut at: Vec<(u32, u32)> = vec![];
+    for (i, e) in steps.iter().enumerate() {
+        let (by, with) = match &e.body {
+            ElementBody::Step { by, with, .. } => (by.as_deref(), with.as_deref()),
+            _ => (None, None),
+        };
+        let Some(by) = by else {
+            return Err(format!(
+                "“{}” names no one who takes it: every step of who does what names who takes it.",
+                e.name
+            ));
+        };
+        let lane = lane_of(by);
+        let l = match lanes.iter().position(|x| x.name == lane.name) {
+            Some(l) => l,
+            None => {
+                lanes.push(lane);
+                lanes.len() - 1
+            }
+        } as u32;
+        let column = match with {
+            None if i == 0 => 0,
+            None => at[i - 1].1 + 1,
+            Some(with) => {
+                let Some(j) = steps[..i].iter().position(|s| s.key == with) else {
+                    return Err(match steps.iter().find(|s| s.key == with) {
+                        Some(s) => format!(
+                            "“{}” happens together with “{}”, which comes after it.",
+                            e.name, s.name
+                        ),
+                        None => format!(
+                            "“{}” happens together with a step that is not in this flow.",
+                            e.name
+                        ),
+                    });
+                };
+                if at[j].1 != at[i - 1].1 {
+                    return Err(format!(
+                        "“{}” happens together with “{}”, but other steps stand between them.",
+                        e.name, steps[j].name
+                    ));
+                }
+                at[j].1
+            }
+        };
+        if let Some(k) = at.iter().position(|&o| o == (l, column)) {
+            return Err(format!(
+                "“{}” and “{}” are both taken by {} at the same time: one lane holds one step at a time.",
+                steps[k].name, e.name, lanes[l as usize].name
+            ));
+        }
+        at.push((l, column));
+    }
+    for (i, e) in steps.iter().enumerate() {
+        for tie in ties_of(&e.body) {
+            let Some(j) = steps.iter().position(|s| s.key == tie.to) else {
+                continue;
+            };
+            if at[j].1 != at[i].1 + 1 {
+                return Err(format!(
+                    "The words “{}” go from “{}” to “{}”, which does not come next: words stand on a handover to a step of the next position.",
+                    tie.says, e.name, steps[j].name
+                ));
+            }
+        }
+    }
+    Ok(LanesOf { lanes, at })
+}
+
+/// “Two drawings”: the lanes of who does what, and each step's lane and column in the steps' order.
+pub(crate) struct LanesOf {
+    pub lanes: Vec<DrawnLane>,
+    pub at: Vec<(u32, u32)>,
+}
+
+/// “Two drawings”: why a choice cannot be drawn yet: fewer than two options weighed, or none taken.
+fn choice_refusal(name: &str, weighed: usize, taken: bool) -> Option<String> {
+    match (weighed, taken) {
+        (0, _) => Some(format!(
+            "“{name}” weighs no option yet: a choice shows at least two options and the one taken."
+        )),
+        (1, _) => Some(format!(
+            "“{name}” weighs one option: a choice shows at least two options and the one taken."
+        )),
+        (_, false) => Some(format!(
+            "“{name}” has taken none of its options yet: the option taken is written with --took."
+        )),
+        _ => None,
+    }
+}
+
 impl Plan {
+    /// “Two drawings”: the steps of one flow of a part in plan order.
+    pub(crate) fn flow_steps<'a>(&'a self, part: &str, flow: Option<&str>) -> Vec<&'a PlanElement> {
+        self.blocks()
+            .map(|b| &b.element)
+            .filter(|s| {
+                matches!(&s.body, ElementBody::Step { part: p, flow: f, .. } if p == part && f.as_deref() == flow)
+            })
+            .collect()
+    }
+
+    /// “Two drawings”: a step that names who takes it stands in a flow whose every step does; one it happens together
+    /// with is a step of the same flow taken by someone else.
+    fn check_lane<'a>(
+        &self,
+        e: &PlanElement,
+        part: &str,
+        flow: Option<&str>,
+        by: Option<&str>,
+        with: Option<&str>,
+        lookup: &impl Fn(&str) -> Option<&'a PlanElement>,
+    ) -> Result<(), Error> {
+        let old = lookup(&e.key).map(|o| &o.body);
+        if old == Some(&e.body) {
+            return Ok(());
+        }
+        if let Some(by) = by {
+            one_line("name of who takes the step", by)?;
+        }
+        let others: Vec<&PlanElement> = self
+            .flow_steps(part, flow)
+            .into_iter()
+            .filter(|s| s.key != e.key)
+            .collect();
+        let named = |s: &&PlanElement| matches!(&s.body, ElementBody::Step { by: Some(_), .. });
+        match by {
+            Some(_) => {
+                let nobody: Vec<String> = others
+                    .iter()
+                    .filter(|s| !named(s))
+                    .map(|s| format!("“{}”", s.name))
+                    .collect();
+                if !nobody.is_empty() {
+                    return Err(invalid(format!(
+                        "This flow has steps that name no one who takes them ({}): put who does what in a flow of its own with --in.",
+                        nobody.join(", ")
+                    )));
+                }
+            }
+            None if others.iter().any(named) => {
+                return Err(invalid(format!(
+                    "This flow shows who does what: name who takes “{}” with --by.",
+                    e.name
+                )));
+            }
+            None => {}
+        }
+        let Some(with) = with else {
+            return Ok(());
+        };
+        let Some(by) = by else {
+            return Err(invalid(
+                "A step happens together with another only in who does what: name who takes it with --by.",
+            ));
+        };
+        let other = others
+            .iter()
+            .find(|s| s.key == with)
+            .ok_or_else(|| invalid(format!("{with} is not a step of this flow.")))?;
+        if let ElementBody::Step {
+            by: Some(other_by), ..
+        } = &other.body
+            && lane_of(other_by).name == lane_of(by).name
+        {
+            return Err(invalid(format!(
+                "“{}” and “{}” are both taken by {}: one lane holds one step at a time.",
+                other.name,
+                e.name,
+                lane_of(by).name
+            )));
+        }
+        Ok(())
+    }
+
+    /// “Two drawings”: a choice's options are one line each, named once, and the option taken became a rule or an
+    /// assumption of the plan; a choice takes one option.
+    fn check_choice<'a>(
+        &self,
+        e: &PlanElement,
+        options: &[ChoiceOption],
+        lookup: &impl Fn(&str) -> Option<&'a PlanElement>,
+    ) -> Result<(), Error> {
+        one_line("question", &e.name)?;
+        let mut names = BTreeSet::new();
+        for option in options {
+            one_line("option", &option.name)?;
+            if !option.says.is_empty() {
+                one_line("words", &option.says)?;
+            }
+            if !names.insert(files::slug(&option.name)) {
+                return Err(invalid(format!(
+                    "“{}” weighs “{}” twice.",
+                    e.name, option.name
+                )));
+            }
+        }
+        let taken: Vec<&str> = options.iter().filter_map(|o| o.became.as_deref()).collect();
+        if taken.len() > 1 {
+            return Err(invalid(format!("“{}” takes one option.", e.name)));
+        }
+        for key in taken {
+            let entry = lookup(key).ok_or_else(|| missing(key))?;
+            if !matches!(
+                entry.body,
+                ElementBody::Decision { .. } | ElementBody::Assumption { .. }
+            ) {
+                return Err(invalid(format!(
+                    "The option taken became a rule or an assumption, and {key} is neither."
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// A key for a new entry that names no entry and no board yet.
     pub(crate) fn fresh_key(&self, prefix: &str, name: &str) -> String {
         let canvases = Canvases::of(&self.docs);
@@ -84,7 +341,11 @@ impl Plan {
     ) -> Result<(), Error> {
         let ties = match &e.body {
             ElementBody::Step {
-                part, flow, ties, ..
+                part,
+                flow,
+                ties,
+                by,
+                with,
             } => {
                 if let Some(flow) = flow {
                     one_line("flow", flow)?;
@@ -95,8 +356,17 @@ impl Plan {
                         )));
                     }
                 }
+                self.check_lane(
+                    e,
+                    part,
+                    flow.as_deref(),
+                    by.as_deref(),
+                    with.as_deref(),
+                    lookup,
+                )?;
                 ties
             }
+            ElementBody::Choice { options, .. } => return self.check_choice(e, options, lookup),
             ElementBody::State { group, ties, .. } | ElementBody::Component { group, ties, .. } => {
                 if let Some(group) = group {
                     one_line("group", group)?;
@@ -175,6 +445,23 @@ impl Plan {
                 None => ties.push(tie),
             },
             _ => return Err(invalid(KINDS)),
+        }
+        // “Two drawings”: in who does what a tie is the words of a handover to a step of the next position.
+        if let ElementBody::Step {
+            part,
+            flow,
+            by: Some(_),
+            ..
+        } = &element.body
+        {
+            let mut steps = self.flow_steps(part, flow.as_deref());
+            let before = lanes_of(&steps).is_ok();
+            if let Some(at) = steps.iter().position(|s| s.key == element.key) {
+                steps[at] = &element;
+            }
+            if let (true, Err(why)) = (before, lanes_of(&steps)) {
+                return Err(invalid(why));
+            }
         }
         self.authored(
             &PlanEdit::Write {
@@ -278,27 +565,33 @@ impl Plan {
                     .filter(|i| i.scope.as_deref() == Some(key))
                     .and_then(|i| i.group.clone())
             };
-            let mut board =
-                |key: String, kind: CanvasKind, name: String, drawing: Option<Drawing>| {
-                    let group = stored(&key).unwrap_or_else(|| {
-                        match kind {
-                            CanvasKind::Flow => "Flow",
-                            CanvasKind::States => "States",
-                            CanvasKind::Architecture => "Architecture",
-                            CanvasKind::Proof => "Proofs",
-                            CanvasKind::Mock => "Mocks",
-                            CanvasKind::Text => "Texts",
-                        }
-                        .into()
-                    });
-                    boards.push(CanvasBoard {
-                        key,
-                        kind,
-                        name,
-                        group,
-                        drawing,
-                    });
-                };
+            let mut board = |key: String,
+                             kind: CanvasKind,
+                             name: String,
+                             drawing: Option<Drawing>,
+                             refused: Option<String>| {
+                let group = stored(&key).unwrap_or_else(|| {
+                    match kind {
+                        CanvasKind::Flow => "Flow",
+                        CanvasKind::States => "States",
+                        CanvasKind::Architecture => "Architecture",
+                        CanvasKind::Proof => "Proofs",
+                        CanvasKind::Mock => "Mocks",
+                        CanvasKind::Text => "Texts",
+                        CanvasKind::Lanes => "Who does what",
+                        CanvasKind::Choice => "Choices",
+                    }
+                    .into()
+                });
+                boards.push(CanvasBoard {
+                    key,
+                    kind,
+                    name,
+                    group,
+                    drawing,
+                    refused,
+                });
+            };
             // Each flow: the unnamed one first, then the named ones in the order of their first step.
             let steps: Vec<&PlanElement> = elements
                 .iter()
@@ -320,6 +613,19 @@ impl Plan {
                     .copied()
                     .filter(|e| matches!(&e.body, ElementBody::Step { flow: f, .. } if f.as_deref() == flow))
                     .collect();
+                let (key, name) = match flow {
+                    None => (drawn_key("flow", key), "Flow".to_owned()),
+                    Some(name) => (flow_key(key, name), name.to_owned()),
+                };
+                // “Two drawings”: a flow whose steps name who takes them is who does what, in lanes.
+                if nodes
+                    .iter()
+                    .any(|e| matches!(&e.body, ElementBody::Step { by: Some(_), .. }))
+                {
+                    let (drawing, refused) = lanes_drawing(&nodes);
+                    board(key, CanvasKind::Lanes, name, Some(drawing), refused);
+                    continue;
+                }
                 let mut edges: Vec<DrawnEdge> = nodes
                     .windows(2)
                     .map(|w| DrawnEdge {
@@ -330,10 +636,6 @@ impl Plan {
                     })
                     .collect();
                 edges.extend(drawn_ties(nodes.iter().copied()));
-                let (key, name) = match flow {
-                    None => (drawn_key("flow", key), "Flow".to_owned()),
-                    Some(name) => (flow_key(key, name), name.to_owned()),
-                };
                 board(
                     key,
                     CanvasKind::Flow,
@@ -341,7 +643,9 @@ impl Plan {
                     Some(Drawing {
                         nodes: nodes.iter().map(|e| node(e, NodeRole::Entry)).collect(),
                         edges,
+                        lanes: vec![],
                     }),
+                    None,
                 );
             }
             let states: Vec<&PlanElement> = elements
@@ -357,7 +661,9 @@ impl Plan {
                     Some(Drawing {
                         nodes: states.iter().map(|e| node(e, NodeRole::Entry)).collect(),
                         edges: drawn_ties(states.iter().copied()),
+                        lanes: vec![],
                     }),
+                    None,
                 );
             }
             let components: Vec<&PlanElement> = elements
@@ -403,7 +709,12 @@ impl Plan {
                     drawn_key("architecture", key),
                     CanvasKind::Architecture,
                     "Architecture".into(),
-                    Some(Drawing { nodes, edges }),
+                    Some(Drawing {
+                        nodes,
+                        edges,
+                        lanes: vec![],
+                    }),
+                    None,
                 );
             }
             for proof in elements
@@ -415,6 +726,21 @@ impl Plan {
                     CanvasKind::Proof,
                     proof.name.clone(),
                     None,
+                    None,
+                );
+            }
+            // “Two drawings”: each choice of the part, in file order.
+            for choice in elements
+                .iter()
+                .filter(|e| matches!(&e.body, ElementBody::Choice { part, .. } if part == key))
+            {
+                let (drawing, refused) = self.choice_drawing(choice);
+                board(
+                    choice.key.clone(),
+                    CanvasKind::Choice,
+                    choice.name.clone(),
+                    Some(drawing),
+                    refused,
                 );
             }
             let mut pictures = BTreeSet::new();
@@ -427,6 +753,7 @@ impl Plan {
                             format!("picture/{}", pic.file),
                             CanvasKind::Mock,
                             pic.sentence.clone(),
+                            None,
                             None,
                         );
                     }
@@ -446,7 +773,7 @@ impl Plan {
                     .as_ref()
                     .map(|p| p.says.clone())
                     .unwrap_or_default();
-                board(item.key.clone(), kind, says, None);
+                board(item.key.clone(), kind, says, None, None);
             }
             let mut groups: Vec<String> = elements
                 .iter()
@@ -529,7 +856,30 @@ impl Plan {
             ElementBody::Assumption { at } => {
                 lines.push(format!("An assumption at {at}: it binds no one."))
             }
+            ElementBody::Choice { options, .. } => {
+                for o in options {
+                    let mut line = format!("Option: {}", o.name);
+                    if !o.says.is_empty() {
+                        line.push_str(&format!(": {}", o.says));
+                    }
+                    if let Some(became) = &o.became {
+                        line.push_str(&format!(" (taken, it became {became})"));
+                    }
+                    lines.push(line);
+                }
+            }
             _ => {}
+        }
+        if let ElementBody::Step { by, with, .. } = &e.body {
+            if let Some(by) = by {
+                lines.push(format!("Taken by {}", lane_of(by).name));
+            }
+            if let Some(with) = with {
+                let other = self
+                    .element(with)
+                    .map_or(with.as_str(), |o| o.name.as_str());
+                lines.push(format!("Together with {other} ({with})"));
+            }
         }
         for tie in ties_of(&e.body) {
             let to = self
@@ -568,12 +918,35 @@ impl Plan {
                     .map_or(key.to_owned(), |n| format!("\"{}\"", n.name))
             };
             for n in &drawing.nodes {
-                let mut line = format!("{} ({}): {}", n.name, n.key, n.says);
+                let mut line = format!("{} ({})", n.name, n.key);
+                if !n.says.is_empty() {
+                    line.push_str(&format!(": {}", n.says));
+                }
                 if n.role == NodeRole::Subject {
                     line.push_str(" (the part)");
                 }
                 if let Some(group) = &n.group {
                     line.push_str(&format!(" [in {group}]"));
+                }
+                if let (Some(lane), Some(column)) = (n.lane, n.column) {
+                    let by = drawing
+                        .lanes
+                        .get(lane as usize)
+                        .map_or("", |l| l.name.as_str());
+                    line.push_str(&format!(" [taken by {by}, position {}]", column + 1));
+                }
+                if n.role == NodeRole::Option {
+                    line.push_str(match &n.taken {
+                        Some(Taken {
+                            kind: TakenKind::Rule,
+                            ..
+                        }) => " [taken: it became this rule]",
+                        Some(Taken {
+                            kind: TakenKind::Assumption,
+                            ..
+                        }) => " [taken: it became this assumption, which binds no one]",
+                        None => " [weighed, not taken]",
+                    });
                 }
                 lines.push(line);
             }
@@ -591,6 +964,9 @@ impl Plan {
                 }
                 lines.push(line);
             }
+        }
+        if let Some(why) = &board.refused {
+            lines.push(format!("Not drawn yet: {why}"));
         }
         for item in self
             .board
@@ -618,6 +994,137 @@ fn node(e: &PlanElement, role: NodeRole) -> DrawnNode {
             }
             _ => None,
         },
+        lane: None,
+        column: None,
+        taken: None,
+    }
+}
+
+/// “Two drawings”: who does what: its steps in their lanes and columns, a line from each step to each step of the next
+/// column, and the words of each handover. Where it cannot be drawn truthfully, the sentence that says what is missing
+/// comes with the steps as they stand.
+fn lanes_drawing(steps: &[&PlanElement]) -> (Drawing, Option<String>) {
+    let mut nodes: Vec<DrawnNode> = steps.iter().map(|e| node(e, NodeRole::Entry)).collect();
+    match lanes_of(steps) {
+        Ok(LanesOf { lanes, at }) => {
+            for (n, (lane, column)) in nodes.iter_mut().zip(&at) {
+                n.lane = Some(*lane);
+                n.column = Some(*column);
+            }
+            let mut edges = vec![];
+            for (i, a) in steps.iter().enumerate() {
+                for (j, b) in steps.iter().enumerate() {
+                    if at[j].1 == at[i].1 + 1 {
+                        edges.push(DrawnEdge {
+                            from: a.key.clone(),
+                            to: b.key.clone(),
+                            kind: EdgeKind::Next,
+                            says: String::new(),
+                        });
+                    }
+                }
+            }
+            edges.extend(drawn_ties(steps.iter().copied()));
+            (
+                Drawing {
+                    nodes,
+                    edges,
+                    lanes,
+                },
+                None,
+            )
+        }
+        Err(why) => (
+            Drawing {
+                nodes,
+                edges: vec![],
+                lanes: vec![],
+            },
+            Some(why),
+        ),
+    }
+}
+
+impl Plan {
+    /// “Two drawings”: how a choice was made: its question, a line to each option weighed in the order written, the
+    /// option taken carrying what it became and keyed as that entry. Fewer than two options or none taken is said in
+    /// a sentence.
+    fn choice_drawing(&self, choice: &PlanElement) -> (Drawing, Option<String>) {
+        let options = match &choice.body {
+            ElementBody::Choice { options, .. } => options.as_slice(),
+            _ => &[],
+        };
+        let mut nodes = vec![node(choice, NodeRole::Entry)];
+        let mut edges = vec![];
+        let mut keys = BTreeSet::new();
+        let mut taken = false;
+        for option in options {
+            let became = option
+                .became
+                .as_deref()
+                .and_then(|k| self.element(k).ok())
+                .and_then(|e| match &e.body {
+                    ElementBody::Decision { ground, .. } => Some((
+                        e,
+                        Taken {
+                            kind: TakenKind::Rule,
+                            ground: ground.clone(),
+                            binds: super::binds(e),
+                        },
+                    )),
+                    ElementBody::Assumption { .. } => Some((
+                        e,
+                        Taken {
+                            kind: TakenKind::Assumption,
+                            ground: None,
+                            binds: false,
+                        },
+                    )),
+                    _ => None,
+                });
+            let key = match &became {
+                Some((e, _)) => e.key.clone(),
+                None => {
+                    let base = format!("{}/{}", choice.key, files::slug(&option.name));
+                    (1..)
+                        .map(|n| {
+                            if n == 1 {
+                                base.clone()
+                            } else {
+                                format!("{base}-{n}")
+                            }
+                        })
+                        .find(|k| !keys.contains(k))
+                        .expect("an unused key")
+                }
+            };
+            keys.insert(key.clone());
+            taken |= became.is_some();
+            edges.push(DrawnEdge {
+                from: choice.key.clone(),
+                to: key.clone(),
+                kind: EdgeKind::Next,
+                says: String::new(),
+            });
+            nodes.push(DrawnNode {
+                key,
+                name: option.name.clone(),
+                says: option.says.clone(),
+                role: NodeRole::Option,
+                group: None,
+                lane: None,
+                column: None,
+                taken: became.map(|(_, t)| t),
+            });
+        }
+        (
+            Drawing {
+                nodes,
+                edges,
+                lanes: vec![],
+            },
+            choice_refusal(&choice.name, options.len(), taken),
+        )
     }
 }
 

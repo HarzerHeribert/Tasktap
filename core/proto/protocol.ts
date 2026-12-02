@@ -38,6 +38,11 @@ export type Access = "anyone" | "device" | "session" | "either" | "ability";
 export type Action = "answer.affirm" | "answer.deny";
 
 /**
+ * “Two drawings”: who takes a step: the person, an agent by its product, the app itself, or an outside service.
+ */
+export type ActorKind = "person" | "agent" | "app" | "service";
+
+/**
  * `look.add`: a folder the person keeps projects in, or an agent's
  * history (`agent`), as a look; read at once unless `on` is false
  * (the person said "Not now"). The reply names the look, an older one
@@ -417,27 +422,34 @@ why: string, };
 export type CanvasBoard = {
 /**
  * `flow/<part>`, `flow/<part>/<flow>`, `states/<part>`, `architecture/<part>`, a proof's key,
- * `picture/<file>`, or a pin's key.
+ * `picture/<file>`, a pin's key, or a choice's key.
  */
 key: string, kind: CanvasKind,
 /**
- * "Flow", a named flow's name, "States", "Architecture", a proof's name, a picture's or a pin's sentence.
+ * "Flow", a named flow's name, "States", "Architecture", a proof's name, a picture's or a pin's sentence, a
+ * choice's question.
  */
 name: string,
 /**
  * The group it stands in: the one its board item names, else its kind's: "Flow", "States",
- * "Architecture", "Proofs", "Mocks" or "Texts".
+ * "Architecture", "Proofs", "Mocks", "Texts", "Who does what" or "Choices".
  */
 group: string,
 /**
- * What the app draws on a flow, states or architecture board.
+ * What the app draws on a flow, states, architecture, lanes or choice board.
  */
-drawing?: Drawing, };
+drawing?: Drawing,
+/**
+ * “Two drawings”: why the drawing cannot be drawn truthfully yet, in one sentence that says what is missing. The
+ * board shows this sentence in place of its drawing.
+ */
+refused?: string, };
 
 /**
- * “Same page”: what a board on a part's canvas holds.
+ * “Same page”: what a board on a part's canvas holds. “Two drawings”: `lanes`, a flow whose steps name who takes
+ * them, drawn as who does what in order; `choice`, how a choice was made.
  */
-export type CanvasKind = "flow" | "states" | "architecture" | "proof" | "mock" | "text";
+export type CanvasKind = "flow" | "states" | "architecture" | "proof" | "mock" | "text" | "lanes" | "choice";
 
 /**
  * `thought.capture`. A project or session given here is the person's own
@@ -707,6 +719,12 @@ error: string | null, };
 
 export type CheckPicture = { project_id: ProjectId, at: string, picture: PlanPicture, };
 
+/**
+ * “Two drawings”: one option a choice weighed: its words, what it would mean (`option --says`), and for the option
+ * taken the key of the rule or assumption it became.
+ */
+export type ChoiceOption = { name: string, says?: string, became?: string, };
+
 export type Close = { s: StreamId, why?: CloseWhy | null, };
 
 /**
@@ -910,7 +928,11 @@ svg: string, };
 /**
  * “Same page”: the nodes and the labelled, directed edges of a board the app draws, in the plan's order.
  */
-export type Drawing = { nodes: Array<DrawnNode>, edges: Array<DrawnEdge>, };
+export type Drawing = { nodes: Array<DrawnNode>, edges: Array<DrawnEdge>,
+/**
+ * “Two drawings”: the lanes of who does what, one per actor, in the order each first takes a step.
+ */
+lanes?: Array<DrawnLane>, };
 
 export type DrawingView = "flow" | "states" | "looks";
 
@@ -920,11 +942,29 @@ export type DrawnEdge = { from: string, to: string, kind: EdgeKind,
  */
 says: string, };
 
+/**
+ * “Two drawings”: one lane of who does what: its name as the plan says it (“You” for the person, an agent's product
+ * name, “Tasktap”, a service's own name) and, for an agent, the agent whose mark it carries.
+ */
+export type DrawnLane = { name: string, actor: ActorKind, agent?: string, };
+
 export type DrawnNode = { key: string, name: string, says: string, role: NodeRole,
 /**
  * The box the node stands in (`--in` on a state or a component).
  */
-group?: string, };
+group?: string,
+/**
+ * “Two drawings”: on a lanes board, the index of the lane in `Drawing.lanes` the step stands in.
+ */
+lane?: number,
+/**
+ * “Two drawings”: on a lanes board, the step's position from the left; steps that happen together share one.
+ */
+column?: number,
+/**
+ * “Two drawings”: on a choice board, what the option taken became. Its node's key is that entry's key.
+ */
+taken?: Taken, };
 
 /**
  * “Same page”: an edge of a drawing: the step that follows in a flow's order, or a tie of its kind, written as a
@@ -966,7 +1006,16 @@ flow?: string,
 /**
  * “Same page”: branches from this step to other steps of its part.
  */
-ties?: Array<ElementTie>, } | { "kind": "state", part: string,
+ties?: Array<ElementTie>,
+/**
+ * “Two drawings”: who takes the step (`step --by`): “You” for the person, an agent's product name, “Tasktap”
+ * or an outside service. A flow whose steps name who takes them is drawn as who does what, in lanes.
+ */
+by?: string,
+/**
+ * “Two drawings”: the key of the step this one happens together with (`step --with`): both share a column.
+ */
+with?: string, } | { "kind": "state", part: string,
 /**
  * “Same page”: the group the state is boxed in on its part's states board (`state --in <group>`).
  */
@@ -982,7 +1031,7 @@ group?: string,
 /**
  * What this component talks to: other components of its part.
  */
-ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null,
+ties?: Array<ElementTie>, } | { "kind": "proof", part: string, run: string, } | { "kind": "assumption", at: string, } | { "kind": "group", part: string, } | { "kind": "choice", part: string, options?: Array<ChoiceOption>, } | { "kind": "look", at: string | null, tokens: string | null, } | { "kind": "decision", at: string | null,
 /**
  * “Same page”: what the rule stands on. An agent's rule needs one; the person's own needs none. A rule
  * an agent wrote without one binds no one until someone grounds it or takes it back.
@@ -1583,9 +1632,9 @@ export type NewProject = { name: string, place: string, folder: string, exists: 
 
 /**
  * “Same page”: a node of a drawing: an entry of the part, the part itself as the subject of its
- * architecture, or another part it is joined to on the project board.
+ * architecture, or another part it is joined to on the project board. “Two drawings”: an option a choice weighed.
  */
-export type NodeRole = "entry" | "subject" | "neighbour";
+export type NodeRole = "entry" | "subject" | "neighbour" | "option";
 
 /**
  * The editable fields of a note; a missing one is left as it is.
@@ -2800,6 +2849,17 @@ export type StreamId = number;
 export type Subscribe = { collections: Array<Collection>, };
 
 export type TakeBackWrite = { project_id?: ProjectId | null, record: string, };
+
+/**
+ * “Two drawings”: the rule or assumption an option taken became, and what it stands on: a rule's ground, and whether
+ * it binds (a ground, or the person wrote it); an assumption binds no one.
+ */
+export type Taken = { kind: TakenKind, ground?: RuleGround, binds: boolean, };
+
+/**
+ * “Two drawings”: what the option taken in a choice became.
+ */
+export type TakenKind = "rule" | "assumption";
 
 export type Terminal = {
 /**

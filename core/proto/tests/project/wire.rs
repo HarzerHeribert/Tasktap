@@ -118,6 +118,8 @@ pub fn calls(seen: &mut Vec<Name>) {
             part: part.into(),
             flow: None,
             ties: vec![],
+            by: None,
+            with: None,
         },
         pictures: vec![picture.clone()],
     };
@@ -202,6 +204,8 @@ pub fn calls(seen: &mut Vec<Name>) {
                 part: part.into(),
                 flow: None,
                 ties: vec![],
+                by: None,
+                with: None,
             },
         ),
         PlanItem {

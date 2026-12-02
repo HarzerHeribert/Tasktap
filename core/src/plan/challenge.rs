@@ -179,6 +179,7 @@ pub(crate) fn parent(body: &ElementBody) -> Option<&str> {
         | ElementBody::Component { part, .. }
         | ElementBody::Proof { part, .. }
         | ElementBody::Group { part }
+        | ElementBody::Choice { part, .. }
         | ElementBody::Package { part, .. } => Some(part),
         ElementBody::Question { at, .. } | ElementBody::Assumption { at } => Some(at),
         ElementBody::Look { at, .. } | ElementBody::Decision { at, .. } => at.as_deref(),

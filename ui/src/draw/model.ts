@@ -1,7 +1,7 @@
 // Types of the diagram layout: the model an agent's diagram is read into, the intermediate
 // layouts the engine builds and compares, and the finished layout the app draws.
 
-export type Kind = 'states' | 'architecture' | 'flow';
+export type Kind = 'states' | 'architecture' | 'flow' | 'lanes' | 'choice';
 export type Font = { size: number; weight: number; lh: number };
 export type Measure = ((text: string, f: Font) => number) & {
   metrics: (f: Font) => { asc: number; desc: number };
@@ -9,10 +9,17 @@ export type Measure = ((text: string, f: Font) => number) & {
 
 export type ModelNode = { id: string; idx: number; name: string; subject?: boolean; group?: string; pin?: { x: number; y: number };
   /** A flow step's sentence, shown as its card's second line when it fits whole. */
-  note?: string };
+  note?: string;
+  /** “Two drawings”: who does what: the index of the step's lane and its position from the left. */
+  lane?: number; column?: number;
+  /** “Two drawings”: how a choice was made: an option's words under it (what it would mean), the option taken and
+   *  what it became, the ground under it, and the question. */
+  caption?: string; taken?: 'rule' | 'assumption'; ground?: string; question?: boolean };
+/** “Two drawings”: one lane of who does what. */
+export type ModelLane = { name: string; actor: 'person' | 'agent' | 'app' | 'service'; agent?: string };
 export type ModelEdge = { id: string; idx: number; from: string; to: string; words: string; dashed: boolean };
 export type ModelGroup = { id: string; idx: number; name: string };
-export type Model = { kind: Kind; title: string; nodes: ModelNode[]; edges: ModelEdge[]; groups: ModelGroup[] };
+export type Model = { kind: Kind; title: string; nodes: ModelNode[]; edges: ModelEdge[]; groups: ModelGroup[]; lanes?: ModelLane[] };
 
 export type Pt = { x: number; y: number };
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -28,7 +35,7 @@ export type Seg =
 
 export type Dir = 'LR' | 'TB';
 export type Style = 'curved' | 'orthogonal';
-export type Family = 'layered' | 'ring' | 'compound' | 'rows';
+export type Family = 'layered' | 'ring' | 'compound' | 'rows' | 'lanes' | 'choice';
 export type Uniform = 'rank' | 'all';
 
 /** One way to lay a diagram out. */
@@ -138,8 +145,18 @@ export type LaidNode = {
   /** A flow step's card (flow.ts): words from the left inset, the name in the step role, a second line. */
   start?: boolean;
   note?: string;
+  /** “Two drawings”: a step's lane and column; an option's words and ground under it, left-aligned; the option taken
+   *  and what it became; the question of a choice. */
+  lane?: number;
+  column?: number;
+  caption?: LaidLabel;
+  ground?: LaidLabel;
+  taken?: 'rule' | 'assumption';
+  question?: boolean;
 };
 export type LaidLabel = { x: number; y: number; w: number; h: number; lines: string[] };
+/** “Two drawings”: a lane of who does what: its band from `top`, `h` high, and its name's box (with the mark). */
+export type LaidLane = { name: string; actor: ModelLane['actor']; agent?: string; top: number; h: number; label: LaidLabel; mark: number };
 export type LaidEdge = {
   id: string;
   from: string;
@@ -162,6 +179,10 @@ export type Laid = {
   /** How far the drawing moved to start at its margin. */
   offset: Pt;
   meta: Meta;
+  /** “Two drawings”: the lanes of who does what, with the hairlines between them across the whole width. */
+  lanes?: LaidLane[];
+  /** “Two drawings”: below 1, the scale the drawing is shown at to stay within its widest width. */
+  fit?: number;
 };
 
 export type Quality = {

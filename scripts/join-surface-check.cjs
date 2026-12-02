@@ -149,8 +149,8 @@ async function joined(browser,url) {
     await row.getByText('Read the tide clock.',{exact:true}).waitFor();
     const other=(await read()).items.find(i=>i.element.key===part).element;
     await core.rpc('plan.write',{project_id:id,if_rev:(await read()).rev,edit:{kind:'write',element:{...other,text:'Read the tide gauge.'}}});
-    await p.locator('[data-vision="purpose"] button[title="Restore Purpose"]').waitFor();
-    await btn(row,'Go back').click();
+    await btn(row,'Undo your change to Purpose').waitFor();
+    await btn(row,'Undo your change to Purpose').click();
     await row.getByText(before.element.text,{exact:true}).waitFor();
     assert.deepEqual((await read()).items.find(i=>i.element.key==='purpose'),before);
     await p.close();

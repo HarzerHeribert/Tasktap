@@ -62,10 +62,12 @@ i{font-style:normal}
 :root:is([data-effects=still],[data-effects=off]) :is(.brand-m>img,.ring-o .turn,.amark){animation:none}
 
 /* ——— Materials (tokens.css; NOTES §5). Every control is one of these ———
-   Metal: the key and the caps that show a key. Two sizes of key: 24 px and 34 px. Its face is flat;
-   under the pointer it brightens; pressed, it travels a pixel and its shadow goes; with nothing to do it is quiet;
-   while its work is on its way it shows that it works: the state mark, turning. */
-.key{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
+   Metal: the key and the caps that show a key. Two sizes of key: 24 px and 34 px. The one main key of a surface wears
+   the whole depth (tokens.css, Depth by rank): its ring, a bright top edge, a faint shade along its lower edge, a sheen
+   of a few percent, a tight contact shadow, one soft shadow and a halo in its own colour. Under the pointer its face
+   brightens; pressed, the highlight goes, a shade falls along its top and it shrinks a little; with nothing to do it
+   is quiet; while its work is on its way it shows that it works: the state mark, turning. No filter anywhere. */
+.key{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sheen-main);color:var(--ink);box-shadow:var(--depth-main)}
 kbd.keycap{background:var(--raised);color:var(--fg2);box-shadow:none;display:inline-grid;grid-auto-flow:column;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);border-radius:var(--r1)}
 kbd .i{width:12px;height:12px}
 .key{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1);flex:none;height:var(--ctl-h);padding:0 var(--sp3) 0 var(--sp2);border-radius:var(--r1);font:var(--f-title);white-space:nowrap}
@@ -74,9 +76,10 @@ kbd .i{width:12px;height:12px}
 /* What sends: Return, with Command before it where the person set Return to start a new line. */
 .key .key-ret{display:inline-flex;align-items:center;gap:var(--sp1)}
 .key kbd{color:rgb(13 13 14/.7)}
-.key:hover{filter:brightness(1.07)}
-.key:active{transform:translateY(1px);box-shadow:var(--key-down);filter:brightness(.93)}
-.key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none;filter:none}
+.key:hover{background:var(--lit) 0 100%/100% 1px no-repeat,var(--sheen-main-hover)}
+.key:active{background:var(--sheen-main-down);box-shadow:var(--depth-main-down);transform:scale(var(--press-scale))}
+.key:disabled{opacity:1;background:var(--fill);color:var(--fg3);box-shadow:none;transform:none}
+@media (prefers-reduced-motion:no-preference){.key{transition:transform var(--t-switch) var(--ease)}}
 .key[aria-busy]{pointer-events:none}
 .lg:is(.key,.btn){height:var(--ctl-l);gap:var(--sp2);padding:0 var(--sp4) 0 var(--sp3);border-radius:var(--r-in);font:var(--f-title)}
 /* Quiet: every other control. Text, with a fill only under the pointer, deeper while pressed. An answer is a cap and

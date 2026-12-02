@@ -8,7 +8,7 @@ import { call, redraw } from '../page.ts';
 import { nextFrame } from '../frame.ts';
 import { spell } from '../keys.ts';
 import { Failed } from '../signs/index.tsx';
-import { AuthorMark, TAKE_BACK_KEY, authorName, isTakeBackKey } from './authored.tsx';
+import { AuthorMark, TAKE_BACK_KEY, authorName, isTakeBackKey, knownWriter } from './authored.tsx';
 import { selectBoard } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import { planFor, takeBack, writePlan } from './plan-reader.ts';
@@ -224,7 +224,7 @@ export function RulesView({ project, name, page, back }: { project: string; name
       }
       case 'code': return <><span class="ground-who">Proven</span><code class="ground-code">{g.ref}</code></>;
       case 'text': return <><span class="ground-who">Proven</span><span class="ground-text">{g.words}</span></>;
-      default: return row.assumed ? <span class="ground-who">{authorName(row.element.author)}</span>
+      default: return row.assumed ? knownWriter(row.element.author) && <span class="ground-who">{authorName(row.element.author)}</span>
         : <span class="ground-who">{page.items.find(i => i.element.key === row.part)?.element.name ?? 'Whole project'}</span>;
     }
   };

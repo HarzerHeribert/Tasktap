@@ -9,6 +9,7 @@ const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { serve, open, scene } = require('./motion-pages.cjs');
 const { putsFrom } = require('./instrument-fixtures.cjs');
+const { rank, scaleOf } = require('./depth.cjs');
 
 const out = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const name = engine.name();
@@ -143,6 +144,18 @@ async function check(browser, url) {
   // “Keys that say their outcome”: the key names what opens and where.
   assert.equal(a.key, 'Open the plan beside' + chord);
   assert.equal(await strip(page, A.terminal).locator('button.put-key').getAttribute('title'), 'Opens Rehearsal timer in the plan beside this terminal');
+  // Depth by rank: the strip's key is an ordinary key, its ring, top highlight and contact shadow; pressed it turns over.
+  const putKey = strip(page, A.terminal).locator('button.put-key');
+  assert.equal(rank(await putKey.evaluate((k) => getComputedStyle(k).boxShadow)), 'key', 'the strip\'s key is an ordinary key');
+  const kb = await putKey.boundingBox();
+  await page.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(220);
+  const pressed = await putKey.evaluate((k) => { const s = getComputedStyle(k); return { shadow: s.boxShadow, transform: s.transform }; });
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  assert.equal(rank(pressed.shadow), 'pressed', 'the strip\'s key pressed ' + pressed.shadow);
+  assert.ok(Math.abs(scaleOf(pressed.transform) - 0.97) < 0.005, 'the strip\'s key pressed is scaled ' + pressed.transform);
   const b = await whole(page, B.terminal, 'Codex at full width');
   assert.equal(b.text, 'Codex put 3 things in Cue sheet export and 1 other part');
   assert.equal(await strip(page, s.zsh).count(), 0, 'a shell has no strip');

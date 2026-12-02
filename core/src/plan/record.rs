@@ -428,11 +428,20 @@ pub(super) fn latest(root: &Path) -> Result<BTreeMap<String, Option<Latest>>, Er
         // writer put there. Any other place, a title or a board moved inside a part, is.
         let card =
             |key: &str| key == "purpose" || key.starts_with("part/") || key.starts_with("other/");
+        // A picture shown in a group writes the entry it is shown on (its list of pictures) and places the picture's
+        // own board: the picture is the one thing that write put there, and the entry under it is not a second one.
+        let pictured = row.tool == "Picture"
+            && row
+                .blocks
+                .iter()
+                .flatten()
+                .any(|b| b.at.starts_with("picture/"));
         let mut content = std::collections::BTreeSet::new();
         // An entry this write added: its block in a plan file or a pin file had nothing before it.
         let mut added = std::collections::BTreeSet::new();
         for b in row.blocks.iter().flatten() {
-            if b.file != "board/places.jsonl" || !card(&b.at) {
+            if (b.file != "board/places.jsonl" || !card(&b.at)) && !(pictured && b.at == row.place)
+            {
                 content.insert(b.at.as_str());
             }
             if b.file != "board/places.jsonl" && b.previous.is_none() {

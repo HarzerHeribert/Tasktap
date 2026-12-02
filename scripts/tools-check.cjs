@@ -122,7 +122,8 @@ async function shapesRoundTrip(visit, read, cli, folder) {
   for (let i = 0; i < 30 && !(await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
   assert.ok((await pins()).some((p) => p.key === boxPin.key), 'Undo brings the shape back');
   await page.locator('.board-offer').waitFor();
-  assert.match(await page.locator('.board-offer').textContent(), /^Redo/, 'Redo stands at the lower left after an undo');
+  // “Keys that say their outcome”: the redo of a deletion names the shape and what the press does to it.
+  assert.match(await page.locator('.board-offer').textContent(), /^Remove the shape again/, 'Redo stands at the lower left after an undo, named by its outcome');
   await page.keyboard.press('Meta+Shift+z');
   for (let i = 0; i < 30 && (await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
   assert.ok(!(await pins()).some((p) => p.key === boxPin.key), 'Redo deletes the shape again');

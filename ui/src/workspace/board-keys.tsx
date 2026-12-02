@@ -77,14 +77,24 @@ export function ZoomControl({ port, camera, zoomTo, fit }: {
  *  ⌘Z on the board takes the offer while it stands; the board's own history answers ⌘Z at any time.
  *  “Keys that say their outcome”: the way back after a removal or an undo states what happened (`said`) beside its
  *  key, and ⌘Z takes it wherever the keyboard is but in a field or a terminal (`undo`). */
-type Offer = { id: number; label: string; keys?: string; run: () => unknown; until: number; said?: string; undo?: boolean };
+/** What a key shows while the pointer or the keyboard is on it (outcome.tsx `foretell`). */
+export type Preview = { onPointerEnter: (e: Event) => void; onPointerLeave: (e: Event) => void; onFocus: (e: Event) => void; onBlur: (e: Event) => void };
+/** `plan`: the person's own Go back on a plan entry, which ⌘Z on the board takes before the board's own history. */
+type Offer = { id: number; label: string; keys?: string; run: () => unknown; until: number; said?: string; undo?: boolean; preview?: Preview; plan?: boolean };
 const offers = new Map<string, Offer>();
 let serial = 0;
-export function offer(project: string, label: string, run: () => unknown, keys?: string, more: { said?: string; undo?: boolean } = {}) {
+export function offer(project: string, label: string, run: () => unknown, keys?: string, more: { said?: string; undo?: boolean; preview?: Preview; plan?: boolean } = {}) {
   const until = performance.now() + duration('--t-offer');
-  offers.set(project, { id: ++serial, label, keys, run, until, ...more });
+  const id = ++serial;
+  offers.set(project, { id, label, keys, run, until, ...more });
   setTimeout(redraw, duration('--t-offer') + 20);
   redraw();
+  return id;
+}
+/** The offer still stands: it is the project's latest and its time has not run out. */
+export function offerStands(project: string, id: number) {
+  const o = offers.get(project);
+  return !!o && o.id === id && o.until > performance.now();
 }
 export function standingOffer(project: string) {
   const o = offers.get(project);
@@ -126,7 +136,8 @@ export function OfferKey({ project }: { project: string }) {
     <button type="button" class={o.said ? 'btn way-back-key' : 'btn board-offer'} key={o.id}
       aria-keyshortcuts={o.undo ? 'Meta+Z' : undefined}
       onPointerDown={(e) => e.stopPropagation()}
-      onPointerEnter={keep} onPointerLeave={release} onFocus={keep} onBlur={release}
+      onPointerEnter={(e) => { keep(); o.preview?.onPointerEnter(e); }} onPointerLeave={(e) => { release(); o.preview?.onPointerLeave(e); }}
+      onFocus={(e) => { keep(); o.preview?.onFocus(e); }} onBlur={(e) => { release(); o.preview?.onBlur(e); }}
       onClick={take}>
       <span>{o.label}</span>{o.keys && <kbd>{o.keys}</kbd>}
     </button>

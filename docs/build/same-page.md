@@ -331,3 +331,94 @@ Kept as they were, because each already names its thing and its result: Send to 
 - The Rules view's key on an agent's rule appears once the newest write of that rule is read, a moment after the row is selected.
 - The board's own Undo and Redo after a board edit, and Go back after the person's own edit and on a Vision line, keep their names: they were not part of this round.
 - Native checks were not run.
+
+## Depth by rank
+
+Branch `build/sp-style-b` (from `build/same-page` at 7c9487f3), package B of the style wave (`tapped-work/briefs/sp-style.md`, sections B and D; package A draws the boards' insides and the arrivals). The owner on a key: “top highlight bottom shadow via a small inset, tiniest outward gradient over the whole button, a soft shadow under the button, layered shadows ... and a radial shadow around the button in the button colors, but this one is minuscule as well”; and on the study he admired: “only thing i dont like is their extreme inset”.
+
+### The tokens
+
+One block in `ui/src/tokens.css`, beside the materials. Every stroke is a shadow, so it stays crisp and never moves a layout; nothing is an inset well.
+
+| Token | Value | Role |
+|---|---|---|
+| `--ring-key` / `--ring-key-hover` | `0 0 0 .5px` white 10 % / 16 % | the hairline round an ordinary key |
+| `--ring-main` | `0 0 0 .5px` black 50 % | the main key's edge against its light face |
+| `--ring-surface` | `0 0 0 .5px` white 10 % | the hairline round a panel, the opened entry, a floating ground |
+| `--ring-plane` | `0 0 0 1px` white 8 % | the ring of a card inside a board's plane (one pixel, because the plane scales it) |
+| `--top-light-key` / `-main` / `-surface` | `inset 0 .5px 0` white 8 % / `inset 0 1px 0` white 95 % / `inset 0 .5px 0` white 5 % | the top highlight |
+| `--bottom-shade-main` | `inset 0 -1px 0` ink 12 % | the main key's faint lower shade |
+| `--contact-key` / `-main` | `0 1px 1px` black 55 % / 60 % | the tight contact shadow |
+| `--soft-main` | `0 4px 10px -3px` black 60 % | the soft shadow under the main key |
+| `--soft-surface` | `0 12px 28px -10px` black 65 % | the one soft shadow of a panel |
+| `--shadow-plane` | `0 2px 4px -1px` black 55 % | the one tight shadow of a card in the plane |
+| `--halo-main` | `0 0 10px -1px` rgb(223 228 236) 14 % | the minuscule halo in the main key's own colour |
+| `--sheen-main` (`-hover`, `-down`) | `#f2f4f6 → #e9ebef 45 % → #dcdfe4` | the vertical gradient of a few percent over the main key's face |
+| `--press-shade` / `-main` | `inset 0 1px 2px` black 30 % / ink 22 % | pressed: the shade along the top |
+| `--press-scale` | `.97` | pressed: the key shrinks |
+| `--depth-main`, `--depth-main-down` | ring, top light, bottom shade, contact, soft, halo; pressed ring and press shade | the one main key of a surface |
+| `--depth-key`, `-hover`, `-down` | ring, top light, contact; pressed ring and press shade | an ordinary key |
+| `--depth-surface` | ring, top light, soft | panels, floating grounds, the opened entry |
+| `--depth-plane` | ring, one tight shadow | a card inside a board's plane; only the ring at the far level |
+
+`--floating-edge` and `--floating-shadow` now resolve to the surface's ring, top light and one soft shadow, so the tool tray, the drawing bar, the connection keys and every other floating ground are one surface rank instead of two layered blurs.
+
+### What changed, by rank
+
+| Rank | Where | Before | After |
+|---|---|---|---|
+| Main key | `.key` everywhere (the task field's send key, a sheet's or an editor's one action) | flat metal, `filter: brightness` under the pointer and pressed, a pixel's travel | the whole recipe; under the pointer a brighter sheen, pressed the recipe turned over and scaled to 0.97 (a 100 ms transform); no filter |
+| Ordinary key | the keys at a selected entry on the board; the row keys of the List, a part, the Rules and the Record; the List's Show on board; Earlier entries; a Record line's floating key; the way back; the opened entry's keys and Show as badge; a group's Play the flow; the strip's Open the plan beside | a 5 % tint, no edge (the Record line's key wore two layered blurs) | the same tint with ring, top highlight and contact shadow; under the pointer a brighter tint and ring; pressed turned over and 0.97 |
+| Row, quiet key, chip | view switches and filters, `esc Board`, rows of Rules, Record, List and docks, the badges, the chips in the task field | flat, a wash under the pointer (the task field's chip had none) | unchanged, and the chip has its wash |
+| Surface | the floating keys' ground, the zoom bar and the way back on the board (a border and two layered blurs), the opened entry on a canvas (a border), the opened face of an entry on the board | border plus layered shadows | ring, top light and one soft shadow; no border |
+| Card in a plane | every card on the project board, a part's card included (a 1 px border, no shadow) | border | `--depth-plane`; a selected card a violet ring outside and inside; at the far level the ring alone |
+| Field | the task field under the plan | the house's light field | unchanged: a typing field keeps its light tint and hairline (house rule), it is no surface |
+
+### Motion that answers the person, and edges
+
+- **Folds.** When a run in the Record or a part or the open points in the List opens, its lines arrive one after another, `--t-line` (50 ms) apart, 220 ms each, by opacity and a 4 px move. The fold does not grow by its grid row: that animates layout, and the house moves transform and opacity only (`scripts/motion-check.cjs` refuses a keyframe on `grid-template-rows`); its height comes at once. Each motion runs once for the press, with `animation-fill-mode: backwards`, so nothing stays in effect afterwards.
+- **An opened entry's parts arrive in order.** The opened entry on a canvas and the opened face of an entry on the board bring their head, sentence, detail, ground and keys `--t-part` (80 ms) apart, 220 ms each.
+- **Tree lines.** The lines of an opened run hang under its head, and a text file docked under a board on a part's canvas hangs under the board, on a 1 px line in `--line2` that turns into each row with a rounded elbow of `--r-tree` (6 px).
+- **Soft edges.** The existing `data-more` mask (`ui/src/scroll.ts`) now also ends the task field's scrolling area, the menus of the task field (agent, places, weight), the surface menus and a refusal's details in a soft edge; an entry's detail had it already.
+- Under reduced motion or still effects none of this moves (the house's global rule); the fold is open at once.
+
+### Leftovers
+
+- **Keys that say their outcome, the older ones.** The board's own Undo and Redo after a board edit name the thing and the result (`boardStepWords` in `change-words.ts`): “Move Core back” and “Move Core again”, “Remove the note” and “Add the note again”, “Put back the connection” and “Remove the connection again”, “Undo your change to the drawing”, several things counted (“Move 3 notes back”). While the pointer or the keyboard is on the key, a moved or changed card shows where it returns (the dashed outline) and an added entry shows as about to go. The person's own way back on a plan entry says “Undo your change to the rule”, “Remove the new step” or “Put back the note”, with the earlier sentence stacked unseen under the sentence while it stands and shown in place on hover; on a Vision line “Undo your change to For whom” (or “Remove your Left out line”), the earlier words in place on hover. ⌘Z on the board still takes the person's way back first (`plan` on the offer, no longer its label).
+- **The strip's count.** A picture shown in a group writes the part it is shown on (its list of pictures) and places the picture's own board; the part counted as a second thing. A Picture write that placed a picture board no longer counts the entry it is shown on (`latest` in `core/src/plan/record.rs`). Against a real service Claude Code's strip now says “put 9 things” (four pictures, four steps, a tie) where it said ten, and its three small pictures are the newest step's flow and two mocks.
+- **A writer the plan does not know** (an entry from before writers were recorded, or an outside writer that gave no name) has no mark and no name: the mark column stays empty in the Rules, the Record and on the board, the Rules' Writer column of an assumption is empty, and the opened entry names no writer. No dot, no “Unknown agent”. The person's own Record lines carry no mark either, as their rows do everywhere else.
+- **Diagram words between 86 % and 100 %** are drawn and measured in the plane's units by the drawing module (`ROLES` in `ui/src/draw/diagram.tsx`, package A's), so holding them at 12 px on the screen in that band is a change there (14 px words in the drawing, or a near level that begins at 100 %); not touched here.
+- The legibility repair holds: text roles, sizes, levels, picture sizes and badges are untouched; the only change to its checks is the badge's spoken name, which says “rules” since the keys round (`part-canvas-check` had expected “decisions” and failed on the joined code before this round).
+
+### Proven by
+
+- `scripts/depth-check.cjs` (new, workspace lane, both engines), read from computed styles through `scripts/depth.cjs`, which reads a `box-shadow` as its layers and names the rank they make: on the project board a part's card is `plane` (a ring and one tight shadow) and nothing inside the plane wears a filter or more than one shadow, and at the far level none; the task field is the light `field`; its send key is `main` at rest and under the pointer (with a halo of at most 20 % and its sheen), `pressed` and scaled 0.97 while pressed, never a filter; the view switch is flat with a wash; the floating keys' ground is a `surface` and its key an ordinary `key`, pressed `pressed` at 0.97; the task field's chip is flat; a nudged card's Undo says “Move Rehearsal timer back”, its preview marks the card as returning, the press asks the board's history to undo, and Redo says “Move Rehearsal timer again”; a long detail says it has more below and ends in a mask; a Vision line edited by the person offers “Undo your change to For whom” whose earlier words stand in place on hover; the Rules show no mark and no “Unknown agent” for a rule and an assumption that name no writer, a rule's row is flat and its key ordinary; an opened run's lines arrive one after another with increasing delays, hang on a tree line whose elbow is rounded 6 px, and are still 900 ms later; under reduced motion the run opens with nothing running; a part opened in the List brings its entries in turn and then rests; on a part's canvas the text file under the flow hangs on a rounded tree line, the opened entry is a `surface` whose parts arrive 0, 80, 160 and 240 ms apart and rest, names no writer when it has none, and its keys are ordinary; a badge is flat.
+- `beside-check`: the strip's “Open the plan beside” is an ordinary key, pressed `pressed` at 0.97.
+- `rules-check`: Earlier entries is an ordinary key (it asserted a flat key before).
+- `same-page-check` (real service): Claude Code's strip says exactly “put 9 things, set 1 rule and made 1 assumption in Menu bar icon”, and its small pictures are a flow and two mocks.
+- `core/tests/plan_runs.rs`, “a picture shown on a part counts once in the strip”: one picture shown in a group is one thing whose key is the picture's; with a second picture and a step, three, and the part never one of them. It fails on the code before the change (two things, the part's key first).
+- `ui/src/workspace/change-words.test.ts`: the words of the board's Undo and Redo for a move, a move of several, an addition, a removal, a change and a mixed edit, and of the person's way back for a change, an addition and a removal.
+- `part-canvas-check`: a badge's spoken name says “rules” (it expected “decisions” and failed on the joined code before this round).
+- `workflows-test.rb`: the depth check runs in the workspace lane in both engines.
+- Checks of earlier rounds rewritten to this design: `status-window-check` (a writer nobody knows has no mark and no name, where it asserted the dot), `tools-check` (the redo of a deleted shape says “Remove the shape again”), `project-surface-check` and `join-surface-check` (the purpose's way back says “Undo your change to Purpose”; the line read after it is the one shown, since the earlier words wait unseen under it), `rules-check` (the pointer comes onto the rule's undo key from elsewhere: the key comes in beside “Add to my message”, where the pointer may already rest, and a pointer that never enters shows no preview; the first full run failed there once in Chromium).
+
+### Photographs
+
+`output/same-page/style/b/before/` (the code at 7c9487f3, served from a saved build) and `output/same-page/style/b/after/`, his plan (`tapped-review`, copied to a throwaway folder and served by this branch's service), Chromium and WebKit at 1440 by 900, device scale 2 (`scripts/depth-shots.cjs`): `top` the project board, `top-selected` a part's card selected with its floating keys and its chip, `top-list` the List with a part opened, `top-rules` and `top-rules-selected`, `top-record` with a run opened, the canvases `core`, `board`, `challenges`, `workspace-window`, `site` and each with an entry opened from a badge (`-entry`), and `task-field` with words in it. Every rank of key and surface at rest, under the pointer and pressed, at device scale 4, in `keys/` (`1-main-send`, `2-ordinary-floating`, `2-ordinary-rule-key`, `2-ordinary-entry-key`, `3-quiet-chip`, `3-quiet-view-switch`, `3-quiet-rule-row`, `3-quiet-badge`, `4-panel-card`, `4-panel-opened-entry`; a surface is not pressed, since a press on a card drags it) and side by side in `keys-chromium.png` and `keys-webkit.png`. The strip under a terminal and the paired task field, from `beside-check`'s photographs, in `before/beside/` and `after/beside/`.
+
+Looked at against the study's button and agent-handoff photographs: the main key now reads as the study's white primary key (a crisp edge, a faint sheen, a tight shadow), the ordinary keys as its secondary keys (a half-pixel ring over a tint), and the panels as its cards (a hairline and one soft shadow), without its deep insets.
+
+### Verification
+
+On the branch's last code (after the checks above were rewritten): `cd ui && npm run check` (107 tests) and `npm run build` exit 0; `node --check` on every `scripts/*.cjs` exit 0; `ruby scripts/workflows-test.rb` exit 0; in `core/` `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --no-fail-fast` exit 0 (2 min; the service last changed in 9010c34a); `scripts/ci-pages.sh` `workspace-pages` (8 min), `layout` (9 min), `integration false` (8 min), `integration true` (10 min) and `behavior` (1 min), one after another, each with a fresh short `RUNNER_TEMP` and `CI=true`: exit 0. Before that, a first full pass failed where checks of earlier rounds still described the old design (`workflows-test.rb`: the lane's inventory lacked the new check; `value-check`: the new radius and delays were literals; `motion-check`: the fold animated `grid-template-rows` and the main key's `box-shadow`; `status-window-check`, `tools-check`, `project-surface-check`: the unknown writer's dot and the old names) and once in `rules-check` in Chromium on the pointer race named above; each was repaired as recorded here, and the full pass above ran on the repaired code. `connection-check` rewrites the committed pictures under `output/rebuild/`; they were left as committed.
+
+### Limits
+
+- **A fold does not grow by its grid row.** The study's fold animates `grid-template-rows`; the house moves transform and opacity only, and `scripts/motion-check.cjs` refuses a keyframe on any other property. The fold's lines arrive in turn, and its height comes at once. Growing by rows needs the owner's word to let a fold animate its row (one named exception in `motion-check.cjs` for a keyframe on `grid-template-rows`, under the same reduced-motion rule); nothing else stands in its way.
+- **The strip's count after a change and a picture.** When a session changed a part's own sentence and then showed a picture on it in a group, before the person saw either, the strip counts the picture and not the earlier change: the picture's write is the part's newest, and the record keeps one newest write per entry.
+- **Keys outside the Project views.** The global quiet `.btn` (Settings, sheets, the welcome) keeps its inner hairline; only the Project views, the strip and the task field were in this round. The main key `.key` has the whole recipe everywhere.
+- **The task field stays a light field.** The house's typing field (a white tint and a hairline inside its edge) is not a surface, so it wears no outer shadow.
+- **Small pictures drawn inside the plane** keep the `url(#prism-glow)` filter inside their own svg (`ui/src/drawings/hand.ts`); the check holds boxes in the plane to no filter, since WebKit composites a filtered box, not a filter inside an svg's drawing. Those pictures are package A's.
+- **Diagram words between 86 % and 100 %** stay as the drawing module sets them (above).
+- In one photographing run WebKit at device scale 4 returned two key crops blank (a card under the pointer, the opened entry); the same states in the next run, and in the page checks, are whole. The committed photographs are from a run without blanks.
+- Native checks were not run.

@@ -720,6 +720,93 @@ fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
     );
 }
 
+/// “Same page”: a picture an agent shows on a part in a group is one thing in the strip, though the write also lists
+/// the picture on the part; a picture shown without a group is that one thing too, and a step beside them another.
+#[test]
+fn a_picture_shown_on_a_part_counts_once_in_the_strip() {
+    let mut s = Scene::new("tt-shown");
+    let app = s.data.0.join("app");
+    let folder = app.join(".tasktap/project");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("parts.md"),
+        "# Parts\n\n## Clock\nKey: part/clock\n\nShow the hours.\n",
+    )
+    .unwrap();
+    let svg =
+        |w: u32| format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"40\"/>");
+    fs::write(app.join("face.svg"), svg(40)).unwrap();
+    fs::write(app.join("hands.svg"), svg(60)).unwrap();
+    let (_, session, _agent) = s.launch("Draw the clock");
+    let token = s
+        .log()
+        .launched
+        .into_iter()
+        .find(|l| l.session == session)
+        .unwrap()
+        .token;
+    let socket = s.data.0.join("core.sock");
+    let run = |args: &[&str]| {
+        let out = Command::new(EXE)
+            .current_dir(&app)
+            .env("TASKTAP_SOCKET", &socket)
+            .env(
+                "TASKTAP_TOKEN",
+                serde_json::to_value(&token).unwrap().as_str().unwrap(),
+            )
+            .arg("project")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let read = |s: &mut Scene| {
+        s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+            project_id: Some(s.project),
+            since: None,
+            since_record: None,
+            cursor: None,
+        })
+    };
+    run(&[
+        "show", "face.svg", "--at", "Clock", "--in", "Faces", "--says", "The face",
+    ]);
+    let page = read(&mut s);
+    let [puts] = page.puts.as_slice() else {
+        panic!("one live session put entries: {:?}", page.puts)
+    };
+    let [part] = puts.parts.as_slice() else {
+        panic!("one part: {:?}", puts.parts)
+    };
+    assert_eq!(part.part.as_deref(), Some("part/clock"));
+    assert_eq!(
+        (part.things, part.keys.len()),
+        (1, 1),
+        "the picture in its group is one thing: {part:?}"
+    );
+    assert!(part.keys[0].starts_with("picture/"), "{part:?}");
+    // A second picture in a group and a step: three things in all, the part itself never one of them.
+    run(&[
+        "show",
+        "hands.svg",
+        "--at",
+        "Clock",
+        "--in",
+        "Faces",
+        "--says",
+        "The hands",
+    ]);
+    run(&["step", "Wind", "--at", "Clock", "--says", "Wind it."]);
+    let page = read(&mut s);
+    let part = &page.puts[0].parts[0];
+    assert_eq!(part.things, 3, "{part:?}");
+    assert!(!part.keys.iter().any(|k| k == "part/clock"), "{part:?}");
+}
+
 /// “Same page”: an agent's rule stands on the person's typed words or on evidence; without either it is refused
 /// with the sentence that says how to go on, and the read prints rules with their grounds, rules without one and
 /// assumptions apart.

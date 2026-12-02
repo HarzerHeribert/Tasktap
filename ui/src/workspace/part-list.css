@@ -50,8 +50,8 @@
 .row-end-key{position:absolute;inset-block:0;right:0;display:flex;align-items:center;padding-inline:var(--sp6) var(--sp2);
   background:linear-gradient(to right,transparent,var(--sel) var(--sp5))}
 .project-page .part-list :is(.row-end-key,.row-keys) .show-on-board{white-space:nowrap}
-.project-page .row-end-key .btn{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:none;font:var(--f-small);color:var(--fg)}
-.project-page .row-end-key .btn:hover{background:var(--flow-edge)}
+.project-page .row-end-key .btn{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small);color:var(--fg)}
+.project-page .row-end-key .btn:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
 .part-list tr.outline-open>td{height:auto;padding:0;white-space:normal;overflow:visible;color:var(--fg);border-top:0}
 .outline-body{padding-inline-start:calc(var(--outline-name) - var(--entry-key-gap))}
 .outline-body .part-section>.part-tool-heading{margin:0;border-bottom:0;border-top:1px solid var(--line)}

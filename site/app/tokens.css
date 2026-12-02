@@ -52,6 +52,49 @@
   --lit-v:linear-gradient(180deg,#f7f8fa,#a9c0df 55%,#b98a5e);
   --bloom:#c46f3c,#dc9a52 16%,#dfe4ec 33%,#8fb2d8 50%,#5f7fc0 66%,#a7789a 83%,#c46f3c;
   --sheet-shadow:0 0 0 1px var(--line),0 30px 70px rgb(0 0 0/.7);
+  /* Depth by rank (docs/build/same-page.md, “Depth by rank”). Every stroke is a shadow, so it stays crisp and never
+     moves a layout. On this dark ground the ring and the top highlight carry the depth; what falls below is tight and
+     near black. Nothing is sunk in: no inner well, no inset deeper than one hairline.
+       ring          the hairline round a key or a surface, half a pixel (one inside a board's plane, which scales it)
+       top-light     the inner highlight along a key's top edge
+       bottom-shade  the faint inner shade along the main key's lower edge
+       contact       the tight shadow a key casts where it touches the ground
+       soft          the one soft shadow under the main key, a surface or a panel
+       halo          a minuscule glow round the main key, in the key's own colour
+       sheen         the vertical gradient of a few percent over the main key's face
+       press-shade   pressed: the highlight goes and a shade falls along the top; the key shrinks to --press-scale
+     Composed by rank: --depth-main (the one main key of a surface), --depth-key (an ordinary key), --depth-surface
+     (cards, panels, the opened entry), and inside a board's zoomable plane --depth-plane (the ring and one tight
+     shadow, never blur layered on blur, and no shadow at the far zoom level). Rows, quiet keys and chips are flat: a
+     wash under the pointer (--hover), deeper while pressed (--sel). */
+  --ring-key:0 0 0 .5px rgb(255 255 255/.1);
+  --ring-key-hover:0 0 0 .5px rgb(255 255 255/.16);
+  --ring-main:0 0 0 .5px rgb(0 0 0/.5);
+  --ring-surface:0 0 0 .5px rgb(255 255 255/.1);
+  --ring-plane:0 0 0 1px rgb(255 255 255/.08);
+  --top-light-key:inset 0 .5px 0 rgb(255 255 255/.08);
+  --top-light-main:inset 0 1px 0 rgb(255 255 255/.95);
+  --top-light-surface:inset 0 .5px 0 rgb(255 255 255/.05);
+  --bottom-shade-main:inset 0 -1px 0 rgb(13 13 14/.12);
+  --contact-key:0 1px 1px rgb(0 0 0/.55);
+  --contact-main:0 1px 1px rgb(0 0 0/.6);
+  --soft-main:0 4px 10px -3px rgb(0 0 0/.6);
+  --soft-surface:0 12px 28px -10px rgb(0 0 0/.65);
+  --shadow-plane:0 2px 4px -1px rgb(0 0 0/.55);
+  --halo-main:0 0 10px -1px rgb(223 228 236/.14);
+  --sheen-main:linear-gradient(180deg,#f2f4f6,#e9ebef 45%,#dcdfe4);
+  --sheen-main-hover:linear-gradient(180deg,#f7f8f9,#eff1f3 45%,#e3e6ea);
+  --sheen-main-down:linear-gradient(180deg,#d9dce1,#e2e5e9);
+  --press-shade:inset 0 1px 2px rgb(0 0 0/.3);
+  --press-shade-main:inset 0 1px 2px rgb(13 13 14/.22);
+  --press-scale:.97;
+  --depth-main:var(--ring-main),var(--top-light-main),var(--bottom-shade-main),var(--contact-main),var(--soft-main),var(--halo-main);
+  --depth-main-down:var(--ring-main),var(--press-shade-main);
+  --depth-key:var(--ring-key),var(--top-light-key),var(--contact-key);
+  --depth-key-hover:var(--ring-key-hover),var(--top-light-key),var(--contact-key);
+  --depth-key-down:var(--ring-key),var(--press-shade);
+  --depth-surface:var(--ring-surface),var(--top-light-surface),var(--soft-surface);
+  --depth-plane:var(--ring-plane),var(--shadow-plane);
   /* Prism, the picked hand (plan, “Package 30”; docs/design/prism-hand.md). White light draws what is there, and one
      of six colours draws what a plan tool makes. The stops --lit and --bloom already contain, by name, and the one
      green the chromatic lacked. The warm stops stay inside --lit and --bloom only: beside --asks they read as
@@ -108,6 +151,7 @@
   --part-section-space:28px; --flow-detail-space:14px;
   --hairline:1px; --optical-inset:2px;
   --r-tick:1px; --r-small:2px; --r-round:50%;
+  --r-tree:6px;  /* the elbow of a tree line that hangs detail under its row (Depth by rank) */
   --r-in:calc(var(--r4) - var(--sp3)); /* a control standing 12 px inside that surface */
   /* icons: one owned set on a 16 px grid, and one weight: every stroke of an icon and of an agent's ring is this wide on
      the screen whatever size it is shown at (parts.css), which is the weight of the text beside it at each text size */
@@ -117,8 +161,8 @@
      inside its own stacking context, one level below the page. */
   --layer-page:0; --layer-row:1; --layer-bar:2; --layer-menu:3; --layer-sheet:4; --layer-toast:5;
   --layer-under:calc(var(--layer-page) - 1);
-  --floating-edge:0 0 0 1px rgb(255 255 255/.09), inset 0 1px 0 rgb(255 255 255/.06);
-  --floating-shadow:0 1px 2px rgb(0 0 0/.6), 0 14px 32px rgb(0 0 0/.5);
+  --floating-edge:var(--ring-surface), var(--top-light-surface);   /* a floating panel is a surface (Depth by rank) */
+  --floating-shadow:var(--soft-surface);
   /* Motion is Prism's (plan, “Package 30”, point 5). A thing arrives fast and settles; everything leaves in
      --t-menu-out. No motion holds a key back: a popup, a menu and a field take keys from their first frame. */
   --t-instant:0ms; --t-switch:100ms; --t-menu-in:220ms; --t-menu-out:140ms;
@@ -127,6 +171,8 @@
   --t-cheer:700ms;     /* the light after an action that worked */
   --t-play:1200ms;     /* a tool's drawing, once */
   --t-step:70ms;       /* between two things that arrive together */
+  --t-line:50ms;       /* between the lines of a fold as it opens (Depth by rank) */
+  --t-part:80ms;       /* between the parts of an opened entry as they arrive (Depth by rank) */
   --t-ambient:12s; --ambient:1;
   --t-working:2800ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1100ms; --t-spinner:800ms;
   --t-arrived:1600ms; --t-feedback:300ms;

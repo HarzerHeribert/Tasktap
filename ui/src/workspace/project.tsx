@@ -33,11 +33,12 @@ import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
 import { rememberPosition } from './part-order.ts';
 import { editKey, newKey, planFor, takeBack, write, writePlan, boardOf } from './plan-reader.ts';
-import { OfferKey, offer } from './board-keys.tsx';
+import { OfferKey } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
-import { Foretold } from './outcome.tsx';
+import { Foretold, offered } from './outcome.tsx';
+import { nounOf, nounOfElement, wayBackWords } from './change-words.ts';
 import { uuid7 } from '../client.ts';
 import { entryOf } from './board-pin.tsx';
 import './project.css';
@@ -287,15 +288,18 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const original = get(key);
     const undo: Undo = { rev: receipt.rev, record: receipt.record, inverse: original ? write(plain(original)) : { kind: 'remove', at: key } };
     undoByProject.set(project, undo);
-    // Section 1 of the owner's first try: Go back stands at the lower left for a moment after the change
-    // (board-keys.tsx), and ⌘Z takes it while it stands. A later change of the plan ends it.
-    offer(project, 'Go back', () => {
+    // Section 1 of the owner's first try: the way back stands at the lower left for a moment after the change
+    // (board-keys.tsx), and ⌘Z takes it while it stands. A later change of the plan ends it. “Keys that say their
+    // outcome”: it names the entry and what the press does to it, and shows that in place before the press.
+    const noun = after ? nounOfElement(after) : nounOf(page, key);
+    const { label, outcome } = wayBackWords(noun, original, after);
+    offered(project, label, () => {
       const now = planFor(project).page;
       if (!now || undoByProject.get(project) !== undo || undo.rev !== now.rev) return;
       return run(editKey(undo.inverse), async () => {
         await takeBack(project, undo.record); undoByProject.delete(project);
       });
-    }, spell('⌘Z'));
+    }, spell('⌘Z'), outcome, original && after && original.text !== after.text ? { at: key, text: original.text } : undefined, true);
   };
   /** Start the in-place entry a tool adds, at the place it will stand. */
   const add = (body: ElementBody, then?: PlanTool, rev = page.rev, after?: string | null) =>

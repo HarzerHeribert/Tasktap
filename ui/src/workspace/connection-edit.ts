@@ -14,6 +14,8 @@ import type { Side } from './connection-route.ts';
 import { call } from './model.ts';
 import { planFor, boardOf } from './plan-reader.ts';
 import { offer } from './board-keys.tsx';
+import { foretell } from './outcome.tsx';
+import { type BoardStepWords, boardThing } from './change-words.ts';
 import { spell } from '../keys.ts';
 
 export type LineBody = Extract<PinBody, { kind: 'line' }>;
@@ -93,17 +95,21 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
 
 // “Hands on the board”: the core owns the inverse. Each successful reversal
 // returns the identity for the opposite direction, including after reopening a tab.
-type BoardStep = { id: string; before: string[]; after: string[] };
+type BoardStep = { id: string; before: string[]; after: string[]; words: BoardStepWords };
 type Histories = { undo: BoardStep[]; redo: BoardStep[] };
 const boardHistories = new Map<string, Histories>();
 export function useBoardHistory(project: string, select: (keys: string[]) => void, failed: (e: unknown) => void = () => {}) {
   const history = boardHistories.get(project) ?? { undo: [], redo: [] } as Histories;
   boardHistories.set(project, history);
   // Section 1 of the owner's first try: Undo stands at the board's lower left for a moment after each edit, and Redo
-  // after each undo, each with its shortcut (board-keys.tsx). ⌘Z and ⇧⌘Z work at any time.
+  // after each undo, each with its shortcut (board-keys.tsx). ⌘Z and ⇧⌘Z work at any time. “Keys that say their
+  // outcome”: each names the thing the edit acted on and what the press does to it (“Move Core back”, “Put back the
+  // note”), and while the pointer or the keyboard is on it, what it takes away or brings back shows in place.
   const offerNext = (direction: 'undo' | 'redo') => {
-    if (history[direction].length)
-      offer(project, direction === 'undo' ? 'Undo' : 'Redo', () => reverse(direction).catch(failed), direction === 'undo' ? spell('⌘Z') : spell('⇧⌘Z'));
+    const step = history[direction].at(-1);
+    if (step)
+      offer(project, step.words[direction], () => reverse(direction).catch(failed), direction === 'undo' ? spell('⌘Z') : spell('⇧⌘Z'),
+        { preview: foretell(() => (direction === 'undo' ? step.words.undoes : step.words.redoes)) });
   };
   async function reverse(direction: 'undo' | 'redo') {
     const step = history[direction].at(-1);
@@ -115,15 +121,18 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
     offerNext(direction === 'undo' ? 'redo' : 'undo');
   }
   return {
-    remember(id: string | null, before: string[], after: string[]) {
+    remember(id: string | null, before: string[], after: string[], words: BoardStepWords) {
       if (!id) return;
-      history.undo.push({id, before, after});
+      history.undo.push({id, before, after, words});
       history.redo.length = 0;
       offerNext('undo');
     },
     reverse,
   };
 }
+/** The words of an edit that added one thing to the board. */
+const added = (keys: string[], thing: string): BoardStepWords =>
+  ({ undo: 'Remove ' + thing, redo: 'Add ' + thing + ' again', undoes: keys.map((k) => [k, 'leaves']), redoes: [] });
 export type LooseEnd = {
   source: string;
   side?: Side;
@@ -192,13 +201,13 @@ export function useConnectionEdit(
       // If conversion is interrupted, the stroke remains editable on the board.
       if (stroke) {
         const ink = await reader.editBoard([stroke], [], rev);
-        history.remember(ink.action_id, [], [stroke.key]);
+        history.remember(ink.action_id, [], [stroke.key], added([stroke.key], 'the drawing'));
         rev = ink.rev;
         edge.key = stroke.key;
         saved?.();
       }
       const line = await reader.editBoard([edge], [], rev);
-      history.remember(line.action_id, stroke ? [stroke.key] : [], [edge.key]);
+      history.remember(line.action_id, stroke ? [stroke.key] : [], [edge.key], added([edge.key], 'the connection'));
       select([edge.key]);
       return line.rev;
     }, after);
@@ -217,7 +226,8 @@ export function useConnectionEdit(
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
       const written = await reader.editBoard([next], [], rev ?? now.rev);
-      history.remember(written.action_id, [key], [key]);
+      history.remember(written.action_id, [key], [key], { undo: 'Undo your change to the connection', redo: 'Redo your change to the connection',
+        undoes: [[key, 'returns']], redoes: [[key, 'returns']] });
       if (next.pin.body.kind === 'line' && next.pin.body.relation !== pin.body.relation)
         localStorage.setItem(preference, next.pin.body.relation);
       return written.rev;
@@ -228,7 +238,9 @@ export function useConnectionEdit(
       const now = reader.page,
         item = boardOf(now).find((i) => i.key === key);
       if (!now || item?.pin?.body.kind !== 'line') return;
-      history.remember((await reader.editBoard([], [key], now.rev)).action_id, [key], []);
+      const thing = boardThing(now, [key]);
+      history.remember((await reader.editBoard([], [key], now.rev)).action_id, [key], [], { undo: 'Put back ' + thing, redo: 'Remove ' + thing + ' again',
+        undoes: [], redoes: [[key, 'leaves']] });
       select([]);
     });
   }

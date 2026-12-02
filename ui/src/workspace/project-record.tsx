@@ -171,8 +171,8 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     const who = speaker(line.who);
     const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : line.tool;
     const words = who + ' ' + actionText(line, planFor(project).page) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
-    const author = line.who === 'helper' ? {kind:'helper' as const}
-      : line.who === 'you' || line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
+    const author = line.who === 'helper' ? {kind:'helper' as const} : line.who === 'you' ? {kind:'person' as const}
+      : line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
     const undoable = !!line.blocks?.length;
     return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined}>
       <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
@@ -208,11 +208,11 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
           <span class="record-when"><time dateTime={new Date(newest.when).toISOString()}>at {clock.format(newest.when)}</time><span class="record-chevron" aria-hidden="true"/></span>
         </button>
       </div>
-      {shown && <div class="record-run-lines" role="group" aria-label={words}>
+      {shown && <div class="record-run-lines fold" role="group" aria-label={words}><div class="fold-lines">
         {lines.map(l => row(l, true))}
         {!every && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
           <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
-      </div>}
+      </div></div>}
     </div>;
   };
   return <section class="project-record" aria-label="Project record" ref={scroller}>

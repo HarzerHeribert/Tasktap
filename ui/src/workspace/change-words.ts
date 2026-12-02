@@ -1,7 +1,7 @@
 // “Keys that say their outcome” (the owner, 2026-12-01): a key names its thing and its result, and What changed is a
 // real comparison. These are the words for both: the noun of an entry, the words that differ between two sentences,
 // and the one statement that says what else a write changed when its sentence stayed.
-import type { BoardItem, ElementBody, PlanElement, PlanPage, RecordedBlock } from '../../../core/proto/protocol.ts';
+import type { BoardItem, ElementBody, PlanEdit, PlanElement, PlanPage, RecordedBlock } from '../../../core/proto/protocol.ts';
 import { blockSentence } from './written.ts';
 
 const ELEMENT_NOUN: Record<ElementBody['kind'], string> = {
@@ -25,6 +25,8 @@ export function nounOf(page: PlanPage | undefined, key: string): string {
   if (key.startsWith('picture/')) return 'picture';
   return 'entry';
 }
+/** The noun of an element as written, before any page holds it. */
+export const nounOfElement = (e: PlanElement) => (e.key.startsWith('challenge/') ? 'point' : ELEMENT_NOUN[e.body.kind] ?? 'entry');
 /** The noun of what a record line's tool writes. */
 export const nounOfTool = (tool: string) => TOOL_NOUN[tool] ?? 'entry';
 
@@ -154,4 +156,60 @@ export function changeStatement(writer: string, noun: string, change: Change): s
   ];
   if (parts.length) said.push(said.length ? 'changed its ' + list(parts) : 'changed this ' + noun + '’s ' + list(parts));
   return writer + ' ' + (said.length ? list(said) : 'wrote this ' + noun + ' again as it was');
+}
+
+/** What a key at the lower left changes, per entry, while the pointer or the keyboard is on it. */
+type Outcome = [key: string, outcome: 'leaves' | 'returns'][];
+/** The person's way back after their own write of a plan entry: it names the entry and what the press does to it. */
+export function wayBackWords(noun: string, original: PlanElement | undefined, after: PlanElement | undefined): { label: string; outcome: Outcome } {
+  if (!original) return { label: 'Remove the new ' + noun, outcome: after ? [[after.key, 'leaves']] : [] };
+  if (after) return { label: 'Undo your change to the ' + noun, outcome: [[original.key, 'returns']] };
+  return { label: 'Put back the ' + noun, outcome: [] };
+}
+/** The words of the board's own Undo and Redo after the person's edit (“Keys that say their outcome”): each key names
+ *  the thing the edit acted on and what its press does to it, and says which entries it takes away or brings back. */
+export type BoardStepWords = { undo: string; redo: string; undoes: Outcome; redoes: Outcome };
+const plural = (noun: string) => (noun.endsWith('y') ? noun.slice(0, -1) + 'ies' : noun + 's');
+/** The thing an edit acted on: a part by its name, one entry by its noun, several of a kind by their count. What the
+ *  edit itself writes names what the page does not hold yet. */
+export function boardThing(page: PlanPage | undefined, keys: string[], put: BoardItem[] = [], plan: PlanEdit[] = []): string {
+  const element = (key: string) => page?.items.find((i) => i.element.key === key)?.element
+    ?? plan.flatMap((e) => (e.kind === 'write' && e.element.key === key ? [e.element] : []))[0];
+  const noun = (key: string) => {
+    const e = element(key), pin = put.find((i) => i.key === key)?.pin;
+    return e ? nounOfElement(e) : pin ? PIN_NOUN[pin.body.kind] ?? 'pin' : nounOf(page, key);
+  };
+  if (keys.length === 1) {
+    const e = element(keys[0]!);
+    return e?.body.kind === 'part' && e.name.trim() ? e.name.trim() : 'the ' + noun(keys[0]!);
+  }
+  const nouns = new Set(keys.map(noun));
+  return keys.length + ' ' + (nouns.size === 1 ? plural([...nouns][0]!) : 'things');
+}
+/** The words for one edit of the board, read against the page it was made on: what it added, removed, moved or
+ *  otherwise changed, on the board or in the plan beside it. */
+export function boardStepWords(page: PlanPage | undefined, put: BoardItem[], remove: string[], plan: PlanEdit[] = []): BoardStepWords {
+  const was = new Map((page?.board ?? []).map((i) => [i.key, i]));
+  const held = (key: string) => was.has(key) || !!page?.items.some((i) => i.element.key === key);
+  const added: string[] = [], removed: string[] = [], moved: string[] = [], changed: string[] = [];
+  for (const i of put) {
+    const w = was.get(i.key);
+    if (!w) { added.push(i.key); continue; }
+    const { x, y, ...now } = i, { x: wx, y: wy, ...before } = w;
+    (JSON.stringify(now) === JSON.stringify(before) && (x !== wx || y !== wy) ? moved : changed).push(i.key);
+  }
+  for (const key of remove) if (held(key)) removed.push(key);
+  for (const e of plan) {
+    const key = e.kind === 'write' ? e.element.key : e.at;
+    if (e.kind === 'remove') removed.push(key);
+    else (held(key) ? changed : added).push(key);
+  }
+  const keys = [...new Set([...added, ...removed, ...moved, ...changed])];
+  const thing = boardThing(page, keys, put, plan), all = (o: 'leaves' | 'returns', list: string[]): Outcome => list.map((k) => [k, o]);
+  const kinds = [added, removed, moved, changed].filter((l) => l.length).length;
+  if (kinds === 1 && added.length) return { undo: 'Remove ' + thing, redo: 'Add ' + thing + ' again', undoes: all('leaves', added), redoes: [] };
+  if (kinds === 1 && removed.length) return { undo: 'Put back ' + thing, redo: 'Remove ' + thing + ' again', undoes: [], redoes: all('leaves', removed) };
+  if (kinds === 1 && moved.length) return { undo: 'Move ' + thing + ' back', redo: 'Move ' + thing + ' again', undoes: all('returns', moved), redoes: all('returns', moved) };
+  return { undo: 'Undo your change to ' + thing, redo: 'Redo your change to ' + thing,
+    undoes: [...all('leaves', added), ...all('returns', [...moved, ...changed])], redoes: [...all('leaves', removed), ...all('returns', [...moved, ...changed])] };
 }

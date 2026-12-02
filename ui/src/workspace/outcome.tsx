@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { PlanAuthor, ProjectRecord } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail, redraw } from '../page.ts';
 import { spell } from '../keys.ts';
-import { offer } from './board-keys.tsx';
+import { offer, offerStands } from './board-keys.tsx';
 import { takeBack } from './plan-reader.ts';
 
 /** The writer of a record line in words. */
@@ -181,6 +181,19 @@ function clearForetold() {
   active = undefined;
 }
 
+/** A standing key's preview at the lower left (board-keys.tsx `offer`): what its press removes or brings back shows
+ *  while the pointer or the keyboard is on it. An earlier sentence it brings back is stacked unseen under the sentence
+ *  for as long as the key stands, so showing it moves nothing. */
+export function offered(project: string, label: string, run: () => unknown, keys: string, outcome: Foretelling, was?: { at: string; text: string }, plan = false) {
+  if (was) setEarlier(project, was.at, was.text);
+  const id = offer(project, label, run, keys, { preview: foretell(() => outcome), plan });
+  if (!was) return;
+  const drop = () => {
+    if (offerStands(project, id)) setTimeout(drop, 250);
+    else setEarlier(project, was.at, undefined);
+  };
+  setTimeout(drop, 250);
+}
 /** After a removal or an undo: what happened, and the key that puts it back, with ⌘Z, for a moment. */
 export function wayBack(project: string, said: string, label: string, run: () => unknown) {
   offer(project, label, run, spell('⌘Z'), { said, undo: true });

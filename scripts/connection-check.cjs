@@ -150,6 +150,17 @@ async function benchmark(page, original, previous, edit, click) {
   assert.equal(frames.connections, 150);
   return { control, frames };
 }
+// One sheet of pictures for a person to look at; nothing in the check reads it. The image tool that joins them is a
+// desk tool: on a machine without it the single pictures stand where the sheet would, numbered.
+function sheet(shots, how, out, mode) {
+  try {
+    execFileSync('magick', [...(mode ? [mode] : []), ...shots, ...how, out]);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    shots.forEach((file, i) => fs.copyFileSync(file, out.replace(/\.png$/, '-' + i + '.png')));
+  }
+}
+
 async function main() {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -387,7 +398,7 @@ async function main() {
       await page.screenshot({ path: file });
       keyShots.push(file);
     }
-    execFileSync('magick', [...keyShots, '-append', path.join(dest, 'connection-keys-' + stage + '.png')]);
+    sheet(keyShots, ['-append'], path.join(dest, 'connection-keys-' + stage + '.png'));
     const boardCenter = await page.locator('.project-board').boundingBox();
     await page.mouse.move(boardCenter.x + boardCenter.width / 2, boardCenter.y + boardCenter.height / 2);
     await page.mouse.wheel(93, -46);
@@ -668,15 +679,7 @@ async function main() {
         headShots.push(file);
       }
     }
-    execFileSync('magick', [
-      'montage',
-      ...headShots,
-      '-tile',
-      '4x3',
-      '-geometry',
-      '+2+2',
-      path.join(evidence, engine + '-heads.png'),
-    ]);
+    sheet(headShots, ['-tile', '4x3', '-geometry', '+2+2'], path.join(evidence, engine + '-heads.png'), 'montage');
     await edit(
       [],
       kinds.map((i) => i.key),

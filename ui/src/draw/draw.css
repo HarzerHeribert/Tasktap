@@ -20,8 +20,8 @@
   --draw-stroke: 1.5px;
   --draw-radius-board: 12px;
   --draw-radius-node: 8px;
-  --draw-step-h: 44px;              /* a flow step in a part's List: its least height and width */
-  --draw-step-w: 184px;
+  --draw-step-h: 44px;              /* a flow step in a part's List: its least height, its least and most width */
+  --draw-step-w: 184px; --draw-step-max: 320px;
   /* The arrivals' and the play's times (arrivals.ts, diagram.tsx): a board settling in, a node appearing, a line
      drawing itself, a count ticking, an entry leaving, the still emphasis under reduced motion, the comet, the sweep
      through a step and the one band across a card or a place going live. */

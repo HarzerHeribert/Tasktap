@@ -357,7 +357,7 @@ Rules and Record, Chromium and WebKit at device scale 2).
 | A chosen state | — | a press on a node of a selected board tints it in the accent and lights its lines; the others step back to `--fg2` |
 | Ties between boards and connections between cards | cubic curves; their words cut a gap in the wire | the same orthogonal line with rounded elbows and ring ports (`connection-route.ts`): straight across between facing cards, a small jog straightened or grown to 16, round a card in the way, never entering or leaving where a key stands at the card's edge; their words beside the wire, never on it |
 | The small picture per kind | a glyph in a framed box | marks joined by short lines, one lit, no frame, legible at 28 px high |
-| A part's List flow | the same grid that turned down | one row of equal cards, each as wide as the longest name needs on one line (rows keep their height), that scrolls sideways, the drawings' line between them |
+| A part's List flow | the same grid that turned down | one row of equal cards, each as wide as the longest name needs on one line (rows keep their height) from 184 to 320 px, a longer name ending in “…” with the full name as its title; the row scrolls sideways, the drawings' line between the cards |
 
 The draw module's own fault checks (`ui/src/draw/draw.test.ts`) pass on every sample and on the 234 random graphs with
 the flow's new layout; `scripts/part-canvas-check.cjs` runs the same checks on the drawings as the page draws them, in
@@ -412,7 +412,8 @@ moves for an agent's write: the opening framing follows the boards only while th
   the way along the axes plus the stubs and the way round a card between, their words never on the wire, a neighbour
   moves a shared end along its side), `part-canvas-check` (the diagrams' fault reading of HTML nodes, the played step,
   the badge's number in its own span, and its name's word “rule” from the keys round), `part-delivery-shots` (a part's
-  flow is one row at every width, a long name ends after a whole word).
+  flow is one row at every width, a long name stays on one line ending in “…” in a card at its most width, equal to
+  the others).
 
 ### Photographs
 

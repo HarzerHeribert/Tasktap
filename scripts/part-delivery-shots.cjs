@@ -200,17 +200,18 @@ async function photograph(browser, server, width, screen, out) {
       update({unread:{[step]:[claude]}});
       const longStep = flow.getByTitle(longName,{exact:true});
       await longStep.waitFor();
-      // A long step's name stands on two lines, broken between words, and ends in “…” after a whole word; the full
-      // name is its title; the ring keeps its room.
-      await page.waitForFunction(n => document.querySelector('[title="'+n+'"] strong')?.textContent.endsWith('…'), longName);
-      const fits = await longStep.evaluate((el,full)=>{
+      // A long step's name stays on one line in a card at its most width, ending in “…”; the full name is its title;
+      // every step keeps the same card and its height, and the ring keeps its room.
+      const fits = await flow.evaluate((picture,full)=>{
+        const nodes = [...picture.querySelectorAll('.flow-node')], el = nodes.find(n => n.title === full);
         const name = el.querySelector('strong'), mark = el.querySelector('.delivery-ring').getBoundingClientRect();
-        const text = name.textContent, kept = text.slice(0,-1);
+        const box = el.getBoundingClientRect(), most = parseFloat(getComputedStyle(el).maxWidth);
         const lines = Math.round(name.getBoundingClientRect().height/parseFloat(getComputedStyle(name).lineHeight));
-        return lines <= 2 && full.startsWith(kept) && full[kept.length]===' ' && name.scrollWidth <= name.clientWidth
-          && name.getBoundingClientRect().right <= mark.left && mark.right <= el.getBoundingClientRect().right;
+        return lines === 1 && name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis'
+          && box.width <= most + 0.5 && nodes.every(n => Math.abs(n.getBoundingClientRect().width - box.width) < 0.5 && Math.abs(n.getBoundingClientRect().height - box.height) < 0.5)
+          && name.getBoundingClientRect().right <= mark.left && mark.right <= box.right;
       },longName);
-      assert.ok(fits,'A long step shows two lines ending after a whole word and makes room for its ring');
+      assert.ok(fits,'A long step stays on one line ending in “…” in a card at its most width, equal to the others, and makes room for its ring');
     } else {
       const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-row'}[screen];
       await page.locator(target).first().waitFor();

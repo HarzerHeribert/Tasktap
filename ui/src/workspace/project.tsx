@@ -31,7 +31,6 @@ import { Pictures } from './picture.tsx';
 import { onPart, parentOf } from './part-face.tsx';
 import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
-import { rememberPosition } from './part-order.ts';
 import { editKey, newKey, planFor, takeBack, write, writePlan, boardOf } from './plan-reader.ts';
 import { OfferKey } from './board-keys.tsx';
 import { spell } from '../keys.ts';
@@ -331,7 +330,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const name = body.kind === 'question' || (body.kind === 'decision' && (!form.original || form.original.name === form.original.text)) ? text : body.kind === 'purpose' ? 'Purpose' : form.name.trim();
     if (!text || !name) throw new Error(!text ? 'The sentence is empty.' : 'The name is empty.');
     const key = form.key || keyFor(page, body, name);
-    const element = { key, body, name, text, pictures: form.original?.pictures ?? [] };
+    // A new package put among its part's packages reads there in every window: it follows the one before it, or its part.
+    const placed: ElementBody = !form.key && body.kind === 'package' && form.after !== undefined ? { ...body, follows: form.after ?? body.part } : body;
+    const element = { key, body: placed, name, text, pictures: form.original?.pictures ?? [] };
     let receipt: Pick<WriteReceipt, 'record' | 'rev'>;
     if (!form.key && form.after !== undefined && body.kind !== 'package') {
       // The board transaction inserts into the same Markdown block order used by the command.
@@ -341,9 +342,6 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       order.splice(index, 0, key);
       receipt = await reader.editBoard([], [], form.rev, [write(element)], order);
     } else receipt = await writePlan(project, write(element), form.rev);
-    if (!form.key && body.kind === 'package' && form.after !== undefined) {
-      rememberPosition(project,body.part,'package',key,form.after,elements.filter(e => e.body.kind === 'package' && e.body.part === body.part));
-    }
     remember(key, receipt, element);
     opener.current = { key, field: form.field };
     edit(null);
@@ -365,10 +363,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     }
     const card = boardOf(page).find((i) => i.key === at);
     const near = boardOf(page).filter((i) => i.part === at).length;
+    // A note put among its part's notes reads there in every window: it follows the one before it, or its part.
     const pin: BoardItem = { key: 'pin/' + uuid7(), x: (card?.x ?? 0) + near * 24, y: (card?.y ?? 0) + 260 + near * 24, part: at,
-      pin: { agent: null, says: words, body: { kind: 'note', words } } };
+      pin: { agent: null, says: words, body: { kind: 'note', words }, ...(form.after !== undefined ? { follows: form.after ?? at } : {}) } };
     await reader.editBoard([pin], [], form.rev);
-    if (form.after !== undefined) rememberPosition(project,at,'note',pin.key,form.after,boardOf(page).filter(i => i.part === at && i.pin?.body.kind === 'note'));
     select(pin.key); edit(null);
   }
   const remove = (e: PlanElement) => run(e.key, async () => {

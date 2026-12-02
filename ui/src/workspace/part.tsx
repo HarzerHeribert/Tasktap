@@ -84,7 +84,7 @@ export function Part({
   const fresh = !part.key;
   const entry = selected && selected !== part.key && elements.some((e) => e.key === selected) ? selected : undefined;
   const scoped = elements.filter(e => onPart(e, part.key, page.items));
-  const packages = readingOrder(page.project_id, part.key, 'package', scoped.filter(e => e.body.kind === 'package'));
+  const packages = readingOrder(page, scoped.filter(e => e.body.kind === 'package'));
   useEffect(() => {
     if (!editing) return;
     const tool = Object.entries(sections).find(([,kind]) => kind === editing.body.kind)?.[0];
@@ -106,7 +106,7 @@ export function Part({
       if (point?.body.kind === 'question') return useNote(part.key,point.body.at ?? part.key,point.key);
       if (entry) return useNote(part.key,entry);
       reveal('note');
-      const notes = readingOrder(page.project_id,part.key,'note',pins.filter(i => i.pin?.body.kind === 'note'));
+      const notes = readingOrder(page, pins.filter(i => i.pin?.body.kind === 'note'));
       return useNote(part.key, entry, notes.find(i => i.key === selected)?.key ?? notes.at(-1)?.key ?? null);
     }
     if (next === 'pen') return openPad(page.project_id, { ...cap, face: { part: part.key } });
@@ -287,7 +287,7 @@ export function Part({
               })()}
               {(['note', 'picture', 'drawing', 'other'] as const).map((kind) => {
                 // “Inside a part”. Pen shapes belong beside freehand drawings. A newer pin keeps its words here too.
-                const kept = readingOrder(page.project_id,part.key,kind,pins.filter(i => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape')));
+                const kept = readingOrder(page,pins.filter(i => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape')));
                 const writing = kind === 'note' ? adding('note', part.key) : null;
                 const tool = {note:'note', picture:'picture', drawing:'pen', other:'select'}[kind] as ToolName;
                 const name = {note:'Notes', picture:'Pictures', drawing:'Drawings', other:'Pins'}[kind];

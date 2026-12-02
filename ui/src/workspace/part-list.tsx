@@ -71,7 +71,7 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
   const element = (e: PlanElement): Entry => ({ kind: 'element', key: e.key, element: e });
   const groups: Group[] = planKinds.map(([tool, kind, name]) => {
     const found = scoped.filter((e) => e.body.kind === kind);
-    return { id: tool, tool, name, entries: (kind === 'package' ? readingOrder(page.project_id, part, 'package', found) : found).map(element) };
+    return { id: tool, tool, name, entries: (kind === 'package' ? readingOrder(page, found) : found).map(element) };
   });
   groups.push({ id: 'challenge', tool: 'challenge', name: 'Open points',
     entries: openPoints(page).filter((p) => p.part === part).map((point) => ({ kind: 'point', key: pointKey(point), point })) });
@@ -79,7 +79,7 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
   const pins = boardOf(page).filter((i) => i.part === part && i.pin && i.pin.body.kind !== 'line');
   for (const [tool, kind, name] of pinKinds) {
     const kept = pins.filter((i) => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape'));
-    groups.push({ id: kind, tool, name, entries: readingOrder(page.project_id, part, kind, kept).map((item) => ({ kind: 'pin', key: item.key, item })) });
+    groups.push({ id: kind, tool, name, entries: readingOrder(page, kept).map((item) => ({ kind: 'pin', key: item.key, item })) });
   }
   return groups.filter((g) => g.entries.length);
 }

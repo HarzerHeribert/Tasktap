@@ -209,12 +209,17 @@ fn a_pressed_proof_runs_in_its_own_terminal_and_its_outcome_is_recorded() {
             .is_some_and(|t| t.kind == TerminalKind::Shell)
     });
     let t = &b.w.model.terminals[&first];
+    // The folder is compared as the system resolves it: Windows may name the same folder in its short or its long form.
     assert_eq!(
-        (t.state, t.project_id, t.cwd.as_str()),
+        (
+            t.state,
+            t.project_id,
+            std::fs::canonicalize(&t.cwd).unwrap()
+        ),
         (
             TerminalState::Running,
             Some(b.project),
-            b.root.to_str().unwrap()
+            std::fs::canonicalize(&b.root).unwrap()
         )
     );
     // The same press again is the same run: nothing starts twice.

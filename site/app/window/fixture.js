@@ -103,6 +103,8 @@
       return reply(id, null);
     }
     if (name === 'project.live') {
+      // A page beside a real service (records.liveFromService) reads the service's own marks as they come and go.
+      if (window.__projectFixture && records.liveFromService) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
       if (args.since == null) reply(id,{version:'1',marks:records.liveMarks ?? []});
       return;
     }

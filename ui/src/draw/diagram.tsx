@@ -1,14 +1,16 @@
-// “Same page”, 3.3: a states or an architecture board as the app draws it, from the structure the service gives
+// “Same page”, 3.3: a flow, states or an architecture board as the app draws it, from the structure the service gives
 // (`CanvasBoard.drawing`). Text is measured once the page's fonts have loaded, in the face and the type roles it is
 // drawn in; colours are the app's own (board.css). Each diagram carries a title and one sentence per line for a screen
 // reader. A node the person drags stays where it was put (a pin), the others keep where they stood, and the layout the
 // board showed last is kept with it, so that one more thing moves the rest as little as possible. Both are kept on
 // this device.
-import { useEffect, useId, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { CanvasBoard } from '../../../core/proto/protocol.ts';
-import { fmt, toD } from './geom.ts';
+import { flatten, fmt, toD, trimEnd } from './geom.ts';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
+import './draw.css';
 import { layoutModel } from './layout.ts';
-import type { LayoutResult, Measure, Model, Previous } from './model.ts';
+import type { LayoutResult, Measure, Model, Previous, Seg } from './model.ts';
 import { canvasMeasure, FONTS, setFonts, type Fonts } from './text.ts';
 
 type XY = { x: number; y: number };
@@ -23,6 +25,7 @@ export function modelOf(board: CanvasBoard, pins: Record<string, XY> = {}): Mode
     title: board.name,
     nodes: d.nodes.map((n, idx) => ({
       id: n.key, idx, name: n.name,
+      ...(board.kind === 'flow' && n.says ? { note: n.says } : {}),
       ...(n.role === 'subject' ? { subject: true } : {}),
       ...(n.group ? { group: 'g' + groups.indexOf(n.group) } : {}),
       ...(pins[n.key] ? { pin: pins[n.key] } : {}),
@@ -47,7 +50,7 @@ export function sentences(model: Model): string[] {
 }
 
 // The type roles of the four kinds of text, as the page computes them at its text size.
-const ROLES: Record<keyof Fonts, string> = { node: 'small', subject: 'title', word: 'small', group: 'small' };
+const ROLES: Record<keyof Fonts, string> = { node: 'small', subject: 'title', step: 'label', word: 'small', group: 'small' };
 let measure: { key: string; measure: Measure } | undefined;
 function pageMeasure(): { key: string; measure: Measure } {
   const probe = document.createElement('span');
@@ -144,22 +147,63 @@ function useDiagram(project: string, board: CanvasBoard, ready: boolean) {
   return { model, result, pin, measure: m.measure };
 }
 
-/** A states or architecture board's drawing. `movable`: the person can drag its nodes (the board is selected). */
-export function Diagram({ project, board, movable = false }: { project: string; board: CanvasBoard; movable?: boolean }) {
+/** What a played flow shows: the steps lit so far in order, and the one in play. */
+export type Played = { visited: string[]; at?: string };
+
+/** The line's states: the path a played flow took, or the lines of the chosen node, are active; the rest of a played
+ *  flow is quiet. */
+function lineState(e: { from: string; to: string }, played: Played | undefined, chosen: string | undefined): 'active' | 'quiet' | undefined {
+  if (played) {
+    const path = played.at ? [...played.visited, played.at] : played.visited;
+    for (let i = 1; i < path.length; i++) if (path[i - 1] === e.from && path[i] === e.to) return 'active';
+    return 'quiet';
+  }
+  if (chosen) return e.from === chosen || e.to === chosen ? 'active' : undefined;
+  return undefined;
+}
+
+/** A path's points, every few pixels, for the comet that runs along an arrow. */
+function pathPoints(segs: Seg[]): { x: number; y: number }[] {
+  return flatten(segs, 8);
+}
+
+/** A board's drawing: states, an architecture or a flow. `movable`: the person can drag its nodes and choose one (the
+ *  board is selected); `played`: a flow being played or played to its end. */
+export function Diagram({ project, board, movable = false, played, chosen: pointed }: {
+  project: string; board: CanvasBoard; movable?: boolean; played?: Played; chosen?: string;
+}) {
   const ready = useFontsReady();
   const id = useId();
   const { model, result, pin, measure } = useDiagram(project, board, ready);
   const [drag, setDrag] = useState<{ node: string; dx: number; dy: number }>();
+  const [picked, pick] = useState<string>();
+  const comet = useRef<SVGCircleElement>(null);
+  const before = useRef<string | undefined>(undefined);
+  const laid = result && 'laid' in result ? result.laid : undefined;
+  // The comet: when the step in play moves on, a short light runs along the arrow between the two, once.
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = played?.at;
+    const el = comet.current;
+    if (!el || !laid || !played?.at || !was || was === played.at || !motionAllowed() || !onScreen(el)) return;
+    const e = laid.edges.find((x) => x.from === was && x.to === played.at);
+    if (!e) return;
+    const pts = pathPoints(e.segs);
+    const run = el.animate(pts.map((p, i) => ({ transform: 'translate(' + fmt(p.x) + 'px,' + fmt(p.y) + 'px)', opacity: i === 0 || i === pts.length - 1 ? 0 : 1 })),
+      { duration: duration('--draw-comet'), easing: token('--ease-linear') });
+    return () => run.cancel();
+  }, [played?.at, laid]);
   if (!result || !measure) return <div class="canvas-diagram-wait" aria-busy="true" />;
   if ('refused' in result) return <p class="canvas-diagram-refused">{result.refused}</p>;
   const L = result.laid;
   const words = sentences(model);
+  const chosen = played ? undefined : picked ?? pointed;
   const press = (node: string) => (e: PointerEvent) => {
     if (!movable || e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    const svg = (e.currentTarget as Element).closest('svg')!;
-    const scale = svg.getBoundingClientRect().width / Math.max(1, L.width);
+    const figure = (e.currentTarget as Element).closest('.canvas-diagram')!;
+    const scale = figure.getBoundingClientRect().width / Math.max(1, L.width);
     const start = { x: e.clientX, y: e.clientY };
     let moved = false;
     const move = (m: PointerEvent) => {
@@ -172,7 +216,8 @@ export function Diagram({ project, board, movable = false }: { project: string; 
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       setDrag(undefined);
-      if (!moved) return;
+      // A press without a move chooses the node, or lets it go again.
+      if (!moved) return pick((was) => (was === node ? undefined : node));
       // The dragged node goes where it was put, and the others keep the places they stood in, so that only it moves.
       const dx = (u.clientX - start.x) / scale, dy = (u.clientY - start.y) / scale;
       pin(Object.fromEntries(L.nodes.map((n) => [n.id, {
@@ -182,50 +227,69 @@ export function Diagram({ project, board, movable = false }: { project: string; 
     window.addEventListener('pointerup', up);
   };
   const role = new Map((board.drawing?.nodes ?? []).map((n) => [n.key, n.role]));
-  const line = (f: Fonts[keyof Fonts], top: number, i: number) => {
-    const m = measure.metrics(f);
-    return top + (f.lh - (m.asc + m.desc)) / 2 + m.asc + i * f.lh;
-  };
+  const W = Math.ceil(L.width), H = Math.ceil(L.height);
+  const done = new Set(played?.visited ?? []);
+  const stateOf = (n: string) => (played?.at === n ? 'current' : done.has(n) ? 'done' : chosen === n ? 'chosen' : undefined);
+  // One port where lines leave a node, drawn once however many lines leave there.
+  const ports = new Map<string, { x: number; y: number; state?: string }>();
+  for (const e of L.edges) {
+    const s = e.segs[0]!, k = fmt(s.x) + ',' + fmt(s.y), state = lineState(e, played, chosen);
+    const was = ports.get(k);
+    if (!was || state === 'active') ports.set(k, { x: s.x, y: s.y, state: state ?? was?.state });
+  }
   return (
-    <svg class="canvas-diagram" data-kind={L.kind} viewBox={'0 0 ' + Math.ceil(L.width) + ' ' + Math.ceil(L.height)}
-      width={Math.ceil(L.width)} height={Math.ceil(L.height)} role="img" aria-labelledby={id + 't'} aria-describedby={id + 'd'}>
-      <title id={id + 't'}>{board.name}</title>
-      <desc id={id + 'd'}>{words.join('\n')}</desc>
+    <figure class="canvas-diagram" data-kind={L.kind} data-chosen={chosen ? '' : undefined} data-played={played ? '' : undefined}
+      role="img" aria-labelledby={id + 't'} aria-describedby={id + 'd'} style={{ width: W + 'px', height: H + 'px' }}>
+      <span id={id + 't'} hidden>{board.name}</span>
+      <span id={id + 'd'} hidden>{words.join('\n')}</span>
       {L.groups.map((g) => (
-        <g key={g.id} data-group={g.id} data-members={model.nodes.filter((n) => n.group === g.id).map((n) => n.id).join(' ')}>
-          <rect class="diagram-group" x={fmt(g.x)} y={fmt(g.y)} width={fmt(g.w)} height={fmt(g.h)} rx="10" />
-          <text class="diagram-group-name" data-group-name={g.id} x={fmt(g.nameX)} y={fmt(line(FONTS.group, g.y + 4, 0))}>{g.name}</text>
-        </g>
+        <div key={g.id} class="diagram-group" data-group={g.id} data-members={model.nodes.filter((n) => n.group === g.id).map((n) => n.id).join(' ')}
+          style={{ left: fmt(g.x) + 'px', top: fmt(g.y) + 'px', width: fmt(g.w) + 'px', height: fmt(g.h) + 'px' }}>
+          <span class="diagram-group-name" data-group-name={g.id} style={{ left: fmt(g.nameX - g.x) + 'px' }}>{g.name}</span>
+        </div>
       ))}
-      <g class="diagram-lines">
+      <svg class="diagram-wires" viewBox={'0 0 ' + W + ' ' + H} width={W} height={H} aria-hidden="true">
         {L.edges.map((e) => (
-          <g key={e.id}>
-            <path data-line={e.id} data-from={e.from} data-to={e.to} d={toD(e.segs)} stroke-dasharray={e.dashed ? '4 4' : undefined} />
-            <path data-line-head={e.id} d={'M' + e.head.map((p) => fmt(p.x) + ' ' + fmt(p.y)).join('L')} />
+          <g key={e.id} class="diagram-line" data-state={lineState(e, played, chosen)}>
+            <path data-line={e.id} data-from={e.from} data-to={e.to} d={toD(trimEnd(e.segs, 3))} stroke-dasharray={e.dashed ? '4 4' : undefined} />
+            <path class="diagram-head" data-line-head={e.id} d={'M' + e.head.map((p) => fmt(p.x) + ' ' + fmt(p.y)).join('L') + 'Z'} />
           </g>
         ))}
-      </g>
+      </svg>
       {L.nodes.map((n) => {
-        const f = n.subject ? FONTS.subject : FONTS.node;
         const moving = drag?.node === n.id;
+        const state = stateOf(n.id);
         return (
-          <g key={n.id} data-node={n.id} data-role={role.get(n.id)} data-pinned={n.pinned || undefined} data-rx={fmt(n.rx)}
-            class={'diagram-node' + (movable ? ' movable' : '')} transform={moving ? 'translate(' + fmt(drag.dx) + ' ' + fmt(drag.dy) + ')' : undefined}
+          <div key={n.id} data-node={n.id} data-role={role.get(n.id)} data-pinned={n.pinned || undefined} data-start={n.start || undefined} data-state={state}
+            class={'diagram-node' + (movable ? ' movable' : '')}
+            style={{ left: fmt(n.x - n.w / 2) + 'px', top: fmt(n.y - n.h / 2) + 'px', width: fmt(n.w) + 'px', height: fmt(n.h) + 'px',
+              ...(moving ? { transform: 'translate(' + fmt(drag.dx) + 'px,' + fmt(drag.dy) + 'px)' } : {}) }}
             onPointerDown={press(n.id)} onMouseDown={(e) => movable && e.stopPropagation()}>
-            <rect x={fmt(n.x - n.w / 2)} y={fmt(n.y - n.h / 2)} width={fmt(n.w)} height={fmt(n.h)} rx={fmt(n.rx)} />
-            {n.lines.map((l, i) => (
-              <text key={i} class={n.subject ? 'diagram-subject-text' : 'diagram-node-text'} x={fmt(n.x)} y={fmt(line(f, n.y - (n.lines.length * f.lh) / 2, i))} text-anchor="middle">{l}</text>
-            ))}
-          </g>
+            {n.lines.map((l, i) => <span key={i} class="diagram-text">{l}</span>)}
+            {n.note && <span class="diagram-note">{n.note}</span>}
+            {state === 'current' && <span key={'sweep' + n.id} class="diagram-sweep" aria-hidden="true" />}
+            {state === 'done' && <svg class="diagram-tick" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.2l2.3 2.3L8.5 2.6" /></svg>}
+          </div>
         );
       })}
+      <svg class="diagram-ports" viewBox={'0 0 ' + W + ' ' + H} width={W} height={H} aria-hidden="true">
+        {[...ports.values()].map((p) => <circle key={fmt(p.x) + ',' + fmt(p.y)} data-port="" data-state={p.state} cx={fmt(p.x)} cy={fmt(p.y)} r="3.25" />)}
+        <circle ref={comet} class="diagram-comet" r="2.5" cx="0" cy="0" />
+      </svg>
       {L.edges.flatMap((e) => (e.label ? [
-        <g key={'w' + e.id} data-word={e.id} class="diagram-word">
-          {e.label.lines.map((l, i) => (
-            <text key={i} x={fmt(e.label!.x + e.label!.w / 2)} y={fmt(line(FONTS.word, e.label!.y, i))} text-anchor="middle">{l}</text>
-          ))}
-        </g>,
+        <div key={'w' + e.id} data-word={e.id} class="diagram-word"
+          style={{ left: fmt(e.label.x) + 'px', top: fmt(e.label.y) + 'px', width: fmt(e.label.w) + 'px' }}>
+          {e.label.lines.map((l, i) => <span key={i}>{l}</span>)}
+        </div>,
       ] : []))}
-    </svg>
+    </figure>
   );
+}
+
+/** Whether an element shows in the visible part of its board. */
+function onScreen(el: Element) {
+  const r = el.closest('.canvas-diagram')?.getBoundingClientRect();
+  const port = el.closest('.project-board')?.getBoundingClientRect();
+  if (!r || !port) return false;
+  return r.right > port.left && r.left < port.right && r.bottom > port.top && r.top < port.bottom;
 }

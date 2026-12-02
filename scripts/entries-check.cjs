@@ -445,7 +445,8 @@ async function check(browser, url, width) {
     // A free entry and its part are joined by a hairline while either is selected.
     await frame('[data-board-key="' + timer + '"]', width < 600 ? -140 : 16);
     await free.locator('.board-card').click();
-    await page.locator('.board-tie').waitFor();
+    // A tie straight across has no height, so it is waited for as drawn rather than as a box.
+    await page.locator('.board-tie').waitFor({ state: 'attached' });
     await free.locator('.entry-open').waitFor();
     await shoot('free', ['[data-board-key="' + timer + '"] > .board-card', '[data-board-key="pin/h-checks"] .entry-open']);
     await thing(timer).locator('.board-card').click({ position: { x: 236, y: 12 } });

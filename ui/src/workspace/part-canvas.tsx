@@ -4,12 +4,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { BoardItem, CanvasBoard, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
-import { Diagram } from '../draw/diagram.tsx';
+import { Diagram, type Played } from '../draw/diagram.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { AuthorMark, authorName, knownWriter } from './authored.tsx';
 import { foretell } from './outcome.tsx';
+import { arriving } from './arrivals.ts';
 import { entryOf } from './board-pin.tsx';
-import { FlowPicture } from './part-sections.tsx';
 import { FacePicture } from './picture.tsx';
 import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
 
@@ -38,12 +38,33 @@ export function Badges({ entries, open, opened, on }: { entries: CanvasEntry[]; 
           <button key={kind} type="button" class="canvas-badge" data-kind={kind} aria-expanded={!!current}
             aria-label={list.length + ' ' + noun + (list.length === 1 ? '' : 's') + ' on ' + on}
             onClick={(e) => { e.stopPropagation(); open(current && list.length === 1 ? '' : next.key); }}>
-            <EntryGlyph kind={kind} />{list.length}
+            <EntryGlyph kind={kind} /><span class="canvas-badge-count">{list.length}</span>
           </button>
         );
       })}
     </span>
   );
+}
+
+/** “Same page”, a whiteboard that reacts: a sentence an agent changes shows the change for a moment, the old words
+ *  struck, then the new ones arriving, and rests. A change by the person, or on opening, shows at once. */
+export function ChangeText({ text, words = false }: { text: string; words?: boolean }) {
+  const last = useRef(text);
+  const [phase, setPhase] = useState<{ was: string; now: boolean }>();
+  useLayoutEffect(() => {
+    if (last.current === text) return;
+    const was = last.current;
+    last.current = text;
+    if (!arriving()) return setPhase(undefined);
+    setPhase({ was, now: false });
+    const next = window.setTimeout(() => setPhase({ was, now: true }), 1000);
+    const rest = window.setTimeout(() => setPhase(undefined), 1700);
+    return () => (clearTimeout(next), clearTimeout(rest));
+  }, [text]);
+  const split = (t: string) => (words ? t.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i}>{w}</span> : w)) : t);
+  if (phase && !phase.now) return <s class="arrival-was" title={text}>{split(phase.was)}</s>;
+  if (phase?.now) return <span class="arrival-now">{split(text)}</span>;
+  return <>{split(text)}</>;
 }
 
 /** A board's name over it: the writer's mark, the name in two lines at most, the word “new” while it is new to this
@@ -54,7 +75,7 @@ export function BoardName({ name, author, fresh, children }: { name: string; aut
     <div class="canvas-board-name">
       <div class="canvas-name-row">
         <span class="mark-column">{author && <AuthorMark author={author} fresh={fresh} />}</span>
-        <strong>{name}</strong>
+        <strong><ChangeText text={name} /></strong>
         {fresh && <em class="canvas-new">new</em>}
         {children}
       </div>
@@ -119,10 +140,11 @@ export function GroupBlock({ name, count, box, room }: { name?: string; count?: 
   );
 }
 
-/** What a board holds. `lit`: the step a playing flow shows; `movable`: a diagram's nodes can be dragged. */
-export function BoardFace({ page, project, board, item, lit, movable = false, run, thumb = false }: {
-  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; lit?: string; movable?: boolean; run?: (command: string, name: string) => void;
-  /** A List row's thumbnail: a flow is drawn as its steps alone, with no step a key. */
+/** What a board holds. `played`: a flow being played or played to its end; `movable`: a diagram's nodes can be dragged and
+ *  chosen; `chosen`: the node a pointer from elsewhere brought. */
+export function BoardFace({ page, project, board, item, played, chosen, movable = false, run }: {
+  page: PlanPage; project: string; board: CanvasBoard; item?: BoardItem; played?: Played; chosen?: string; movable?: boolean; run?: (command: string, name: string) => void;
+  /** A List row's thumbnail. */
   thumb?: boolean;
 }) {
   const body = item?.pin?.body;
@@ -131,24 +153,14 @@ export function BoardFace({ page, project, board, item, lit, movable = false, ru
       const file = body?.kind === 'picture' ? body.file : board.key.startsWith('picture/') ? board.key.slice('picture/'.length) : '';
       return <MockFace project={project} rev={page.rev} file={file} sentence={board.name} />;
     }
-    case 'flow': {
-      if (thumb)
-        return (
-          <div class="canvas-board-frame canvas-flow-thumb" data-kind="flow">
-            {(board.drawing?.nodes ?? []).map((n) => <span key={n.key}>{n.name}</span>)}
-          </div>
-        );
-      const byKey = new Map(page.items.map((i) => [i.element.key, i.element]));
-      const steps = (board.drawing?.nodes ?? []).flatMap((n) => byKey.get(n.key) ?? []);
-      return (
-        <div class="canvas-board-frame" data-kind="flow" data-playing={lit ? '' : undefined}>
-          <div inert><FlowPicture page={page} steps={steps} selected={lit ?? ''} select={() => {}} edit={() => {}} fresh={() => false} insert={() => {}} /></div>
-        </div>
-      );
-    }
+    case 'flow':
     case 'states':
     case 'architecture':
-      return <div class="canvas-board-frame" data-kind={board.kind}><Diagram project={project} board={board} movable={movable} /></div>;
+      return (
+        <div class="canvas-board-frame" data-kind={board.kind} data-playing={played?.at ? '' : undefined}>
+          <Diagram project={project} board={board} movable={movable} played={board.kind === 'flow' ? played : undefined} chosen={chosen} />
+        </div>
+      );
     case 'proof': {
       const e = page.items.find((i) => i.element.key === board.key)?.element;
       const command = e?.body.kind === 'proof' ? e.body.run : '';
@@ -221,7 +233,7 @@ export function EntryPanel({ entry, at, fresh, close, keys, measured }: {
         {knownWriter(entry.author) && <span class="canvas-entry-by"><AuthorMark author={entry.author} fresh={fresh} />{authorName(entry.author)}</span>}
         {fresh && <em class="canvas-new">new</em>}
       </div>
-      <p class="canvas-entry-sentence">{entry.sentence}</p>
+      <p class="canvas-entry-sentence"><ChangeText text={entry.sentence} /></p>
       {entry.detail && <p class="canvas-entry-detail">{entry.detail}</p>}
       {ground && (
         <dl class="canvas-entry-ground">
@@ -246,7 +258,7 @@ export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry
   return (
     <>
       <span class="canvas-title-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}<AuthorMark author={entry.author} fresh={fresh} />{fresh && <em class="canvas-new">new</em>}</span>
-      <span class="canvas-title-sentence">{entry.sentence}</span>
+      <span class="canvas-title-sentence"><ChangeText text={entry.sentence} words /></span>
       <span class="canvas-title-held" aria-hidden="true">{entry.sentence}</span>
       {selected && <button type="button" class="canvas-key" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); back(); }}>Show as badge</button>}

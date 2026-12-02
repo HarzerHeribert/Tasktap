@@ -133,7 +133,7 @@ export function rerouteAll(L: Pick<Layout, 'nodes' | 'edges' | 'groups'>, style:
       }
       if (!pts) { const [dax, day] = DIRS[sa], [dbx, dby] = DIRS[sb]; pts = [pa, { x: pa.x + dax * MARGIN, y: pa.y + day * MARGIN }, { x: pb.x + dbx * MARGIN, y: pb.y + dby * MARGIN }, pb]; }
       for (let i = 1; i < pts.length; i++) used.push({ a: pts[i - 1]!, b: pts[i]! });
-      segs = rounded(pts, style === 'curved' ? 14 : 7);
+      segs = rounded(pts, style === 'curved' ? 14 : 10);
     }
     e.segs = trimEnd(segs, 3);
     e.label = null;

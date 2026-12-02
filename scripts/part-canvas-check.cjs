@@ -110,10 +110,13 @@ async function keysClearOfTies(page, what) {
 }
 /** The fault checks of the diagram module's proof (poc/draw/src/check.js), on the diagrams as the engine drew them. */
 const diagramFaults = (page) => page.evaluate(() => {
+  // Boxes in the drawing's own units: what the page shows, divided by the plane's scale.
+  let origin = { x: 0, y: 0, k: 1 };
+  const local = (r) => ({ x: (r.left - origin.x) / origin.k, y: (r.top - origin.y) / origin.k, width: r.width / origin.k, height: r.height / origin.k });
+  const textBox = (el) => { const range = document.createRange(); range.selectNodeContents(el); return local(range.getBoundingClientRect()); };
   const shapeOf = (g) => {
-    const r = g.querySelector('rect');
-    const x = +r.getAttribute('x'), y = +r.getAttribute('y'), w = +r.getAttribute('width'), h = +r.getAttribute('height');
-    return { id: g.dataset.node, x: x + w / 2, y: y + h / 2, w, h, rx: +r.getAttribute('rx') };
+    const b = local(g.getBoundingClientRect());
+    return { id: g.dataset.node, x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height, rx: parseFloat(getComputedStyle(g).borderTopLeftRadius) };
   };
   const inside = (p, n, s) => {
     const x0 = n.x - n.w / 2 + s, x1 = n.x + n.w / 2 - s, y0 = n.y - n.h / 2 + s, y1 = n.y + n.h / 2 - s;
@@ -129,11 +132,12 @@ const diagramFaults = (page) => page.evaluate(() => {
     const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y));
     return { x, y, w: Math.max(...bs.map((b) => b.x + b.width)) - x, h: Math.max(...bs.map((b) => b.y + b.height)) - y };
   };
-  return [...document.querySelectorAll('.board-plane svg.canvas-diagram')].map((svg) => {
-    const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height;
+  return [...document.querySelectorAll('.board-plane .canvas-diagram')].map((svg) => {
+    const W = svg.offsetWidth, H = svg.offsetHeight, fr = svg.getBoundingClientRect();
+    origin = { x: fr.left, y: fr.top, k: fr.width / W };
     const found = { textOverflow: [], wordOnNode: [], wordOnWord: [], lineThroughNode: [], outside: [] };
-    const nodes = [...svg.querySelectorAll('[data-node]')].map((g) => ({ ...shapeOf(g), texts: [...g.querySelectorAll('text')].map((t) => t.getBBox()) }));
-    const words = [...svg.querySelectorAll('[data-word]')].map((g) => ({ id: g.dataset.word, box: union([...g.querySelectorAll('text')].map((t) => t.getBBox())) }));
+    const nodes = [...svg.querySelectorAll('[data-node]')].map((g) => ({ ...shapeOf(g), texts: [...g.querySelectorAll('.diagram-text, .diagram-note')].map(textBox) }));
+    const words = [...svg.querySelectorAll('[data-word]')].map((g) => ({ id: g.dataset.word, box: union([...g.querySelectorAll('span')].map(textBox)) }));
     const lines = [...svg.querySelectorAll('path[data-line]')].map((p) => {
       const len = p.getTotalLength(), pts = [];
       for (let s = 0; s <= len; s += 1.5) pts.push(p.getPointAtLength(s));
@@ -159,7 +163,8 @@ const diagramFaults = (page) => page.evaluate(() => {
       ...lines.map((l) => ({ what: l.id, x: l.box.x - 0.7, y: l.box.y - 0.7, w: l.box.width + 1.4, h: l.box.height + 1.4 })),
     ];
     for (const b of all) if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > W + 0.5 || b.y + b.h > H + 0.5) found.outside.push(b.what);
-    return { board: svg.closest('[data-board-key]')?.dataset.boardKey, title: svg.querySelector('title')?.textContent, sentences: svg.querySelector('desc')?.textContent.split('\n'),
+    const named = (attr) => document.getElementById(svg.getAttribute(attr))?.textContent;
+    return { board: svg.closest('[data-board-key]')?.dataset.boardKey, title: named('aria-labelledby'), sentences: named('aria-describedby')?.split('\n'),
       nodes: nodes.length, counts: Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.length])), found };
   });
 });
@@ -230,7 +235,7 @@ async function timer(browser, url) {
 
   // The diagrams: drawn without a fault, each with a title and one sentence per line.
   const drawn = await diagramFaults(page);
-  assert.equal(drawn.length, 2);
+  assert.equal(drawn.length, 3);
   for (const d of drawn) {
     assert.deepEqual(d.counts, { textOverflow: 0, wordOnNode: 0, wordOnWord: 0, lineThroughNode: 0, outside: 0 }, d.board + ': ' + JSON.stringify(d.found));
     assert.ok(d.title && d.sentences.length >= 2, d.board + ' has no title or sentences');
@@ -242,12 +247,12 @@ async function timer(browser, url) {
 
   // A flow plays: each step lights in turn.
   await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').click();
-  const lit = () => page.locator('[data-board-key="' + FLOW + '"] .flow-node[aria-pressed=true]').getAttribute('data-step').catch(() => null);
+  const lit = () => page.locator('[data-board-key="' + FLOW + '"] [data-node][data-state=current]').getAttribute('data-node').catch(() => null);
   await waitFor(async () => (await lit()) === 'flow/timer/start', 'the first step lit');
   assert.equal(await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').textContent(), 'Playing the flow');
   await waitFor(async () => (await lit()) === 'flow/timer/count', 'the second step lit', 60);
   await shot(page, '3-flow-playing');
-  await waitFor(async () => (await page.locator('[data-board-key="' + FLOW + '"] .flow-node[aria-pressed=true]').count()) === 0, 'the flow done playing', 150);
+  await waitFor(async () => (await page.locator('[data-board-key="' + FLOW + '"] [data-node][data-state=current]').count()) === 0, 'the flow done playing', 150);
   step('Play the flow lights each step of the flow in turn');
 
   // A badge opens its entry in free room beside the board; Escape closes it; another badge closes the first.
@@ -487,9 +492,9 @@ async function core(browser, url) {
   await shot(page, '2-backend');
   // A node the person drags stays where it was put, and the diagram stays without a fault.
   await thing(page, 'states/core').locator('.canvas-board-name').click();
-  const nodeAt = () => rect(page.locator('[data-board-key="states/core"] [data-node="states/core/waiting"] rect'));
+  const nodeAt = () => rect(page.locator('[data-board-key="states/core"] [data-node="states/core/waiting"]'));
   const was = await nodeAt();
-  const offAt = () => page.locator('[data-board-key="states/core"] [data-node="states/core/off"] rect').evaluate((r) => { const b = r.getBoundingClientRect(); return { x: b.left, y: b.top }; });
+  const offAt = () => page.locator('[data-board-key="states/core"] [data-node="states/core/off"]').evaluate((r) => { const b = r.getBoundingClientRect(); return { x: b.left, y: b.top }; });
   const offWas = await offAt();
   await page.mouse.move(was.x + was.w / 2, was.y + was.h / 2);
   await page.mouse.down();
@@ -543,8 +548,8 @@ const reading = (page) => page.evaluate(() => {
   };
   const roles = {
     caption: '.canvas-caption-sentence', name: '.canvas-name-row > strong', label: '.canvas-group-label h2', count: '.canvas-group-label .canvas-group-count',
-    badge: '.canvas-badge', node: '.canvas-diagram .diagram-node text', word: '.canvas-diagram .diagram-word text', group: '.canvas-diagram .diagram-group-name',
-    step: '.canvas-board-frame[data-kind=flow] .flow-node strong', proof: '.canvas-proof-sentence', code: '.canvas-proof-run code', file: '.canvas-text-file', words: '.canvas-text-words',
+    badge: '.canvas-badge', node: '.canvas-diagram:not([data-kind=flow]) .diagram-text', word: '.canvas-diagram .diagram-word span', group: '.canvas-diagram .diagram-group-name',
+    step: '.canvas-diagram[data-kind=flow] .diagram-text', proof: '.canvas-proof-sentence', code: '.canvas-proof-run code', file: '.canvas-text-file', words: '.canvas-text-words',
     dock: '.canvas-board .board-dock .entry-sentence', tie: '.board-wires [data-caption] text', title: '.canvas-title-sentence', held: '.canvas-title-held',
     block: '.canvas-block-label strong', entry: '.canvas-entry-sentence', detail: '.canvas-entry-detail', head: '.canvas-entry-head',
   };
@@ -663,8 +668,9 @@ async function readable(browser, url) {
   const badges = await page.$$eval('.board-plane .canvas-badge', (els) => els.map((b) => {
     const g = b.querySelector('svg').getBoundingClientRect(), r = b.getBoundingClientRect();
     const range = document.createRange(); range.selectNodeContents(b); const rects = [...range.getClientRects()].filter((x) => x.width > 0);
-    const text = [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
-    const t = document.createRange(); const node = [...b.childNodes].find((n) => n.nodeType === 3); t.selectNodeContents(node); const tr = [...t.getClientRects()];
+    // The number stands in its own span, so that its count can tick when an agent's entry arrives.
+    const count = b.querySelector('.canvas-badge-count'), text = count.textContent;
+    const t = document.createRange(); t.selectNodeContents(count.firstChild); const tr = [...t.getClientRects()];
     return { label: b.getAttribute('aria-label'), kind: b.dataset.kind, text, h: r.height, px: parseFloat(getComputedStyle(b).fontSize), glyph: { x: g.left, y: g.top + g.height / 2, r: g.right }, lines: tr.length,
       number: tr[0] ? { x: tr[0].left, y: tr[0].top + tr[0].height / 2 } : null, parent: b.parentElement.closest('[data-board-key]')?.dataset.boardKey };
   }));
@@ -681,7 +687,7 @@ async function readable(browser, url) {
   const squeezed = await page.evaluate(() => {
     const caption = document.querySelector('.canvas-caption'), was = caption.style.maxWidth;
     caption.style.maxWidth = '120px';
-    const out = [...caption.querySelectorAll('.canvas-badge')].map((b) => { const r = document.createRange(); r.selectNodeContents([...b.childNodes].find((n) => n.nodeType === 3)); return r.getClientRects().length; });
+    const out = [...caption.querySelectorAll('.canvas-badge')].map((b) => { const r = document.createRange(); r.selectNodeContents(b.querySelector('.canvas-badge-count').firstChild); return r.getClientRects().length; });
     caption.style.maxWidth = was;
     return out;
   });
@@ -707,7 +713,7 @@ async function readable(browser, url) {
       assert.equal(shownRoles('name').length, 5, 'in the middle a board is its name');
       assert.ok(shownRoles('label').length === 2, 'in the middle the group labels do not show');
       for (const role of ['node', 'word', 'step', 'badge', 'tie', 'dock', 'block']) assert.equal(shownRoles(role).filter((t) => t.board !== CUES).length, 0, 'in the middle ' + role + ' still shows on a board');
-      assert.equal(await page.locator('.board-plane .canvas-diagram rect').first().evaluate((r) => getComputedStyle(r).visibility), 'visible', 'the diagram\'s silhouette went');
+      assert.equal(await page.locator('.board-plane .canvas-diagram [data-node]').first().evaluate((r) => getComputedStyle(r).visibility), 'visible', 'the diagram\'s silhouette went');
       assert.ok(await page.locator('.board-plane .board-wires [data-edge] path.wire').first().evaluate((p) => getComputedStyle(p).visibility === 'visible'), 'the tie\'s line went');
       assert.ok(await page.locator('.canvas-board-frame[data-kind=mock] img').first().evaluate((i) => getComputedStyle(i).visibility === 'visible'), 'the picture went');
     }

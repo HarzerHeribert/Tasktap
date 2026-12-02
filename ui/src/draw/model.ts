@@ -7,7 +7,9 @@ export type Measure = ((text: string, f: Font) => number) & {
   metrics: (f: Font) => { asc: number; desc: number };
 };
 
-export type ModelNode = { id: string; idx: number; name: string; subject?: boolean; group?: string; pin?: { x: number; y: number } };
+export type ModelNode = { id: string; idx: number; name: string; subject?: boolean; group?: string; pin?: { x: number; y: number };
+  /** A flow step's sentence, shown as its card's second line when it fits whole. */
+  note?: string };
 export type ModelEdge = { id: string; idx: number; from: string; to: string; words: string; dashed: boolean };
 export type ModelGroup = { id: string; idx: number; name: string };
 export type Model = { kind: Kind; title: string; nodes: ModelNode[]; edges: ModelEdge[]; groups: ModelGroup[] };
@@ -26,7 +28,7 @@ export type Seg =
 
 export type Dir = 'LR' | 'TB';
 export type Style = 'curved' | 'orthogonal';
-export type Family = 'layered' | 'ring' | 'compound';
+export type Family = 'layered' | 'ring' | 'compound' | 'rows';
 export type Uniform = 'rank' | 'all';
 
 /** One way to lay a diagram out. */
@@ -60,6 +62,10 @@ export type PNode = {
   group?: string;
   band: number;
   pin?: Pt;
+  /** A flow step's card: its words start at the card's left inset (flow.ts CARD), the name in the step role. */
+  start?: boolean;
+  /** The card's second line. */
+  note?: string;
 };
 export type PEdge = { id: string; idx: number; from: string; to: string; label: Words | null; dashed: boolean };
 export type PGroup = { id: string; name: string; band: number; labelW: number };
@@ -129,6 +135,9 @@ export type LaidNode = {
   subject: boolean;
   group: string | undefined;
   pinned: boolean;
+  /** A flow step's card (flow.ts): words from the left inset, the name in the step role, a second line. */
+  start?: boolean;
+  note?: string;
 };
 export type LaidLabel = { x: number; y: number; w: number; h: number; lines: string[] };
 export type LaidEdge = {
@@ -176,5 +185,5 @@ export type Previous = {
 };
 
 export type Limits = { maxWidth: number; maxHeight: number; maxNodes: number; maxEdges: number };
-export type LayoutOptions = Partial<Limits> & { previous?: Previous | null };
+export type LayoutOptions = Partial<Limits> & { previous?: Previous | null; statesLines?: 'arcs' | 'elbows' };
 export type LayoutResult = { refused: string } | { laid: Laid; quality: Quality; previous: Previous };

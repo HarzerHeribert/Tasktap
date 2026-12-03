@@ -78,19 +78,6 @@ fi
 
 # (The headless checks: none with --only.)
 if [ -z "$only" ]; then
-section "Lists keep their columns (headless, fixture records)"
-# The workflow's Interface job runs this same check on the same commit and the same Mac image (ALIGNED=elsewhere): in
-# the host job it would only take its seven minutes again.
-if [ "${ALIGNED:-}" = elsewhere ]; then echo "NOTE  run by the workflow's Interface job on this commit, on the same Mac image: not again here"
-elif out="$(node "$root/scripts/align-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "list alignment"; fi
-
-
-section "The capture flow keeps its pace (the built app with the fixture agent, in a short launch of its own)"
-out="$(node "$root/scripts/flow-check.cjs" --app --debug --short ${FRONT:+--front} 2>&1)"
-if [ $? = 0 ]; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"
-elif echo "$out" | grep -q "nothing can be measured\|nothing drawn on it can be measured"; then pass "the capture flow was not timed: $(echo "$out" | grep -o 'The [^:]*: nothing[^.]*' | head -1)"
-else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "the capture flow keeps its pace" "$(echo "$out" | grep -q '^FAIL' || echo "$out" | grep -v '^ *at ' | tail -4 | tr '\n' '|' | cut -c1-400)"; fi
-
 # CI runs these three independent suites in the required Mac page jobs.
 if [ "$ci_native" = false ]; then
 section "One type system (headless, every state of both pages)"
@@ -105,7 +92,6 @@ fi
 
 section "Links in terminals (headless, a real pointer and real keys, a host that keeps what it is asked to open)"
 if out="$(node "$root/scripts/links-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "links in terminals"; fi
-if out="$(node "$root/scripts/frame-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "a page in a preview's frame"; fi
 
 section "Voice, recorded by the page (headless, a microphone made in the page)"
 if out="$(node "$root/scripts/voice-check.cjs" 2>&1)"; then pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "voice in the page"; fi

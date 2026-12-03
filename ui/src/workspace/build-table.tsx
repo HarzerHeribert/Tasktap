@@ -5,7 +5,7 @@ import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName, records } from '../page.ts';
 import { Glyph } from '../ui.tsx';
 import { Drawing } from '../drawings/index.tsx';
-import { Done, Failed, Loading, Working } from '../signs/index.tsx';
+import { Done, Failed, Loading } from '../signs/index.tsx';
 import { uuid7 } from '../client.ts';
 import { buildOrder } from './build-order.ts';
 import { usePackageActivity } from './package-activity.ts';
@@ -66,7 +66,7 @@ export function BuildTable({page, open}: {page: PlanPage; open: (key:string) => 
         <td data-column="Part" title={names.get(part) ?? part}>{names.get(part) ?? part}</td>
         <td data-column="Waits for" title={waits}>{waits}</td>
         <td data-column="Agent">{who && <span class="build-agent" title={agentName(who)}>
-          <Working active={state === 'building'}><span class="build-mark"><Glyph agent={who} size={14}/></span></Working>{agentName(who)}</span>}</td>
+          <span class="build-mark"><Glyph agent={who} size={14} working={state === 'building'}/></span>{agentName(who)}</span>}</td>
         <td data-column="State">{markChanged && <span class="package-changed">Changed</span>}{ready && builder && data ? <button type="button" class="btn" disabled={!!starting} onClick={ev => {
             ev.stopPropagation(); void dispatch(e.key);
           }}>Build{starting === e.key && <Loading local label="Starting the worker"/>}</button> : state === 'kept' ? <Done celebrate={false}>{stateLabel}</Done> : state === 'changed' && waiting ? 'Waiting' : stateLabel}</td>

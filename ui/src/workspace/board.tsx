@@ -24,7 +24,7 @@ import { CallError, uuid7 } from '../client.ts';
 import { cap } from '../capture.tsx';
 import { VisionLines } from './vision.tsx';
 import { AuthorMark, TakeBackKey, WhatChanged, authorName, isTakeBackKey, takeBackWrite } from './authored.tsx';
-import { BoardPinView, EntryLine, EntryOpen, docks, entryKinds, entryOf, hasDetail, writerOf } from './board-pin.tsx';
+import { BoardPinView, EntryCard, EntryCardOpen, EntryLine, EntryOpen, docks, entryKinds, entryOf, hasDetail, writerOf } from './board-pin.tsx';
 import { FacePicture } from './picture.tsx';
 import { readingOrder } from './part-order.ts';
 import { routes } from './connection-route.ts';
@@ -34,13 +34,13 @@ import { focusSession, focusTerminal, layout as layoutOf, openPad, setLayout } f
 import * as L from './layout.ts';
 import { PROJECT, paneOf } from './layout.ts';
 import { GAP, besideSpot, canvasBoards, canvasOf, entriesOf, freeSpot, layoutGroups, overlaps, pointHolder, policyOf, titleEntry, titleSpot, type Box as CanvasBox, type CanvasEntry } from './part-canvas.ts';
-import { Badges, BoardFace, BoardName, EntryPanel, GroupBlock, GroupLabelView, MOCK_CAP, TitleFace } from './part-canvas.tsx';
+import { Badges, BoardFace, BoardName, Counts, EntryPanel, GroupBlock, GroupLabelView, MOCK_CAP, TitleFace } from './part-canvas.tsx';
 import type { Played } from '../draw/diagram.tsx';
 import { SET_ASIDE } from './challenges.tsx';
 import { drawing, inkKind, useBoardHistory, useConnectionEdit } from './connection-edit.ts';
 import { boardStepWords } from './change-words.ts';
 import { Connections, ConnectionKeys, Ends, Handles, connectionLayout, edgesInBox } from './connections.tsx';
-import { PartGlance } from './part-face.tsx';
+import { PartGlance } from './part-card.tsx';
 import { planFor, boardOf, changeChallenge, writePlan } from './plan-reader.ts';
 import { useBoardHands } from './board-hands.tsx';
 import { groupOf, origin } from './board-clipboard.ts';
@@ -49,9 +49,10 @@ import { inkColors as colors, line } from './scratch-canvas.tsx';
 import { OfferKey, SelectionKeys, ZoomControl, standingOffer } from './board-keys.tsx';
 import { DrawingBar, type Swatch } from './drawing-bar.tsx';
 import { ShapeOutline, shapeColor, WeightGlyph, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
+import { Light, crossOnce } from '../craft/index.tsx';
 import './board.css';
-/** How long a played flow's step stays in play: its sweep, then the comet to the next. */
-const PLAY_STEP = 1000;
+/** How long a played flow's step stays in play: the comet along the arrow into it, then the light passing it (draw.css). */
+const PLAY_STEP = 1500;
 
 /** A shape resized by one of its grips: a box kind keeps the opposite corner where it is, a line keeps its other end.
  *  Shift keeps the box square and the line straight. */
@@ -110,6 +111,9 @@ type Props = {
   /** Escape with nothing selected leaves a part's canvas. */
   leave?: () => void;
 };
+/** The height the service keeps for the purpose on the project board when it lays parts out under it
+ *  (core/src/plan/board.rs, `sync_cards`). */
+const PURPOSE_ROOM = 164;
 export function ProjectBoard(props: Props) {
   const { page, openPart, addPart, usePlanTool, status, children, scope, caption } = props;
   const project = page.project_id,
@@ -162,6 +166,21 @@ export function ProjectBoard(props: Props) {
     if (label && key) return travel(key, label, label);
   }, [arrival?.id]);
   const selected = selection(project);
+  // “Craft”, form A: a board as it is selected (a part's card on the project board, a board on a part's canvas): its
+  // name and mark turn ice and stay so while it is selected (board.css), and its light crosses it once. A board the
+  // camera glides to from the List (`data-ring="glide"`) is crossed as the camera arrives (board-view.ts).
+  const wasSelected = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const before = new Set(wasSelected.current);
+    wasSelected.current = selected;
+    for (const key of selected) {
+      if (before.has(key)) continue;
+      // Every thing with a surface (a part's card, the purpose, a note, a picture, a board on a canvas); a shape, a
+      // drawing and a title have none to cross. A docked entry's row is crossed as its own.
+      const thing = plane.current?.querySelector(':scope > [data-board-key="' + CSS.escape(key) + '"]:not(.shape, .drawing, .canvas-title), [data-dock-key="' + CSS.escape(key) + '"]');
+      if (thing && thing.getAttribute('data-ring') !== 'glide') crossOnce(thing.querySelector(':scope > :is(.board-card, .dock-entry)'));
+    }
+  }, [selected.join('\n')]);
   const lastFocus = useRef<Element | null>(null);
   useLayoutEffect(() => {
     if (!lastFocus.current || lastFocus.current.isConnected || document.activeElement !== document.body) return;
@@ -272,8 +291,9 @@ export function ProjectBoard(props: Props) {
       top: heads.bottom + GAP.caption, width: rowWidth || 1280, laid: (key) => visitLaid.current.has(key),
     });
   }, [scope, page.board, page.canvases, sizes, rowWidth, heads]);
-  const labelBox = (l: { name: string; x: number; y: number; flows: string[] }): CanvasBox =>
-    ({ x: l.x, y: l.y, w: sizes['label:' + l.name]?.x ?? 40 + l.name.length * 9 + (l.flows.length ? 64 : 0), h: 28 });
+  // A heading over a row of pictures stands lower, as far as their surfaces begin (part-canvas.ts, GAP.bare).
+  const labelBox = (l: { name: string; x: number; y: number; flows: string[]; bare?: number }): CanvasBox =>
+    ({ x: l.x, y: l.y, w: sizes['label:' + l.name]?.x ?? 40 + l.name.length * 9 + (l.flows.length ? 64 : 0), h: l.bare ?? 28 });
   /** A board's place inside a part: where the person put it, else where the window lays it out. */
   const boardPlace = (i: BoardItem): XY => (laid && !i.by_person && laid.at.get(i.key)) || i;
   // Far, each group is one block over its label and the boards of its row; a board the person moved out of its row
@@ -325,7 +345,19 @@ export function ProjectBoard(props: Props) {
   useLayoutEffect(() => {
     if (laid && plane.current) resized([...plane.current.querySelectorAll<HTMLElement>(':scope > [data-board-key]')]);
   }, [laid, titlePlaces]);
-  const home = (i: BoardItem): XY => (!scope ? i : i.title ? (i.by_person ? i : heads.at.get(i.key) ?? titlePlaces.get(i.key) ?? i) : boardPlace(i));
+  // “Craft”: the purpose stands whole, taller than the room the service keeps for it (PURPOSE_ROOM); at rest it grows
+  // upwards from the foot of that room, so that nothing placed under it comes to lie beneath it. While it is selected
+  // (its lines open to change) it holds its top where the person reaches it and grows downwards over what is under it,
+  // as a selected card lies over its neighbours.
+  const purposeRest = useRef(PURPOSE_ROOM);
+  if (!selected.includes('purpose') && sizes.purpose) purposeRest.current = sizes.purpose.y;
+  const grownBy = Math.max(0, purposeRest.current - PURPOSE_ROOM);
+  const grown = (i: BoardItem): XY => (i.key === 'purpose' ? { x: i.x, y: i.y - grownBy } : i);
+  // The purpose takes its place once it is measured: the opening framing follows it, as it follows a card's first size.
+  useLayoutEffect(() => {
+    if (!scope && grownBy) resized([...(plane.current?.querySelectorAll<HTMLElement>(':scope > [data-board-key="purpose"]') ?? [])]);
+  }, [grownBy]);
+  const home = (i: BoardItem): XY => (!scope ? grown(i) : i.title ? (i.by_person ? i : heads.at.get(i.key) ?? titlePlaces.get(i.key) ?? i) : boardPlace(i));
   /** A shape's place and size, as saved or as it is being resized. */
   const geometry = (i: BoardItem, at: XY = i): Geometry | undefined => {
     const b = shapeOf(i);
@@ -927,7 +959,7 @@ export function ProjectBoard(props: Props) {
     if (
       e.button !== 0 ||
       (e.target as Element).closest(
-        'textarea,input,a,.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback,.board-failure,.board-refusal,.entry-detail,.canvas-entry,.canvas-badge,.canvas-key',
+        'textarea,input,a,.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback,.board-failure,.board-refusal,.entry-detail,.canvas-entry,.canvas-badge,.canvas-key,.canvas-group-label .craft-key',
       )
     )
       return;
@@ -1220,6 +1252,7 @@ export function ProjectBoard(props: Props) {
             onDblClick={() => open(r.key)}
             onClick={choose(r)}
           >
+            <Light />
             <EntryLine item={r} entry={entry} fresh={fresh} project={project}/>
             {entry.picture && <FacePicture project={project} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/>}
             <ChallengeCount count={challenges.get(r.key) ?? 0}/>
@@ -1279,12 +1312,17 @@ export function ProjectBoard(props: Props) {
     // A picture shown on a part is written by the one who showed it there.
     const shownOn = b.key.startsWith('picture/') ? page.items.find((x) => x.element.pictures.some((p) => 'picture/' + p.file === b.key))?.element : undefined;
     const author = writerOf(i) ?? own?.author ?? (drawn.find((x) => fresh(x.key)) ?? drawn.at(-1))?.author ?? shownOn?.author;
+    const places = ['board:' + i.key, ...(b.drawing?.nodes ?? []).filter((n) => n.role !== 'neighbour').map((n) => 'board:' + n.key)];
+    const badges = <Badges entries={entries.filter((x) => x.holder === i.key)} open={openEntry} opened={openKey} on={b.name} />;
+    // A picture carries its writer's mark, its badges and the words of work in its own head (part-canvas.tsx, MockFace).
+    const picture = b.kind === 'mock';
     return <>
-      <BoardName name={b.name} author={author} fresh={isNew}>
-        <Badges entries={entries.filter((x) => x.holder === i.key)} open={openEntry} opened={openKey} on={b.name} />
+      <BoardName name={b.name} author={author} fresh={isNew} kind={b.kind} places={places} banded={!!laid?.banded.has(i.key)}>
+        {!picture && badges}
       </BoardName>
       <BoardFace page={page} project={project} board={b} item={i} played={playing?.boards[i.key]}
-        chosen={selected.find((k) => b.drawing?.nodes.some((n) => n.key === k))} movable={chosen && selected.length === 1} run={runProof} />
+        chosen={selected.find((k) => b.drawing?.nodes.some((n) => n.key === k))} movable={chosen && selected.length === 1} run={runProof}
+        {...(picture ? { author, fresh: isNew, places, badges } : {})} />
     </>;
   };
   return (
@@ -1297,6 +1335,7 @@ export function ProjectBoard(props: Props) {
       aria-label={scope ? 'Canvas of ' + (caption?.name ?? scope) : 'Project board'}
       tabIndex={-1}
       data-active-tool={tool}
+      data-connecting={connections.drag ? '' : undefined}
       onWheel={arrival ? dismiss : undefined}
       onDblClick={e => {
         if (policy.addsParts && tool === 'select' && e.target === port.current) addPart();
@@ -1323,7 +1362,7 @@ export function ProjectBoard(props: Props) {
         if (!e.buttons && !nativeDrag.current && !drag.current?.moved) drag.current = null;
       }}
       onDragStart={e => {
-        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true], .dock-entry[draggable=true], .entry-open > .entry-line[draggable=true]');
+        const source = (e.target as Element).closest<HTMLElement>('.board-card[draggable=true], .dock-entry[draggable=true], .entry-open > :is(.entry-line, .entry-card-head)[draggable=true]');
         const holder = source?.closest<HTMLElement>('[data-dock-key],[data-board-key]')?.dataset;
         const key = holder?.dockKey ?? holder?.boardKey;
         if (!source || !key || !e.dataTransfer) { e.preventDefault(); return; }
@@ -1416,12 +1455,14 @@ export function ProjectBoard(props: Props) {
           <div class="canvas-caption" data-board-key={scope} aria-pressed={selected.includes(scope)} tabIndex={0} role="button"
             aria-label={caption.text || caption.name} onClick={() => select([scope])} onKeyDown={boardButton(scope)}>
             <span class="canvas-caption-sentence">{caption.text || caption.name}</span>
-            <Badges entries={entries.filter((x) => x.holder === '')} open={openEntry} opened={openKey} on={caption.name} />
+            <Counts entries={entries.filter((x) => x.holder === '')} open={openEntry} opened={openKey} on={caption.name} fresh={fresh} />
           </div>
         )}
         {laid?.labels.map((l) => <GroupLabelView key={'group:' + l.name} label={l} playing={playing?.group === l.name && playing.on} play={() => play(l.name, l.flows)} />)}
         {blocks.map((b) => <GroupBlock key={'block:' + b.key} name={b.name} count={b.count} box={b.box} room={b.room} />)}
-        {boardItems.map(item => <LiveMarks key={item.key} at={'board:' + item.key} name={canvas?.boards.get(item.key)?.name ?? (scope ? scopeName : names.get(item.part ?? item.key) ?? names.get(item.key))} position={pos(item)}/>)}
+        {/* A part's card shows the work going on in its own head (part-card.tsx); above it stands only a refusal. */}
+        {boardItems.filter(item => !canvas?.boards.has(item.key)).map(item => <LiveMarks key={item.key} at={'board:' + item.key} name={scope ? scopeName : names.get(item.part ?? item.key) ?? names.get(item.key)} position={pos(item)}
+          refusal={!scope && ordered.some((e) => e.key === item.key && e.body.kind === 'part')}/>)}
         {free.map((i) => {
           const e = ordered.find((e) => e.key === i.key),
             p = pos(i),
@@ -1433,7 +1474,9 @@ export function ProjectBoard(props: Props) {
             fresh = !!reader.newWrites(i.key).length,
             dock = docksOf.get(i.key),
             board = canvas?.boards.get(i.key),
-            // An agent acts here (live-work.tsx): the board carries the live sign, and its card breathes.
+            // “Craft”: an entry without a picture pinned to the project board is one surface with a head (board-pin.tsx).
+            noted = !scope && !!entry && !entry.picture && !board && !i.title,
+            // An agent acts here (live-work.tsx): the board carries the live sign, and its light crosses its surface.
             acting = live.has('board:' + i.key) || proving.has(i.key) || !!board?.drawing?.nodes.some((n) => live.has('board:' + n.key));
           // An agent's pin that docks under this card shows its tool's light at the card.
           const arrived = arrival && (arrival.at === i.key || (byKey.get(arrival.at)?.part === i.key && isDocked(byKey.get(arrival.at)!)));
@@ -1450,7 +1493,8 @@ export function ProjectBoard(props: Props) {
               class={'board-thing ' + (board ? 'canvas-board' : i.title ? 'canvas-title' : (body?.kind ?? e?.body.kind) + (entry && !entry.picture ? ' entry' : '')) +
                 (body?.kind === 'shape' ? ' shape-' + body.shape + (lineShape(body.shape) ? ' shape-line' : '') : '') + (chosen ? ' selected' : '') +
                 (dock?.shown.some((row) => selected.includes(row.key)) ? ' holds-selection' : '')}
-              style={r ? { left: r.x + 'px', top: r.y + 'px', width: Math.max(1, r.w) + 'px', height: Math.max(1, r.h) + 'px' } : {
+              // “Craft”, form A: a shape has no name and no surface; its ink (board.css) turns ice while it is selected.
+              style={r ? { left: r.x + 'px', top: r.y + 'px', width: Math.max(1, r.w) + 'px', height: Math.max(1, r.h) + 'px', ...(body?.kind === 'shape' ? { '--shape-own': shapeColor(body.color) } : {}) } : {
                 left: p.x + 'px',
                 top: p.y + 'px',
                 ...(body?.kind === 'drawing' ? { width: body.width + 'px' } : {}),
@@ -1462,7 +1506,9 @@ export function ProjectBoard(props: Props) {
                 data-refused={failure?.card === i.key || undefined}
                 data-live={acting || undefined}
                 key={failure?.card === i.key ? 'refused' + failure.n : 'card'}
-                class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '') + (body?.kind === 'shape' ? ' board-shape' : '')}
+                class={'board-card' + (e?.body.kind === 'part' ? ' part-card' : '') + (body?.kind === 'shape' ? ' board-shape' : '') +
+                  // “Craft”: a part's card, the purpose and a pinned entry without a picture are each one surface.
+                  (e?.body.kind === 'part' || e?.body.kind === 'purpose' || noted ? ' craft-surface' : '')}
                 role={e?.body.kind === 'purpose' && chosen ? 'group' : 'button'}
                 draggable={tool === 'select' && !edit && i.key !== 'purpose'}
                 tabIndex={0}
@@ -1475,6 +1521,7 @@ export function ProjectBoard(props: Props) {
                 onDblClick={() => open(i.key)}
                 onClick={choose(i)}
               >
+                <Light live={acting} />
                 {board || i.title ? canvasFace(i) : e ? (
                   e.body.kind === 'part' ? (
                     <PartGlance page={page} part={e} open={challenges.get(i.key) ?? 0}>
@@ -1498,17 +1545,17 @@ export function ProjectBoard(props: Props) {
                   <>
                     <span class="shape-author"><AuthorMark fresh={fresh} author={i.pin!.author ?? (i.pin!.agent ? {kind:'agent',agent:i.pin!.agent} : undefined)}/></span>
                     <svg class="shape-art" width={Math.max(1, r.w)} height={Math.max(1, r.h)} overflow="visible" aria-hidden="true">
-                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={edit?.item.key === i.key ? 'var(--accent)' : shapeColor(body.color)} weight={body.weight} hit />
+                      <ShapeOutline kind={body.shape} w={g!.w} h={g!.h} color={edit?.item.key === i.key ? 'var(--accent)' : 'var(--shape-ink)'} weight={body.weight} hit />
                     </svg>
-                    {edit?.item.key !== i.key && i.pin!.says && <span class="shape-words" style={{ color: body.shape === 'text' ? shapeColor(body.color) : undefined }}>{i.pin!.says}</span>}
+                    {edit?.item.key !== i.key && i.pin!.says && <span class="shape-words" style={{ color: body.shape === 'text' ? 'var(--shape-ink)' : undefined }}>{i.pin!.says}</span>}
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/>
                   </>
                 ) : (
-                  edit?.item.key !== i.key && <><BoardPinView item={i} page={page} fresh={fresh}/>
+                  edit?.item.key !== i.key && <>{noted ? <EntryCard item={i} entry={entry} fresh={fresh} project={project}/> : <BoardPinView item={i} page={page} fresh={fresh}/>}
                     <ChallengeCount count={challenges.get(i.key) ?? 0}/></>
                 )}
               </div>
-              {entry && !board && !i.title && opened(i) && <EntryOpen item={i} page={page} fresh={fresh} pictureFirst={!!entry.picture}/>}
+              {entry && !board && !i.title && opened(i) && (noted ? <EntryCardOpen item={i} page={page} fresh={fresh}/> : <EntryOpen item={i} page={page} fresh={fresh} pictureFirst={!!entry.picture}/>)}
               {dock && (
                 <div class="board-dock" role="group" aria-label={'Pins on ' + (e?.name ?? i.key)}>
                   {dock.shown.map(row)}
@@ -1541,14 +1588,17 @@ export function ProjectBoard(props: Props) {
               )}
               {edit?.item.key === i.key && writing(i)}
               {failure?.card === i.key && <BoardFailure key={failure.n} error={failure.error} place="card" />}
-              {tool === 'select' && chosen && selected.length === 1 && !edit && ink === null && !i.title && !(body?.kind === 'shape' && lineShape(body.shape)) && !(entry && opened(i)) && (
+              {/* “Craft”, form A: a board's ports stand where a connection can start (the one selected board, or every board
+                  with the connection tool), and show only where the pointer is at the board's edge or while a connection is
+                  being drawn (connections.css). */}
+              {((tool === 'select' && chosen && selected.length === 1) || tool === 'connection') && !edit && ink === null && !i.title && !(body?.kind === 'shape' && lineShape(body.shape)) && !(entry && opened(i)) && (
                 <Handles id={i.key} box={box(i)} edit={connections} />
               )}
             </div>
           );
         })}
         {openedEntry && panelAt && (
-          <EntryPanel entry={openedEntry} at={panelAt} fresh={fresh(openedEntry.key)} close={closeEntry} measured={measuredPanel}
+          <EntryPanel project={project} entry={openedEntry} at={panelAt} fresh={fresh(openedEntry.key)} close={closeEntry} measured={measuredPanel}
             keys={{
               title: () => placeTitle(openedEntry),
               tell: () => select([openedEntry.key]),

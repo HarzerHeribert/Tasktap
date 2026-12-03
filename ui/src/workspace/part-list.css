@@ -4,65 +4,152 @@
 .plan-view-switch button{min-height:var(--ctl-h);padding-inline:var(--sp2);font:var(--f-small);color:var(--fg2);border-radius:var(--r1)}
 .plan-view-switch [aria-pressed=true]{background:var(--sel);color:var(--fg)}
 .project-page article:has(.part-list){max-width:1040px}
-.part-list table{width:100%;table-layout:fixed;border-collapse:collapse;font:var(--f-text);font-variant-numeric:tabular-nums}
-.part-list th,.part-list td{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;padding-inline:var(--sp2)}
-.part-list th{height:var(--ctl-l);color:var(--fg2);font:var(--f-section)}
-.part-list td{vertical-align:middle;height:var(--ctl-l);border-block:1px solid var(--line);color:var(--fg2)}
-.part-list :is(thead,.outline-row) button{min-height:var(--ctl-h);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:inherit}
+
+/* “Craft”: the table of parts is one surface (craft/craft.css). Its columns are those that hold something, laid on one
+   grid that every row shares, so they stay aligned whatever a row holds; what is new has the last column, where the
+   selected row's key stands instead. Rows stand between hairlines; the selected row is lit a step. */
+.part-list{
+  --outline-name:calc(var(--sp2) + 16px + var(--sp2));  /* where every name starts, from the table's edge */
+  --outline-name-in:calc(16px + var(--sp2));            /* the same inside a row: past the chevron and its gap */
+  --list-inset-top:4px;     /* the rows inside their surface */
+  --list-inset:6px;
+  --list-row-pad:9px;       /* a row's padding above and below */
+  --list-head-top:8px;      /* the column heads */
+  --list-head-foot:7px;
+  --list-hair:color-mix(in srgb,var(--fg) 7%,transparent);
+  --list-line:18px;         /* every cell's first line: the name's, so all stand on one line */
+  container-type:inline-size;
+}
+.part-list .list-surface{padding:var(--list-inset-top) var(--list-inset) var(--list-inset)}
+.part-list table{display:grid;grid-template-columns:var(--list-columns);column-gap:var(--sp3);width:100%;border-collapse:collapse;font:var(--f-text);font-variant-numeric:tabular-nums}
+.part-list :is(thead,tbody){display:contents}
+.part-list tr{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:start;position:relative;
+  padding:var(--list-row-pad) var(--sp2);border-radius:var(--craft-radius-in)}
+.part-list :is(th,td){display:block;min-width:0;padding:0;text-align:left;color:var(--fg2)}
+.part-list tbody>tr:not(.outline-open),.part-list tr.outline-open+tr{box-shadow:0 calc(-1 * var(--craft-hair)) 0 var(--list-hair)}
+.part-list thead tr{padding-block:var(--list-head-top) var(--list-head-foot)}
+.part-list th{font:var(--f-section);color:var(--fg3);white-space:nowrap}
+.part-list th button{max-width:100%;font:inherit;color:inherit;text-align:inherit;border-radius:var(--r1)}
+.part-list th button:hover{color:var(--fg)}
+.part-list th[data-column=Part]{padding-inline-start:var(--outline-name-in)}
+.part-list :is(th,td):is([data-column=Open],[data-column=Changed],.row-end){text-align:right}
+.part-list td[data-column=Open]{line-height:var(--list-line)}
+.part-list td:is([data-column=Drawn],[data-column=Package],[data-column=Changed]){font:var(--f-small);line-height:var(--list-line)}
+.part-list td[data-column=Drawn]{overflow-wrap:anywhere}
+.part-list td:is([data-column=Package],[data-column=Changed]){white-space:nowrap}
 .part-list tr.outline-row{cursor:pointer}
 .part-list tr.outline-row:hover{background:var(--hover)}
-.part-list tr.outline-row.selected{background:var(--sel)}
-.part-list [data-column=Part]{width:30%;color:var(--fg)}
-.part-list [data-column=Drawn]{width:26%}
-.part-list td[data-column=Drawn]{color:var(--fg2)}
-.part-list [data-column=Open],.part-list [data-column=Changed]{width:12%;text-align:right}
-.part-list td[data-column=Open]{color:var(--fg2)}
-.compact-sort{display:none}
-/* A column that leaves a narrow pane keeps its place at no width, so an opened row still spans every column. */
-@container(max-width:650px){
-  .part-list [data-column=Changed]{width:0;padding:0;visibility:hidden}
-  .compact-sort{display:flex;justify-content:flex-end;margin-block:var(--sp2)}
-}
-@container(max-width:460px){
-  .part-list [data-column=Package]{width:0;padding:0;visibility:hidden}
-  .part-list [data-column=Part]{width:auto}
-  .part-list [data-column=Drawn]{width:44%}
-  .part-list [data-column=Open]{width:56px}
-}
+.part-list tr.outline-row.selected{background:var(--field-fill)}
+.part-list tr.outline-row:is(.selected,:hover),.part-list tr.outline-row:is(.selected,:hover)+tr:not(.outline-open){box-shadow:none}
 
-.part-list td button{vertical-align:middle}
-
-/* “Board order”, D5: the outline. The chevron and the name of a part's row are the mark column and the text column of
-   every row it opens to, so each opened row starts under the part's name and its sentence under the name's words. */
-.part-list{--outline-name:calc(var(--sp2) + 16px + var(--sp2))}
-.part-list th[data-column=Part]{padding-inline-start:var(--outline-name)}
-.part-list :is(th,td).row-end{width:0;padding:0;overflow:visible;position:relative}
-.part-list .outline-button{display:flex;align-items:center;gap:var(--sp2);width:100%;color:inherit}
+/* A part's name, cut at the letter only where its column has no room and whole under the pointer and the keyboard
+   (craft/cut.ts); under it, while an agent works in the part, the agent's work sign, its words and the clock. */
+.part-list td[data-column=Part]{color:var(--fg)}
+.part-list .outline-button{display:flex;align-items:center;gap:var(--sp2);width:100%;max-width:100%;color:inherit;font:var(--f-label);text-align:inherit}
 .part-list .outline-button:focus-visible{outline:0}
 .part-list tr:has(>td>.outline-button:focus-visible){outline:1.5px solid var(--accent);outline-offset:-1.5px}
 .outline-chevron{flex:none;display:grid;place-items:center;width:16px;height:16px;color:var(--fg3)}
 .outline-row:hover .outline-chevron{color:var(--fg2)}
 [aria-expanded=true]>.outline-chevron .section-chevron{transform:rotate(90deg)}
 .outline-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-at-work{margin:var(--craft-facts-row) 0 0;padding-inline-start:var(--outline-name-in);flex-wrap:nowrap;white-space:nowrap;min-width:0}
+.list-at-work .craft-shimmer{min-width:0}
 /* The backlog's row is the project's total, set apart from the parts by weight alone. */
 .outline-points-row :is(.outline-name,td[data-column=Open]>span){font-weight:600;color:var(--fg)}
-/* The key of a selected part's row stands over the row's end, on the selection's own ground. */
-.row-end-key{position:absolute;inset-block:0;right:0;display:flex;align-items:center;padding-inline:var(--sp6) var(--sp2);
-  background:linear-gradient(to right,transparent,var(--sel) var(--sp5))}
-.project-page .part-list :is(.row-end-key,.row-keys) .show-on-board{white-space:nowrap}
-.project-page .row-end-key .btn{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small);color:var(--fg)}
-.project-page .row-end-key .btn:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
-.part-list tr.outline-open>td{height:auto;padding:0;white-space:normal;overflow:visible;color:var(--fg);border-top:0}
+
+/* What is new, in the tint of a new writer's mark; on the selected row the key to the board stands in its place, inside
+   the row and over nothing else (the column is as wide as the key, by the head's sizer). */
+.part-list .row-end{display:grid;justify-items:end}
+.part-list .row-end>*{grid-area:1/1}
+.row-end-sizer{visibility:hidden;block-size:0;overflow:hidden}
+.list-new{font:var(--f-small);line-height:var(--list-line);color:var(--writer-new);white-space:nowrap}
+.list-new[data-hidden]{visibility:hidden}
+.row-end-key{position:relative;block-size:var(--list-line);inline-size:100%}
+.row-end-key>.craft-key{position:absolute;inset-inline-end:0;top:calc(-1 * var(--craft-key-pad))}
+.part-list .list-mob{display:none}
+.compact-sort{display:none}
+
+/* On a narrow pane each row is the part's name over its facts: what is drawn and how many points are open under the
+   name, what is new (or the key) at the right; the head stays only as the measure of the last column. */
+@container(max-width:560px){
+  .part-list table{grid-template-columns:minmax(0,1fr) max-content}
+  .part-list thead tr{padding-block:0;block-size:0;overflow:hidden;visibility:hidden}
+  .part-list tbody>tr:first-child{box-shadow:none}
+  .part-list thead th:not(.row-end){display:none}
+  .part-list tr{row-gap:var(--craft-facts-row)}
+  .part-list td[data-column=Part]{grid-column:1;grid-row:1}
+  .part-list td[data-column=Drawn]{grid-column:1;grid-row:2;padding-inline-start:var(--outline-name-in)}
+  .part-list td:is([data-column=Open],[data-column=Package],[data-column=Changed]){display:none}
+  .part-list .row-end{grid-column:2;grid-row:1}
+  .part-list .list-mob{display:inline}
+  .compact-sort{display:flex;justify-content:flex-end;margin-block:var(--sp2)}
+}
+
+/* “Board order”, D5: the outline. A part opened in place: its kinds' rows and their entries, inside the same surface;
+   each opened row starts under the part's name and its sentence under the name's words. */
+.part-list tr.outline-open{display:block;padding:0}
+.part-list tr.outline-open>td{color:var(--fg);white-space:normal;overflow:visible}
 .outline-body{padding-inline-start:calc(var(--outline-name) - var(--entry-key-gap))}
-.outline-body .part-section>.part-tool-heading{margin:0;border-bottom:0;border-top:1px solid var(--line)}
-.outline-body .plan-row,.outline-body .entry-editor{border-bottom:0;border-top:1px solid var(--line)}
-.outline-body>:first-child>:is(.part-tool-heading,.outline-group-name){border-top:0}
+.outline-body .part-section>.part-tool-heading{margin:0;border-bottom:0;box-shadow:0 calc(-1 * var(--craft-hair)) 0 var(--list-hair)}
+.outline-body :is(.plan-row,.entry-editor){border-bottom:0;box-shadow:0 calc(-1 * var(--craft-hair)) 0 var(--list-hair)}
+.outline-body .section-toggle .tool-drawing{color:var(--fg3)}
+.outline-body .section-count{font:var(--f-small);color:var(--fg3)}
 /* An entry's detail (EntryDetail) stands under its sentence, its keys under the detail, at every width. */
 .outline-body .summary-row.selected:has(>.entry-detail,>.fold-row .entry-detail)>.plan-line,
 .outline-body .summary-row.selected>.entry-detail~.row-keys{flex-basis:100%;box-sizing:border-box}
-/* The backlog: each open point under its part's name, its kind's glyph before its writer's mark. */
-.outline-points{--entry-text-inset:calc(var(--entry-key-gap) + 32px + 2 * var(--sp2))}
+.outline-body .summary-row.selected{background:var(--field-fill);border-radius:var(--craft-radius-in)}
+/* The backlog: each open point under its part's name. */
 .outline-group-name{display:flex;align-items:center;min-height:var(--ctl-l);margin:0;padding-inline:var(--entry-key-gap) var(--sp2);
-  border-top:1px solid var(--line);font:var(--f-section);color:var(--fg2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.project-page .plan-row>.plan-line[data-glyph]{grid-template-columns:16px 16px minmax(0,1fr) auto}
-.outline-glyph .tool-drawing{width:16px;height:16px}
+  box-shadow:0 calc(-1 * var(--craft-hair)) 0 var(--list-hair);font:var(--f-section);color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.outline-body>:first-child>:is(.part-tool-heading,.outline-group-name),.outline-body>:first-child>.part-tool-heading{box-shadow:none}
+
+/* “Craft”: an open point. A head (its kind's glyph, its sentence whole, its kind, part and day, and while it is selected
+   the key to the board); opened, its evidence in the well, each a path over its words, and what is to do under it. */
+.project-page .point-entry{position:relative;border-radius:var(--craft-radius-in)}
+.point-entry .craft-head{padding-inline-start:var(--entry-key-gap)}
+.point-entry .craft-tile .tool-drawing{width:var(--craft-glyph);height:var(--craft-glyph)}
+.project-page .point-entry .point-select{display:block;width:100%;padding:0;text-align:left;font:var(--f-label);color:var(--fg);overflow-wrap:anywhere;text-wrap:pretty;border-radius:var(--r1)}
+.project-page .point-entry .point-select:focus-visible{outline:1.5px solid var(--accent);outline-offset:var(--craft-hair)}
+.point-entry .craft-facts .entry-end:empty{display:none}
+/* The key to the board stands at the head's right only while the point is selected; its room is kept, so the sentence
+   keeps its lines when it appears. On a narrow pane it stands under the sentence. */
+.point-entry:not(.selected)>.craft-head>.craft-key{visibility:hidden}
+@container(max-width:560px){
+  .point-entry>.craft-head>.craft-key{grid-column:2;justify-self:start}
+  .point-entry:not(.selected)>.craft-head>.craft-key{display:none}
+}
+.project-page :is(.point-select,.package-select)>.sentence{font:inherit;white-space:normal}
+.project-page .point-entry.selected{background:var(--field-fill)}
+.point-entry .craft-well{margin-inline-start:var(--craft-well-inset)}
+.point-evidence{flex:1;display:grid;gap:var(--craft-pad);min-width:0}
+.point-ev{display:grid;gap:var(--craft-hair);min-width:0}
+.project-page .point-ev>p{margin:0;white-space:normal;font:var(--f-small);color:var(--fg2);overflow-wrap:anywhere;text-wrap:pretty}
+.project-page .point-ev .point-code{font:var(--f-code);font-size:inherit;color:var(--fg2)}
+.project-page .point-ev code.craft-cut{display:block;color:var(--fg)}
+.point-entry{--point-text:calc(var(--entry-key-gap) + var(--craft-tile) + var(--craft-pad))}
+.project-page .point-entry p.craft-statement{margin:0;white-space:normal}
+.project-page .point-entry p.craft-facts{margin:var(--craft-hair) 0 0;white-space:normal}
+.point-todo{padding:var(--sp1) var(--sp4) var(--craft-pad) var(--point-text)}
+.project-page .point-todo>p{margin:0;white-space:normal}
+.project-page .point-entry .point-keys{margin:0;padding:0 var(--craft-pad) var(--craft-pad) var(--point-text)}
+
+/* “Craft”: a package, in the form of the purpose. A head (its state in the tile, its name, its facts, the key at the
+   right), its outcome as the statement under it, large and whole, and its fact columns; selected, its keys under them.
+   While a worker builds it, its light crosses it (craft/craft.css). */
+.project-page .package-entry{position:relative;border-radius:var(--craft-radius-in);
+  --package-text:calc(var(--entry-key-gap) + var(--craft-tile) + var(--craft-pad));
+  --package-body-top:2px; --package-body-foot:14px; --package-columns-top:12px}
+.package-entry .craft-head{padding-inline-start:var(--entry-key-gap)}
+.package-entry [data-ready]{color:var(--fg2)}
+.project-page .package-entry p.craft-statement{margin:0;white-space:normal}
+.project-page .package-entry p.craft-facts{margin:var(--craft-hair) 0 0;white-space:normal}
+.project-page .package-entry .package-select{display:block;width:100%;padding:0;text-align:left;font:var(--f-label);color:var(--fg);overflow-wrap:anywhere;border-radius:var(--r1)}
+.project-page .package-entry .package-select:focus-visible{outline:1.5px solid var(--accent);outline-offset:var(--craft-hair)}
+.package-body{display:grid;gap:var(--sp3);padding:var(--package-body-top) var(--sp4) var(--package-body-foot) var(--package-text)}
+.project-page .package-body>.package-outcome{margin:0;font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg);white-space:normal;text-wrap:pretty}
+.project-page .package-body .craft-columns{padding-top:var(--package-columns-top)}
+.project-page .package-body .craft-fact>p{margin:0;white-space:normal}
+.project-page .package-entry.selected{background:var(--field-fill)}
+.project-page .package-entry .package-keys{margin:0;padding:0 var(--craft-pad) var(--craft-pad) var(--package-text)}
+/* A part's kinds, opened: each its glyph, its name and its count, read as the rows they open to. */
+.outline-body .section-toggle{font:var(--f-text);color:var(--fg)}

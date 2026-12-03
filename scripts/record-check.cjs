@@ -30,19 +30,22 @@ async function check(browser, url) {
     const lines = page.locator('.record-row');
     await lines.nth(2).waitFor();
     assert.equal(await lines.count(),3);
-    const row = lines.first();
-    assert(!((await row.locator('time').textContent()).endsWith('.')), 'Time ends at its clock reading');
+    // “Craft”: a single line is a surface whose head is the line: the writer's mark, what it did, its day and time.
+    const row = lines.first(), surface = page.locator('.record-run').first();
+    assert(!((await surface.locator('.craft-facts time').textContent()).endsWith('.')), 'Time ends at its clock reading');
     assert.equal(await row.getAttribute('aria-label'),await row.getAttribute('title'));
-    assert.equal((await row.innerText()).replace(/\s+/g,' ').trim(),await row.getAttribute('aria-label'));
+    const said = (await row.getAttribute('aria-label')).replace(/\s+/g,' ');
+    assert.ok(said.startsWith((await row.innerText()).replace(/\s+/g,' ').trim() + ' at ' + (await surface.locator('.craft-facts time').textContent())),
+      'The line is named as it reads, with its time: ' + said);
     await page.setViewportSize({width:360,height:760});
-    assert.ok(await lines.first().locator('.record-who > span:last-child').evaluate(el => el.scrollWidth <= el.clientWidth),
-      'The actor name fits at 360 pixels');
+    assert.deepEqual(await page.locator('.record-run .craft-statement').evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth).map(el => el.textContent)), [],
+      'A line\'s words fit at 360 pixels');
     await page.setViewportSize({width:1280,height:760});
     await page.getByRole('button',{name:'Earlier entries'}).click();
     await lines.nth(5).waitFor();
     assert.equal(await page.locator('.record-day').count(),3);
     assert.equal(calls.at(-1).before,'record-2');
-    const removedTime = await lines.last().locator('time').getAttribute('datetime');
+    const removedTime = await page.locator('.record-run').last().locator('.craft-facts time').getAttribute('datetime');
     await lines.last().click();
     await page.getByRole('heading',{name:/A former part/}).waitFor();
     for (const width of [360,720,1180]) {

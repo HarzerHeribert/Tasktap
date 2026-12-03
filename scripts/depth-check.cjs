@@ -34,7 +34,8 @@ function boardScene() {
   plan.unseen = [...(plan.unseen ?? []), { at: 'pin/long', record: 'record-long-note', added: true }];
   const line = (id, minutes, thing) => ({ id, when: now - minutes * 60000, who: 'claude', action: 'added', thing, tool: 'Note', place: 'pin/long', decision: false, replaces: null,
     blocks: [{ at: 'pin/long', file: 'board/pins/long.json', previous: null, previous_after: null, written_digest: '0'.repeat(64) }] });
-  scene.extra = [line('run-1', 1, 'Row one'), line('run-2', 2, 'Row two'), line('run-3', 3, 'Row three'), line('run-4', 4, 'Row four')];
+  // “Craft”: a run shows its newest three lines; four more stand in its fold.
+  scene.extra = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((n, i) => line('run-' + (i + 1), i + 1, 'Row ' + n));
   return scene;
 }
 
@@ -236,8 +237,9 @@ async function board(browser, url) {
   const { page, calls, held } = await start(browser, url, scene);
   await page.waitForTimeout(400);
 
-  // The plane: a part's card is its ring and one tight shadow; nothing wears a filter.
-  assert.equal(rank((await style(thing(page, 'part/timer').locator('.board-card').first())).shadow), 'plane', 'a card in the plane');
+  // The plane: a part's card is one surface of “Craft” (its ring, a faint top light and one soft shadow); nothing wears a
+  // filter.
+  assert.equal(rank((await style(thing(page, 'part/timer').locator('.board-card').first())).shadow), 'surface', 'a part\'s card is one surface');
   await plane(page);
   // The task field is a light typing field; its send key the one main key; the view switch a row of quiet keys.
   assert.equal(rank((await style(page.locator('.project-composer .cap'))).shadow), 'field', 'the task field');
@@ -260,9 +262,20 @@ async function board(browser, url) {
   assert.equal(rank((await style(panel)).shadow), 'surface', 'the floating keys\' ground');
   const words = panel.locator('.btn');
   for (let n = 0; n < await words.count(); n++) await floatingWord(page, words.nth(n), 'the floating key “' + (await words.nth(n).textContent()).trim() + '”');
+  // “Craft”: the chip in the task field is a small well, one hairline ring and no shadow, a wash under the pointer.
   const chip = page.locator('.project-composer :is(.about-chip, .board-task-chip)').first();
-  if (await chip.count()) await flat(page, chip, 'the chip in the task field');
-  step('the keys at a selection are flat words with their chord on a surface: a wash under the pointer and the keyboard, a tone pressed, nothing moves; the chip is flat');
+  if (await chip.count()) {
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(120);
+    const rest = await style(chip);
+    assert.ok(rank(rest.shadow) === 'ring' && layers(rest.shadow).every((l) => l.spread <= 0.5), 'the chip in the task field is a small well with one hairline ' + rest.shadow);
+    await chip.hover();
+    await page.waitForTimeout(120);
+    const hover = await style(chip);
+    assert.equal(rank(hover.shadow), 'ring', 'the chip keeps its hairline under the pointer ' + hover.shadow);
+    assert.notEqual(hover.background, rest.background, 'the chip has a wash under the pointer');
+  }
+  step('the keys at a selection are flat words with their chord on a surface: a wash under the pointer and the keyboard, a tone pressed, nothing moves; the chip is a small well');
 
   // The board's own Undo and Redo name their thing and show their outcome.
   await thing(page, 'part/timer').locator('.board-card').first().click();
@@ -304,8 +317,18 @@ async function board(browser, url) {
   await page.keyboard.press('Escape');
   step('a long detail ends in a soft masked edge');
 
-  // A Vision line of the person's own: its way back names the line and shows the earlier words in place.
-  await thing(page, 'purpose').locator('.board-card').first().click();
+  // A Vision line of the person's own: its way back names the line and shows the earlier words in place. The person
+  // reads the purpose at 100 %, its head in view.
+  await page.locator('.project-board').focus();
+  await page.evaluate(() => __ws.command('reset'));
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    const port = document.querySelector('.project-board'), v = port.getBoundingClientRect();
+    const c = port.querySelector('.board-plane > [data-board-key="purpose"] > .board-card').getBoundingClientRect();
+    port.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: c.left - v.left - 80, deltaY: c.top - v.top - 24 }));
+  });
+  await page.waitForTimeout(200);
+  await thing(page, 'purpose').locator('.board-card').first().click({ position: { x: 12, y: 8 } });
   const line = page.locator('.vision-line[data-vision="vision/for-whom"]').first();
   const was = scene.plan.items.find((i) => i.element.key === 'vision/for-whom').element.text;
   await line.locator('button.vision-value').click();
@@ -338,16 +361,16 @@ async function board(browser, url) {
   await page.locator('nav[aria-label="Rules filter"] button', { hasText: 'All' }).first().click();
   await flat(page, page.locator('.rule-row:not([data-selected])').first(), 'a rule\'s row');
   await old.locator('.rule-select').click();
-  await pressable(page, old.locator('.rule-keys .btn').last(), 'key', 'a rule\'s key');
+  await pressable(page, old.locator('.rule-keys .craft-key:not(.rule-take-back)').first(), 'key', 'a rule\'s key');
   step('a rule and an assumption with no known writer show no dot and no name; rule keys are ordinary keys, rows flat');
 
-  // The Record: an opened run grows by its own row while its lines arrive one after another and hang under it on tree
-  // lines; it closes by its row again.
+  // The Record (“Craft”): a run shows its newest three lines in its well; its key opens the rest in place, the fold
+  // growing by its own row while the lines arrive one after another; the key closes it again.
   await page.locator('.path-heading .path-up').first().click();
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
-  const head = page.locator('.record-run[data-run="run-1"] .record-run-head .record-row');
+  const head = page.locator('.record-run[data-run="run-1"] > .craft-head .craft-key');
   await head.waitFor();
-  const runFold = '.record-run[data-run="run-1"] .record-run-lines';
+  const runFold = '.record-run[data-run="run-1"] .record-more-lines';
   const lines = page.locator(runFold);
   let moving = [];
   const opening = await heights(page, runFold, async () => {
@@ -358,13 +381,12 @@ async function board(browser, url) {
   const arriving = moving.filter((m) => m.name === 'line-in').map((m) => m.delay);
   assert.ok(arriving.length >= 3 && arriving.every((d, i) => !i || d > arriving[i - 1]), 'the lines arrive one after another ' + JSON.stringify(arriving));
   folds(await opening, 'opens', 'the run');
-  const tree = await lines.locator('.record-line').first().evaluate((e) => { const s = getComputedStyle(e, '::before'); return { radius: s.borderBottomLeftRadius, left: s.borderLeftWidth, bottom: s.borderBottomWidth }; });
-  assert.deepEqual(tree, { radius: '6px', left: '1px', bottom: '1px' }, 'a line hangs on a rounded tree line');
+  assert.notEqual(await lines.locator('.record-line').first().evaluate((e) => getComputedStyle(e).boxShadow), 'none', 'the first line of the fold stands under a hairline as every line does');
   await stillAfter(page, lines, 600, 'the opened run');
   assert.equal(await lines.getAttribute('data-moving'), null, 'the opened run is still on its way');
   folds(await heights(page, runFold, () => head.click()), 'closes', 'the run');
   assert.equal(await lines.count(), 0, 'the closed run stays in the page');
-  step('an opened run grows by its row, its lines arriving one after another on rounded tree lines, rests with nothing running, and closes by its row');
+  step('a run’s key opens the rest of its lines by its fold, the lines arriving one after another, rests with nothing running, and closes it again');
 
   // Reduced motion: the same run opens and closes at once, without a motion.
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -424,13 +446,15 @@ async function canvas(browser, url) {
   await entry.waitFor();
   const parts = (await motions(entry)).filter((m) => m.name === 'part-in');
   const delays = parts.map((m) => m.delay).sort((a, b) => a - b);
-  assert.deepEqual(delays.slice(0, 4), [0, 80, 160, 240], 'the opened entry\'s parts arrive 80 ms apart ' + JSON.stringify(parts));
+  // “Craft”: its head, its well and its keys.
+  assert.ok(delays.length >= 3, 'the opened entry has too few parts: ' + JSON.stringify(parts));
+  assert.deepEqual(delays, delays.map((_, i) => i * 80), 'the opened entry\'s parts arrive 80 ms apart ' + JSON.stringify(parts));
   await stillAfter(page, entry, 900, 'the opened entry');
   assert.equal(rank((await style(entry)).shadow), 'surface', 'the opened entry is a ring and one soft shadow');
   await plane(page);
-  assert.equal(await entry.locator('.canvas-entry-by').count(), 0, 'an entry with no writer names one');
+  assert.ok(!(await entry.locator('.craft-facts > *').allTextContents()).some((f) => /Claude|Codex|agent/i.test(f)), 'an entry with no writer names one');
   assert.ok(!(await entry.textContent()).includes('Unknown agent'), 'the opened entry names an unknown agent');
-  await pressable(page, entry.locator('.canvas-key').first(), 'key', 'a key of the opened entry');
+  await pressable(page, entry.locator('.canvas-entry-keys > .craft-key').first(), 'key', 'a key of the opened entry');
   step('the opened entry is a surface whose parts arrive 80 ms apart and then rest; an entry with no writer names none; its keys are ordinary');
 
   // Far: no shadow under anything in the plane.

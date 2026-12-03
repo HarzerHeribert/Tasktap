@@ -58,13 +58,14 @@ export const shortWords = (view: UsageView, agent: string) => (view.sources.find
 // ——— Now ———
 
 const VERB: Record<NowDoing['word'], string> = { reading: 'reads in', writing: 'writes in', building: 'builds', testing: 'tests', drawing: 'draws in' };
-/** What a live session does, in words, where the service knows. */
+/** What a live session does, in words after its agent's name, where the service knows: “waits on you in its terminal”,
+ *  “writes in Core”, “is at its prompt”. */
 export function doingWords(n: UsageNow) {
   if (n.state === 'waiting') return 'waits on you in its terminal';
-  if (n.state === 'prompt') return 'at its prompt';
-  if (n.state === 'starting') return 'starting';
+  if (n.state === 'prompt') return 'is at its prompt';
+  if (n.state === 'starting') return 'is starting';
   const d = n.doing[0];
-  if (!d) return 'working';
+  if (!d) return 'is working';
   const place = d.name ?? d.at;
   if (d.word === 'building' && d.at.startsWith('package/')) return 'builds the package ' + place;
   return VERB[d.word] + ' ' + place;
@@ -88,7 +89,7 @@ export type Meter = {
   /** "of the week" or "of the five hours". */
   span?: string;
   resets?: number;
-  /** The words under the meter for a window that is absent or unknown. */
+  /** The sentence that stands in a meter's place for a window that is absent or unknown. */
   words?: string;
   read: number;
 };
@@ -103,7 +104,7 @@ export function meters(l: AgentLimits, at: number): Meter[] {
     const base = { key: w.kind + ':' + w.name, label, read: w.read };
     if (w.state.state === 'absent')
       return { ...base, state: 'absent', value: w.kind === 'spend' ? 'switched off' : 'none',
-        words: w.kind === 'spend' ? 'no spending past the plan' : 'this plan has no such window' };
+        words: w.kind === 'spend' ? 'Spending beyond the plan is switched off.' : 'This plan has no such window.' };
     if (w.state.state === 'unknown') return { ...base, state: 'unknown', value: 'unknown', words: w.state.why };
     const { percent: p, resets } = w.state;
     const span = SPAN[w.kind];

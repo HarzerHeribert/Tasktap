@@ -1,20 +1,23 @@
-// “Same page”, 3.4: the project's rules, few, grounded and visible. One sentence to a row between hairlines, grouped by
-// what the rule binds, with its ground in a column of its own: the person's words as they typed them, or the proof it
-// stands on. A rule without a ground binds no one and stands last, quieter. The agents' assumptions are their own
-// filter and are never mixed into the rules. A selected row offers two keys in place and asks nothing.
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+// “Same page”, 3.4: the project's rules, few, grounded and visible. “Craft”: one surface per part, a rule's sentence whole
+// with its ground under it as a state word and its place: “Proven” with the proof, the line or the code it stands on,
+// “You said” with the person's words whole, “No ground” for a rule that binds no one (it stands last on its part's
+// surface), “Assumption” for an agent's own choice. The writer's mark stands before the rule, lit while it is new. The
+// agents' assumptions are their own filter and are never mixed into the rules. A selected row offers two keys in place
+// and asks nothing.
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage, ProjectRecord } from '../../../core/proto/protocol.ts';
 import { call, redraw } from '../page.ts';
-import { nextFrame } from '../frame.ts';
 import { spell } from '../keys.ts';
 import { Failed } from '../signs/index.tsx';
-import { AuthorMark, TAKE_BACK_KEY, authorName, isTakeBackKey, knownWriter } from './authored.tsx';
+import { TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
+import { WriterMark } from './writer-mark.tsx';
+import { Cut, Key, Surface, Verdict, Word } from '../craft/index.tsx';
 import { carriedEntry, carry, selectBoard } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import { planFor, takeBack, writePlan } from './plan-reader.ts';
 import { openRecordAt, recordWords } from './project-record.tsx';
 import { OfferKey } from './board-keys.tsx';
-import { LivePlaces } from './live-work.tsx';
+import { LivePlaces, LiveSign } from './live-work.tsx';
 import { changeAt, nounOf, removes } from './change-words.ts';
 import { Foretold, foretell, putBack, sentenceCase, setEarlier, undoLabel, writerName } from './outcome.tsx';
 import './project-rules.css';
@@ -74,15 +77,15 @@ function rowsOf(page: PlanPage): Row[] {
   });
 }
 
-/** The rows of one filter in groups: the whole project first, then each part in the board's order, then the rules
- *  that bind no one. Groups without a row are left out. */
+/** The rows of one filter in groups: the whole project first, then each part in the board's order; on each, the rules
+ *  that bind no one stand last. Groups without a row are left out. */
 export function groupsOf(rows: Row[], filter: Filter, page: PlanPage): Group[] {
   const chosen = rows.filter(r => filter === 'Assumptions' ? r.assumed : !r.assumed && (filter === 'All' || (filter === 'Yours' ? r.yours : r.ground.kind !== 'you' && r.ground.kind !== 'said' && r.binds)));
   const parts = page.items.filter(i => i.element.body.kind === 'part').map(i => i.element);
-  const groups: Group[] = [{ key: '', name: 'Whole project', rows: chosen.filter(r => r.binds && !r.part) }];
-  for (const part of parts) groups.push({ key: part.key, name: part.name, rows: chosen.filter(r => r.binds && r.part === part.key) });
-  if (filter === 'Assumptions') for (const g of groups) g.rows = chosen.filter(r => (r.part ?? '') === g.key);
-  else groups.push({ key: 'none', name: 'No ground', rows: chosen.filter(r => !r.binds) });
+  const on = (key: string) => chosen.filter(r => (r.part ?? '') === key);
+  const ordered = (rows: Row[]) => [...rows.filter(r => r.binds || r.assumed), ...rows.filter(r => !r.binds && !r.assumed)];
+  const groups: Group[] = [{ key: '', name: 'Whole project', rows: ordered(on('')) }];
+  for (const part of parts) groups.push({ key: part.key, name: part.name, rows: ordered(on(part.key)) });
   return groups.filter(g => g.rows.length);
 }
 
@@ -117,24 +120,9 @@ function useRecordLines(project: string, ids: string[], version?: string) {
   return found;
 }
 
-/** The person's original words: three lines, and the rest where they stand once opened. */
-function Quote({ words }: { words: string }) {
-  const [open, setOpen] = useState(false);
-  const [clipped, setClipped] = useState(false);
-  const el = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const node = el.current;
-    if (!node) return;
-    const measure = () => { if (!node.hasAttribute('data-open')) setClipped(node.scrollHeight > node.clientHeight + 1); };
-    const later = nextFrame(measure), watch = new ResizeObserver(later);
-    measure();
-    watch.observe(node);
-    return () => { later.cancel(); watch.disconnect(); };
-  }, [words]);
-  const live = clipped || open;
-  return <button type="button" class="rule-quote" data-clipped={clipped || undefined} data-open={open || undefined}
-    aria-expanded={live ? open : undefined} tabIndex={live ? 0 : -1} onClick={() => { if (live) setOpen(!open); }}>
-    <span ref={el} class="quote-words" data-open={open || undefined}>{'“' + words + '”'}</span></button>;
+/** An assumption's state glyph: the tick of a rule, drawn in dashes, since it binds no one. */
+function Assumed() {
+  return <svg class="craft-glyph" viewBox="0 0 16 16" data-assumed aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7" stroke-dasharray="2.2 2.2"/></svg>;
 }
 
 export function RulesView({ project, name, page, back }: { project: string; name: string; page: PlanPage; back: () => void }) {
@@ -215,44 +203,46 @@ export function RulesView({ project, name, page, back }: { project: string; name
     const to = all[all.indexOf(e.currentTarget as HTMLElement) + step];
     if (to) { e.preventDefault(); to.focus(); }
   };
+  /** The ground under a rule: its state word, and the place it stands on, whole; only a path and line is cut. */
   const ground = (row: Row) => {
     const g = row.ground;
+    const proven = <><Verdict is="passed"/><span class="ground-who"><Word tint="passed">Proven</Word></span></>;
     switch (g.kind) {
-      case 'you': return <><span class="ground-who">You</span></>;
-      case 'said': return <><span class="ground-who">You said</span><Quote words={g.words}/></>;
-      case 'proof': return <><span class="ground-who">Proven</span>
-        <button type="button" class="ground-link" onClick={() => showOnBoard(project, g.key)}>{g.words}</button></>;
+      case 'you': return <span class="ground-who"><Word>Your rule</Word></span>;
+      case 'said': return <><span class="ground-who"><Word>You said</Word></span><span class="rule-quote">{'“' + g.words + '”'}</span></>;
+      case 'proof': return <>{proven}<button type="button" class="ground-link" onClick={() => showOnBoard(project, g.key)}>{g.words}</button></>;
       case 'record': {
         const line = lines.get(g.id);
-        return <><span class="ground-who">Proven</span>
-          <button type="button" class="ground-link" onClick={() => openRecordAt(project, g.id)}>{line ? recordWords(line) : 'A line of the record'}</button></>;
+        return <>{proven}<button type="button" class="ground-link" onClick={() => openRecordAt(project, g.id)}>{line ? recordWords(line) : 'A line of the record'}</button></>;
       }
-      case 'code': return <><span class="ground-who">Proven</span><code class="ground-code">{g.ref}</code></>;
-      case 'text': return <><span class="ground-who">Proven</span><span class="ground-text">{g.words}</span></>;
-      default: return row.assumed ? knownWriter(row.element.author) && <span class="ground-who">{authorName(row.element.author)}</span>
-        : <span class="ground-who">{page.items.find(i => i.element.key === row.part)?.element.name ?? 'Whole project'}</span>;
+      case 'code': return <>{proven}<span class="ground-code"><Cut code text={g.ref}/></span></>;
+      case 'text': return <>{proven}<span class="ground-text">{g.words}</span></>;
+      default: return row.assumed ? <><Assumed/><span class="ground-who"><Word>Assumption</Word></span></>
+        : <span class="ground-who"><Word tint="quiet">No ground</Word></span>;
     }
   };
   const item = (row: Row) => {
     const e = row.element, key = e.key, on = selected === key;
     const mine = e.author?.kind === 'person';
     const sentence = e.text || e.name;
-    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-selected={on || undefined} data-pointed-entry={on || undefined}>
-      <span class="mark-column"><AuthorMark author={e.author} fresh={unseen(key)}/></span>
+    const fresh = unseen(key);
+    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-selected={on || undefined} data-pointed-entry={on || undefined}
+      data-new={fresh || undefined}>
+      <span class="mark-column"><WriterMark author={e.author} fresh={fresh} row/></span>
       <button type="button" class="rule-select" aria-pressed={on} onClick={() => { refuse(undefined); select(on ? '' : key); }}
         onKeyDown={ev => {
           move(ev);
           if (ev.key === 'Escape' && on) { ev.preventDefault(); select(''); }
           if (on && isTakeBackKey(ev)) { ev.preventDefault(); void takeRuleBack(row); }
         }}><Foretold project={project} at={key}>{sentence}</Foretold></button>
-      <div class="rule-ground">{ground(row)}</div>
-      {on && <div class="row-keys rule-keys">
-        {write !== undefined && <button type="button" class="btn rule-take-back" disabled={!!taking} aria-keyshortcuts={mine ? undefined : 'Alt+Meta+Z'}
+      <div class="rule-ground">{ground(row)}{fresh && <span class="rule-new"><Word tint="active">new</Word></span>}</div>
+      {on && <div class="rule-keys">
+        <Key onClick={() => tell(row)}>Add to my message</Key>
+        {write !== undefined && <button type="button" class="craft-key rule-take-back" data-ends={undoes ? undefined : ''} disabled={!!taking} aria-keyshortcuts={mine ? undefined : 'Alt+Meta+Z'}
           data-outcome-key={undoes ? 'returns' : 'leaves'}
           title={undoes ? (was !== undefined ? 'Brings back “' + was + '”' : 'Brings back the ' + nounOf(page, key) + ' as it was') : 'Removes “' + sentence + '”'}
           {...foretell(() => [[key, undoes ? 'returns' : 'leaves']])}
           onClick={() => void takeRuleBack(row)}><span>{undoes ? undoLabel(writerName(e.author)) : 'Remove this ' + nounOf(page, key)}</span>{!mine && <kbd>{spell(TAKE_BACK_KEY)}</kbd>}</button>}
-        <button type="button" class="btn" onClick={() => tell(row)}>Add to my message</button>
       </div>}
       {refusal?.key === key && <Failed>{refusal.words}</Failed>}
     </li>;
@@ -266,11 +256,12 @@ export function RulesView({ project, name, page, back }: { project: string; name
       </nav>
       <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
-    <div class="rules-head" aria-hidden="true"><span/><span>{filter === 'Assumptions' ? 'Assumption' : 'Rule'}</span><span>{filter === 'Assumptions' ? 'Writer' : 'Ground'}</span></div>
-    {groups.map(group => <section key={group.key} class="rule-group" aria-label={group.name} data-group={group.key || 'whole'}>
-      <header data-live={(!!group.key && live.has('board:' + group.key)) || undefined}><h2>{group.name}</h2><span>{group.rows.length}</span></header>
-      <ul>{group.rows.map(item)}</ul>
-    </section>)}
+    <div class="rule-groups">
+      {groups.map(group => <Surface key={group.key} class="rule-group" role="region" aria-label={group.name} data-group={group.key || 'whole'}>
+        <header data-live={(!!group.key && live.has('board:' + group.key)) || undefined}><h2>{group.name}</h2><span class="rule-count">{group.rows.length}</span>{!!group.key && <LiveSign at={'board:' + group.key}/>}</header>
+        <ul>{group.rows.map(item)}</ul>
+      </Surface>)}
+    </div>
     <div class="view-foot"><OfferKey project={project}/></div>
   </section>;
 }

@@ -201,6 +201,20 @@ async function main() {
     expect(rows.length >= 8, `${at}: the sidebar shows ${rows.length} session rows`);
     for (const x of rows) expect(x.cross && x.shown === '0', `${at}: row ${x.id} has no cross, or shows it at rest (${x.shown})`);
     if (pictures) await page.locator('aside.side').screenshot({ path: path.join(pictures, `sidebar-rest-${at}.png`) });
+    // “Craft”: an agent's session row says its task whole, in two lines at most, its second line ending after a whole
+    // word where it is longer, the whole kept for the pointer; an agent's tab with no part known says its task's first
+    // words, whole words, never a word cut.
+    const told = await page.evaluate(() => [...document.querySelectorAll('.side .row.s.told .task')].map((t) => ({ text: t.textContent, full: t.dataset.full,
+      lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)) })));
+    expect(told.length >= 2, `${at}: the sidebar shows ${told.length} agents' sessions with their task`);
+    // Whole, or its first words, then “…”: the words before it end where the task has a space or a stop.
+    const wholeCut = (text, full) => text === full || (text.endsWith('…') && full.startsWith(text.slice(0, -1)) && /[\s,;:.]/.test(full.charAt(text.length - 1)));
+    for (const t of told) expect(t.lines >= 1 && t.lines <= 2 && wholeCut(t.text, t.full),
+      `${at}: a session row's task is whole in two lines or cut after a whole word: ${JSON.stringify(t)}`);
+    const tabs = await page.evaluate(() => [...document.querySelectorAll('.tab .st.of')].map((s) => { const l = s.closest('.tab').querySelector('.lbl');
+      return { text: l.textContent, full: l.dataset.full ?? l.textContent, where: !!l.querySelector('.where') }; }));
+    expect(tabs.some((x) => !x.where), `${at}: an agent's tab with no part known is shown`);
+    for (const t of tabs.filter((x) => !x.where)) expect(wholeCut(t.text, t.full), `${at}: an agent's tab says its task's first words, whole: ${JSON.stringify(t)}`);
 
     // Under the pointer: shown, and nothing of the row moves.
     const place = (id) => page.evaluate((i) => {

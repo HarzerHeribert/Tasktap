@@ -1,36 +1,22 @@
 // An agent’s mark stays lit for a new write. The selected entry and its record can take that write back.
 import { useEffect, useState } from 'preact/hooks';
 import type { PlanAuthor, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
-import { agentName, fail, redraw } from '../page.ts';
+import { fail, redraw } from '../page.ts';
 import { spell } from '../keys.ts';
-import { Glyph } from '../ui.tsx';
+import { Glyph, when } from '../ui.tsx';
 import { planFor, takeBack } from './plan-reader.ts';
-import { changeAt, changeStatement, nounOf, removes, wordDiff } from './change-words.ts';
+import { changeAt, changeStatement, nounOf, pictureChange, removes, wordDiff } from './change-words.ts';
+import { FacePicture } from './picture.tsx';
+import { WriterMark, authorName } from './writer-mark.tsx';
 import { type Foretelling, foretell, putBack, sentenceCase, setEarlier, undoLabel, useRecordLine, writerName, writerOfLine } from './outcome.tsx';
 
-/** The writer's name in words, for titles and accessible names. */
-export function authorName(author?: PlanAuthor | null) {
-  if (!author) return 'Unknown agent';
-  return author.kind === 'agent' ? (author.agent?.trim() ? agentName(author.agent) : 'Unknown agent') : author.kind === 'helper' ? 'Helper' : 'You';
-}
-
-/** A writer the plan names: the person, the helper, or an agent with a name. An entry written before writers were
- *  recorded, or by an outside writer that gave none, has no known writer. */
-export function knownWriter(author?: PlanAuthor | null): author is PlanAuthor {
-  if (!author) return false;
-  if (author.kind !== 'agent') return true;
-  const id = author.agent?.trim().toLowerCase();
-  return !!id && id !== 'external' && id !== 'unknown';
-}
+// The writer's mark, its name and whether the plan knows the writer live in writer-mark.tsx, the window's one writer's
+// mark; AuthorMark is its form in a row of a list.
+export { authorName, knownWriter } from './writer-mark.tsx';
 /** The writer’s mark carries the visit state. A writer the plan does not know has no mark and no name: the column
  *  stays empty rather than holding a dot or an invented writer (marks, not dots). */
 export function AuthorMark({ author, fresh = false }: { author?: PlanAuthor | null; fresh?: boolean }) {
-  if (author?.kind === 'person' || !knownWriter(author)) return null;
-  const name = authorName(author);
-  const label = 'Written by ' + name + (fresh ? ', new since your last visit' : ', seen');
-  return <span class="author-mark" data-new={fresh || undefined} title={label} role="img" aria-label={label}>
-    <Glyph agent={author?.kind === 'helper' ? 'own' : author?.agent || 'unknown'} size={14}/>
-  </span>;
+  return <WriterMark author={author} fresh={fresh} row/>;
 }
 
 /** The shortcut that takes back the selected new write. ⌘Z stays the person's own Go back. */
@@ -100,25 +86,41 @@ export function TakeBackKey({ project, write, name }: { project: string; write: 
   );
 }
 
-/** “What changed” as a real comparison: whose change and to what in one statement, and a changed sentence once, whole
- *  and wrapped, with only the words that differ marked. A write that added the entry has nothing to compare. */
+const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+/** “What changed” as a real comparison, in the craft manner: a head with the writer's mark, whose change and to what in
+ *  one statement and when, under the keys that stand at its head (the undo key among them); then the material in
+ *  wells: a changed sentence once, whole and wrapped, with only the words that differ marked; a picture put in the
+ *  place of another, the one before and the one now side by side, the old one stepped back. A write that added the
+ *  entry has nothing to compare. */
 export function WhatChanged({ project, write, now }: { project: string; write: SeenWrite; now: string }) {
   const [shown, show] = useState(false);
   const line = useRecordLine(project, write.record);
   if (!write.record || write.added) return null;
   const page = planFor(project).page, entry = entryNow(page, write.at);
-  const change = line ? changeAt(line.blocks?.filter((b) => b.at === write.at) ?? [], { ...entry, sentence: now }) : undefined;
+  const blocks = line?.blocks?.filter((b) => b.at === write.at) ?? [];
+  const change = line ? changeAt(blocks, { ...entry, sentence: now }) : undefined;
   const statement = line && change && changeStatement(writerOfLine(line.who), nounOf(page, write.at), change);
+  const pictures = change?.aspects.includes('picture') ? pictureChange(blocks, entry) : undefined;
+  const agent = entry.author?.kind === 'agent' && entry.author.agent ? entry.author.agent : line && !['you', 'helper', 'outside', 'external'].includes(line.who) ? line.who : undefined;
+  const picture = (file: string) => <FacePicture project={project} picture={{ file, sentence: '' }} rev={page?.rev ?? 0} />;
   return (
     <span class="what-changed">
       <button type="button" class="btn" aria-expanded={shown} onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); show(!shown); }}>{shown ? 'Hide what changed' : 'Show what changed'}</button>
       {shown && line === null && <span class="change-panel" role="alert">The record no longer holds this write.</span>}
-      {shown && statement && change && (
+      {shown && statement && change && line && (
         <span class="change-panel" role="group" aria-label={statement} onPointerDown={(e) => e.stopPropagation()}>
-          <span class="change-heading">{statement}</span>
-          {change.was !== undefined && <span class="change-words">{wordDiff(change.was, now).flatMap((w, i) =>
-            [i ? ' ' : '', w.kind === 'same' ? w.words : w.kind === 'del' ? <del key={i}>{w.words}</del> : <ins key={i}>{w.words}</ins>])}</span>}
+          <span class="craft-head change-head">
+            <span class="craft-tile">{agent && <Glyph agent={agent} size={16} />}</span>
+            <span class="craft-said"><span class="craft-statement change-heading">{statement}</span>
+              <span class="craft-facts"><span>{DAY.format(line.when)}</span><span>{when(line.when)}</span></span></span>
+          </span>
+          {change.was !== undefined && <span class="craft-well change-well"><span class="change-words">{wordDiff(change.was, now).flatMap((w, i) =>
+            [i ? ' ' : '', w.kind === 'same' ? w.words : w.kind === 'del' ? <del key={i}>{w.words}</del> : <ins key={i}>{w.words}</ins>])}</span></span>}
+          {pictures && <span class="craft-well change-pictures">
+            <span class="change-picture" data-was=""><span class="change-picture-label">Before</span>{picture(pictures.was)}</span>
+            <span class="change-picture"><span class="change-picture-label">Now</span>{picture(pictures.now)}</span>
+          </span>}
         </span>
       )}
     </span>

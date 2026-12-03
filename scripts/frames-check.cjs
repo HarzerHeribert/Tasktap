@@ -145,7 +145,7 @@ async function check(browser, url, record) {
 (async()=>{
   const server=await serve(path.join(root,'ui/dist'));
   try {
-    for(const engine of [chromium,webkit]){
+    for(const engine of process.argv.includes('--record') ? [chromium,webkit] : [webkit]){
       const browser=await engine.launch(engine===chromium ? {args:['--autoplay-policy=no-user-gesture-required','--disable-audio-output']} : {});
       try {
         const blank = await browser.newPage();

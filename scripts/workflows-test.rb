@@ -63,7 +63,7 @@ class WorkflowTest < Minitest::Test
         if [ "$2" = list ]; then
           printf '{"databaseId":1,"headSha":"%s","status":"completed","conclusion":"success"}\n' "$RUN_SHA"
         else
-          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks and craft pictures","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]},{"name":"Tasktap checks","status":"completed","conclusion":"success","steps":[]}]}'
+          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]},{"name":"Tasktap checks","status":"completed","conclusion":"success","steps":[]}]}'
         fi
       SH
       %w[gh git].each { |file| File.chmod(0755, File.join(dir, file)) }
@@ -72,7 +72,7 @@ class WorkflowTest < Minitest::Test
         output, status = Open3.capture2e(env.merge('RUN_SHA' => sha), 'bash', script, '--steps', 'review', chdir: dir)
         assert_equal expected, status.exitstatus, output
         assert_includes output, 'PASS  Mac pages (layout)'
-        assert_includes output, 'Browser checks and craft pictures (67 s)'
+        assert_includes output, 'Browser checks (67 s)'
         assert_includes output, 'SKIP  Host on macOS'
         assert_includes output, 'PASS  Tasktap checks'
       end
@@ -267,8 +267,7 @@ class WorkflowTest < Minitest::Test
       worker.fetch('env').fetch('GROUP')
     end
     assert_equal %w[layout workspace-pages], groups
-    board_step = jobs('verify-and-publish').fetch('board').fetch('steps').find { |step| step['run'] == 'scripts/ci-pages.sh integration "$PICTURES"' }
-    assert_equal '${{ fromJSON(needs.changes.outputs.plan).interface }}', board_step.fetch('env')['PICTURES']
+    assert(jobs('verify-and-publish').fetch('board').fetch('steps').any? { |step| step['run'] == 'scripts/ci-pages.sh integration' })
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(File.join(dir, 'scripts'))
       FileUtils.mkdir_p(File.join(dir, 'ui/dist'))
@@ -290,56 +289,40 @@ class WorkflowTest < Minitest::Test
       File.chmod(0755, File.join(dir, 'node'))
       inventory = File.join(dir, 'inventory')
       env = { 'PATH' => "#{dir}:#{ENV.fetch('PATH')}", 'INVENTORY' => inventory, 'RUNNER_TEMP' => dir }
-      (groups.map { |group| [group] } + [%w[integration true], ['behavior']]).each do |args|
+      (groups.map { |group| [group] } + [['integration'], ['behavior']]).each do |args|
         before = File.exist?(inventory) ? File.size(inventory) : 0
         output, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', *args, chdir: dir)
         assert status.success?, output
         next if args.first == 'behavior'
         checks = File.read(inventory, nil, before).lines.map { |line| line.split.first }
-        captures = checks.index('state-pictures.cjs')
-        assert captures, output
-        pictures = %w[state-pictures.cjs states-check.cjs]
-        assert_empty checks.take(captures) & pictures
-        tail = checks.drop(captures)
+        assert_empty checks & %w[state-pictures.cjs states-check.cjs], 'No lane makes the craft pictures'
         if args.first == 'integration'
           assert_equal 'fixture-core.cjs', checks.first
-          assert_equal %w[countdown-check.cjs countdown-check.cjs], tail.pop(2)
+          assert_equal 'countdown-check.cjs', checks.last
         end
-        assert_empty tail - pictures, 'Other browser checks overlapped the picture wave'
-        assert_equal args.first == 'layout', checks.take(captures).include?('type-check.cjs')
+        assert_equal args.first == 'layout', checks.include?('type-check.cjs')
       end
       calls = File.readlines(inventory, chomp: true).map(&:split)
-      expected = %w[fixture-core flat-check align-check status-window-check models-check windows-check motion-pages instrument-shots
+      expected = %w[fixture-core flat-check models-check windows-check motion-pages instrument-shots
         settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
         z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check same-page-service test-folder-check
-        value-check motion-check row-check frames-check record-check look-project-check]
-      both = %w[tools-check entries-check board-hands-check connection-check challenge-check packages-check countdown-check terminal-controls-check window-join-check outline-check glance-check part-canvas-check beside-check rules-check keys-check depth-check same-page-check drawings-check arrivals-check two-drawings-check document-check one-entry-check proof-check name-reveal-check statistics-check]
-      ordinary = calls.reject { |row| %w[state-pictures.cjs states-check.cjs].include?(row.first) }
-      assert_equal (expected + both + both).map { |file| file + '.cjs' }.sort, ordinary.map(&:first).sort
+        value-check motion-check frames-check record-check look-project-check]
+      both = %w[connection-check terminal-controls-check window-join-check outline-check part-canvas-check beside-check rules-check keys-check depth-check arrivals-check two-drawings-check document-check proof-check name-reveal-check statistics-check]
+      webkit_only = %w[tools-check board-hands-check challenge-check packages-check countdown-check same-page-check one-entry-check]
+      assert_equal (expected + both + both + webkit_only).map { |file| file + '.cjs' }.sort, calls.map(&:first).sort
       both.each do |file|
-        assert_equal [[], ['--webkit']], ordinary.select { |row| row.first == file + '.cjs' }.map { |row| row.drop(1) }.sort
+        assert_equal [[], ['--webkit']], calls.select { |row| row.first == file + '.cjs' }.map { |row| row.drop(1) }.sort
       end
-      pairs = calls.select { |row| row.first == 'state-pictures.cjs' }.map { |row| row.drop(1) }
-      assert_equal %w[default small large].flat_map { |size| [[size], [size, '--webkit']] }.sort, pairs.sort
-      assert_equal 6, calls.count { |row| row.first == 'states-check.cjs' }
-      count, status = Open3.capture2('node', '-e', <<~'JS', chdir: File.expand_path('..', __dir__))
-        const { screens, states, widths } = require('./scripts/craft-scenes.cjs');
-        console.log(screens.length * states.length * widths.length);
-      JS
-      assert status.success?
-      assert_equal 3870, Integer(count) * pairs.size
+      webkit_only.each do |file|
+        assert_equal [['--webkit']], calls.select { |row| row.first == file + '.cjs' }.map { |row| row.drop(1) }
+      end
       File.write(inventory, '')
-      _, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', 'integration', 'false', chdir: dir)
-      assert status.success?
-      assert_includes File.read(inventory), 'flat-check.cjs'
-      refute_includes File.read(inventory), 'state-pictures.cjs'
-      File.write(inventory, '')
-      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'fixture-core'), 'bash', 'scripts/ci-pages.sh', 'integration', 'true', chdir: dir)
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'fixture-core'), 'bash', 'scripts/ci-pages.sh', 'integration', chdir: dir)
       refute status.success?
       assert_equal ['fixture-core.cjs'], File.readlines(inventory, chomp: true)
-      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'flat-check'), 'bash', 'scripts/ci-pages.sh', 'integration', 'true', chdir: dir)
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'flat-check'), 'bash', 'scripts/ci-pages.sh', 'integration', chdir: dir)
       refute status.success?, 'A failed background lane passed the group'
-      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'countdown-check'), 'bash', 'scripts/ci-pages.sh', 'integration', 'false', chdir: dir)
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'countdown-check'), 'bash', 'scripts/ci-pages.sh', 'integration', chdir: dir)
       refute status.success?, 'A failed countdown passed the group'
     end
   end

@@ -9,6 +9,7 @@ import type { CanvasBoard, Taken } from '../../../core/proto/protocol.ts';
 import { Drawing } from '../drawings/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { flatten, fmt, toD, trimEnd } from './geom.ts';
+import { NUM_GAP } from './flow.ts';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
 import './draw.css';
 import { layoutModel } from './layout.ts';
@@ -179,11 +180,11 @@ function useDiagram(project: string, board: CanvasBoard, ready: boolean) {
 export type Played = { visited: string[]; at?: string };
 
 /** The line's states: the path a played flow took, or the lines of the chosen node, are active; the rest of a played
- *  flow is quiet. */
+ *  flow is quiet. The line into the step in play stays plain while the comet carries the light along it. */
 function lineState(e: { from: string; to: string }, played: Played | undefined, chosen: string | undefined): 'active' | 'quiet' | undefined {
   if (played) {
     const path = played.at ? [...played.visited, played.at] : played.visited;
-    for (let i = 1; i < path.length; i++) if (path[i - 1] === e.from && path[i] === e.to) return 'active';
+    for (let i = 1; i < path.length; i++) if (path[i - 1] === e.from && path[i] === e.to) return path[i] === played.at ? undefined : 'active';
     return 'quiet';
   }
   if (chosen) return e.from === chosen || e.to === chosen ? 'active' : undefined;
@@ -192,7 +193,13 @@ function lineState(e: { from: string; to: string }, played: Played | undefined, 
 
 /** A path's points, every few pixels, for the comet that runs along an arrow. */
 function pathPoints(segs: Seg[]): { x: number; y: number }[] {
-  return flatten(segs, 8);
+  // A straight run flattens to its two ends: it is cut into even steps, so that the comet shows all along it.
+  const pts = flatten(segs, 8), out = pts.slice(0, 1);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!, n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6));
+    for (let j = 1; j <= n; j++) out.push({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n });
+  }
+  return out;
 }
 
 /** A board's drawing: states, an architecture or a flow. `movable`: the person can drag its nodes and choose one (the
@@ -205,10 +212,11 @@ export function Diagram({ project, board, movable = false, played, chosen: point
   const { model, result, pin, measure } = useDiagram(project, board, ready);
   const [drag, setDrag] = useState<{ node: string; dx: number; dy: number }>();
   const [picked, pick] = useState<string>();
-  const comet = useRef<SVGCircleElement>(null);
+  const comet = useRef<SVGRectElement>(null);
   const before = useRef<string | undefined>(undefined);
   const laid = result && 'laid' in result ? result.laid : undefined;
-  // The comet: when the step in play moves on, a short light runs along the arrow between the two, once.
+  // The comet: when the step in play moves on, a short light runs along the arrow between the two, once, its head in
+  // front and turned the way the arrow runs at each point.
   useLayoutEffect(() => {
     const was = before.current;
     before.current = played?.at;
@@ -217,7 +225,11 @@ export function Diagram({ project, board, movable = false, played, chosen: point
     const e = laid.edges.find((x) => x.from === was && x.to === played.at);
     if (!e) return;
     const pts = pathPoints(e.segs);
-    const run = el.animate(pts.map((p, i) => ({ transform: 'translate(' + fmt(p.x) + 'px,' + fmt(p.y) + 'px)', opacity: i === 0 || i === pts.length - 1 ? 0 : 1 })),
+    const turn = (i: number) => {
+      const a = pts[Math.max(0, i - 1)]!, b = pts[Math.min(pts.length - 1, Math.max(1, i))]!;
+      return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    };
+    const run = el.animate(pts.map((p, i) => ({ transform: 'translate(' + fmt(p.x) + 'px,' + fmt(p.y) + 'px) rotate(' + fmt(turn(i)) + 'deg)', opacity: i === 0 || i === pts.length - 1 ? 0 : 1 })),
       { duration: duration('--draw-comet'), easing: token('--ease-linear') });
     return () => run.cancel();
   }, [played?.at, laid]);
@@ -265,9 +277,11 @@ export function Diagram({ project, board, movable = false, played, chosen: point
   const fit = L.fit && L.fit < 1 ? L.fit : 1;
   const done = new Set(played?.visited ?? []);
   const stateOf = (n: string) => (played?.at === n ? 'current' : done.has(n) ? 'done' : chosen === n ? 'chosen' : undefined);
-  // One port where lines leave a node, drawn once however many lines leave there.
+  // One port where lines leave a node, drawn once however many lines leave there. “Craft”: states, a flow and an
+  // architecture are joined by plain arrows, without ports.
   const ports = new Map<string, { x: number; y: number; state?: string }>();
-  for (const e of L.edges) {
+  const plain = L.kind === 'states' || L.kind === 'flow' || L.kind === 'architecture';
+  if (!plain) for (const e of L.edges) {
     const s = e.segs[0]!, k = fmt(s.x) + ',' + fmt(s.y), state = lineState(e, played, chosen) ?? (taken.has(e.to) ? 'active' : undefined);
     const was = ports.get(k);
     if (!was || state === 'active') ports.set(k, { x: s.x, y: s.y, state: state ?? was?.state });
@@ -308,13 +322,22 @@ export function Diagram({ project, board, movable = false, played, chosen: point
         const state = stateOf(n.id);
         return (
           <div key={n.id} data-node={n.id} data-role={role.get(n.id)} data-pinned={n.pinned || undefined} data-start={n.start || undefined} data-state={state}
+            data-num={n.num} data-follows={(state === 'current' && done.size > 0) || undefined}
             data-taken={n.taken} data-question={n.question || undefined}
             class={'diagram-node' + (movable && !fixed ? ' movable' : '')}
             style={{ left: fmt(n.x - n.w / 2) + 'px', top: fmt(n.y - n.h / 2) + 'px', width: fmt(n.w) + 'px', height: fmt(n.h) + 'px',
               ...(moving ? { transform: 'translate(' + fmt(drag.dx) + 'px,' + fmt(drag.dy) + 'px)' } : {}) }}
             onPointerDown={press(n.id)} onMouseDown={(e) => movable && e.stopPropagation()}>
-            {n.lines.map((l, i) => <span key={i} class="diagram-text">{l}</span>)}
-            {n.note && <span class="diagram-note">{n.note}</span>}
+            {n.num ? <>
+              <span class="diagram-num" style={{ width: fmt((n.lead ?? 0) - NUM_GAP) + 'px' }}>{n.num}</span>
+              <span class="diagram-lines">
+                {n.lines.map((l, i) => <span key={i} class="diagram-text">{l}</span>)}
+                {n.note && <span class="diagram-note">{n.note}</span>}
+              </span>
+            </> : <>
+              {n.lines.map((l, i) => <span key={i} class="diagram-text">{l}</span>)}
+              {n.note && <span class="diagram-note">{n.note}</span>}
+            </>}
             {state === 'current' && <span key={'sweep' + n.id} class="diagram-sweep" aria-hidden="true" />}
             {state === 'done' && <svg class="diagram-tick" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 5.2l2.3 2.3L8.5 2.6" /></svg>}
             {n.taken && <span class="diagram-taken-glyph" aria-hidden="true">{n.taken === 'rule' ? <Drawing name="decision" />
@@ -324,7 +347,8 @@ export function Diagram({ project, board, movable = false, played, chosen: point
       })}
       <svg class="diagram-ports" viewBox={'0 0 ' + W + ' ' + H} width={W} height={H} aria-hidden="true">
         {[...ports.values()].map((p) => <circle key={fmt(p.x) + ',' + fmt(p.y)} data-port="" data-state={p.state} cx={fmt(p.x)} cy={fmt(p.y)} r="3.25" />)}
-        <circle ref={comet} class="diagram-comet" r="2.5" cx="0" cy="0" />
+        <defs><linearGradient id={id + 'c'} class="diagram-comet-light" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0" /><stop offset="1" stop-color="currentColor" /></linearGradient></defs>
+        <rect ref={comet} class="diagram-comet" x="-12" y="-1" width="12" height="2" rx="1" fill={'url(#' + id + 'c)'} />
       </svg>
       {L.edges.flatMap((e) => (e.label ? [
         <div key={'w' + e.id} data-word={e.id} class="diagram-word"

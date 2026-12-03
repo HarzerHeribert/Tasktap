@@ -1,63 +1,14 @@
-/* “Same page”, a whiteboard that reacts (arrivals.ts, live-breath.ts). Every motion has a cause, and an agent acting at
-   a place is one: while the service reports an agent there, the place breathes, its tint and its ring rising and
-   falling slowly on one clock shared with every other live place and with the agent's own mark there; one band of
-   light crosses it as the agent begins; when the mark ends the tint fades and the view is still. With nobody acting and
-   nothing pressed the views are still. One band crosses a part's card when something lands in it; a changed sentence
-   shows its old words struck, then the new ones arriving. Transform and opacity only, no filter in a board's plane;
-   only what is on screen breathes, never at the far zoom level; with reduced motion or still effects a live place is
-   its still tint and an arrival one still emphasis.
+/* “Same page”, a whiteboard that reacts (arrivals.ts). Every motion has a cause. One crossing light passes over a
+   part's card when something lands in it (the craft foundation's light, craft.css); a changed sentence shows its old
+   words struck, then the new ones arriving. Transform and opacity only, no filter in a board's plane; with reduced
+   motion or still effects an arrival is its end state with one still emphasis.
 
-   The places that breathe carry data-live themselves (the motion check's second named exception allows an endless
-   animation there and nowhere else): a board's card on the project board or a part's canvas, a row in a List, a
-   part's row in the List's table (each of its cells), a part's group in the Rules, and the agent's mark there. */
-:root {
-  --live-breath: var(--t-working);  /* one breath, as slow as the working sign's */
-  --live-rest: 600ms;               /* the tint's fade when the mark ends */
-  --live-tint: color-mix(in oklch, var(--draw-active) 10%, transparent);
-  --live-ring: color-mix(in oklch, var(--draw-active) 45%, transparent);
-}
-:is(.plan-row, .part-list td, .rule-group > header):is([data-live], [data-live-ending]) { position: relative; }
-:is(.board-card, .plan-row, .part-list td, .rule-group > header)[data-live]::before,
-:is(.board-card, .plan-row, .part-list td, .rule-group > header)[data-live-ending]:not([data-live])::before {
-  content: ''; position: absolute; inset: 0; z-index: var(--layer-row); pointer-events: none; border-radius: inherit;
-  background: var(--live-tint); box-shadow: inset 0 0 0 1px var(--live-ring);
-}
-/* A board on a part's canvas breathes on its drawn surface, under its name's band. */
-.board-thing.canvas-board > .board-card:is([data-live], [data-live-ending])::before { top: var(--name-band, 0); border-radius: var(--draw-radius-board); }
-/* The band as the agent begins, and as something lands in a part's card: a soft light crossing the card once, inside it. */
-.board-card:is([data-live], [data-swept])::after {
-  content: ''; position: absolute; inset-block: 0; left: 0; width: 40%; z-index: var(--layer-row); pointer-events: none; opacity: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--draw-active) 14%, transparent) 50%, transparent);
-}
-.board-thing.canvas-board > .board-card[data-live]::after { top: var(--name-band, 0); }
+   A place where an agent acts carries `data-live` (live-work.tsx); it shows that through the agent's work sign and its
+   shimmering words at the place and the light that crosses the place's surface (craft.css), never through a ring or a
+   tint over it. */
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .board-card:is([data-live], [data-swept])::after {
-    animation: arrival-sweep var(--draw-sweep-once) var(--ease-glide) both; }
-  :root:not([data-effects=still], [data-effects=off]) .project-board:not([data-detail=far]) .board-card[data-live]:not([data-live-away])::before,
-  :root:not([data-effects=still], [data-effects=off]) :is(.plan-row, .part-list td, .rule-group > header)[data-live]:not([data-live-away])::before,
-  :root:not([data-effects=still], [data-effects=off]) .live-glyph[data-live]:not([data-live-away]) {
-    animation: live-breathe var(--live-breath) var(--ease-linear) infinite; }
-  :root:not([data-effects=still], [data-effects=off]) .project-board[data-detail=far] .live-glyph[data-live] { animation: none; }
-  :root:not([data-effects=still], [data-effects=off]) :is(.board-card, .plan-row, .part-list td, .rule-group > header)[data-live-ending]:not([data-live])::before {
-    animation: live-rest var(--live-rest) var(--ease-fold) both; }
   :root:not([data-effects=still], [data-effects=off]) .arrival-now { animation: arrival-now var(--t-row) var(--ease) both; }
 }
-.live-glyph { display: inline-flex; }
-@keyframes arrival-sweep {
-  0% { opacity: 0; transform: none; }
-  20%, 80% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(150%); }
-}
-/* One breath: the tint and the ring at 35 % of their strength, rising to full and back, as a cosine sampled in eighths
-   (live-breath.ts reads these stops to fade a place out from where its breath stood). */
-@keyframes live-breathe {
-  0%, 100% { opacity: .35; }
-  12.5%, 87.5% { opacity: .445; }
-  25%, 75% { opacity: .675; }
-  37.5%, 62.5% { opacity: .905; }
-  50% { opacity: 1; }
-}
-@keyframes live-rest { from { opacity: var(--live-from, 1); } to { opacity: 0; } }
 @keyframes arrival-now { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .arrival-was { color: var(--fg2); text-decoration: line-through; text-decoration-color: var(--fg2); }
 .arrival-now { display: inline-block; }

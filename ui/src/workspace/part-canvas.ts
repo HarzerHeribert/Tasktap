@@ -157,10 +157,16 @@ export function stepsOf(page: PlanPage, board: CanvasBoard) {
 }
 
 // Room the window keeps between things on a canvas, in the plane's pixels.
-export const GAP = { board: 40, groupX: 72, groupY: 56, label: 34, caption: 40, title: 40 };
+// “Craft”: groups 56 apart side by side; one under another, a heading stands about 60 under the group above it and 12
+// over its own boards (board.css, .canvas-group-label).
+export const GAP = { board: 40, groupX: 56, groupY: 40, label: 34, caption: 40, title: 40, bare: 24 };
 
-export type GroupLabel = { name: string; count: number; x: number; y: number; flows: string[] };
-export type Laid = { at: Map<string, XY>; labels: GroupLabel[] };
+/** A group's heading: its name, its count, the kind of what it holds, its flows (which it can play) and the boards of its
+ *  first row, whose names it stands over. `bare`: its first row is pictures, which carry no name over them at 100 %:
+ *  how far under the heading's place their surfaces begin. */
+export type GroupLabel = { name: string; count: number; x: number; y: number; flows: string[]; kind?: CanvasBoard['kind']; first: string[]; bare?: number };
+/** `banded`: pictures that keep the band of a name over them, because a board with a name stands in their row. */
+export type Laid = { at: Map<string, XY>; labels: GroupLabel[]; banded: Set<string> };
 
 /** Groups and their boards as the window lays them out. Each group is a row of its boards under its label, wrapping at
  *  `width`; groups go where the rows above leave the most room (the lowest place, then the leftmost). `laid` are the
@@ -173,8 +179,13 @@ export function layoutGroups(
   size: (key: string) => XY,
   { top, width, laid }: { top: number; width: number; laid: (key: string) => boolean },
 ): Laid {
-  const at = new Map<string, XY>(), labels: GroupLabel[] = [];
+  const at = new Map<string, XY>(), labels: GroupLabel[] = [], banded = new Set<string>();
   const names = [...groups, ...boards.map((b) => b.group).filter((g) => !groups.includes(g))].filter((g, i, all) => all.indexOf(g) === i);
+  // A picture shows its sentence in its own head: at 100 % no name stands over it, and a row of pictures alone begins
+  // with their surfaces, `GAP.bare` lower than a row whose names stand over its boards, so that every heading stands as
+  // far under the group above it.
+  const mock = new Set(boards.filter((b) => b.kind === 'mock').map((b) => b.key));
+  const bare = (l: { key: string }[]) => l.length > 0 && l.every((b) => mock.has(b.key));
   // A board the person placed before this visit stands where it was put: the groups go around it, never under it.
   const placed: Box[] = boards.filter((b) => b.moved && !laid(b.key)).map((b) => ({ x: b.moved!.x, y: b.moved!.y - GAP.label, w: size(b.key).x, h: size(b.key).y + GAP.label }));
   for (const name of names) {
@@ -193,7 +204,9 @@ export function layoutGroups(
     const lineWidth = (l: { w: number }[]) => l.reduce((s, b) => s + b.w, 0) + GAP.board * Math.max(0, l.length - 1);
     const lineHeight = (l: { h: number }[]) => Math.max(0, ...l.map((b) => b.h));
     const w = Math.max(160, ...lines.map(lineWidth));
-    const h = GAP.label + lines.reduce((s, l) => s + lineHeight(l), 0) + GAP.board * Math.max(0, lines.length - 1);
+    const lead = bare(lines[0]!) ? GAP.bare : 0;
+    for (const l of lines) if (!bare(l)) for (const b of l) if (mock.has(b.key)) banded.add(b.key);
+    const h = GAP.label + lead + lines.reduce((s, l) => s + lineHeight(l), 0) + GAP.board * Math.max(0, lines.length - 1);
     // The highest place where the group lies over nothing placed, then the leftmost: at the left edge or beside what is
     // placed, at the top or under what is placed.
     let best: XY | undefined;
@@ -207,18 +220,20 @@ export function layoutGroups(
       }
     }
     const g = best ?? { x: 0, y: top };
+    const kind = members[0]?.kind;
     if (!members.length) {
-      labels.push({ name, count: 0, x: g.x, y: g.y, flows });
+      labels.push({ name, count: 0, x: g.x, y: g.y, flows, first: [] });
       placed.push({ x: g.x, y: g.y, w, h: GAP.label });
       continue;
     }
     // A row whose every board the person moved keeps its room until the part opens again; its label goes with the
     // first of the moved boards.
     const first = members.find((m) => m.moved);
-    if (!inRow.some((m) => !m.moved) && first?.moved) labels.push({ name, count: members.length, x: first.moved.x, y: first.moved.y - GAP.label, flows });
-    else labels.push({ name, count: members.length, x: g.x, y: g.y, flows });
+    if (!inRow.some((m) => !m.moved) && first?.moved) labels.push({ name, count: members.length, x: first.moved.x, y: first.moved.y - GAP.label, flows, kind, first: [first.key],
+      ...(mock.has(first.key) ? { bare: GAP.label } : {}) });
+    else labels.push({ name, count: members.length, x: g.x, y: g.y, flows, kind, first: (lines[0] ?? []).map((b) => b.key), ...(lead ? { bare: GAP.label + lead } : {}) });
     if (!inRow.length) continue;
-    let y = g.y + GAP.label;
+    let y = g.y + GAP.label + lead;
     for (const l of lines) {
       let x = g.x;
       for (const b of l) { at.set(b.key, { x, y }); x += b.w + GAP.board; }
@@ -226,7 +241,7 @@ export function layoutGroups(
     }
     placed.push({ x: g.x, y: g.y, w, h });
   }
-  return { at, labels };
+  return { at, labels, banded };
 }
 
 export const overlaps = (a: Box, b: Box, pad = 0) =>

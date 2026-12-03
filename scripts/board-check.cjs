@@ -95,8 +95,9 @@ async function main() {
       .locator('.board-thing')
       .evaluateAll((ns) => ns.map((n) => [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight]));
     assert.equal(new Set(boxes.map((b) => b.slice(0, 2).join(','))).size, 4);
+    // The part's name in its card's head.
     const word = await el(part)
-      .locator('strong')
+      .locator('.glance-name')
       .evaluate((n) => {
         const range = document.createRange();
         range.selectNodeContents(n);

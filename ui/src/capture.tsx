@@ -18,6 +18,7 @@ import { cancel, control, end, follow, mine, needs, place, recoverVoice, setAim,
 import { I, Key, Level, Mark, madeAt } from './ui.tsx';
 import { agentName, call, core, coreIn, fail, openQuestions, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
 import { clock } from './way.ts';
+import { Shimmer } from './craft/index.tsx';
 
 // “Routing”: the field, its project and the agent chosen for this one thought.
 export const cap = {
@@ -270,7 +271,9 @@ const sizesField = globalThis.CSS?.supports('field-sizing', 'content');
 
 /** The row while the person speaks and while their words are written down: the mark as loud as the voice, how long it
  *  has run once that matters, what letting go does, the key that ends a new thought as words to edit first (E), the
- *  way out, and the key that ends a recording a click keeps on. */
+ *  way out, and the key that ends a recording a click keeps on. In the task field beside the plan (`raised`, “Craft”):
+ *  “Listening” shimmering where the words will stand, and at the row's end the level as five bars as loud as the
+ *  voice, the microphone in the accent and its key. */
 function Hearing({ d, raised, said }: { d: Dictation | undefined; raised: boolean; said: boolean }) {
   const writing = d?.phase === 'transcribing';
   useEffect(() => {
@@ -281,14 +284,16 @@ function Hearing({ d, raised, said }: { d: Dictation | undefined; raised: boolea
   const time = d && !writing ? clock((Date.now() - madeAt(d.id)) / 1000, 300) : '';
   return (
     <div class="cap-row hear" role="status" data-phase={d?.phase ?? 'opening'}>
-      {writing ? <Mark s="working" label="" /> : raised && <Level l={(d?.level ?? 0) / 100} />}
-      {!said && <b>{hears(d)}</b>}
+      {writing && <Mark s="working" label="" />}
+      {!said && <b>{raised && !writing ? <Shimmer>{hears(d)}</Shimmer> : hears(d)}</b>}
       {time && <time>{time}</time>}
       {/* What is written down while the person speaks on (speech on this Mac): the last of it. */}
       {!writing && d?.text && <span class="hear-t">{d.text.slice(-90)}</span>}
       <span class="hear-x">{!writing && !talk.latched && d && (talk.kind === 'thought' ? 'Release to send task' : 'Release to insert words')}</span>
       {!writing && d && talk.kind === 'thought' && <button type="button" class="act" onClick={() => end(true)}><Key k="E" cap /><span>Edit first</span></button>}
       <button type="button" class="act" onClick={cancel}><Key k="esc" cap /><span>Cancel</span></button>
+      {raised && !writing && <span class="hear-level" aria-hidden="true">{[.45, .8, 1, .7, .4].map((w, i) => <i key={i} style={{ '--l': String(Math.min(1, ((d?.level ?? 0) / 100) * w * 1.6)) }} />)}</span>}
+      {raised && !writing && <span class="hear-mic" aria-hidden="true"><I n="mic" /><Key k={keyName(talkKey())} /></span>}
       {!writing && talk.latched && <button type="button" class={`key${raised ? ' lg' : ''}`} onClick={() => end()}><I n="ret" /><span>Done</span></button>}
     </div>
   );
@@ -340,7 +345,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
   const related = useSessionHint(w, session ? '' : cap.draft);
-  const does = cap.refused ? 'Send again' : paired ? 'Send to terminal' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
+  const does = cap.refused ? 'Send again' : paired ? 'Send to its terminal' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
   const topic = paired ? { project: w, keys: about } : undefined;
   // Let layout wrap the draft and size its field in one pass. Older webviews need a measured height.
   const area = useRef<HTMLTextAreaElement>(null), fitted = useRef({ text: '', width: -1, size: '' });
@@ -407,9 +412,9 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
         e.preventDefault();
         (e.currentTarget.querySelector<HTMLTextAreaElement>('textarea') ?? undefined)?.focus();
       }}>
-        {!hearing && <AgentControl session={session} title={paired ? beside!.title : undefined} />}
+        {(!hearing || raised) && <AgentControl session={session} title={paired ? beside!.title : undefined} />}
         {!raised && hearing && d?.phase === 'recording' && <Level size={28} l={d.level / 100} />}
-        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} data-work-at={context?.place} placeholder={said ? hears(d) : line ?? 'Task'}
+        <textarea id="capture-input" data-refused={!!cap.refused} aria-invalid={!!cap.refused} aria-describedby={cap.refused ? "capture-refused" : undefined} ref={area} rows={1} autocomplete="off" spellcheck={false} aria-label="New task" data-board-context={context?.details} data-work-at={context?.place} placeholder={said ? hears(d) : hearing && raised ? '' : line ?? 'Task'}
           value={cap.draft}
           onInput={(e) => {
             const first = !cap.draft.trim();

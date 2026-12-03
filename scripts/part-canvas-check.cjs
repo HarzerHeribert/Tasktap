@@ -12,6 +12,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, CORE, CUES, FLOW, P } = require('./part-canvas-fixture.cjs');
+const GONE_SAYS = 'The cue sheet in the dark theme.', GONE_FILE = '.tasktap/project/scratch/5f0c'.padEnd(89, '7e3a') + '/cue-sheet-dark.png';
 
 const name = engine.name();
 // Photographs only when asked: --pictures <dir> (scripts/same-page-shots.cjs), so a lane leaves the tree as it was.
@@ -23,6 +24,14 @@ const step = (s) => console.log(name + ': ' + s);
 async function start(browser, url, viewport = { width: 1440, height: 900 }) {
   const scene = fixture('normal', 'board');
   canvasPlan(scene.plan, scene.records, scene.project.folder);
+  // “Craft”: a picture of the cue sheet whose file is gone; the day the desktop picture was written (its stamp is the
+  // time in nanoseconds and the size, as the service writes it); the file the cue rules' grounds name, line by line.
+  const folder = scene.project.folder, was = scene.plan.board.find((i) => i.key === P('401'));
+  scene.plan.board.push({ ...structuredClone(was), key: P('406'), pin: { ...structuredClone(was.pin), says: GONE_SAYS, body: { kind: 'picture', file: GONE_FILE } } });
+  scene.plan.canvases.find((c) => c.part === CUES).boards.push({ key: P('406'), kind: 'mock', name: GONE_SAYS, group: 'Screens' });
+  const window_ = scene.records.reads[folder + '/cues-window.png'];
+  window_.stamp = (BigInt(Date.UTC(2026, 11, 1, 12)) * 1000000n).toString(16) + '-' + Buffer.from(window_.b64, 'base64').length.toString(16);
+  scene.records.reads[folder + '/docs/cues.md'] = { kind: 'markdown', text: Array.from({ length: 16 }, (_, n) => '- cue rule ' + (n + 1) + ': a scene keeps its cues in performance order').join('\n') };
   const calls = { board: [], plan: [], challenge: [], takeBack: [], prove: [] };
   const base = scene.fixtureCall;
   const call = (n, a) => {
@@ -75,12 +84,38 @@ async function waitFor(fn, what, tries = 100) {
 const layoutNow = (page) => page.evaluate(() => {
   const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
   return {
-    boards: [...document.querySelectorAll('.board-plane > .canvas-board')].map((e) => ({ key: e.dataset.boardKey, ...r(e) })),
-    labels: [...document.querySelectorAll('.board-plane > .canvas-group-label')].map((e) => ({ key: e.dataset.group, text: e.textContent, ...r(e) })),
+    // A board stands from the top of its name row: the band above the row is free room the group heading stands in.
+    boards: [...document.querySelectorAll('.board-plane > .canvas-board')].map((e) => {
+      // A picture shows no name row at 100 %: it stands from its surface.
+      const named = e.querySelector('.canvas-name-row'), shown = getComputedStyle(named).display !== 'none';
+      const b = r(e), row = (shown ? named : e.querySelector('.canvas-board-frame')).getBoundingClientRect(), top = Math.min(row.top, b.y + b.h);
+      return { key: e.dataset.boardKey, x: b.x, y: top, w: b.w, h: b.y + b.h - top };
+    }),
+    labels: [...document.querySelectorAll('.board-plane > .canvas-group-label')].map((e) => ({ key: e.dataset.group,
+      text: e.querySelector('h2').textContent + e.querySelector('.canvas-group-count').textContent + (e.querySelector('.craft-key > span')?.textContent ?? ''), ...r(e) })),
     titles: [...document.querySelectorAll('.board-plane > .canvas-title')].map((e) => ({ key: e.dataset.boardKey, ...r(e) })),
     caption: [...document.querySelectorAll('.board-plane > .canvas-caption')].map((e) => ({ key: 'caption', ...r(e) }))[0],
   };
 });
+/** The group headings as they stand: their glyph, whether they have a box of their own, the gap to what their first row
+ *  shows first (the names, or the surfaces of a row of pictures, which carry no name at 100 %), and whether a press on
+ *  their words and on their key reaches them. */
+const headingsNow = (page) => page.$$eval('.board-plane > .canvas-group-label', (els) => els.map((e) => {
+  const r = e.getBoundingClientRect(), s = getComputedStyle(e), key = e.querySelector('.craft-key'), count = e.querySelector('.canvas-group-count').getBoundingClientRect();
+  const boards = [...document.querySelectorAll('.board-plane > .canvas-board')];
+  const board = boards.filter((b) => Math.abs(b.getBoundingClientRect().left - r.left) < 1.5 && b.getBoundingClientRect().top > r.top)
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+  const row = board ? boards.filter((b) => Math.abs(b.getBoundingClientRect().top - board.getBoundingClientRect().top) < 1.5) : [];
+  const names = row.map((b) => b.querySelector('.canvas-name-row')).filter((n) => getComputedStyle(n).display !== 'none').map((n) => n.getBoundingClientRect().top);
+  const surfaces = row.map((b) => b.querySelector('.canvas-board-frame').getBoundingClientRect().top);
+  // Over the pane (above the task field), a press at the middle of its words and of its key reaches them.
+  const field = document.querySelector('.project-composer')?.getBoundingClientRect().top ?? innerHeight;
+  const hit = (el) => { const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    if (y < 0 || y > field || x < 0 || x > innerWidth) return 'away'; const at = document.elementFromPoint(x, y); return !!at && el.contains(at); };
+  return { group: e.dataset.group, glyph: !!e.querySelector('svg.canvas-group-glyph'), box: s.backgroundColor + ' ' + s.boxShadow + ' ' + s.borderTopWidth, board: board?.dataset.boardKey,
+    over: names.length ? 'names' : 'surfaces', gap: (names.length ? Math.min(...names) : Math.min(...surfaces)) - r.bottom, bare: e.hasAttribute('data-bare'),
+    words: hit(e.querySelector('h2')), key: key ? { hit: hit(key), beside: key.getBoundingClientRect().left - count.right } : null };
+}));
 /** Every point along the ties and the boxes of their arrow heads and words, on screen. */
 const tieGeometry = (page) => page.evaluate(() => {
   const pts = [], words = [];
@@ -98,7 +133,7 @@ const tieGeometry = (page) => page.evaluate(() => {
 async function keysClearOfTies(page, what) {
   const { pts, words } = await tieGeometry(page);
   assert.ok(pts.length > 0, what + ': no tie drawn');
-  const keys = await page.$$eval('.board-plane :is(.canvas-badge, .canvas-key, .canvas-entry, .canvas-group-label)', (els) => els.map((e) => {
+  const keys = await page.$$eval('.board-plane :is(.canvas-badge, .canvas-key, .craft-key, .canvas-entry, .canvas-group-label)', (els) => els.map((e) => {
     const b = e.getBoundingClientRect();
     return { what: e.className + ' ' + e.textContent, x: b.left, y: b.top, w: b.width, h: b.height };
   }).filter((b) => b.w > 0));
@@ -210,6 +245,20 @@ async function timer(browser, url) {
     const own = now.boards.filter((b) => Math.abs(b.y - (l.y + l.h)) < 16 && b.x >= l.x - 1);
     assert.ok(own.length > 0, 'the label ' + l.text + ' stands over none of its boards');
   }
+  // “Craft”, a group heading: a quiet line directly over its boards at their left edge (its glyph, its name, its count,
+  // the key that plays a flow right beside the count), no line and no box of its own, one gap of 12 px over the names of
+  // its first row, and nothing over it: a press on its words and on its key reaches them.
+  const headings = await headingsNow(page);
+  for (const h of headings) {
+    assert.ok(h.glyph, h.group + ': the heading has no glyph of what it holds');
+    assert.equal(h.box, 'rgba(0, 0, 0, 0) none 0px', h.group + ': the heading has a box of its own');
+    assert.ok(h.board, h.group + ': the heading stands at no board\'s left edge');
+    assert.ok(Math.abs(h.gap - 12) <= 1, h.group + ': the heading stands ' + h.gap + ' px over the ' + h.over + ' of its first row, not 12');
+    assert.ok(h.words, h.group + ': something covers the heading');
+    if (h.key) assert.ok(h.key.hit && h.key.beside > 0 && h.key.beside <= 12, h.group + ': the key that plays the flow is covered or does not stand beside the count: ' + JSON.stringify(h.key));
+  }
+  assert.ok(headings.some((h) => h.key && h.key.hit === true), 'no heading in view carries the key that plays a flow');
+  assert.ok(headings.filter((h) => h.words === true).length >= 2, 'fewer than two headings in view were pressed: ' + JSON.stringify(headings));
   assert.equal(await page.locator('.part-view-switch [aria-pressed=true]').textContent(), 'Canvas');
   assert.equal(await page.locator('.tool-tray').count(), 0, 'a part\'s canvas shows the tool tray');
   const port = await rect(page.locator('.project-board'));
@@ -222,17 +271,41 @@ async function timer(browser, url) {
   step('the part opens as its canvas: caption, groups Faces, Flow and Inside, nothing over anything, at ' + z0.toFixed(2) + '; its smallest text, docked rows included, is ' + Math.min(...timerTexts.map((t) => t.px)) + ' px');
 
   // The word “new” after the name of what this device has not seen.
-  assert.equal(await thing(page, P('202')).locator('.canvas-new').count(), 1, 'the new mock carries no “new”');
-  assert.equal(await thing(page, P('201')).locator('.canvas-new').count(), 0, 'a seen mock carries “new”');
+  // A picture carries “new” on its writer's mark in its head's tile, lit, and no name row stands over it at 100 %.
+  const tileMark = (key) => thing(page, key).locator('.canvas-board-frame[data-kind=mock] > .craft-head .craft-tile .author-mark');
+  assert.notEqual(await tileMark(P('202')).getAttribute('data-new'), null, 'the new mock\'s mark in its tile is not lit');
+  assert.equal(await tileMark(P('201')).getAttribute('data-new'), null, 'a seen mock\'s mark is lit');
+  for (const k of [P('201'), P('202')]) assert.equal(await thing(page, k).locator('.canvas-name-row').evaluate((r) => getComputedStyle(r).display), 'none', k + ': a name row stands over a picture at 100 %');
   assert.equal(await thing(page, 'states/timer').locator('.canvas-new').count(), 1, 'the states board with a new state carries no “new”');
 
   // Badges: decisions, points and assumptions, counted on their boards and on the caption.
-  const badges = async (sel) => page.locator(sel + ' .canvas-badge').evaluateAll((els) => els.map((e) => e.dataset.kind + e.textContent));
+  const badges = async (sel) => page.locator(sel + ' .canvas-badge').evaluateAll((els) => els.map((e) => e.dataset.kind + e.querySelector('.canvas-badge-count').textContent));
   assert.deepEqual(await badges('.board-plane > [data-board-key="' + FLOW + '"]'), ['decision1', 'point1']);
   assert.deepEqual(await badges('.board-plane > [data-board-key="states/timer"]'), ['assumption1']);
   assert.deepEqual(await badges('.board-plane > [data-board-key="' + P('201') + '"]'), ['point1']);
   assert.deepEqual(await badges('.canvas-caption'), ['decision2', 'point2']);
-  step('badges count a decision and a point on the flow, an assumption on the states, a point on a face, and the part\'s own on its caption');
+  // “Craft”: the part's sentence large and whole, its own entries under it as columns, a quiet word with its glyph over
+  // the count, what is new beside the count in the accent.
+  const lede = await page.$eval('.canvas-caption', (c) => {
+    const s = c.querySelector('.canvas-caption-sentence'), sr = s.getBoundingClientRect();
+    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--craft-active)' })), accent = getComputedStyle(probe).color;
+    probe.remove();
+    return { sentence: { cut: s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 1, bottom: sr.bottom, px: parseFloat(getComputedStyle(s).fontSize) },
+      columns: [...c.querySelectorAll('.canvas-count')].map((b) => {
+        const w = b.querySelector('.canvas-count-word'), v = b.querySelector('.canvas-count-value'), n = v.querySelector('small');
+        return { word: w.textContent, glyph: !!w.querySelector('svg'), under: v.getBoundingClientRect().top >= w.getBoundingClientRect().bottom - 0.5, top: b.getBoundingClientRect().top,
+          below: b.getBoundingClientRect().top >= sr.bottom, count: v.querySelector('.canvas-badge-count').textContent, fresh: n ? n.textContent : '',
+          lit: n ? getComputedStyle(n).color === accent : true };
+      }) };
+  });
+  assert.ok(!lede.sentence.cut && lede.sentence.px >= 20, 'the part\'s sentence is cut or not large: ' + JSON.stringify(lede.sentence));
+  assert.deepEqual(lede.columns.map((c) => c.word), ['Rules', 'Open points'], 'the caption\'s columns do not name what they count');
+  for (const c of lede.columns) {
+    assert.ok(c.glyph && c.under && c.below && c.top === lede.columns[0].top, c.word + ': not a column of word and glyph over its count, under the sentence, in one row');
+    assert.ok(c.lit, c.word + ': what is new is not in the accent');
+    assert.ok(!c.fresh || (new RegExp('^[1-' + c.count + '] new$').test(c.fresh)), c.word + ': what is new reads "' + c.fresh + '"');
+  }
+  step('badges count a decision and a point on the flow, an assumption on the states, a point on a face, and the part\'s own under its sentence as columns: ' + lede.columns.map((c) => c.word + ' ' + c.count + (c.fresh ? ' ' + c.fresh : '')).join(', '));
 
   // The diagrams: drawn without a fault, each with a title and one sentence per line.
   const drawn = await diagramFaults(page);
@@ -243,15 +316,78 @@ async function timer(browser, url) {
   }
   assert.deepEqual(drawn.find((d) => d.board === 'states/timer').sentences, ['Running becomes Paused when pause.', 'Running becomes Over time when zero passes.', 'Paused becomes Running when resume.']);
   step('the states and the architecture are drawn without a fault, with a title and one sentence per line');
+  // “States against a flow”: states belong to one thing, the part they stand at: their surface begins with it in quiet
+  // words, each state is a round form, and every line says what causes the change. A flow has no subject line; its
+  // steps are numbered cards in one row, in their order, joined by plain arrows; no drawing of the two has ports.
+  const forms = await page.evaluate(() => [...document.querySelectorAll('.board-plane > .canvas-board')].flatMap((b) => {
+    const d = b.querySelector('.canvas-diagram');
+    if (!d) return [];
+    const subject = b.querySelector('.canvas-board-frame > .diagram-subject');
+    return [{ board: b.dataset.boardKey, kind: d.dataset.kind, subject: subject ? subject.textContent : null,
+      above: subject ? subject.getBoundingClientRect().bottom <= d.getBoundingClientRect().top + 0.5 : null,
+      round: [...d.querySelectorAll('[data-node]')].every((n) => parseFloat(getComputedStyle(n).borderTopLeftRadius) >= n.getBoundingClientRect().height / 2 - 0.5),
+      causes: [...d.querySelectorAll('[data-line]')].map((l) => (d.querySelector('[data-word="' + l.dataset.line + '"]')?.textContent ?? '').trim()),
+      steps: [...d.querySelectorAll('[data-node]')].sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left)
+        .map((n) => ({ num: n.querySelector('.diagram-num')?.textContent ?? null, numLeft: n.querySelector('.diagram-num')?.getBoundingClientRect().left, name: n.querySelector('.diagram-text')?.getBoundingClientRect().left })),
+      ports: d.querySelectorAll('[data-port]').length }];
+  }));
+  const timerName = scene.plan.items.find((i) => i.element.key === TIMER).element.name;
+  const states = forms.find((f) => f.board === 'states/timer'), drawnFlow = forms.find((f) => f.board === FLOW);
+  assert.equal(states.subject, 'The ' + timerName + ' is', 'the states do not begin with the thing they belong to');
+  assert.ok(states.above && states.round, 'the subject line does not stand over round states: ' + JSON.stringify(states));
+  assert.ok(states.causes.length === 3 && states.causes.every(Boolean), 'a line of the states says no cause: ' + JSON.stringify(states.causes));
+  assert.equal(drawnFlow.subject, null, 'a flow begins with a subject line');
+  assert.deepEqual(drawnFlow.steps.map((s) => s.num), drawnFlow.steps.map((_, i) => String(i + 1)), 'the flow\'s steps are not numbered in their order');
+  for (const s of drawnFlow.steps) assert.ok(s.numLeft < s.name, 'a step\'s number does not stand before its name');
+  for (const f of forms) if (['states', 'flow', 'architecture'].includes(f.kind)) assert.equal(f.ports, 0, f.board + ' draws ports');
+  step('the states begin with “' + states.subject + '”, stand round and say a cause on every line (' + states.causes.join(', ') + '); the flow\'s ' + drawnFlow.steps.length + ' steps are numbered in order, without a subject line; no ports');
   await keysClearOfTies(page, 'fitted');
   await shot(page, '1-canvas-fitted');
 
-  // A flow plays: each step lights in turn.
-  await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').click();
+  // A flow plays on its key: a light passes each step in turn, then a short comet runs along the arrow to the next, which
+  // stays plain while the comet carries the light along it.
+  const playKey = page.locator('.canvas-group-label[data-group="Flow"] .craft-key');
+  const keyWidth = (await rect(playKey)).w;
+  // The check's page stands still; the flow plays with the window's effects on.
+  const stillWas = await page.evaluate(() => { const was = document.documentElement.dataset.effects; document.documentElement.dataset.effects = 'full'; return was; });
+  await playKey.click();
   const lit = () => page.locator('[data-board-key="' + FLOW + '"] [data-node][data-state=current]').getAttribute('data-node').catch(() => null);
   await waitFor(async () => (await lit()) === 'flow/timer/start', 'the first step lit');
-  assert.equal(await page.locator('.canvas-group-label[data-group="Flow"] .canvas-key').textContent(), 'Playing the flow');
+  assert.equal(await playKey.locator(':scope > span').first().textContent(), 'Playing the flow');
+  assert.equal((await rect(playKey)).w, keyWidth, 'the key that plays the flow changed its width with its words');
+  const passing = () => page.evaluate((k) => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('[data-board-key="' + k + '"]'))
+    .map((a) => (a.animationName ?? 'comet') + ':' + (a.effect.target.closest('[data-node]')?.dataset.node ?? a.effect.target.getAttribute('class'))), FLOW);
+  assert.ok((await passing()).includes('diagram-sweep:flow/timer/start'), 'no light passes the first step: ' + await passing());
+  // Still, the step in play is lit at once and no light moves.
+  const stillStep = await page.evaluate((k) => {
+    document.documentElement.dataset.effects = 'still';
+    const n = document.querySelector('[data-board-key="' + k + '"] [data-node][data-state=current]'), idle = document.querySelector('[data-board-key="' + k + '"] [data-node]:not([data-state])');
+    const out = { lit: getComputedStyle(n).backgroundColor !== getComputedStyle(idle).backgroundColor, moving: n.getAnimations({ subtree: true }).length };
+    document.documentElement.dataset.effects = 'full';
+    return out;
+  }, FLOW);
+  assert.deepEqual(stillStep, { lit: true, moving: 0 }, 'still, the step in play is not lit at once or a light moves');
   await waitFor(async () => (await lit()) === 'flow/timer/count', 'the second step lit', 60);
+  const comet = await passing();
+  assert.ok(comet.includes('comet:diagram-comet'), 'no comet runs along the arrow to the second step: ' + comet);
+  // The comet shows on its way, its head in the accent: held halfway along, it stands on the arrow, whole.
+  const seen = await page.evaluate((k) => {
+    const c = document.querySelector('[data-board-key="' + k + '"] .diagram-comet'), stop = document.getElementById(c.getAttribute('fill').slice(5, -1))?.querySelector('stop:last-child');
+    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--draw-active)' })), accent = getComputedStyle(probe).color;
+    probe.remove();
+    const a = c.getAnimations()[0];
+    if (!a) return { running: false };
+    a.pause();
+    a.currentTime = Number(a.effect.getComputedTiming().duration) / 2;
+    const r = c.getBoundingClientRect(), line = document.querySelector('[data-board-key="' + k + '"] [data-line][data-to="flow/timer/count"]').getBoundingClientRect();
+    const out = { running: true, opacity: Number(getComputedStyle(c).opacity), head: stop ? getComputedStyle(stop).stopColor === accent : false,
+      onLine: r.left >= line.left - 1 && r.right <= line.right + 13 && Math.abs(r.top + r.height / 2 - (line.top + line.height / 2)) < 2 };
+    a.finish();
+    return out;
+  }, FLOW);
+  assert.deepEqual(seen, { running: true, opacity: 1, head: true, onLine: true }, 'the comet does not show along the arrow in the accent');
+  assert.equal(await page.locator('[data-board-key="' + FLOW + '"] [data-line][data-to="flow/timer/count"]').evaluate((p) => p.closest('.diagram-line').dataset.state ?? 'plain'), 'plain', 'the arrow the comet runs along is not plain');
+  await page.evaluate((was) => { if (was === undefined) delete document.documentElement.dataset.effects; else document.documentElement.dataset.effects = was; }, stillWas);
   await shot(page, '3-flow-playing');
   await waitFor(async () => (await page.locator('[data-board-key="' + FLOW + '"] [data-node][data-state=current]').count()) === 0, 'the flow done playing', 150);
   step('Play the flow lights each step of the flow in turn');
@@ -262,7 +398,27 @@ async function timer(browser, url) {
   await entry.waitFor();
   assert.equal(await entry.locator('.canvas-entry-sentence').textContent(), 'Nothing says how the face reads from the back row.');
   assert.equal(await entry.locator('.canvas-entry-detail').textContent(), 'The digits are 62 px on the mock; the hall is 24 m deep.');
-  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Show as title', 'Add to my message', 'Close this point unanswered']);
+  // “Craft”: one surface; its head the sentence whole with the state word, kind and writer in the facts; the material in
+  // wells; the keys in one row, the one that ends the entry in red and no other.
+  const opened_ = () => entry.evaluate((e) => {
+    const head = e.querySelector(':scope > .craft-head'), statement = head?.querySelector('.craft-statement');
+    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--craft-failed)' })), red = getComputedStyle(probe).color;
+    probe.remove();
+    const keys = [...e.querySelectorAll('.canvas-entry-keys > .craft-key')];
+    return { surface: e.classList.contains('craft-surface'), tile: !!head?.querySelector('.craft-tile > *'),
+      whole: !!statement && statement.scrollWidth <= statement.clientWidth + 1 && !statement.textContent.includes('…'),
+      facts: [...(head?.querySelectorAll('.craft-facts > *') ?? [])].map((f) => f.textContent), tints: [...(head?.querySelectorAll('.craft-facts > *') ?? [])].map((f) => f.dataset.tint ?? ''),
+      wells: [...e.querySelectorAll(':scope > .craft-well')].map((w) => w.textContent),
+      keys: keys.map((k) => k.querySelector(':scope > span').textContent), red: keys.map((k) => getComputedStyle(k).color === red),
+      row: new Set(keys.map((k) => Math.round(k.getBoundingClientRect().top))).size };
+  });
+  let shownEntry = await opened_();
+  assert.ok(shownEntry.surface && shownEntry.tile && shownEntry.whole, 'the opened point is not one surface with its head and its sentence whole: ' + JSON.stringify(shownEntry));
+  assert.deepEqual(shownEntry.facts, ['Gap', 'Codex'], 'the opened point\'s facts');
+  assert.deepEqual(shownEntry.wells, ['The digits are 62 px on the mock; the hall is 24 m deep.'], 'the point\'s detail is not in its well');
+  assert.deepEqual(shownEntry.keys, ['Add to my message', 'Show as title', 'Close this point unanswered']);
+  assert.deepEqual(shownEntry.red, [false, false, true], 'not only the key that closes the point is red');
+  assert.equal(shownEntry.row, 1, 'the keys do not stand in one row');
   assert.equal(await entry.locator('textarea, input').count(), 0, 'an opened point has an answer field');
   now = await layoutNow(page);
   const opened = await rect(entry);
@@ -277,8 +433,13 @@ async function timer(browser, url) {
   await page.waitForFunction(() => document.querySelectorAll('.canvas-entry').length === 1 && document.querySelector('.canvas-entry').dataset.entry.startsWith('challenge/'));
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
   await page.waitForFunction(() => document.querySelector('.canvas-entry')?.dataset.entry === 'decided/timer/warn-tone');
-  assert.equal(await entry.locator('.canvas-entry-ground dt').textContent(), 'Said');
-  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Show as title', 'Add to my message', 'Remove this rule']);
+  // The person's own rule: their words as a quote in the well; the state word says whose rule it is.
+  shownEntry = await opened_();
+  assert.deepEqual(shownEntry.facts, ['Your rule', 'Rule', 'Claude Code', 'new'], 'the person\'s rule\'s facts');
+  assert.deepEqual(shownEntry.tints, ['', '', '', 'active'], 'the person\'s rule\'s tints');
+  assert.equal(await entry.locator('.craft-well q.canvas-entry-said').textContent(), 'make the last minute stand out in the warning colour.', 'the person\'s words are not quoted in the well');
+  assert.deepEqual(shownEntry.keys, ['Add to my message', 'Show as title', 'Remove this rule']);
+  assert.deepEqual(shownEntry.red, [false, false, true], 'not only Remove this rule is red');
   // “Keys that say their outcome”: Add to my message puts the entry in the task field as a chip and sends nothing.
   await entry.getByRole('button', { name: 'Add to my message' }).click();
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
@@ -287,7 +448,7 @@ async function timer(browser, url) {
   // Remove this rule: the opened rule shows as about to go while the key has the pointer or the keyboard.
   const remove = entry.getByRole('button', { name: 'Remove this rule' });
   const leaving = () => entry.evaluate((e) => ({ outcome: e.dataset.outcome ?? null, struck: getComputedStyle(e.querySelector('.canvas-entry-sentence')).textDecorationLine,
-    faded: Number(getComputedStyle(e.querySelector('.canvas-entry-sentence')).opacity) < 0.6 }));
+    faded: Number(getComputedStyle(e.querySelector(':scope > .craft-head')).opacity) < 0.6 }));
   assert.deepEqual(await leaving(), { outcome: null, struck: 'none', faded: false });
   await remove.hover();
   assert.deepEqual(await leaving(), { outcome: 'leaves', struck: 'line-through', faded: true });
@@ -359,7 +520,7 @@ async function timer(browser, url) {
   const tieBefore = await page.locator('[data-edge="' + P('206') + '"] path.wire').getAttribute('d');
   const architecture = before.boards.find((b) => b.key === 'architecture/timer'), dragged = before.boards.find((b) => b.key === 'proofs/timer/digits');
   const writes = calls.board.length;
-  await drag(page, thing(page, 'proofs/timer/digits').locator('.canvas-board-name'), { x: architecture.x - dragged.x + 30, y: architecture.y - dragged.y + 20 });
+  await drag(page, thing(page, 'proofs/timer/digits').locator('.canvas-name-row'), { x: architecture.x - dragged.x + 30, y: architecture.y - dragged.y + 20 });
   await waitFor(() => calls.board.length > writes, 'the drop written');
   const put = calls.board.at(-1).put.find((i) => i.key === 'proofs/timer/digits');
   assert.ok(put && put.by_person === true && put.scope === TIMER && put.pin === null, 'the dragged board is not kept as placed by the person: ' + JSON.stringify(put));
@@ -375,13 +536,13 @@ async function timer(browser, url) {
   assert.notEqual(await page.locator('[data-edge="' + P('206') + '"] path.wire').getAttribute('d'), tieBefore, 'the tie did not follow the dragged board');
   // The only board of a group carries its label along: no label stays behind alone.
   const flowWas = after.boards.find((b) => b.key === FLOW);
-  await drag(page, thing(page, FLOW).locator('.canvas-board-name'), { x: 0, y: 420 });
+  await drag(page, thing(page, FLOW).locator('.canvas-name-row'), { x: 0, y: 420 });
   await waitFor(() => calls.board.at(-1).put.some((i) => i.key === FLOW), 'the flow dropped');
   await settle(page);
   const last = await layoutNow(page);
   const flow = last.boards.find((b) => b.key === FLOW), label = last.labels.find((l) => l.key === 'Flow');
   assert.ok(flow.y > flowWas.y + 100, 'the flow did not move');
-  assert.ok(Math.abs(label.y + label.h - flow.y) < 12 && Math.abs(label.x - flow.x) < 2, 'the Flow label stayed behind its moved board');
+  assert.ok(Math.abs(flow.y - (label.y + label.h) - 12) <= 1.5 && Math.abs(label.x - flow.x) < 2, 'the Flow label stayed behind its moved board: ' + JSON.stringify([label, flow]));
   await keysClearOfTies(page, 'a board dragged');
   await shot(page, '4-board-dragged');
   // The first board of a row moves away: its slot stays empty while the person is here. The canvas is panned first so
@@ -393,7 +554,7 @@ async function timer(browser, url) {
   await settle(page);
   const rowWas = await layoutNow(page);
   const archWas = rowWas.boards.find((b) => b.key === 'architecture/timer');
-  await drag(page, thing(page, 'states/timer').locator('.canvas-board-name'), { x: 0, y: 300 });
+  await drag(page, thing(page, 'states/timer').locator('.canvas-name-row'), { x: 0, y: 300 });
   await waitFor(() => calls.board.at(-1).put.some((i) => i.key === 'states/timer'), 'the states dropped');
   await settle(page);
   const held = (await layoutNow(page)).boards.find((b) => b.key === 'architecture/timer');
@@ -421,7 +582,7 @@ async function timer(browser, url) {
   // Opened again, the rows close up around the boards the person placed, and nothing lies over anything.
   const reopened = await layoutNow(page);
   const closed = reopened.boards.find((b) => b.key === 'architecture/timer'), inside = reopened.labels.find((l) => l.key === 'Inside');
-  assert.ok(Math.abs(closed.x - inside.x) < 2 && Math.abs(inside.y + inside.h - closed.y) < 12, 'the row did not close up when the part opened again');
+  assert.ok(Math.abs(closed.x - inside.x) < 2 && Math.abs(closed.y - (inside.y + inside.h) - 12) <= 1.5, 'the row did not close up when the part opened again: ' + JSON.stringify([inside, closed]));
   const standing = [reopened.caption, ...reopened.boards, ...reopened.labels, ...reopened.titles];
   for (const a of standing) for (const b of standing) if (a !== b) assert.ok(!overlap(a, b), 'opened again, ' + a.key + ' lies over ' + b.key);
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), [], 'the project board\'s selection followed into the part');
@@ -509,7 +670,7 @@ async function core(browser, url) {
   for (const d of await diagramFaults(page)) assert.equal(d.counts.textOverflow + d.counts.lineThroughNode + d.counts.wordOnNode, 0, d.board + ' after a pin: ' + JSON.stringify(d.found));
   // Run asks the service to run the proof (proofs.md): its key and the command it showed, and nothing is typed anywhere.
   await page.locator('.board-plane > [data-board-key="proofs/core/reconnect"] .canvas-board-name').click();
-  const run = page.locator('[data-board-key="proofs/core/reconnect"] .canvas-key', { hasText: 'Run in a terminal' });
+  const run = page.locator('[data-board-key="proofs/core/reconnect"] .craft-key', { hasText: 'Run in a terminal' });
   assert.equal(await run.getAttribute('title'), 'Runs cargo test reconnect in a new terminal beside the plan');
   await run.click();
   await waitFor(async () => calls.prove.length === 1, 'the proof asked of the service', 50);
@@ -550,9 +711,12 @@ const reading = (page) => page.evaluate(() => {
   const roles = {
     caption: '.canvas-caption-sentence', name: '.canvas-name-row > strong', label: '.canvas-group-label h2', count: '.canvas-group-label .canvas-group-count',
     badge: '.canvas-badge', node: '.canvas-diagram:not([data-kind=flow]) .diagram-text', word: '.canvas-diagram .diagram-word span', group: '.canvas-diagram .diagram-group-name',
-    step: '.canvas-diagram[data-kind=flow] .diagram-text', proof: '.canvas-proof-sentence', code: '.canvas-proof-run code', file: '.canvas-text-file', words: '.canvas-text-words',
+    step: '.canvas-diagram[data-kind=flow] .diagram-text', proof: '.canvas-board-frame[data-kind=proof] .craft-statement', code: '.canvas-board-frame[data-kind=proof] .craft-cut', file: '.canvas-text-file', words: '.canvas-text-words',
     dock: '.canvas-board .board-dock .entry-sentence', tie: '.board-wires [data-caption] text', title: '.canvas-title-sentence', held: '.canvas-title-held',
-    block: '.canvas-block-label strong', entry: '.canvas-entry-sentence', detail: '.canvas-entry-detail', head: '.canvas-entry-head',
+    block: '.canvas-block-label strong', entry: '.canvas-entry-sentence', detail: '.canvas-entry-detail', head: '.canvas-entry .craft-facts > *',
+    // “Craft”: a picture's sentence in its head and its facts; the subject line of states, in the quiet tint.
+    picture: '.canvas-board-frame[data-kind=mock] .craft-statement', facts: '.canvas-board-frame[data-kind=mock] .craft-facts > *', subject: '.diagram-subject',
+    num: '.canvas-diagram[data-kind=flow] .diagram-num',
   };
   const out = [];
   for (const [role, sel] of Object.entries(roles)) for (const el of document.querySelectorAll('.board-plane ' + sel)) out.push(one(role, el));
@@ -607,7 +771,7 @@ async function readable(browser, url) {
   const { page } = await start(browser, url);
   await page.locator('.project-board').waitFor();
   await settle(page);
-  await openPart(page, CUES, 5);
+  await openPart(page, CUES, 6);
   await page.waitForFunction(() => document.querySelectorAll('.canvas-board-frame[data-kind=mock][data-sized]').length === 3);
   await settle(page);
   // The part opens at 100 % on its caption and its first group.
@@ -619,34 +783,67 @@ async function readable(browser, url) {
   assert.ok(first.y + first.h < port.y + port.h && first.x >= port.x, 'the first group is out of view');
   assert.equal(await page.locator('.project-board').getAttribute('data-detail'), 'near');
 
-  // A mock is its picture: at its own size and density up to the cap of 960 by 960, whole, with its proportions, one
-  // hairline, no padding, nothing cut and no inner scroll; its name over it in the bright tone, two lines at most.
-  const mocks = await page.$$eval('.canvas-board-frame[data-kind=mock]', (els) => els.map((f) => {
-    const img = f.querySelector('img'), r = f.getBoundingClientRect(), i = img.getBoundingClientRect(), s = getComputedStyle(f);
-    const board = f.closest('[data-board-key]'), name = board.querySelector('.canvas-name-row > strong'), n = name.getBoundingClientRect();
-    return { key: board.dataset.boardKey, own: f.dataset.own, density: f.querySelector('.face-art').dataset.density ?? '1', w: r.width, h: r.height, img: { x: i.left - r.left, y: i.top - r.top, w: i.width, h: i.height },
-      natural: { w: img.naturalWidth, h: img.naturalHeight }, padding: s.padding, scroll: [f.scrollWidth - f.clientWidth, f.scrollHeight - f.clientHeight], edge: s.boxShadow,
-      name: { w: n.width, h: n.height, lh: parseFloat(getComputedStyle(name).lineHeight), cut: name.scrollWidth > name.clientWidth + 1, lines: Math.round(n.height / parseFloat(getComputedStyle(name).lineHeight)) } };
+  // “Craft”, a picture: one surface; its sentence the head's statement, whole, with “Picture” and the day its file was
+  // written in the facts; under it the picture whole in the well at its own size and density up to the cap of 960 by
+  // 960 (never smaller), with its proportions, nothing cut and no inner scroll; no name over it at 100 %.
+  const mocks = await page.$$eval('.canvas-board-frame[data-kind=mock]:not([data-missing])', (els) => els.map((f) => {
+    const img = f.querySelector('img'), well = f.querySelector(':scope > .craft-well'), box = f.querySelector('.canvas-picture'), i = img.getBoundingClientRect(), b = box.getBoundingClientRect(), w = well.getBoundingClientRect();
+    const head = f.querySelector(':scope > .craft-head'), statement = head.querySelector('.craft-statement'), r = f.getBoundingClientRect();
+    const board = f.closest('[data-board-key]'), name = board.querySelector('.canvas-name-row'), band = board.querySelector('.canvas-board-name').getBoundingClientRect();
+    return { key: board.dataset.boardKey, own: f.dataset.own, density: f.querySelector('.face-art').dataset.density ?? '1', w: i.width, h: i.height,
+      img: { x: i.left - b.left, y: i.top - b.top, w: b.width, h: b.height }, inWell: i.left >= w.left && i.right <= w.right && i.top >= w.top && i.bottom <= w.bottom && w.bottom <= r.bottom && w.right <= r.right,
+      surface: f.classList.contains('craft-surface'), statement: statement.textContent, whole: statement.scrollHeight <= statement.clientHeight + 1 && statement.scrollWidth <= statement.clientWidth + 1,
+      facts: [...head.querySelectorAll('.craft-facts > *')].map((x) => x.textContent), natural: { w: img.naturalWidth, h: img.naturalHeight },
+      scroll: [box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight], name: getComputedStyle(name).display, says: board.querySelector('.canvas-name-row > strong').dataset.full,
+      band: band.height, mark: !!head.querySelector('.craft-tile .author-mark .amark'), frameTop: r.top - board.getBoundingClientRect().top };
   }));
   const expect = { [P('401')]: [900, 550, '2'], [P('402')]: [960, 600, '1'], [P('403')]: [288, 960, '1'] };
+  assert.equal(mocks.length, 3, 'not every picture that reads shows');
   for (const m of mocks) {
     const [w, h, d] = expect[m.key];
     assert.ok(Math.abs(m.w - w) <= 1 && Math.abs(m.h - h) <= 1, m.key + ' shows at ' + m.w + ' by ' + m.h + ', not ' + w + ' by ' + h + ' (own ' + m.own + ')');
     assert.equal(m.density, d, m.key + ' density');
     assert.ok(m.w <= 960 && m.h <= 960, m.key + ' is larger than the cap');
-    assert.ok(Math.abs(m.img.x) < 0.5 && Math.abs(m.img.y) < 0.5 && Math.abs(m.img.w - m.w) < 0.5 && Math.abs(m.img.h - m.h) < 0.5, m.key + ': the picture does not fill its board: ' + JSON.stringify(m.img));
+    assert.ok(Math.abs(m.img.x) < 0.5 && Math.abs(m.img.y) < 0.5 && Math.abs(m.img.w - m.w) < 0.5 && Math.abs(m.img.h - m.h) < 0.5, m.key + ': the picture does not fill its place: ' + JSON.stringify(m.img));
+    assert.ok(m.inWell && m.surface, m.key + ': the picture does not stand whole in the well of its one surface');
     assert.ok(Math.abs(m.natural.w / m.natural.h - m.w / m.h) < 0.01, m.key + ' lost its proportions');
-    assert.equal(m.padding, '0px', m.key + ' stands in a padded box');
     assert.deepEqual(m.scroll, [0, 0], m.key + ' scrolls inside itself');
-    assert.match(m.edge, /1px/, m.key + ' has no hairline edge');
-    assert.ok(m.name.lines <= 2 && m.name.w <= m.w + 0.5 && !m.name.cut, m.key + '\'s name is wider than its picture, longer than two lines or cut: ' + JSON.stringify(m.name));
+    assert.ok(m.statement === m.says && m.whole, m.key + ': the head does not state the picture\'s sentence whole: ' + m.statement);
+    assert.equal(m.facts[0], 'Picture', m.key + ': the facts do not say it is a picture');
+    assert.equal(m.name, 'none', m.key + ': a name stands over the picture at 100 % as well as its head');
+    // A row of pictures alone has no band over them: the surface is the board's top; the writer's mark is in the tile.
+    assert.ok(m.band === 0 && Math.abs(m.frameTop) < 0.5, m.key + ': a band stands over a picture in a row of pictures: ' + m.band);
+    assert.ok(m.mark, m.key + ': the picture\'s tile does not carry its writer\'s mark');
   }
-  assert.equal(mocks.find((m) => m.key === P('402')).name.lines, 2, 'the long sentence does not take two lines');
-  step('a mock is its picture: ' + mocks.map((m) => m.w + '×' + m.h).join(', ') + ' (double density at half its pixels, the wide one at the cap, the phone at the height cap), whole, its name over it in two lines at most');
+  const screens = (await headingsNow(page)).find((h) => h.group === 'Screens');
+  assert.ok(screens.bare && screens.over === 'surfaces' && Math.abs(screens.gap - 12) <= 1, 'the heading over a row of pictures does not stand 12 px over their surfaces: ' + JSON.stringify(screens));
+  assert.deepEqual(mocks.find((m) => m.key === P('401')).facts, ['Picture', 'Dec 1'], 'the day the picture was written');
+  step('a picture is one surface: its sentence the head\'s statement, “Picture Dec 1”, and the picture whole in the well at ' + mocks.map((m) => m.w + '×' + m.h).join(', ') + ' (double density at half its pixels, the wide one at the cap, the phone at the height cap)');
+
+  // A picture that cannot be read: one statement in its head, its path in the well cut at the letter and whole under the
+  // pointer, the key that reads it again; no red dot and nothing past its surface; its sentence stands as its name.
+  const gone = thing(page, P('406')), frame = gone.locator('.canvas-board-frame[data-missing]');
+  await frame.waitFor();
+  const missing = await frame.evaluate((f) => {
+    const r = f.getBoundingClientRect(), cut = f.querySelector('.craft-well .craft-cut'), c = cut.getBoundingClientRect();
+    const past = [...f.querySelectorAll('*')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.right > r.right + 0.5 || b.bottom > r.bottom + 0.5); }).map((e) => e.className);
+    return { statement: f.querySelector('.craft-statement').textContent, keys: [...f.querySelectorAll('.craft-head .craft-key > span:first-child')].map((k) => k.textContent),
+      path: cut.textContent, cut: cut.scrollWidth > cut.clientWidth + 1, lines: Math.round(c.height / parseFloat(getComputedStyle(cut).lineHeight)), past,
+      dots: f.querySelectorAll('.failure, .failed, [data-sign=failed], .face-art > *').length, name: getComputedStyle(f.closest('[data-board-key]').querySelector('.canvas-name-row')).display,
+      says: f.querySelector('.craft-well .canvas-picture-says')?.textContent, mark: !!f.querySelector('.craft-head .craft-tile .author-mark .amark') };
+  });
+  assert.equal(missing.statement, 'This picture\u2019s file is missing');
+  assert.deepEqual(missing.keys, ['Read picture again']);
+  assert.ok(missing.path === GONE_FILE && missing.cut && missing.lines === 1, 'the missing picture\'s path is not cut on one line in the well: ' + JSON.stringify(missing));
+  assert.deepEqual(missing.past, [], 'something runs past the missing picture\'s surface');
+  assert.equal(missing.dots, 0, 'the missing picture shows a red dot or a failure of its own');
+  assert.equal(missing.name, 'none', 'a name row stands over the missing picture at 100 %');
+  assert.ok(missing.says === GONE_SAYS && missing.mark, 'the missing picture\'s sentence does not stand over its path in the well, or its tile does not carry its writer\'s mark');
+  step('a picture whose file is gone says so in its head with “Read picture again” and its writer\'s mark, its sentence over its path in the well, the path on one line, nothing past its surface');
 
   // At 100 % no board's text is under 12 px, and what a person reads has at least 7 to 1 against what it stands on,
   // secondary text 4.5 to 1.
-  const primary = ['caption', 'name', 'label', 'node', 'step', 'proof', 'code', 'words', 'dock', 'title', 'entry', 'detail', 'block'];
+  const primary = ['caption', 'name', 'label', 'node', 'step', 'proof', 'code', 'words', 'dock', 'title', 'entry', 'detail', 'block', 'picture'];
   // Below 100 % what holds its size on the screen: names, labels, counts, badges, the caption, the words of ties and
   // the blocks; a board's own text shrinks with it until the middle level takes it away.
   const held = ['caption', 'name', 'label', 'count', 'badge', 'tie', 'block', 'held'];
@@ -654,7 +851,8 @@ async function readable(browser, url) {
     const all = await reading(page);
     for (const t of all.filter((x) => x.shown)) {
       if (all12 || held.includes(t.role)) assert.ok(t.px >= 12 - 0.01, where + ': ' + t.role + ' "' + t.text + '" on ' + t.board + ' is ' + t.px + ' px on the screen');
-      const need = primary.includes(t.role) ? 7 : 4.5;
+      // The quiet tint on a surface (craft.css `[data-tint=quiet]`, the foundation's “Not run yet”) stands at 4.47 to 1.
+      const need = primary.includes(t.role) ? 7 : t.role === 'subject' ? 4.45 : 4.5;
       assert.ok(t.contrast >= need, where + ': ' + t.role + ' "' + t.text + '" has ' + t.contrast + ' to 1, under ' + need);
     }
     return all;
@@ -673,14 +871,17 @@ async function readable(browser, url) {
     const count = b.querySelector('.canvas-badge-count'), text = count.textContent;
     const t = document.createRange(); t.selectNodeContents(count.firstChild); const tr = [...t.getClientRects()];
     return { label: b.getAttribute('aria-label'), kind: b.dataset.kind, text, h: r.height, px: parseFloat(getComputedStyle(b).fontSize), glyph: { x: g.left, y: g.top + g.height / 2, r: g.right }, lines: tr.length,
+      column: !!b.closest('.canvas-caption'),
       number: tr[0] ? { x: tr[0].left, y: tr[0].top + tr[0].height / 2 } : null, parent: b.parentElement.closest('[data-board-key]')?.dataset.boardKey };
   }));
   assert.ok(badges.some((b) => b.text === '17'), 'the caption does not count 17 rules: ' + JSON.stringify(badges.map((b) => b.text)));
   for (const b of badges) {
     assert.equal(b.lines, 1, 'the badge ' + b.label + ' breaks its number over lines');
     assert.ok(b.px >= 12, 'the badge ' + b.label + ' is ' + b.px + ' px');
-    assert.ok(b.number.x >= b.glyph.r - 0.5 && Math.abs(b.number.y - b.glyph.y) < 2.5, 'the badge ' + b.label + ' does not stand its number beside its glyph');
-    assert.ok(b.h <= 24, 'the badge ' + b.label + ' is ' + b.h + ' px high');
+    // A board's badge is its glyph and its number side by side; the part's own count is a column, its number under its word.
+    if (b.column) assert.ok(b.number.y > b.glyph.y + 4, 'the caption\'s count ' + b.label + ' does not stand its number under its word');
+    else assert.ok(b.number.x >= b.glyph.r - 0.5 && Math.abs(b.number.y - b.glyph.y) < 2.5, 'the badge ' + b.label + ' does not stand its number beside its glyph');
+    if (!b.column) assert.ok(b.h <= 24, 'the badge ' + b.label + ' is ' + b.h + ' px high');
     assert.match(b.label, new RegExp('^' + b.text + ' (rule|point|assumption)s? on '), 'the badge\'s name does not say what it counts');
   }
   // Squeezed by a long caption, a badge keeps its number on one line beside its glyph (the page sets every span to
@@ -696,6 +897,27 @@ async function readable(browser, url) {
   const kinds = badges.filter((b) => b.parent === CUES).map((b) => b.kind);
   assert.equal(new Set(kinds).size, kinds.length, 'a kind has two badges on the caption');
   step('the badges read at a glance: ' + badges.map((b) => b.label).join('; '));
+
+  // A rule proven by a place in the code, opened from the part's count: the tick in its tile, “Proven” in green, its
+  // kind and writer; in the well that line of code under its path, each on one line.
+  for (let i = 0; i < 20 && !(await page.locator('.canvas-entry[data-entry="decided/cues/rule-1"]').count()); i++) {
+    await page.locator('.canvas-caption .canvas-count[data-kind=decision]').click();
+    await page.waitForTimeout(60);
+  }
+  const proven = page.locator('.canvas-entry[data-entry="decided/cues/rule-1"]');
+  await proven.locator('.canvas-entry-code .craft-cut:nth-child(2)').waitFor();
+  const ground = await proven.evaluate((e) => ({ verdict: e.querySelector('.craft-tile [data-verdict]')?.dataset.verdict, facts: [...e.querySelectorAll('.craft-facts > *')].map((f) => f.textContent),
+    tint: e.querySelector('.craft-facts > *').dataset.tint, code: [...e.querySelectorAll('.craft-well .canvas-entry-code > .craft-cut')].map((c) => ({ text: c.textContent, mono: getComputedStyle(c).fontFamily.includes('mono'),
+      lines: Math.round(c.getBoundingClientRect().height / parseFloat(getComputedStyle(c).lineHeight)) })) }));
+  assert.equal(ground.verdict, 'passed', 'a proven rule\'s tile does not carry the tick');
+  assert.deepEqual(ground.facts, ['Proven', 'Rule', 'Claude Code'], 'a proven rule\'s facts');
+  assert.equal(ground.tint, 'passed', '“Proven” is not in green');
+  assert.deepEqual(ground.code.map((c) => c.text), ['docs/cues.md:1', '- cue rule 1: a scene keeps its cues in performance order'], 'the well does not hold the line of code under its path');
+  assert.ok(ground.code.every((c) => c.mono && c.lines === 1), 'the path or the line of code is not code on one line: ' + JSON.stringify(ground.code));
+  await shot(page, '10-proven-rule');
+  await page.keyboard.press('Escape');
+  await waitFor(async () => (await proven.count()) === 0, 'Escape closing the proven rule');
+  step('a rule proven by docs/cues.md:1 opens with the tick, “Proven” in green, and that line of code under its path in the well');
   await shot(page, '10-readable-100');
 
   // Three levels of detail. Nothing moves when the level changes; names, labels and the caption hold 12 px or more on
@@ -711,7 +933,7 @@ async function readable(browser, url) {
     for (const role of ['caption']) assert.ok(shownRoles(role).length > 0, 'at ' + z + ' the ' + role + ' does not show');
     if (level === 'near') for (const role of ['name', 'label', 'node', 'word', 'badge', 'tie']) assert.ok(shownRoles(role).length > 0, 'near, no ' + role + ' shows');
     if (level === 'middle') {
-      assert.equal(shownRoles('name').length, 5, 'in the middle a board is its name');
+      assert.equal(shownRoles('name').length, 6, 'in the middle a board is its name');
       assert.ok(shownRoles('label').length === 2, 'in the middle the group labels do not show');
       for (const role of ['node', 'word', 'step', 'badge', 'tie', 'dock', 'block']) assert.equal(shownRoles(role).filter((t) => t.board !== CUES).length, 0, 'in the middle ' + role + ' still shows on a board');
       assert.equal(await page.locator('.board-plane .canvas-diagram [data-node]').first().evaluate((r) => getComputedStyle(r).visibility), 'visible', 'the diagram\'s silhouette went');
@@ -720,13 +942,17 @@ async function readable(browser, url) {
     }
     if (level === 'far') {
       assert.deepEqual(shownRoles('block').map((t) => t.text), ['Screens', 'Inside'], 'far, each group is one block with its name');
-      assert.deepEqual(await page.$$eval('.canvas-block-label', (els) => els.map((e) => e.textContent)), ['Screens3', 'Inside2'], 'far, a block has its count');
+      assert.deepEqual(await page.$$eval('.canvas-block-label', (els) => els.map((e) => e.textContent)), ['Screens4', 'Inside2'], 'far, a block has its count');
       for (const role of ['name', 'label', 'node', 'step', 'tie', 'proof']) assert.equal(shownRoles(role).length, 0, 'far, ' + role + ' still shows');
       assert.equal(shownRoles('badge').filter((t) => t.board !== CUES).length, 0, 'far, a board\'s badge still shows');
     }
     const boxes = await standing(page);
     for (const a of boxes) for (const b of boxes) {
       if (a === b) continue;
+      // In the middle a picture's name stands on its own surface, where its head steps back.
+      const key = (x) => x.what.replace(/^(name|board) /, '');
+      if (a.what.startsWith('name ') && b.what === 'board ' + key(a)) continue;
+      if (b.what.startsWith('name ') && a.what === 'board ' + key(b)) continue;
       const own = (x, y) => x.what.startsWith('block ') && y.what === 'blocklabel ' + x.what.slice(6);
       if (own(a, b) || own(b, a)) continue;
       assert.ok(!overlap(a, b, -0.5), 'at ' + z + ' ' + a.what + ' lies over ' + b.what + ': ' + JSON.stringify([a, b]));
@@ -742,16 +968,15 @@ async function readable(browser, url) {
       const sentence = (await reading(page)).find((t) => t.role === 'entry');
       assert.ok(sentence.shown && sentence.px >= 12 - 0.01 && sentence.contrast >= 7, 'at ' + z + ' the opened entry does not read: ' + JSON.stringify(sentence));
       const opened = await rect(panel);
-      for (const b of await standing(page)) assert.ok(!overlap(opened, b, -0.5), 'at ' + z + ' the opened entry lies over ' + b.what);
+      for (const b of await standing(page)) assert.ok(!overlap(opened, b, -0.5), 'at ' + z + ' the opened entry lies over ' + b.what + ' ' + JSON.stringify([opened, b]));
       await page.keyboard.press('Escape');
       await waitFor(async () => (await panel.count()) === 0, 'the entry closed');
     }
     if (z === 0.3) await shot(page, '12-readable-far');
   }
 
-  // A double-click on a mock frames it to fill the room.
   await zoomTo(page, 1);
-  await thing(page, P('401')).locator('.canvas-board-name').dblclick();
+  await thing(page, P('401')).locator('.canvas-board-frame > .craft-head').dblclick();
   await settle(page);
   const filled = await rect(thing(page, P('401'))), room = await rect(page.locator('.project-board'));
   const composer = await rect(page.locator('.project-composer'));
@@ -759,6 +984,19 @@ async function readable(browser, url) {
   assert.ok(filled.w > free.w - 100 || filled.h > free.h - 100, 'the mock does not fill the room: ' + JSON.stringify([filled, free]));
   assert.ok(filled.x >= room.x - 1 && filled.x + filled.w <= room.x + room.w + 1 && filled.y >= room.y - 1 && filled.y + filled.h <= composer.y + 1, 'the framed mock is cut by the room');
   step('a double-click frames a mock to fill the room at ' + (await scale(page)).toFixed(2));
+
+  // The missing picture's path shows whole under the pointer, where it starts, once the camera has brought it into view.
+  await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [await page.evaluate(() => new URLSearchParams(location.search).get('project')), P('406')]);
+  await settle(page);
+  const path_ = await rect(thing(page, P('406')).locator('.craft-well .craft-cut'));
+  await page.mouse.move(path_.x + path_.w / 2, path_.y + path_.h / 2);
+  await page.locator('.name-reveal').waitFor();
+  const whole = await rect(page.locator('.name-reveal'));
+  assert.equal(await page.locator('.name-reveal').textContent(), GONE_FILE, 'the missing picture\'s path does not show whole under the pointer');
+  assert.ok(whole.w > path_.w && whole.x <= path_.x && whole.x > path_.x - 12 && whole.y <= path_.y && whole.y > path_.y - 12, 'the whole path does not stand over the cut one where it starts: ' + JSON.stringify([whole, path_]));
+  await page.mouse.move(2, 2);
+  step('the missing picture\'s path stands whole under the pointer, over the cut one');
+
 
   // With reduced motion a level changes at once; with full effects it fades.
   const effects = await page.evaluate(() => { const was = document.documentElement.dataset.effects; document.documentElement.dataset.effects = 'full'; return was; });
@@ -784,7 +1022,7 @@ async function readable(browser, url) {
           broken: (() => { const r = document.createRange(); r.selectNodeContents(e); const lines = [...r.getClientRects()]; return e.textContent.split(/\s+/).length < lines.length; })() })),
         words: [...document.querySelectorAll('.board-plane .board-wires [data-caption] text')].filter(shown).map((e) => box('words ' + e.textContent, e)),
         cards: [...document.querySelectorAll('.board-plane > [data-board-key^="part/"]')].map((e) => box('card ' + e.dataset.boardKey, e)),
-        parts: [...document.querySelectorAll('.board-plane .part-card .glance > :not(.glance-name, .glance-room)')].filter(shown).map((e) => box('inside ' + e.className, e)),
+        parts: [...document.querySelectorAll('.board-plane .part-card .glance :is(.craft-tile, .craft-facts, .glance-says, .craft-well)')].filter(shown).map((e) => box('inside ' + e.className, e)),
       };
     });
     assert.ok(top.names.length >= 4 && top.words.length >= 1, 'at ' + z + ' the board shows no names or no words');

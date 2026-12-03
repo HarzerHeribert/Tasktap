@@ -4,15 +4,18 @@
 // `file:line` reference or an address moves to the next line whole and never breaks in its middle.
 import { Fragment, type ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { Head, Light, Well, crossOnce } from '../craft/index.tsx';
 import type { BoardItem, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { call, fail } from '../page.ts';
-import { AuthorMark, authorName } from './authored.tsx';
+import { AuthorMark, authorName, knownWriter } from './authored.tsx';
 import { Foretold } from './outcome.tsx';
 import { inline, type Inline } from './markdown.ts';
 import { FacePicture } from './picture.tsx';
 import { PadShapes, inkColors, line } from './scratch-canvas.tsx';
 import { ShapeOutline, strokeWidth, shapeColor } from './shapes.tsx';
+import { FileGlyph, NoteGlyph, WriterMark } from './writer-mark.tsx';
+import './entry-card.css';
 
 /** A file a picture pin shows as a picture: an image, a self-contained mock or a recording. Any other file is a file. */
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif|html?|mp4|m4v|webm|mov)$/i;
@@ -180,27 +183,28 @@ export const detailOf = (e: Entry, picture = true) => ({
   sentence: e.sentence,
 });
 
+/** The opened entry keeps inside the board's view: it is no wider than the room to the board's right edge (never
+ *  narrower than the entry itself), and its detail no taller than the room to the lower edge. */
+function roomFor(open: HTMLElement | null) {
+  const board = open?.closest<HTMLElement>('.project-board');
+  if (!open || !board) return;
+  const fit = () => {
+    const zoom = Number(board.querySelector<HTMLElement>('.board-plane')?.dataset.zoom) || 1,
+      view = board.getBoundingClientRect();
+    open.style.setProperty('--open-room', Math.max(0, Math.floor((view.right - 8 - open.getBoundingClientRect().left) / zoom)) + 'px');
+    const detail = open.querySelector('.entry-detail');
+    if (detail) open.style.setProperty('--detail-room', Math.max(0, Math.floor((view.bottom - 8 - detail.getBoundingClientRect().top) / zoom)) + 'px');
+  };
+  fit();
+  board.addEventListener('boardview', fit);
+  return () => board.removeEventListener('boardview', fit);
+}
+
 /** A selected entry opened in place: its line again, with the whole sentence, and its detail under the sentence. It lies
  *  over what is beneath it and takes no room on the board. A free picture keeps its picture on top. */
 export function EntryOpen({ item, page, fresh, pictureFirst = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; pictureFirst?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  // The opened entry keeps inside the board's view: it is no wider than the room to the board's right edge (never
-  // narrower than the entry itself), and its detail no taller than the room to the lower edge.
-  useLayoutEffect(() => {
-    const open = ref.current,
-      board = open?.closest<HTMLElement>('.project-board');
-    if (!open || !board) return;
-    const fit = () => {
-      const zoom = Number(board.querySelector<HTMLElement>('.board-plane')?.dataset.zoom) || 1,
-        view = board.getBoundingClientRect();
-      open.style.setProperty('--open-room', Math.max(0, Math.floor((view.right - 8 - open.getBoundingClientRect().left) / zoom)) + 'px');
-      const detail = open.querySelector('.entry-detail');
-      if (detail) open.style.setProperty('--detail-room', Math.max(0, Math.floor((view.bottom - 8 - detail.getBoundingClientRect().top) / zoom)) + 'px');
-    };
-    fit();
-    board.addEventListener('boardview', fit);
-    return () => board.removeEventListener('boardview', fit);
-  }, []);
+  useLayoutEffect(() => roomFor(ref.current), []);
   const entry = entryOf(item);
   if (!entry) return null;
   return (
@@ -209,6 +213,57 @@ export function EntryOpen({ item, page, fresh, pictureFirst = false }: { item: B
       {/* The opened line lies over the entry's own line and is dragged like it: onto the board, a terminal or the Composer. */}
       <EntryLine item={item} entry={entry} fresh={fresh} hidden draggable project={page.project_id} />
       <EntryDetail {...detailOf(entry, !pictureFirst)} project={page.project_id} rev={page.rev} />
+    </div>
+  );
+}
+
+/** “Craft”: the day a pin was made, from its key, a UUID v7 that begins with the time it was made; none for a key of
+ *  another form. */
+export function madeOn(key: string, now = Date.now()) {
+  const m = /^pin\/([0-9a-f]{8})-([0-9a-f]{4})-7/i.exec(key);
+  if (!m) return;
+  const at = parseInt(m[1]! + m[2]!, 16), year = new Date(at).getFullYear() !== new Date(now).getFullYear();
+  return new Intl.DateTimeFormat(undefined, year ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(at);
+}
+/** What a pinned entry is, in a word. */
+const kindWord = (item: BoardItem, e: Entry) => (item.pin?.body.kind === 'other' ? 'Pin' : e.glyph === 'picture' ? 'File' : e.address ? 'Link' : 'Note');
+
+/** “Craft”: a pinned entry on the board as one surface's head: what it is as the tile's glyph (lit while new), its
+ *  sentence whole, and what it is, who wrote it if an agent did, and since when: “Note Claude Code Nov 28”. */
+export function EntryCard({ item, entry, fresh = false, project }: { item: BoardItem; entry: Entry; fresh?: boolean; project?: string }) {
+  const day = madeOn(item.key), writer = writerOf(item);
+  // An agent the plan knows is named as the entry's writer; the person's own entry, or one from outside, is not.
+  const by = writer?.kind === 'agent' && knownWriter(writer) ? authorName(writer) : undefined;
+  return <Head tile={<span class="entry-tile" data-new={fresh || undefined}>{entry.glyph === 'picture' ? <FileGlyph /> : <NoteGlyph />}</span>}
+    statement={<EntrySentence entry={entry} project={project} at={item.key} />}
+    facts={<><span>{kindWord(item, entry)}</span>{by && <span class="entry-by">{by}</span>}{day && <span>{day}</span>}</>} />;
+}
+
+/** “Craft”: a pinned entry opened: its head again, and what it holds whole in the well, with the mark of whoever wrote
+ *  it. It lies over the entry, as the entry grown, and takes no room on the board. */
+export function EntryCardOpen({ item, page, fresh }: { item: BoardItem; page: PlanPage; fresh?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => roomFor(ref.current), []);
+  // It opens as the note is selected: its light crosses it once, as a selected board's does (form A).
+  useLayoutEffect(() => crossOnce(ref.current), []);
+  const entry = entryOf(item);
+  if (!entry) return null;
+  const words = entry.words?.replace(/^\n+|\s+$/g, '');
+  return (
+    <div class="entry-open entry-card-open craft-surface" ref={ref}>
+      <Light />
+      {/* The head lies over the entry's own head and is dragged like it: onto the board, a terminal or the Composer. */}
+      <div class="entry-card-head" aria-hidden="true" draggable><EntryCard item={item} entry={entry} fresh={fresh} project={page.project_id} /></div>
+      <Well who={<WriterMark author={writerOf(item)} fresh={fresh} />}>
+        <div class="entry-detail entry-card-words" onWheel={(e) => {
+          const el = e.currentTarget;
+          if (!e.metaKey && !e.ctrlKey && el.scrollHeight > el.clientHeight) e.stopPropagation();
+        }}>
+          {entry.file && <div class="entry-words"><Whole text={leaf(entry.file)} /></div>}
+          {words && <div class="entry-words"><EntryWords text={words} /></div>}
+          {entry.address && entry.address !== entry.sentence && <div class="entry-words"><Address to={entry.address} /></div>}
+        </div>
+      </Well>
     </div>
   );
 }

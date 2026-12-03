@@ -27,6 +27,8 @@ const note = (key, x, y, author, says, words) => ({ key, x, y, part: null, pin: 
 const line = (id, who, tool, action, thing, place, blocks) => ({ id, when: now - 60000, who, action, thing, tool, place, decision: false, replaces: null, blocks });
 const block = (at, file, previous) => ({ at, file, previous, previous_after: null, written_digest: previous === null || file ? '0'.repeat(64) : null });
 const pinJson = (says, words) => JSON.stringify({ says, body: { kind: 'note', words } });
+// A part's picture before and after Codex drew it again: two boxes feeding a third, then three.
+const svgOf = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="128" viewBox="0 0 120 64"><rect width="120" height="64" fill="#111114"/>${[...Array(n)].map((_, i) => `<rect x="10" y="${n === 2 ? 12 + i * 20 : 8 + i * 18}" width="30" height="11" rx="3" fill="#3a3a40"/>`).join('')}<rect x="74" y="22" width="36" height="16" rx="3" fill="${n === 2 ? '#55555c' : '#7d8ca3'}"/></svg>`;
 
 /** The project board with one part an agent reworded at length and four notes: one Claude Code added, one Codex
  *  reworded, one whose detail Codex changed and one Codex moved. */
@@ -43,7 +45,14 @@ function boardScene() {
     note('pin/detail', -360, 240, codex, 'Hall measurements', 'Row 20 hears the bell at 52 dB.\nThe orchestra peaks at 61 dB.'),
     note('pin/moved', -360, 360, codex, 'The stage door stays shut during a scene.', 'The draught moves the curtain.'),
   );
+  // The list's picture, drawn again by Codex: the earlier one stays in the folder.
+  const list = plan.items.find((i) => i.element.key === 'part/list').element;
+  list.pictures = [{ file: 'list.svg', sentence: 'The cue list in show order.', view: null }];
+  list.author = codex;
+  const folder = Object.keys(scene.records.reads)[0].replace(/\/timer\.svg$/, '');
+  Object.assign(scene.records.reads, { [folder + '/list.svg']: { kind: 'svg', text: svgOf(3) }, [folder + '/list-old.svg']: { kind: 'svg', text: svgOf(2) } });
   plan.unseen = [
+    { at: 'part/list', record: 'record-picture' },
     { at: 'part/timer', record: 'record-long' },
     { at: 'pin/added', record: 'record-added', added: true },
     { at: 'pin/reworded', record: 'record-reworded' },
@@ -51,6 +60,8 @@ function boardScene() {
     { at: 'pin/moved', record: 'record-moved' },
   ];
   scene.extra = [
+    line('record-picture', 'codex', 'Part', 'changed', list.name, 'part/list',
+      [block('part/list', 'parts.md', ['## ' + list.name, 'Key: part/list', 'By: codex', 'Picture: list-old.svg | The cue list in show order.', '', list.text, ''].join('\n'))]),
     line('record-long', 'claude', 'Part', 'changed', 'Rehearsal timer', 'part/timer',
       [block('part/timer', 'parts.md', ['## Rehearsal timer', 'Key: part/timer', 'By: claude', ...pictures, '', EARLIER, ''].join('\n'))]),
     line('record-added', 'claude', 'Note', 'added', 'Bring the bell forward by two seconds.', 'pin/added',
@@ -248,6 +259,8 @@ async function whatChanged(page, width) {
   assert.ok(c.inside && !c.cut, 'the comparison is cut by the panel or the board at ' + width + ': ' + JSON.stringify(c));
   assert.ok(c.lines >= 2 && c.width <= 440 + 16, 'the long sentence does not wrap in a panel of at most 440 px: ' + JSON.stringify(c));
   assert.equal(await keys(page).getByRole('button', { name: 'Hide what changed' }).getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(await keys(page).locator('.change-panel').evaluate((p) => [!!p.querySelector(':scope > .craft-head .craft-tile svg.amark'), !!p.querySelector(':scope > .craft-well > .change-words')]), [true, true],
+    'the preview: a head with the writer\'s mark, the sentence in a well');
   await shot(page, '3-what-changed-after-' + width);
   // A short sentence with one word changed. A narrow board frames its notes first (F).
   if (width < 800) {
@@ -279,7 +292,27 @@ async function whatChanged(page, width) {
   assert.equal(c.words, null, 'a moved note printed its sentence twice');
   assert.ok(c.inside && !c.cut);
   await shot(page, '3-what-changed-moved-' + width);
-  step('Show what changed at ' + width + ' px: a long sentence whole with only “seat” and “row” marked, a short one with “piano” and “oboe”, a changed detail and a moved note as one statement each, nothing cut');
+  // “Craft”: the preview's head, the writer's mark in its tile, whose change and when; a picture put in the place of
+  // another, the one before and the one now side by side in a well, the old one stepped back.
+  if (width > 800) {
+    await page.mouse.click(300, 560);
+    await select(page, 'part/list');
+    await keys(page).getByRole('button', { name: 'Show what changed' }).click();
+    await keys(page).locator('.change-panel .change-pictures img').nth(1).waitFor();
+    const p = await keys(page).locator('.change-panel').evaluate((panel) => ({ heading: panel.querySelector('.change-heading').textContent, mark: !!panel.querySelector('.craft-head > .craft-tile svg.amark'),
+      facts: [...panel.querySelector('.craft-head .craft-facts').children].map((c) => c.textContent),
+      pictures: [...panel.querySelectorAll('.change-picture')].map((f) => ({ label: f.querySelector('.change-picture-label').textContent, file: f.querySelector('.face-art').dataset.picture,
+        opacity: getComputedStyle(f.querySelector('.face-art')).opacity, top: Math.round(f.getBoundingClientRect().top), loaded: f.querySelector('img').naturalWidth > 0 })),
+      inWell: !!panel.querySelector('.craft-well.change-pictures') }));
+    const day = await page.evaluate((t) => [new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(t), new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t)], now - 60000);
+    assert.deepEqual([p.heading, p.mark, p.facts, p.inWell], ['Codex changed this part’s picture', true, day, true], 'the head: whose change, to what, when: ' + JSON.stringify(p));
+    assert.deepEqual(p.pictures.map((x) => [x.label, x.file, x.loaded]), [['Before', 'list-old.svg', true], ['Now', 'list.svg', true]], 'before and now: ' + JSON.stringify(p.pictures));
+    assert.ok(p.pictures[0].top === p.pictures[1].top && Number(p.pictures[0].opacity) < 0.6 && Number(p.pictures[1].opacity) === 1, 'side by side, the old one stepped back: ' + JSON.stringify(p.pictures));
+    assert.equal(await keys(page).locator('.take-back').count(), 1, 'the undo key stands once, at the preview\'s head');
+    await shot(page, '3-what-changed-picture-' + width);
+    if (out) await keys(page).screenshot({ path: path.join(out, '3-what-changed-picture-piece-' + name + '.png') });
+  }
+  step('Show what changed at ' + width + ' px: a long sentence whole with only “seat” and “row” marked, a short one with “piano” and “oboe”, a changed detail and a moved note as one statement each, nothing cut' + (width > 800 ? ', a picture before and now side by side' : ''));
 }
 
 async function board(browser, url) {
@@ -313,7 +346,7 @@ async function canvas(browser, url) {
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
   const entry = page.locator('.canvas-entry');
   await entry.waitFor();
-  assert.deepEqual(await entry.locator('.canvas-key').allTextContents(), ['Show as title', 'Add to my message', 'Remove this rule']);
+  assert.deepEqual(await entry.locator('.canvas-entry-keys > .craft-key > span:first-child').allTextContents(), ['Add to my message', 'Show as title', 'Remove this rule']);
   await shot(page, '1-entry-keys-after');
   await entry.getByRole('button', { name: 'Remove this rule' }).hover();
   assert.equal(await entry.getAttribute('data-outcome'), 'leaves');

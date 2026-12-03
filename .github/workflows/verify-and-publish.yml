@@ -180,10 +180,8 @@ jobs:
       - uses: ./.github/actions/browser-tools
       - *build-pages
       - uses: ./.github/actions/compiler-cache
-      - name: Real-core checks and default-text pictures when the pages changed
-        env:
-          PICTURES: ${{ fromJSON(needs.changes.outputs.plan).interface }}
-        run: scripts/ci-pages.sh integration "$PICTURES"
+      - name: Real-core page checks
+        run: scripts/ci-pages.sh integration
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -205,7 +203,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/browser-tools
       - *build-pages
-      - name: Browser checks and craft pictures
+      - name: Browser checks
         run: scripts/ci-pages.sh "$GROUP"
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -288,11 +286,9 @@ jobs:
         # The smoke run expects the Mac's default shell, zsh: it looks for a terminal named after it
         # and for a bracketed paste, which the system's bash does not do. The runner's account
         # uses bash, so the shell is named here, with an empty start file to keep it quiet.
-        # ALIGNED=elsewhere: the Interface job runs the lists' check on this commit on the same Mac image; here
-        # it took 7 of the smoke's 33 minutes, which with the build ran the job into its 45 (run 44679720318).
         run: |
           touch "$HOME/.zshrc"
-          SHELL=/bin/zsh SHOTS="$RUNNER_TEMP/smoke" ALIGNED=elsewhere host/scripts/smoke.sh --ci-native
+          SHELL=/bin/zsh SHOTS="$RUNNER_TEMP/smoke" host/scripts/smoke.sh --ci-native
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

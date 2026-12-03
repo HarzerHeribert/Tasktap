@@ -5,7 +5,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium, webkit } = require('playwright');
 const { temporaryFolder } = require('./test-folder.cjs');
-const { checkRecordHover } = require('./row-check.cjs');
+const { checkRecordHover, LINE } = require('./record-hover.cjs');
 const { planService } = require('./project-surface-check.cjs');
 const { scene, open, serve } = require('./motion-pages.cjs');
 
@@ -316,9 +316,11 @@ async function main() {
             assert.equal(await row.locator('.delivery-ring').count(),0);
             if (out) await record.screenshot({path:path.join(out,engine+'-'+width+'-record.png'),scale:'css'});
             await checkRecordHover(row);
-            const key = row.locator('..').locator('.take-back');
-            const box = await key.boundingBox(), line = await row.boundingBox();
-            assert.ok(Math.abs(box.x + box.width - line.x - line.width) <= 1, 'Take back aligns with the row end');
+            // “Craft”: the line is a surface whose head is the line; with no ring its key takes the head's end.
+            const key = row.locator(LINE).locator('.take-back');
+            const head = row.locator(LINE).locator('.craft-head');
+            const box = await key.boundingBox(), line = await head.boundingBox(), pad = await head.evaluate(el => parseFloat(getComputedStyle(el).paddingRight));
+            assert.ok(Math.abs(box.x + box.width - (line.x + line.width - pad)) <= 1, 'Take back aligns with the row end');
             await record.mouse.move(0,0);
             await row.focus();
             assert.ok(await key.isVisible(), 'Keyboard focus on the row reveals Take back');

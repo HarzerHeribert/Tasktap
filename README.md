@@ -40,8 +40,8 @@ The Mac build needs stable Rust, Node 22 and macOS 13 or later. Windows build in
     # The headless browser the page checks use (once)
     npm ci && npx playwright install chromium
 
-    # The pages on fixture records, with no app: every list keeps its columns
-    node scripts/align-check.cjs
+    # The pages on fixture records, with no app: one type scale in every state
+    node scripts/type-check.cjs
 
     # The real app on a fixture agent, in a temporary data folder: PASS or FAIL per promise
     host/scripts/smoke.sh

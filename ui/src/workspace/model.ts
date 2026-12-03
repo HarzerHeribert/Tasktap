@@ -512,6 +512,16 @@ function lastPart(project: string, session: string): string | null | undefined {
   const working = Object.entries(planFor(project).page?.working ?? {}).find(([, agents]) => agents?.some((a) => a.session === session))?.[0];
   return working ?? wroteLast.get(session);
 }
+/** “Craft”: where a terminal's agent is in the plan: the part it writes in now (its session working, its latest write
+ *  in that part), else the part it last wrote to, as this window saw it; a part only, never the whole project. */
+export function partOf(project: string, terminal: string): { part: string; now: boolean } | undefined {
+  const s = agentIn(terminal);
+  if (!s) return;
+  const now = s.state === 'working' ? Object.entries(planFor(project).page?.working ?? {}).find(([, agents]) => agents?.some((a) => a.session === s.id))?.[0] : undefined;
+  if (now) return { part: now, now: true };
+  const last = putsOf(project, terminal)?.parts.find((p) => p.part)?.part ?? wroteLast.get(s.id);
+  return last ? { part: last, now: false } : undefined;
+}
 /** Project at what a terminal's agent put there: the newest of its unseen entries, else the part it last wrote to, else
  *  the board. `key` names an entry; `part` the part to open. */
 export type BesideAt = { key?: string; part?: string | null };

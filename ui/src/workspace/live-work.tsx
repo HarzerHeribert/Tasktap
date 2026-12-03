@@ -4,14 +4,11 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LivePage, LiveMark, PlanPage, ProjectView } from '../../../core/proto/protocol.ts';
 import { agentName, call, serves } from '../page.ts';
-import { Glyph } from '../ui.tsx';
+import { Clock, Shimmer, WorkSign } from '../craft/index.tsx';
 import { focusSession, planWindow, windowLabel } from './model.ts';
 import type { XY } from './board-view.ts';
 import './live-work.css';
 import { boardOf } from './plan-reader.ts';
-import { installBreathing } from './live-breath.ts';
-
-installBreathing();
 
 type Places = Map<string, LiveMark[]>;
 const empty: Places = new Map();
@@ -103,18 +100,22 @@ export function useProjectView(project: string, view: ProjectView, visible: bool
   }, [project, ready]);
 }
 
-function hint(mark: LiveMark) {
+export function hint(mark: LiveMark) {
   const since = new Date(mark.since).toLocaleTimeString();
   return agentName(mark.agent) + ' ' + mark.word + ' since ' + since + (mark.refusal ? ' — ' + mark.refusal : '');
 }
 
-/** “Same page”: the agent's mark at the place it acts, with the activity in words where there is room (“Writing in
- *  Core”); the mark breathes with the place on their one clock, the words stand still. */
-function AgentAtWork({ mark, name }: { mark: LiveMark; name?: string }) {
+/** What an agent does at a place, as a statement with the agent as its subject: “Claude Code writes in Core”. */
+const VERBS: Record<string, string> = { writing: 'writes', drawing: 'draws', testing: 'tests', building: 'builds', reading: 'reads', checking: 'checks' };
+export const doesWords = (mark: LiveMark, name?: string, agent = true) =>
+  (agent ? agentName(mark.agent) + ' ' : '') + (VERBS[mark.word] ?? mark.word) + (name ? ' in ' + name : '');
+
+/** “Craft”: the agent at the place it acts, as its work sign (its own mark, its parts lit in turn), the shimmering
+ *  statement of what it does there (“Claude Code writes in Core”) and the clock since it began; on the window's one
+ *  clock with every other place where work goes on. */
+export function AgentAtWork({ mark, name }: { mark: LiveMark; name?: string }) {
   const title = hint(mark);
-  const words = mark.word.charAt(0).toUpperCase() + mark.word.slice(1) + (name ? ' in ' + name : '');
-  // The agent's own mark breathes with the place it acts at (arrivals.css); its words stand still and bright.
-  const content = <><span class="live-glyph" data-live><Glyph agent={mark.agent} size={14}/></span><span class="live-words">{words}</span></>;
+  const content = <><WorkSign agent={mark.agent} size={14}/><span class="live-words"><Shimmer>{doesWords(mark, name)}</Shimmer></span><Clock since={mark.since}/></>;
   const terminal = mark.terminal;
   if (!terminal) return <span class="live-outside" title={title} aria-label={title}>{content}</span>;
   const show = () => {
@@ -124,20 +125,32 @@ function AgentAtWork({ mark, name }: { mark: LiveMark; name?: string }) {
   return <button type="button" title={title} aria-label={title} onClick={show}>{content}</button>;
 }
 
-export function LiveMarks({ at, position, name }: { at: string; position?: XY; name?: string }) {
+/** “Craft”: where a place's row has no room for the words of work (a part's row in the List's table, a part's group
+ *  in the Rules), the first agent's work sign and its verb, after the row's own name. It takes its room from the name,
+ *  which the row already cuts, so the row keeps its height and its columns. */
+export function LiveSign({ at }: { at: string }) {
+  const marks = useContext(LivePlaces).get(at);
+  const mark = marks?.[0];
+  if (!mark) return null;
+  return <span class="live-sign" title={hint(mark)} aria-label={hint(mark)} role="img"><WorkSign agent={mark.agent} size={14}/>
+    <span aria-hidden="true"><Shimmer>{doesWords(mark, undefined, false)}</Shimmer></span></span>;
+}
+
+/** `refusal`: only a refusal that stands at the place, where the place's own head shows the work (a part's card). */
+export function LiveMarks({ at, position, name, refusal: only = false }: { at: string; position?: XY; name?: string; refusal?: boolean }) {
   const marks = useContext(LivePlaces).get(at);
   const [more, expand] = useState(false);
-  if (!marks?.length) return null;
+  if (!marks?.length || (only && !marks.some(m => m.refusal))) return null;
   const item = (mark: LiveMark) => <AgentAtWork key={JSON.stringify([mark.agent, mark.terminal])} mark={mark} name={name}/>;
   const refusal = marks.find(m => m.refusal)?.refusal;
   const content = <div class="live-marks" data-live-at={at} onMouseDown={e => e.stopPropagation()}
     onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
-    <div class="live-agents">
+    {!only && <div class="live-agents">
       {marks.slice(0, 3).map(item)}
       {marks.length > 3 && <button type="button" aria-expanded={more} aria-label={marks.slice(3).map(hint).join(', ')}
         onClick={() => expand(!more)}>+{marks.length - 3}</button>}
-    </div>
-    {more && marks.length > 3 && <div class="live-more">{marks.slice(3).map(item)}</div>}
+    </div>}
+    {!only && more && marks.length > 3 && <div class="live-more">{marks.slice(3).map(item)}</div>}
     {refusal && <span class="live-refusal" title={refusal}>{refusal}</span>}
   </div>;
   return position ? <div class="board-live" style={{ left: position.x + 'px', top: position.y + 'px' }}>{content}</div> : content;

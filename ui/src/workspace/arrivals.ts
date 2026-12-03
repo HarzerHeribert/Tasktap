@@ -4,7 +4,8 @@
 // ticks, a title writes itself in, a picture appears on a part's card while one sweep crosses it, a removed entry
 // leaves. Nothing moves for the person's own writes, nothing moves off screen (there the entry is marked “new”), and
 // nothing loops without a cause: every write is one arrival, a burst reads as a sequence, 70 ms apart and done within
-// 1.2 s, and only a place where an agent acts breathes for as long as it acts (live-breath.ts).
+// 1.2 s; a place where an agent acts shows the agent's work sign and the light across its surface for as long as it
+// acts (live-work.tsx, craft.css).
 // Only transform and opacity move; with reduced motion an arrival is its end state with one brief still emphasis.
 //
 // The director compares what the plane showed after the last render with what it shows now, while an agent's write is
@@ -12,6 +13,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
+import { crossOnce } from '../craft/index.tsx';
 import './arrivals.css';
 
 /** How long after an agent's write its arrivals may start. */
@@ -255,8 +257,10 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
   });
 }
 
-/** One directional sweep across a surface: a band of light enters from the left and leaves by the right, once. */
+/** One directional sweep across a surface: the surface's one light (craft.css) crosses it once, from the left. The
+ *  surface carries `data-swept` while it does. */
 function sweep(surface: Element) {
+  crossOnce(surface);
   surface.setAttribute('data-swept', '');
   window.setTimeout(() => surface.removeAttribute('data-swept'), t('sweep-once') + 50);
 }

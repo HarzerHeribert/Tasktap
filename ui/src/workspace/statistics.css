@@ -4,7 +4,20 @@
    tone per agent, the app's three accent tones, always the same agent on the same tone: Claude Code ice, Codex steel,
    Antigravity mauve, any other grey. Figures are the monospace role and keep their columns, so nothing takes or gives
    room when they change. */
-.statistics { flex: 1; min-height: 0; min-width: 0; overflow: auto; container-type: inline-size; background: var(--bg); color: var(--fg); font: var(--f-text); }
+.statistics { flex: 1; min-height: 0; min-width: 0; overflow: auto; container-type: inline-size; background: var(--bg); color: var(--fg); font: var(--f-text);
+  /* “Craft”: the measures of the study's Limits, Now and lanes, off the 4 px grid where it has them. */
+  --stat-surfaces: 14px;                                                /* between two agents' surfaces */
+  --stat-under-head: calc(var(--craft-pad) * 2 + var(--craft-tile));   /* a meter's left edge under the head's statement */
+  --stat-meters-foot: 14px;                                             /* under the last meter, and between two */
+  --stat-meter-gap: 5px;                                                /* a meter's label over its bar over its words */
+  --stat-hair: 2px;                                                     /* above the first meter, under the head */
+  --stat-tick-over: 3px;                                                /* the time gone's tick past the bar, above and below */
+  --stat-lane: 46px;
+  --stat-axis: 22px;
+  --stat-block-in: 9px;                                                 /* a stretch inside its lane, above and below */
+  --stat-surface-pad: 12px;                                             /* the lanes inside their surface */
+  --stat-lane-label: 132px;
+}
 .project-page article:has(> .project-statistics) { max-width: 1240px; }
 .project-statistics { overflow: visible; flex: none; }
 .project-statistics .path-heading { display: flex; align-items: center; justify-content: space-between; }
@@ -37,36 +50,31 @@
 .stat-bar > i::after { content: ""; position: absolute; inset: 0 0 0 auto; width: var(--est); background: repeating-linear-gradient(135deg, var(--bg) 0 2px, transparent 2px 5px); opacity: .55; }
 .stat-bar > i[data-out] { background: var(--fg3); }
 
-/* Now: what runs and where. */
-.stat-now { display: grid; border-bottom: 1px solid var(--line); }
-.stat-now-row {
-  display: grid; grid-template-columns: var(--sp4) minmax(0, 9em) minmax(0, 8em) minmax(0, 1fr) minmax(5.5em, auto) minmax(7em, auto);
-  gap: var(--sp3); align-items: center; min-height: calc(var(--row-h) + var(--sp3)); border-top: 1px solid var(--line); font: var(--f-small);
-}
-.stat-now-row .stat-project { font: var(--f-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-doing { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-.stat-doing[data-tone=asks] { color: var(--asks); }
-.stat-doing[data-tone=quiet] { color: var(--fg2); }
-.stat-since { font: var(--f-num); color: var(--fg2); white-space: nowrap; }
+/* Now: one surface, a head per session that runs, a hairline between two; the agent the subject of each statement. */
+.stat-now { display: grid; padding: var(--sp1); }
+.stat-now-row + .stat-now-row { box-shadow: 0 -1px 0 var(--line); }
+.stat-now .craft-facts .stat-figure, .stat-agent-limits .craft-facts .stat-known, .stat-now .stat-known { font: inherit; color: inherit; text-align: start; }
+.stat-agent-limits .craft-facts .stat-known { color: var(--fg3); }
 
-/* Limits: one column per agent, a meter per window with the limit at its end and the time gone marked on it. */
-.stat-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp5) var(--sp6); }
-.stat-agent-limits { display: grid; gap: var(--sp3); align-content: start; }
-.stat-agent-limits header { display: flex; align-items: center; gap: var(--sp2); min-width: 0; }
-.stat-agent-limits header b { font: var(--f-label); }
-.stat-plan { font: var(--f-small); color: var(--fg2); white-space: nowrap; }
-.stat-agent-limits header .stat-known { margin-left: auto; }
-.stat-meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp1) var(--sp3); align-items: baseline; }
-.stat-meter-label { font: var(--f-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-meter { grid-column: 1 / -1; position: relative; height: var(--sp2); border-radius: var(--r1); background: var(--sel); margin-block: var(--sp1) 0; }
-.stat-meter::after { content: ""; position: absolute; right: 0; top: calc(-1 * var(--sp1)); bottom: calc(-1 * var(--sp1)); border-right: 1.5px dashed var(--fg3); }
-.stat-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: var(--r1); background: linear-gradient(90deg, var(--lit-steel), var(--lit-ice)); transform-origin: left; }
-.stat-meter > s { position: absolute; top: calc(-1 * var(--sp1)); bottom: calc(-1 * var(--sp1)); width: 1.5px; background: var(--fg-field); }
-.stat-meter[data-none] { background: none; box-shadow: inset 0 0 0 1px var(--line2); }
-.stat-meter[data-none]::after { content: none; }
-.stat-meter-words { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp1) var(--sp3); margin: 0; font: var(--f-small); color: var(--fg2); }
-.stat-meter-words .stat-known { margin-left: auto; }
-.stat-time-mark { display: inline-block; width: 1.5px; height: var(--sp3); margin-right: var(--sp2); background: var(--fg-field); vertical-align: middle; }
+/* Limits: one surface per agent, its head (mark, name, plan, when read), a meter per window under the statement: the
+   label and its figure, the bar with the time gone as a tick on it, the reset and the time gone in words. A window the
+   plan does not have, or one no figure was named for, is a sentence in the bar's place. */
+.stat-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--stat-surfaces); align-items: start; }
+.stat-plan { white-space: nowrap; }
+.stat-meters { display: grid; gap: var(--stat-meters-foot); padding: var(--stat-hair) var(--stat-meters-foot) var(--stat-meters-foot) var(--stat-under-head); }
+.stat-meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--stat-meter-gap) var(--craft-pad); align-items: baseline; }
+.stat-meter-label { font: var(--f-label); min-width: 0; overflow-wrap: anywhere; }
+.stat-meter-row > .stat-figure { font: var(--f-label); color: var(--fg); }
+.stat-meter-row > .stat-figure .stat-known { font: var(--f-small); color: var(--fg3); }
+.stat-meter { grid-column: 1 / -1; position: relative; height: 6px; border-radius: var(--r1); background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.stat-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: var(--r1); background: var(--craft-active); transform-origin: left; }
+.stat-meter > s { position: absolute; top: calc(-1 * var(--stat-tick-over)); bottom: calc(-1 * var(--stat-tick-over)); width: 1.5px; transform: translateX(-50%); border-radius: var(--r1); background: var(--fg2); }
+.stat-meter-words { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--craft-facts-row) var(--craft-pad); margin: 0;
+  font: var(--f-small); color: var(--fg2); font-variant-numeric: tabular-nums; }
+.stat-gone { white-space: nowrap; }
+.stat-gone .stat-known { margin-left: var(--sp2); font: inherit; color: var(--fg3); }
+.stat-meter-said { grid-column: 1 / -1; margin: 0; font: var(--f-small); color: var(--fg3); text-wrap: pretty; }
+.stat-limits-none { color: var(--fg3); }
 
 /* Tokens per day: a stack per day, one tone per agent; today in full, the other days a step back. */
 .stat-days { --plot: 168px; --scale-w: 52px; position: relative; display: grid; grid-template-columns: var(--scale-w) repeat(var(--days), minmax(0, 1fr)); column-gap: var(--sp2); }
@@ -118,43 +126,43 @@
 .stat-plus { color: var(--fg); }
 .stat-minus { color: var(--fg2); }
 
-/* Who did what today. */
-.stat-lanes { --lane-h: calc(var(--row-h) + var(--sp4)); --axis-h: var(--sp5); display: grid; grid-template-columns: minmax(7em, 11em) minmax(0, 1fr); }
+/* Who did what today, on one surface: a label per lane (the agent's mark, its name, its tokens), the hours over the
+   lanes, a stretch per piece of work named by its part, amber where the agent waited on the person, the stretch that
+   runs now ice under the light that crosses a working surface (craft.css), and now at the right in ice. */
+.stat-lanes-surface { padding: var(--craft-pad) var(--stat-surface-pad) var(--stat-surface-pad); }
+.stat-lanes { --lane-h: var(--stat-lane); --axis-h: var(--stat-axis); display: grid; grid-template-columns: minmax(7em, var(--stat-lane-label)) minmax(0, 1fr); }
 .stat-lane-labels { padding-top: var(--axis-h); min-width: 0; }
-.stat-lane-label { display: flex; align-items: center; gap: var(--sp2); height: var(--lane-h); border-top: 1px solid var(--line); min-width: 0; box-sizing: border-box; }
+.stat-lane-label { display: flex; align-items: center; gap: var(--sp2); height: var(--lane-h); padding-right: var(--sp2); box-shadow: 0 1px 0 var(--line); min-width: 0; box-sizing: border-box; }
 .stat-lane-label > span { display: grid; min-width: 0; }
-.stat-lane-label b { font: var(--f-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-lane-label small { font: var(--f-small); color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-lane-label b { font: var(--f-label); white-space: nowrap; overflow: hidden; }
+.stat-lane-label small { font: var(--f-small); color: var(--fg3); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
 .stat-tracks { position: relative; padding-top: var(--axis-h); min-width: 0; }
 .stat-axis { position: absolute; inset: 0 0 auto 0; height: var(--axis-h); }
-.stat-axis span { position: absolute; top: 0; transform: translateX(-50%); font: var(--f-num); color: var(--fg2); white-space: nowrap; }
-.stat-hour { position: absolute; top: var(--axis-h); bottom: 0; border-left: 1px dashed var(--line); }
-.stat-track { position: relative; height: var(--lane-h); border-top: 1px solid var(--line); box-sizing: border-box; }
+.stat-axis span { position: absolute; top: 0; transform: translateX(-50%); font: var(--f-cap); color: var(--fg3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stat-hour { position: absolute; top: var(--axis-h); bottom: 0; width: 1px; background: color-mix(in srgb, var(--fg) 4.5%, transparent); }
+.stat-track { position: relative; height: var(--lane-h); box-shadow: 0 1px 0 var(--line); box-sizing: border-box; }
 .stat-block {
-  position: absolute; top: var(--sp2); bottom: var(--sp2); min-width: var(--sp1); box-sizing: border-box; display: flex; align-items: center; overflow: hidden;
-  border-radius: var(--r2); background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: var(--ring-surface); font: var(--f-small); color: var(--fg-field); white-space: nowrap;
+  position: absolute; top: var(--stat-block-in); bottom: var(--stat-block-in); min-width: var(--sp1); box-sizing: border-box; display: flex; align-items: center; overflow: hidden;
+  border-radius: var(--r2); background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--fg) 8%, transparent);
+  font: var(--f-key); color: var(--fg); white-space: nowrap; cursor: default; outline: none;
 }
-.stat-block > b { position: relative; min-width: 0; padding-inline: var(--sp2); overflow: hidden; text-overflow: ellipsis; font: inherit; }
-.stat-block[data-by-time] { outline: 1px dashed color-mix(in srgb, var(--fg) 28%, transparent); outline-offset: -1px; }
+/* A name is whole or not there at all (statistics.tsx measures it): never cut. */
+.stat-block > b { position: relative; flex: none; padding-inline: var(--sp2); font: inherit; }
+.stat-block[data-short] > b { visibility: hidden; }
+.stat-block[data-by-time] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); background: color-mix(in srgb, var(--fg) 3%, transparent); }
 .stat-block[data-by-time] > b { color: var(--fg2); }
-.stat-block[data-kind=wait] { background: color-mix(in srgb, var(--asks) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--asks) 50%, transparent); color: var(--asks); z-index: var(--layer-row); }
-.stat-block[data-kind=work][data-live] { background: color-mix(in srgb, var(--lit-ice) 15%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-ice) 42%, transparent); color: var(--fg); }
-.stat-block:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.stat-write { position: absolute; bottom: var(--sp1); width: 1.5px; height: calc(var(--sp1) * 1.5); border-radius: var(--r1); background: var(--fg-field); }
-.stat-block[data-live] .stat-write { background: var(--lit-ice); }
-.stat-write[data-by-time] { background: none; border-left: 1.5px dotted var(--fg-field); }
-/* A working stretch's sheen passes along it while the work goes on; held at its start, out of sight, where motion is
-   reduced or switched off. */
-.stat-sheen { position: absolute; inset: 0 auto 0 0; width: 40%; pointer-events: none; transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lit-ice) 22%, transparent), transparent); }
-@keyframes stat-sheen { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-:root:not([data-effects=still], [data-effects=off]) .stat-sheen[data-sign=working] { animation: stat-sheen var(--t-working) var(--ease-breathe) infinite; }
-.stat-now-line { position: absolute; top: 0; bottom: 0; border-left: 1.5px solid var(--lit-ice); z-index: var(--layer-row); pointer-events: none; }
-.stat-now-line b { position: absolute; top: 0; transform: translateX(-100%); padding-inline: var(--sp1); border-radius: var(--r1); background: var(--bg); font: var(--f-num); color: var(--lit-ice); white-space: nowrap; }
+.stat-block[data-kind=wait] { background: color-mix(in srgb, var(--craft-waits) 14%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--craft-waits) 35%, transparent); color: var(--craft-waits); z-index: var(--layer-row); }
+.stat-block[data-kind=work][data-live] { background: color-mix(in srgb, var(--craft-active) 13%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--craft-active) 40%, transparent); color: var(--fg); }
+.stat-block:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.stat-write { position: absolute; bottom: var(--stat-tick-over); width: 1.5px; height: 5px; border-radius: var(--r1); background: var(--fg2); }
+.stat-block[data-live] .stat-write { background: var(--craft-active); }
+.stat-write[data-by-time] { background: none; box-shadow: inset 1.5px 0 0 color-mix(in srgb, var(--fg2) 55%, transparent); }
+.stat-now-line { position: absolute; top: 0; bottom: 0; border-left: 1.5px solid color-mix(in srgb, var(--craft-active) 80%, transparent); z-index: var(--layer-row); pointer-events: none; }
+.stat-now-line b { position: absolute; top: 0; right: 0; padding-right: var(--sp1); font: var(--f-cap); font-variant-numeric: tabular-nums; color: var(--craft-active); white-space: nowrap; }
 .stat-card {
-  position: absolute; z-index: var(--layer-menu); width: max-content; max-width: 280px; display: grid; gap: var(--sp1); padding: var(--sp2) var(--sp3);
-  border-radius: var(--r2); background: var(--raised); box-shadow: var(--depth-surface); font: var(--f-small); color: var(--fg2); pointer-events: none;
-  top: calc(var(--axis-h) + var(--row) * var(--lane-h) - var(--sp1)); transform: translateY(-100%);
+  position: absolute; z-index: var(--layer-menu); width: max-content; max-width: 280px; display: grid; gap: var(--craft-facts-row); padding: var(--craft-pop-pad) var(--sp3);
+  border-radius: var(--craft-radius-in); background: var(--craft-pop); box-shadow: var(--craft-pop-depth); font: var(--f-small); color: var(--fg2); pointer-events: none;
+  font-variant-numeric: tabular-nums; top: calc(var(--axis-h) + var(--row) * var(--lane-h) - var(--sp1)); transform: translateY(-100%);
 }
 .stat-card[data-below] { top: calc(var(--axis-h) + (var(--row) + 1) * var(--lane-h) + var(--sp1)); transform: none; }
 .stat-card header { display: flex; align-items: center; gap: var(--sp2); font: var(--f-label); color: var(--fg); }
@@ -200,13 +208,6 @@
 @container (max-width: 560px) {
   .stat-page { padding-inline: var(--sp3); }
   .project-statistics .stat-page { padding-inline: 0; }
-  .stat-now-row { grid-template-columns: var(--sp4) minmax(0, max-content) minmax(0, 1fr) auto; grid-template-areas: "mark name project tokens" ". doing doing since"; row-gap: var(--sp1); padding-block: var(--sp2); }
-  .stat-now-row > :first-child { grid-area: mark; }
-  .stat-now-row > .stat-name { grid-area: name; }
-  .stat-now-row > .stat-project { grid-area: project; }
-  .stat-now-row > .stat-doing { grid-area: doing; }
-  .stat-now-row > .stat-since { grid-area: since; text-align: end; }
-  .stat-now-row > .stat-figure { grid-area: tokens; }
   .stat-share-row { grid-template-columns: minmax(0, 1fr) minmax(3em, 6em) 4em 5em; }
   .stat-line-row { grid-template-columns: minmax(0, 1fr) minmax(3em, 6em) 8em; }
   .stat-line-row > .stat-known { display: none; }
@@ -217,6 +218,9 @@
   .stat-spent-row { grid-template-columns: var(--sp4) minmax(0, 1fr) minmax(3em, 5em) 5em; }
   .stat-spent-row .stat-first { display: none; }
   .stat-lanes { grid-template-columns: var(--sp6) minmax(0, 1fr); }
+  .stat-lanes-surface { padding-inline: var(--sp2); }
+  /* The waiting row's key under its words, where the row is narrow, as the study has it. */
+  .stat-now-row .craft-head > .craft-key { grid-column: 2; justify-self: start; }
   .stat-lane-label > span { display: none; }
   .stat-days { --scale-w: 40px; column-gap: var(--sp1); }
   .stat-days::before { left: calc(var(--scale-w) + var(--sp1)); }

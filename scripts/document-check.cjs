@@ -46,8 +46,7 @@ const shot = async (page, label) => {
 /** Animations running inside the Document. */
 const running = (page) => page.evaluate(() => document.querySelector('.project-document').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
 
-async function start(browser, url, { width = 1440, height = 900, reduced = false } = {}) {
-  const scene = documentScene();
+async function start(browser, url, { width = 1440, height = 900, reduced = false, scene = documentScene() } = {}) {
   // An arrival moves at the full level of effects (the fixtures hold them still); with reduced motion it does not.
   if (!reduced) scene.records.prefs = scene.records.prefs.map((p) => (p.id === 'motion_ambient' ? { ...p, value: 'breathing' } : p));
   const page = await open(browser, { label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: scene.fixtureCall,
@@ -190,7 +189,14 @@ async function reading(browser, url) {
     assert.equal(await words(page.locator('.doc-new-total')), expected.reduce((n, c) => n + (parseInt(c) || 0), 0) + ' new since you last read');
     assert.equal(await page.locator('.doc-outline-row[data-chapter="' + CORE + '"] .doc-working .amark').count(), 1, 'the Core carries no mark of the agent working there');
     assert.equal(await page.locator('.doc-outline-row[data-chapter="' + CORE + '"]').getAttribute('title'), 'Claude Code works in Core');
-    assert.equal(await page.locator('.doc-entry[data-entry="decided/timer/warn-tone"][data-new] .doc-new').count(), 1, 'a new entry is not marked new where it stands');
+    // “Craft”: the writer's mark in the margin says what is new, in place of the word: lit while new, grey once read; the
+    // outline counts what is new in the same tint.
+    assert.equal(await page.locator('.project-document .doc-new').count(), 0, 'the word “new” still stands in the text');
+    assert.equal(await page.locator('.doc-entry[data-entry="decided/timer/warn-tone"][data-new] > .mark-column > .author-mark[data-new]').count(), 1, 'a new entry is not marked new where it stands');
+    const marks = await page.$$eval('.doc-entry', (els) => els.map((e) => [e.dataset.entry, !!e.dataset.new, e.querySelector(':scope > .mark-column > .author-mark')?.hasAttribute('data-new') ?? null]));
+    assert.deepEqual(marks.filter(([, fresh, lit]) => lit !== null && lit !== fresh), [], 'a mark is lit for a read entry or grey for a new one');
+    const tints = await page.evaluate(() => [getComputedStyle(document.querySelector('.doc-outline-new')).color, getComputedStyle(document.querySelector('.doc-entry[data-new] .author-mark[data-new]')).color]);
+    assert.equal(tints[0], tints[1], 'the outline counts what is new in another tint than the lit mark');
     step('the outline counts ' + counts.filter(Boolean).join(', ') + ' and marks Claude Code working in the Core');
     assert.equal(await running(page), 0, 'something runs in the Document at rest');
     await shot(page, '1-document-top');
@@ -286,7 +292,7 @@ async function arrival(browser, url, reduced) {
       assert.ok(s.arrived > 0, 'the new assumption in view did not settle in');
       assert.ok(s.struck > 0, 'the changed sentence did not show its old words struck');
     }
-    assert.equal(await page.locator('.doc-entry[data-entry="assumed/core/arrived-1"] .doc-new').count(), 1, 'the arrival is not marked new');
+    assert.equal(await page.locator('.doc-entry[data-entry="assumed/core/arrived-1"] > .mark-column > .author-mark[data-new]').count(), 1, 'the arrival is not marked new');
     assert.equal(await running(page), 0, 'something runs in the Document after the arrival rests');
     await page.waitForTimeout(500);
     assert.equal(await running(page), 0, 'something runs in the Document at rest');
@@ -302,6 +308,71 @@ async function arrival(browser, url, reduced) {
       assert.ok(!scene.ctl.seen.includes('flow/clock/sync'), 'an entry never in view was counted as read');
       step('leaving, what stood in view counts as read and what never came into view stays new');
     }
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await page.context().close();
+  }
+}
+
+/** “Craft”: an agent writes in the Core. Its work sign stands in the margin where its mark stood, “Claude Code writes here”
+ *  and the clock over the words, and the outline marks the Core with the sign; when it stops, all of it goes. The
+ *  reading place, just under the Core's sentence, never moves in any frame while the work starts and ends. */
+async function working(browser, url) {
+  const scene = documentScene();
+  scene.records.liveFromService = true;
+  const live = { version: 1, marks: [], waiting: [] };
+  const set = (marks) => { live.marks = marks; live.version++; for (const w of live.waiting.splice(0)) w({ version: String(live.version), marks }); };
+  const base = scene.fixtureCall;
+  scene.fixtureCall = (n, a = {}) => (n !== 'project.live' ? base(n, a)
+    : a.since === String(live.version) ? new Promise((r) => live.waiting.push(r)) : { version: String(live.version), marks: live.marks });
+  const { page } = await start(browser, url, { scene });
+  try {
+    const lede = '.doc-entry[data-entry="' + CORE + '"]';
+    // The reading place: the first entry under the Core's sentence, at the top of the view; the sentence above it.
+    const anchor = await page.evaluate((l) => {
+      const port = document.querySelector('.project-page'), el = document.querySelector(l);
+      const next = [...document.querySelectorAll('[data-anchor]')].find((a) => a.getBoundingClientRect().top >= el.getBoundingClientRect().bottom - 1 && !el.contains(a));
+      port.scrollTop += next.getBoundingClientRect().top - port.getBoundingClientRect().top - 2;
+      next.dataset.reading = '';
+      return next.dataset.entry ?? next.dataset.board ?? '';
+    }, lede);
+    await settle(page);
+    const watch = () => page.evaluate(() => {
+      const el = document.querySelector('[data-reading]'), start = el.getBoundingClientRect().top;
+      const s = (window.__reading = { frames: 0, moved: [], done: false });
+      const tick = () => {
+        s.frames++;
+        const now = el.getBoundingClientRect().top;
+        if (Math.abs(now - start) >= 0.5) s.moved.push(Math.round((now - start) * 10) / 10);
+        if (!s.done) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const stop = () => page.evaluate(() => { window.__reading.done = true; return window.__reading; });
+    await watch();
+    set([{ agent: 'claude', terminal: null, at: CORE, word: 'writing', since: Date.now() - 42000, refusal: null }]);
+    await page.locator(lede + '[data-live]').waitFor();
+    await page.waitForTimeout(1200);
+    let s = await stop();
+    assert.ok(s.frames > 30, 'too few frames sampled: ' + s.frames);
+    assert.deepEqual(s.moved, [], 'the reading place (' + anchor + ') moved as an agent began to write above it');
+    assert.equal(await page.locator(lede + ' > .mark-column > .craft-sign[data-sign=working]').count(), 1, 'the agent\'s work sign does not stand in the margin');
+    assert.equal(await page.locator(lede + ' > .mark-column > .author-mark').count(), 0, 'the writer\'s still mark stands beside the work sign');
+    assert.match(await words(page.locator(lede + ' .doc-at-work')), /^Claude Code writes here ?\d+:\d\d$/);
+    const row = page.locator('.doc-outline-row[data-chapter="' + CORE + '"]');
+    assert.equal(await row.getAttribute('data-live'), '', 'the outline does not mark the part where the agent works');
+    assert.equal(await row.locator('.doc-working .craft-sign[data-sign=working]').count(), 1);
+    assert.equal(await row.getAttribute('title'), 'Claude Code writes in Core');
+    assert.equal(await page.locator('.doc-entry[data-live]').count(), 1, 'the work shows at more than its place');
+    await shot(page, '5-document-working');
+    await watch();
+    set([]);
+    await page.locator(lede + '[data-live]').waitFor({ state: 'detached' });
+    await page.waitForTimeout(600);
+    s = await stop();
+    assert.deepEqual(s.moved, [], 'the reading place moved as the agent stopped');
+    assert.equal(await page.locator('.project-document .craft-sign[data-sign=working], .doc-at-work').count(), 0, 'the work still shows after it ended');
+    step('an agent writing in the Core shows its work sign, its words and the clock there and in the outline, and the reading place stood still in every frame as it began and ended');
     assert.deepEqual(page.errors, []);
   } finally {
     await page.context().close();
@@ -336,7 +407,7 @@ async function narrow(browser, url) {
   try {
     // A browser that cannot start ends the check at once, with the server closed.
     browser = await engine.launch();
-    for (const run of [reading, (b, u) => arrival(b, u, false), (b, u) => arrival(b, u, true), narrow])
+    for (const run of [reading, (b, u) => arrival(b, u, false), (b, u) => arrival(b, u, true), working, narrow])
       await run(browser, server.url).catch(async (e) => {
         if (out) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, 'fail-' + name + '.png') }).catch(() => {});
         throw e;

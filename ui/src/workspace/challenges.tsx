@@ -9,7 +9,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ChallengePoint, ChallengeView, PlanAuthor, PlanElement, PlanPage, SeenWrite, PointAction } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail, records, redraw, serves } from '../page.ts';
 import { Drawing } from '../drawings/index.tsx';
-import { Failed, Working, Loading } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { focusSession } from './model.ts';
 import { changeChallenge } from './plan-reader.ts';
@@ -116,7 +116,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
     writers={points.flatMap(p => newWrite?.('challenge/' + p.id) ? [{kind:'agent',agent:p.agent}] : [])}>
     <div class="challenge-section"><LiveMarks at={place}/>
     {challenger && <span class="challenge-who" title={agentName(challenger)}>
-      <span class="mark-column"><Working active={!!active}><span><Glyph agent={challenger} size={14}/></span></Working></span>
+      <span class="mark-column"><span><Glyph agent={challenger} size={14} working={!!active}/></span></span>
       <span>{agentName(challenger)}{date && ', '+date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></span>}
     {points.length > 0 && <ol class="challenge-thread" aria-label={'Challenge points on ' + part.name}>{points.map(point => {
       const settled=resolution(point), expanded=editing===point.id;

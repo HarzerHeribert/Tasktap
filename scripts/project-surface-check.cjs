@@ -280,7 +280,8 @@ async function main() {
     if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
     await recorded.focus();
     // The line added the rule, so its key removes the rule; the way back stands under the Record.
-    await recorded.locator('..').getByRole('button', {name:/^Remove this rule/}).click();
+    // “Craft” (package V): a single line's key stands in its run's head, beside the line's words, not in their parent.
+    await page.locator(':is(.record-line, .record-single)').filter({has: recorded}).getByRole('button', {name:/^Remove this rule/}).click();
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).items.some((i) => i.element.key === decided), 'the decision to be taken back');
     assert.doesNotMatch(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /Decide from an agent\./);
     await page.locator('.view-foot .way-back').getByRole('button', {name:/^Put back the rule/}).waitFor();

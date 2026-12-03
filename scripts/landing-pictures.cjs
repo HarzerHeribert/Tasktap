@@ -160,6 +160,29 @@ async function landingPictures() {
     await page.locator(timer).dblclick();
     await page.locator('.board-plane [data-board-key^="flow/"] .diagram-node').first().waitFor();
     await page.locator('.board-plane [data-board-key="picture/timer.svg"] .face-art img').waitFor();
+    // The picture's surface stands under the flow in the window's width: the canvas is moved up until the picture stands
+    // whole above the task field, as a person scrolls to it.
+    const pictureBox = await bounds(page, '.board-plane [data-board-key="picture/timer.svg"]'), field = await bounds(page, '.project-composer');
+    const port = await bounds(page, '.project-board'), sentence = await bounds(page, '.canvas-caption-sentence');
+    // The top of the board that holds the sentence, which cuts what is moved past it.
+    const edge = await page.locator('.canvas-caption-sentence').evaluate((s) => s.closest('.project-board').getBoundingClientRect().top);
+    let lift = Math.ceil(pictureBox.y + pictureBox.height - (field.y - 24));
+    // No line of the part's sentence stands cut under the part's path: the canvas moves no further than the sentence's
+    // top while the picture still stands whole above the task field (the camera stops short of moving the sentence out).
+    if (lift > 0 && sentence.y - lift < edge && sentence.y + sentence.height - lift > edge && pictureBox.y + pictureBox.height - (sentence.y - edge) <= field.y)
+      lift = Math.floor(sentence.y - edge);
+    if (lift > 0) {
+      await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2);
+      await page.mouse.wheel(0, lift);
+      // The canvas rests (its place unchanged for six frames), and the zoom's bar, shown while it moved, goes.
+      await page.waitForFunction(() => new Promise((done) => {
+        let last = '', still = 0;
+        const tick = () => { const now = getComputedStyle(document.querySelector('.board-plane')).transform; still = now === last ? still + 1 : 0; last = now; if (still >= 6) done(true); else requestAnimationFrame(tick); };
+        tick();
+      }));
+      await page.waitForFunction(() => !document.querySelector('.board-zoom[data-shown]'), null, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(300);
+    }
     const part = await photograph(page, 'part', [
       ['picture', '.board-plane [data-board-key="picture/timer.svg"] .face-art img', 24, 110],
       ...[64, 112, 64].map((lift, i) => ['step' + i, '.board-plane [data-node="flow/timer/' + i + '"]', lift, 16]),

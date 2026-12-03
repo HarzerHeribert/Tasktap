@@ -2,6 +2,10 @@
 // A missing date stays blank until the core has observed an edit on this Mac.
 // “Board order”, D5: the List is the project's outline. A part's row opens in place to its entries in the part view's
 // closed counted rows; “Open points” above the parts opens to the backlog; a selected row leads to its place on the board.
+// “Craft”: the table is one surface, its columns only those that hold something, with what is new in a column of its own;
+// a part an agent works in shows the agent's work sign, its words and the clock under its name; the key to the board
+// stands on the selected row alone; on a narrow pane each row is the part's name over its facts. An open point opened is
+// its sentence over its evidence in the well and what is to do.
 import { Fragment, type ComponentChildren } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardItem, ChallengePoint, PlanAuthor, PlanElement, PlanPage, SeenWrite, StageFacts } from '../../../core/proto/protocol.ts';
@@ -12,12 +16,14 @@ import { usePackageActivity } from './package-activity.ts';
 import { changedPackage, packageLabels } from './packages.tsx';
 import { MenuChip } from './form.tsx';
 import { Section } from './part-sections.tsx';
-import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
+import { TakeBackKey, WhatChanged } from './authored.tsx';
+import { WriterMark } from './writer-mark.tsx';
 import { Foretold } from './outcome.tsx';
 import { DeliveryRings } from './delivery.tsx';
 import { BoardPinView, EntryDetail, detailOf, docks, entryOf, hasDetail, writerOf } from './board-pin.tsx';
 import { Fold } from './fold.tsx';
-import { LivePlaces } from './live-work.tsx';
+import { LivePlaces, doesWords } from './live-work.tsx';
+import { Clock, Cut, Head, Key, Shimmer, Surface, Well, Word, WorkSign } from '../craft/index.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
 import { countWords, glanceOf } from './part-glance.ts';
 import { readingOrder } from './part-order.ts';
@@ -26,7 +32,10 @@ import { showOnBoard } from './board-view.ts';
 import './part-list.css';
 import { boardOf } from './plan-reader.ts';
 
-const columns = ['Part', 'Drawn', 'Open', 'Package', 'Changed'] as const;
+const columns = ['Part', 'Drawn', 'Open', 'Package', 'Changed', 'New'] as const;
+/** The columns that may be left out when no part has anything in them. */
+const optional = ['Drawn', 'Open', 'Package', 'Changed'] as const;
+const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 type Column = (typeof columns)[number];
 const collate = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -84,6 +93,45 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
     groups.push({ id: kind, tool, name, entries: readingOrder(page, kept).map((item) => ({ kind: 'pin', key: item.key, item })) });
   }
   return groups.filter((g) => g.entries.length);
+}
+
+/** “Craft”: an open point's evidence, read from its detail. Each item of its list is a path over its words (an item that
+ *  begins with no path is its words alone); “To do” is its own fact; any other paragraph stands as words in the well. */
+export type Evidence = { path?: string; words: string };
+const curly = (s: string) => s.replace(/"([^"\n]*)"/g, '“$1”');
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const flat = (s: string) => s.replace(/^\s*[-*]\s+/gm, '').replace(/\s*\n\s*/g, ' ').trim();
+export function evidenceOf(detail: string) {
+  const evidence: Evidence[] = [];
+  let todo: string | undefined;
+  for (const block of detail.trim().split(/\n\s*\n/)) {
+    const text = block.trim();
+    const asked = /^to do:\s*/i.exec(text);
+    if (asked) { const rest = flat(text.slice(asked[0].length)); if (rest) todo = upper(curly(rest)); continue; }
+    const lines = text.split('\n');
+    if (!/^[-*]\s+/.test(lines[0]!)) { evidence.push({ words: curly(flat(text)) }); continue; }
+    const items: string[] = [];
+    for (const line of lines) {
+      if (/^\s*[-*]\s+/.test(line)) items.push(line.replace(/^\s*[-*]\s+/, ''));
+      else if (items.length) items[items.length - 1] += ' ' + line.trim();
+    }
+    for (const item of items) {
+      const m = /^`([^`\s]+)`:?\s*([\s\S]*)$/.exec(item);
+      evidence.push(m && m[2] ? { path: m[1], words: upper(curly(m[2])) } : { words: upper(curly(item)) });
+    }
+  }
+  return { evidence, todo };
+}
+/** Words with their `code` in the code face; the code stays inside its sentence, which wraps whole. */
+function Said({ text }: { text: string }) {
+  return <>{text.split('`').map((s, i) => (i % 2 ? <code key={i} class="point-code">{s}</code> : s))}</>;
+}
+const KINDS: Record<string, string> = { gap: 'Gap', contradiction: 'Contradiction', assumption: 'Assumption', unclear: 'Unclear' };
+/** When a point was raised: the time its id carries (a version 7 id), as a day. */
+function raisedOn(id: string) {
+  const ms = parseInt(id.replace(/-/g, '').slice(0, 12), 16);
+  if (!Number.isFinite(ms) || ms <= 0) return undefined;
+  return new Date(ms).toDateString() === new Date().toDateString() ? 'Today' : day.format(ms);
 }
 
 /** “Show on board”: the board item the camera travels to for an outline entry. A part card and a pin are their own
@@ -164,7 +212,7 @@ export function PartList({
   const live = useContext(LivePlaces);
   const { data, error: jobError, reload } = usePackageActivity(project);
   const by = (column: Column) =>
-    setSort({ by: column, desc: sort.by === column ? !sort.desc : column === 'Changed' });
+    setSort({ by: column, desc: sort.by === column ? !sort.desc : column === 'Changed' || column === 'New' });
   const get = lookup(page);
   const elements = page.items.map(({ element }) => element);
   const packages = new Map<string, { name: string; state: string }[]>();
@@ -199,6 +247,14 @@ export function PartList({
   const points = openPoints(page).filter((p) => parts.has(p.part));
   for (const p of points) filled.add(p.part);
   const known = (key: string) => parts.has(key) || !!get(key) || !!boardOf(page).some((i) => i.key === key) || points.some((p) => pointKey(p) === key);
+  // What is new in each part since the person last looked: the writes the service has not seen them read.
+  const freshIn = new Map<string, Set<string>>();
+  for (const w of page.unseen ?? []) {
+    const element = get(w.at);
+    const at = parts.has(w.at) ? w.at : boardOf(page).find((i) => i.key === w.at)?.part ?? page.challenges?.find((p) => pointKey(p) === w.at)?.part
+      ?? (element ? partOf(element, parts, get) : null);
+    if (at && parts.has(at)) freshIn.set(at, (freshIn.get(at) ?? new Set()).add(w.at));
+  }
   const rows = elements
     .filter((e) => e.body.kind === 'part')
     .map((e) => {
@@ -214,6 +270,7 @@ export function PartList({
         Package: lines.map((line) => line.state).join(', '),
         description: lines.map((line) => line.name + ' — ' + line.state).join('\n'),
         Changed: stage?.changed ?? 0,
+        New: freshIn.get(e.key)?.size ?? 0,
       };
     })
     .sort((a, b) => {
@@ -244,7 +301,7 @@ export function PartList({
   });
   const arrived = useRef(false);
   const rowFor = (key: string) => root.current?.querySelector<HTMLElement>(
-    '[data-outline][data-key="' + CSS.escape(key) + '"], [data-element="' + CSS.escape(key) + '"] > .plan-line');
+    '[data-outline][data-key="' + CSS.escape(key) + '"], [data-element="' + CSS.escape(key) + '"] > .plan-line, [data-element="' + CSS.escape(key) + '"] > .craft-head .plan-line');
   useLayoutEffect(() => {
     arrived.current = true;
     if (!arrival) return;
@@ -308,7 +365,7 @@ export function PartList({
     if (group.entries.some((e) => e.key === selected) && !inBacklog(selected)) select('');
   });
 
-  const entryRow = (entry: Entry, glyph = false): ComponentChildren => {
+  const entryRow = (entry: Entry): ComponentChildren => {
     const fresh = newWrite(entry.key);
     if (entry.kind === 'element') {
       const e = entry.element, part = partOf(e, parts, get), holder = part ? get(part) : undefined;
@@ -318,18 +375,25 @@ export function PartList({
     const current = selected === entry.key;
     const toggle = () => select(current ? '' : entry.key);
     if (entry.kind === 'point') {
-      const { point } = entry;
-      return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row outline-point' + (current ? ' selected' : '')}>
-        <button type="button" class="plan-line" data-glyph={glyph || undefined} title={point.words} aria-expanded={current} onClick={toggle}>
-          {glyph && <span class="mark-column outline-glyph"><Drawing name="challenge"/></span>}
-          <span class="mark-column"><AuthorMark author={{ kind: 'agent', agent: point.agent }} fresh={!!fresh}/></span>
-          <span class="sentence"><Foretold project={project} at={entry.key}>{point.words}</Foretold></span>
-          <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
-        </button>
-        {point.detail?.trim()
-          ? <Fold open={current} still={reveal.current === entry.key}>{(fold) => <div {...fold}><div class="fold-lines"><EntryDetail words={point.detail}/>
-            <div class="row-keys">{fresh && <TakeBackKey project={project} write={fresh}/>}{showKey(entry.key)}</div></div></div>}</Fold>
-          : current && <div class="row-keys">{fresh && <TakeBackKey project={project} write={fresh}/>}{showKey(entry.key)}</div>}
+      // “Craft”: the point's sentence whole with its kind, part and day; opened, each piece of evidence in the well as
+      // its path over its words, and what is to do under the well.
+      const { point } = entry, target = boardTarget(page, entry.key);
+      const read = point.detail?.trim() ? evidenceOf(point.detail) : undefined;
+      const raised = raisedOn(point.id), part = get(point.part)?.name;
+      const takes = fresh && <div class="row-keys point-keys"><TakeBackKey project={project} write={fresh}/></div>;
+      return <div key={entry.key} data-element={entry.key} data-kind={point.kind} class={'plan-row point-entry outline-point' + (current ? ' selected' : '')}>
+        <Head tile={<Drawing name="challenge"/>}
+          statement={<button type="button" class="plan-line point-select" aria-expanded={current} onClick={toggle}><span class="sentence"><Foretold project={project} at={entry.key}>{point.words}</Foretold></span></button>}
+          facts={<><span>{KINDS[point.kind] ?? 'Open point'}</span>{part && <span>{part}</span>}{raised && <span>{raised}</span>}{fresh && <Word tint="active">new</Word>}
+            <span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></>}
+          keys={target ? <Key tabIndex={current ? 0 : -1} aria-hidden={!current || undefined} onClick={(e) => { e.stopPropagation(); if (e.detail < 2) show(target); }}>Show on board</Key> : undefined}/>
+        {read ? <Fold open={current} still={reveal.current === entry.key}>{(fold) => <div {...fold}><div class="fold-lines">
+          <Well who={<WriterMark author={{ kind: 'agent', agent: point.agent }} fresh={!!fresh} row/>}>
+            <div class="point-evidence">{read.evidence.map((e, i) => <div class="point-ev" key={i}>
+              {e.path && <Cut code text={e.path}/>}<p><Said text={e.words}/></p></div>)}</div>
+          </Well>
+          {read.todo && <div class="point-todo craft-fact"><span class="craft-label">To do</span><p>{read.todo}</p></div>}
+          {takes}</div></div>}</Fold> : current && takes}
       </div>;
     }
     // “Board order”, D1: the row is the entry's sentence; its detail opens under it while it is selected. A drawing's
@@ -338,7 +402,7 @@ export function PartList({
     const sentence = shown?.sentence || pin.says.trim() || pinNames[pin.body.kind]!;
     return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row outline-pin' + (current ? ' selected' : '')}>
       <button type="button" class="plan-line" title={sentence} aria-expanded={current} onClick={toggle}>
-        <span class="mark-column"><AuthorMark author={writerOf(item)} fresh={!!fresh}/></span>
+        <span class="mark-column"><WriterMark author={writerOf(item)} fresh={!!fresh} row/></span>
         <span class="sentence"><Foretold project={project} at={entry.key}>{sentence}</Foretold></span>
         <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
       </button>
@@ -372,7 +436,7 @@ export function PartList({
       const here = points.filter((p) => p.part === r.key);
       return here.length ? [<section key={r.key} class="outline-group" aria-label={r.Part}>
         <h2 class="outline-group-name" data-reveal data-name>{r.Part}</h2>
-        {here.map((point) => entryRow({ kind: 'point', key: pointKey(point), point }, true))}
+        {here.map((point) => entryRow({ kind: 'point', key: pointKey(point), point }))}
       </section>] : [];
     })}
   </div>;
@@ -438,7 +502,25 @@ export function PartList({
     else select(selected === key ? '' : key);
     button?.focus({ preventScroll: true });
   };
-  const span = columns.length + 1;
+  // The columns that hold something; the last holds what is new and, on the selected row, the key to the board.
+  const shown = optional.filter((c) => (c === 'Open' && points.length > 0) || rows.some((r) => !!r[c]));
+  const track = (c: Column) => (c === 'Drawn' ? 'minmax(0,1.6fr)' : 'max-content');
+  const template = ['minmax(0,1.15fr)', ...shown.map(track), 'max-content'].join(' ');
+  const span = shown.length + 2;
+  const sortKey = (c: Column) => <button type="button" onClick={() => by(c)}>
+    {c}{sort.by === c && <span aria-hidden="true">{sort.desc ? ' ↓' : ' ↑'}</span>}
+  </button>;
+  const anyNew = rows.some((r) => r.New > 0);
+  /** An agent at work in a part: its work sign, what it does where, and the clock, under the part's name. */
+  const atWork = (part: string, name: string) => {
+    const mark = live.get('board:' + part)?.[0];
+    if (!mark) return null;
+    const at = get(mark.at) ?? page.items.find((i) => i.element.name.trim() === mark.at.trim())?.element;
+    // At the part itself the agent “writes here”; at a place inside it, “writes in States”.
+    const words = at && at.key !== part ? doesWords(mark, at.name) : doesWords(mark) + ' here';
+    return <span class="craft-facts list-at-work" data-live-at={part} title={doesWords(mark, name)}><WorkSign agent={mark.agent} size={14}/>
+      <Shimmer>{words}</Shimmer><Clock since={mark.since}/></span>;
+  };
   return (
     <div class="part-list" ref={root} onKeyDown={keys} onClick={(event) => {
       // WebKit leaves a pressed button unfocused; the arrow keys continue from the row the pointer chose.
@@ -462,27 +544,21 @@ export function PartList({
               name={'Sort parts, ' + sort.by + ', ' + (sort.desc ? 'descending' : 'ascending')}
               label={sort.by + (sort.desc ? ' ↓' : ' ↑')}
               value={sort.by}
-              options={columns.map((c) => ({ value: c, label: c }))}
+              options={columns.filter((c) => c === 'Part' || c === 'New' ? c === 'Part' || anyNew : shown.includes(c as never)).map((c) => ({ value: c, label: c }))}
               choose={(s) => by(s as Column)}
             />
           </div>
-          <table aria-label="Parts">
+          <Surface class="list-surface">
+          <table aria-label="Parts" style={{ '--list-columns': template }}>
             <thead>
               <tr>
-                {columns.map((c) => (
-                  <th
-                    key={c}
-                    scope="col"
-                    data-column={c}
-                    aria-sort={sort.by === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
-                  >
-                    <button type="button" onClick={() => by(c)}>
-                      {c}
-                      {sort.by === c && <span aria-hidden="true">{sort.desc ? ' ↓' : ' ↑'}</span>}
-                    </button>
-                  </th>
+                {(['Part', ...shown] as Column[]).map((c) => (
+                  <th key={c} scope="col" data-column={c} aria-sort={sort.by === c ? (sort.desc ? 'descending' : 'ascending') : undefined}>{sortKey(c)}</th>
                 ))}
-                <th class="row-end" aria-hidden="true"/>
+                <th class="row-end" scope="col" data-column="New" aria-sort={sort.by === 'New' ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+                  {anyNew && sortKey('New')}
+                  <span class="row-end-sizer" aria-hidden="true"><span class="craft-key">Show on board</span></span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -496,11 +572,9 @@ export function PartList({
                       <Chevron/><span class="outline-name">Open points</span>
                     </button>
                   </td>
-                  <td data-column="Drawn"/>
-                  <td data-column="Open"><span title={points.length + (points.length === 1 ? ' open point' : ' open points')}>{points.length}</span></td>
-                  <td data-column="Package"/>
-                  <td data-column="Changed"/>
-                  <td class="row-end"/>
+                  {shown.map((c) => <td key={c} data-column={c}>{c === 'Open' && <span title={points.length + (points.length === 1 ? ' open point' : ' open points')}>{points.length}</span>}
+                    {c === 'Drawn' && <span class="list-mob">{points.length + ' open'}</span>}</td>)}
+                  <td class="row-end" data-column="New"/>
                 </tr>
                 <Fold open={outline.points}>{(fold) => <tr class="outline-open" data-outline-content="open-points">
                   <td colSpan={span}><div {...fold}>{pointsContent()}</div></td>
@@ -509,35 +583,31 @@ export function PartList({
               {rows.map((r) => {
                 const has = filled.has(r.key), opened = has && outline.parts.has(r.key), current = selected === r.key;
                 const acting = live.has('board:' + r.key) || undefined;
+                const target = current ? boardTarget(page, r.key) : undefined;
+                const cell = (c: Column) => {
+                  switch (c) {
+                    case 'Drawn': return <>{r.drawn}{r.Open > 0 && <span class="list-mob">{(r.drawn ? ', ' : '') + r.Open + ' open'}</span>}</>;
+                    case 'Open': return r.Open > 0 && <span title={r.Open + (r.Open === 1 ? ' open point' : ' open points')}>{r.Open}</span>;
+                    case 'Package': return r.Package;
+                    case 'Changed': return !!r.Changed && <time title={new Date(r.Changed).toLocaleString()} dateTime={new Date(r.Changed).toISOString()}>
+                      {new Date(r.Changed).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</time>;
+                  }
+                };
                 return <Fragment key={r.key}>
-                  <tr class={'outline-row' + (current ? ' selected' : '')} onClick={(e) => press(e, r.key, opened)}
-                    onDblClick={(e) => { if (!(e.target as Element).closest('.outline-chevron')) open(r.key); }}>
-                    <td data-column="Part" data-live={acting}>
+                  <tr class={'outline-row' + (current ? ' selected' : '')} data-live={acting} onClick={(e) => press(e, r.key, opened)}
+                    onDblClick={(e) => { if (!(e.target as Element).closest('.outline-chevron, .row-end-key')) open(r.key); }}>
+                    <td data-column="Part">
                       <button type="button" class="outline-button" data-outline="part" data-key={r.key} data-reveal
                         data-filled={has || undefined} aria-expanded={has ? opened : undefined}>
                         {has ? <Chevron/> : <span class="outline-chevron" aria-hidden="true"/>}<span class="outline-name" data-name>{r.Part}</span>
                       </button>
+                      {acting && atWork(r.key, r.Part)}
                     </td>
-                    <td data-column="Drawn" data-live={acting} title={r.drawn}>
-                      {r.drawn}
+                    {shown.map((c) => <td key={c} data-column={c} title={c === 'Package' ? r.description : undefined}>{cell(c)}</td>)}
+                    <td class="row-end" data-column="New">
+                      {r.New > 0 && <span class="list-new" data-hidden={target ? '' : undefined}>{r.New} new</span>}
+                      {target && <span class="row-end-key"><Key onClick={(e) => { e.stopPropagation(); if (e.detail < 2) show(target); }}>Show on board</Key></span>}
                     </td>
-                    <td data-column="Open" data-live={acting}>
-                      {r.Open > 0 && <span title={r.Open + (r.Open === 1 ? ' open point' : ' open points')}>{r.Open}</span>}
-                    </td>
-                    <td data-column="Package" data-live={acting} title={r.description}>
-                      {r.Package}
-                    </td>
-                    <td data-column="Changed" data-live={acting}>
-                      {!!r.Changed && (
-                        <time
-                          title={new Date(r.Changed).toLocaleString()}
-                          dateTime={new Date(r.Changed).toISOString()}
-                        >
-                          {new Date(r.Changed).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                        </time>
-                      )}
-                    </td>
-                    <td class="row-end">{current && <span class="row-end-key">{showKey(r.key)}</span>}</td>
                   </tr>
                   <Fold open={opened}>{(fold) => <tr class="outline-open" data-outline-content={r.key}>
                     <td colSpan={span}><div {...fold}>{partContent(r.key)}</div></td>
@@ -546,6 +616,7 @@ export function PartList({
               })}
             </tbody>
           </table>
+          </Surface>
         </>
       )}
     </div>

@@ -2,6 +2,7 @@
 // Layout and card rendering stay outside the pointer's hot path.
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { arriving } from './arrivals.ts';
+import { crossOnce } from '../craft/index.tsx';
 import { nextFrame } from '../frame.ts';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
@@ -298,10 +299,11 @@ export function useBoardView(project: string, scope = '') {
 
 /** “Outline”, Show on board: the List has handed its pane to the board. Once that board stands at its opening framing,
  *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane glides
- *  there, and the card wears a hairline ring for a moment (`data-ring`) from the glide's start, so that it stands when
- *  the camera arrives and fades a moment later. A docked entry has no place of its own:
- *  the camera frames its part's card and the ring stands on the entry's row. With reduced motion the
- *  camera jumps and the ring stands without fading. A wheel, a press or a pinch ends the glide where the camera is.
+ *  there, and the place is marked as arrived at for a moment (`data-ring`) from the glide's start. On the project board
+ *  (“Craft”, form A) a thing is arrived at as it is selected: its name and mark in ice and one crossing of its light as
+ *  the camera arrives; a docked entry has no place of its own, so the camera frames its part's card and the entry's row
+ *  is crossed. On a part's canvas an entry wears a hairline ring that fades a moment later. With reduced motion the
+ *  camera jumps and nothing crosses. A wheel, a press or a pinch ends the glide where the camera is.
  *  “Same page”: the camera travels to the canvas `key` lives on (a part's inside, or the project board); an entry
  *  counted on a board brings that board. With `reading`, the place is framed at reading size: 100 % or the largest
  *  zoom at which it fits. */
@@ -331,6 +333,12 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
     const el = target(port);
     if (!el) return void (tries < 30 && requestAnimationFrame(() => mark(port, glide, tries + 1)));
     el.dataset.ring = glide ? 'glide' : '';
+    // “Craft”, form A: a thing is arrived at as it is selected: its name and mark ice, its light crossing it once as the
+    // camera arrives (a docked entry's row the same). A shape or a drawing has no surface to cross; on a part's canvas
+    // an entry wears the ring (board.css).
+    const card = el.matches('.shape, .drawing, .canvas-title') ? null : el.querySelector(':scope > :is(.board-card, .dock-entry)');
+    if (glide) setTimeout(() => crossOnce(card), duration('--t-card'));
+    else crossOnce(card);
     setTimeout(() => delete el.dataset.ring, duration('--t-arrived') + (glide ? duration('--t-card') : 0));
   };
   // Another canvas than the one shown (or about to be shown: the List hands its pane to its board) opens at once; the

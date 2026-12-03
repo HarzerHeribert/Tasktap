@@ -642,10 +642,10 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check(
     "[...document.querySelectorAll('.board-thing.note')].some(i=>!i.dataset.ownedBy && i.textContent.includes(" +
       JSON.stringify(displayed) +
-      ") && i.querySelector('.author-mark'))",
+      ") && i.querySelector('.author-mark, .craft-facts > .entry-by'))",
   );
   await ask("hand.key('z')");
-  await check("[...document.querySelectorAll('.board-thing.note, .dock-row')].filter(i=>i.querySelector('.author-mark') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
+  await check("[...document.querySelectorAll('.board-thing.note, .dock-row')].filter(i=>i.querySelector('.author-mark, .craft-facts > .entry-by') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
   await record('reference');
   await ask(
     "(()=>{const f=hand.q('.capture textarea');f.focus();document.execCommand('insertText',false,'Review');return true})()",

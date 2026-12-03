@@ -2,15 +2,19 @@
 // the sidebar) and inside one project (a view of the project beside its readings of the plan). One call, `usage.read`,
 // read again on its notice (`glance.usage`). Every figure says how it is known; a window an account does not have is
 // absent and anything unknown is said so, never drawn as zero; no money. Unlike the plan, this page may move: a bar or
-// a meter rises to a new figure, a working agent's mark pulses, a working stretch has its sheen and the lanes run with
-// the clock. Each motion follows the app's rules: transform and opacity only, named values, nothing that is off screen,
-// and the end state at once where motion is reduced or switched off.
+// a meter rises to a new figure, a working agent's mark turns (craft's work sign), a working stretch has the light that
+// crosses a working surface (craft.css) and the lanes run with the clock. Each motion follows the app's rules: transform
+// and opacity only, named values, nothing that is off screen, and the end state at once where motion is reduced or
+// switched off. “Craft”: what stands for one agent (its limits, a session that runs now) is one surface with a head, as
+// docs/build/craft-foundation.md builds them; who did what today stands on one surface too.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { AgentLimits, UsageNow, UsageSpent, UsageView } from '../../../core/proto/protocol.ts';
 import { agentName, call, records, serves } from '../page.ts';
 import { Glyph, when } from '../ui.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
+import { Head as Said, Key, Light, Shimmer, Surface, Word, WorkSign } from '../craft/index.tsx';
+import { focusSession, planWindow } from './model.ts';
 import { duration, motionAllowed, timing } from '../motion/timing.ts';
 import * as R from './statistics-read.ts';
 import './statistics.css';
@@ -140,17 +144,24 @@ function NowBand({ view }: { view: UsageView }) {
   const rows = R.nowRows(view.now);
   return <section class="stat-band" aria-label="Now">
     <Head title="Now">{rows.length > 0 && <span class="stat-known">tokens as of each session’s last turn</span>}</Head>
-    {rows.length ? <div class="stat-now">{rows.map((n) => <NowRow key={n.session} n={n} />)}</div> : <p class="stat-none">No session runs now.</p>}
+    {rows.length ? <Surface class="stat-now">{rows.map((n) => <NowRow key={n.session} n={n} />)}</Surface> : <p class="stat-none">No session runs now.</p>}
   </section>;
 }
+/** A session that runs now, as a statement with its agent as the subject: the one that waits on the person still and in
+ *  amber, with the key to its terminal; one at work with its work sign and its words shimmering; one at its prompt
+ *  quiet. Under it its project, since when, and its tokens, or that they are unknown. */
 function NowRow({ n }: { n: UsageNow }) {
+  const waits = n.state === 'waiting', works = n.state === 'working';
+  const does = R.doingWords(n);
+  const terminal = n.terminal;
+  const show = () => terminal && (planWindow ? void call('host.show', { surface: 'workspace', at: terminal }).catch(() => {}) : focusSession(terminal));
   return <div class="stat-now-row" data-session={n.session} data-state={n.state}>
-    <Glyph agent={n.agent} size={18} working={n.state === 'working'} tone={n.state === 'waiting' ? 'asks' : undefined} />
-    <span class="stat-name">{agentName(n.agent)}</span>
-    <span class="stat-project">{projectLabel(n.project)}</span>
-    <span class="stat-doing" data-tone={n.state === 'waiting' ? 'asks' : n.state === 'prompt' || n.state === 'starting' ? 'quiet' : undefined}>{R.doingWords(n)}</span>
-    <span class="stat-since" data-figure="since" data-value={n.since ?? ''}>{n.since ? 'since ' + clock(n.since) : <Known k="unknown" />}</span>
-    <Figure name="now-tokens" value={n.tokens}>{n.tokens === null ? <Known k="unknown" /> : <>{R.tokens(n.tokens)}<i>tokens</i></>}</Figure>
+    <Said tile={works ? <WorkSign agent={n.agent} /> : <Glyph agent={n.agent} size={16} tone={waits ? 'asks' : undefined} />}
+      statement={<>{agentName(n.agent) + ' '}{waits ? <Word tint="waits">{does}</Word> : works ? <Shimmer>{does}</Shimmer> : does}</>}
+      facts={<><span class="stat-project">{projectLabel(n.project)}</span>
+        {n.since !== null && <span data-figure="since" data-value={n.since}>since {clock(n.since)}</span>}
+        <Figure name="now-tokens" value={n.tokens}>{n.tokens === null ? 'tokens unknown' : R.tokens(n.tokens) + ' tokens'}</Figure></>}
+      keys={waits && terminal ? <Key onClick={show}>Show its terminal</Key> : undefined} />
   </div>;
 }
 
@@ -167,29 +178,37 @@ function LimitsBand({ view, at }: { view: UsageView; at: number }) {
     <div class="stat-limits">{limits.map((l) => <AgentLimitsBlock key={l.agent} l={l} at={at} />)}</div>
   </section>;
 }
+/** One agent's limits on one surface: its mark, its name, its plan and when they were read in the head; under it a
+ *  meter per window with its figure, its reset and the share of its time gone as a tick on the bar with its words; a
+ *  window the plan does not have is one sentence, never an empty bar; a model's own window after them. */
 function AgentLimitsBlock({ l, at }: { l: AgentLimits; at: number }) {
   const meters = R.meters(l, at);
   const read = Math.max(0, ...l.windows.map((w) => w.read));
-  return <div class="stat-agent-limits" data-agent={l.agent}>
-    <header><Glyph agent={l.agent} size={16} /><b>{agentName(l.agent)}</b>{l.plan && <span class="stat-plan">{R.planWords(l.plan)}</span>}
-      {read > 0 && <span class="stat-known" data-figure="limits-read" data-value={read}>read at {clock(read)}</span>}</header>
-    {l.limited === false && <div class="stat-meter-row" data-state="absent"><span class="stat-meter-label">Subscription limits</span><span class="stat-figure">none</span>
-      <span class="stat-meter" data-none="" /><span class="stat-meter-words">this account has none<Known k="absent" /></span></div>}
-    {meters.map((m, i) => <MeterRow key={m.key} m={m} order={i} />)}
-    {!meters.length && l.limited !== false && <p class="stat-meter-words">No limits read<Known k="unknown" /></p>}
-  </div>;
+  const none = !meters.length && l.limited !== false;
+  return <Surface class="stat-agent-limits" data-agent={l.agent}>
+    <Said tile={<Glyph agent={l.agent} size={16} />} statement={agentName(l.agent)}
+      facts={none ? <span class="stat-limits-none">No limits read</span> : <>{l.plan && <span class="stat-plan">{R.planWords(l.plan)}</span>}
+        {read > 0 && <span data-figure="limits-read" data-value={read}>read at {clock(read)}</span>}
+        {meters.some((m) => m.state === 'used') && <Known k="measured" />}</>} />
+    {!none && <div class="stat-meters">
+      {l.limited === false && <div class="stat-meter-row" data-state="absent"><span class="stat-meter-label">Subscription limits</span>
+        <p class="stat-meter-said">This account has no subscription limits.</p></div>}
+      {meters.map((m, i) => <MeterRow key={m.key} m={m} order={i} />)}
+    </div>}
+  </Surface>;
 }
 function MeterRow({ m, order }: { m: R.Meter; order: number }) {
   const ref = useRise<HTMLElement>(m.fraction ?? 0, 'X', order, m.fraction ? 1 / m.fraction : 1);
   return <div class="stat-meter-row" data-window={m.key} data-state={m.state}>
     <span class="stat-meter-label">{m.label}</span>
-    <Figure name="limit" value={m.state === 'used' ? m.fraction! * 100 : m.state}>{m.value}</Figure>
-    {m.state === 'used' && <span class="stat-meter" role="meter" aria-label={m.label} aria-valuenow={Math.round(m.fraction! * 1000) / 10} aria-valuemin={0} aria-valuemax={100}>
-      <i ref={ref} style={{ width: m.fraction! * 100 + '%' }} />{m.elapsed !== undefined && <s style={{ left: m.elapsed * 100 + '%' }} />}</span>}
-    {m.state === 'absent' && <span class="stat-meter" data-none="" />}
-    <span class="stat-meter-words">{m.state === 'used' ? (m.resets ? 'resets ' + RESET.format(m.resets) : 'no reset named') : m.words}
-      <Known k={m.state === 'used' ? 'measured' : m.state} /></span>
-    {m.elapsed !== undefined && <span class="stat-meter-words" data-figure="elapsed" data-value={m.elapsed * 100}><i class="stat-time-mark" />{R.percent(m.elapsed * 100)} {m.span} gone<Known k="estimated" /></span>}
+    {m.state === 'used' && <Figure name="limit" value={m.fraction! * 100}>{m.value}</Figure>}
+    {m.state === 'unknown' && <Figure name="limit" value="unknown"><Known k="unknown" /></Figure>}
+    {m.state === 'used' ? <>
+      <span class="stat-meter" role="meter" aria-label={m.label} aria-valuenow={Math.round(m.fraction! * 1000) / 10} aria-valuemin={0} aria-valuemax={100}>
+        <i ref={ref} style={{ width: m.fraction! * 100 + '%' }} />{m.elapsed !== undefined && <s style={{ left: m.elapsed * 100 + '%' }} />}</span>
+      <p class="stat-meter-words"><span>{m.resets ? 'resets ' + RESET.format(m.resets) : 'no reset named'}</span>
+        {m.elapsed !== undefined && <span class="stat-gone" data-figure="elapsed" data-value={m.elapsed * 100}>{R.percent(m.elapsed * 100)} {m.span} gone<Known k="estimated" /></span>}</p>
+    </> : <p class="stat-meter-said">{m.words}</p>}
   </div>;
 }
 
@@ -336,9 +355,11 @@ function LineRow({ x, most, order }: { x: R.LineRow; most: number; order: number
   </div>;
 }
 
-/** Who did what today: one lane per session, each working stretch named by the part it wrote to most, a tick for each
- *  plan write (hollow where it was tied to the turn by time), amber where an agent waited on the person, and “now” at
- *  the right, running with the clock. */
+/** Who did what today, on one surface: one lane per session, each working stretch named by the part it wrote to most, a
+ *  tick for each plan write (hollow where it was tied to the turn by time), amber where an agent waited on the person,
+ *  the stretch that runs now under the light that crosses a working surface, and “now” at the right, running with the
+ *  clock. A stretch too narrow for its name shows none, never a cut one; under the pointer or the keyboard its card
+ *  names it whole. */
 function Lanes({ view, project, name }: { view: UsageView; project: string; name: string }) {
   const at = useClock(1000);
   const [hover, setHover] = useState<{ lane: number; block: number } | null>(null);
@@ -355,9 +376,17 @@ function Lanes({ view, project, name }: { view: UsageView; project: string; name
   const timed = l.lanes.reduce((n, lane) => n + lane.blocks.reduce((m, b) => m + b.timed, 0), 0);
   const card = hover && l.lanes[hover.lane]?.blocks[hover.block];
   const cardLane = hover && l.lanes[hover.lane];
+  // A name that does not fit its stretch goes, whole or not at all: measured after every render, since the stretches
+  // move with the clock. Only the name's own visibility changes; no box takes or gives room.
+  useLayoutEffect(() => {
+    const blocks = [...(tracks.current?.querySelectorAll<HTMLElement>('.stat-block') ?? [])];
+    for (const b of blocks) b.removeAttribute('data-short');
+    const short = blocks.filter((b) => b.querySelector(':scope > b') && b.scrollWidth > b.clientWidth + 0.5);
+    for (const b of short) b.setAttribute('data-short', '');
+  });
   return <section class="stat-band" aria-label="Who did what today">
     <Head title="Who did what today">{timed > 0 && <Known k="by-time" more={R.count(timed) + (timed === 1 ? ' write' : ' writes')} />}</Head>
-    {l.lanes.length ? <div class="stat-lanes" style={{ '--lanes': l.lanes.length }} onMouseLeave={() => setHover(null)}>
+    {l.lanes.length ? <Surface class="stat-lanes-surface"><div class="stat-lanes" style={{ '--lanes': l.lanes.length }} onMouseLeave={() => setHover(null)}>
       <div class="stat-lane-labels">{l.lanes.map((lane) => <div key={lane.key} class="stat-lane-label" data-lane={lane.key}>
         <Glyph agent={lane.agent} size={18} working={lane.state === 'working'} tone={lane.state === 'waiting' ? 'asks' : undefined} />
         <span><b>{agentName(lane.agent)}</b><small data-figure="lane-tokens" data-value={lane.tokens ?? ''}>{lane.tokens === null ? 'tokens unknown' : (lane.more ? 'at least ' : '') + R.tokens(lane.tokens) + ' tokens'}</small></span>
@@ -372,7 +401,7 @@ function Lanes({ view, project, name }: { view: UsageView; project: string; name
             return <span key={b.kind + b.start} class="stat-block" tabIndex={0} aria-label={words.join(', ')} data-kind={b.kind} data-live={b.live || undefined}
               data-by-time={b.byTime || undefined} data-label={label ?? ''} data-writes={b.writes} style={{ left: x(b.start) + '%', width: Math.max(0, x(b.end) - x(b.start)) + '%' }}
               onMouseEnter={() => setHover({ lane: li, block: bi })} onFocus={() => setHover({ lane: li, block: bi })} onBlur={() => setHover(null)}>
-              {b.kind === 'work' && b.live && <i class="stat-sheen" data-sign="working" />}
+              {b.kind === 'work' && b.live && <Light live />}
               {label && <b>{label}</b>}
               {b.ticks.map((t, ti) => <i key={ti} class="stat-write" data-by-time={t.byTime || undefined} style={{ left: ((t.time - b.start) / Math.max(1, b.end - b.start)) * 100 + '%' }} />)}
             </span>;
@@ -385,7 +414,7 @@ function Lanes({ view, project, name }: { view: UsageView; project: string; name
           {blockWords(cardLane.agent, card, at).slice(1).map((w) => <span key={w}>{w}</span>)}
         </div>}
       </div>
-    </div> : <p class="stat-none">No session worked in {name} today.</p>}
+    </div></Surface> : <p class="stat-none">No session worked in {name} today.</p>}
   </section>;
 }
 function blockWords(agent: string, b: R.Block, at: number) {

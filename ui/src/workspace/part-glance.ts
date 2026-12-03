@@ -22,7 +22,9 @@ export function onPart(e: PlanElement, part: string, items: PlanPage['items']) {
 export type Fact = 'mock' | 'flow' | 'diagram' | 'proof' | 'rule' | 'file' | 'point';
 export type Count = { fact: Fact; n: number };
 export type Thumb = { key: string; kind: CanvasKind; name: string; file?: string };
-export type Glance = { counts: Count[]; thumbs: Thumb[]; boards: number; working: string[]; fresh: number };
+/** `thumbs`: up to three of the part's boards that have a picture (mocks first); `rest`: what has none (a proof, a text)
+ *  counted by kind; `newest`: the key of the newest write at the part this device has not seen. */
+export type Glance = { counts: Count[]; thumbs: Thumb[]; rest: Count[]; boards: number; working: string[]; fresh: number; newest?: string };
 
 const order: Fact[] = ['mock', 'flow', 'diagram', 'proof', 'rule', 'file', 'point'];
 const words: Record<Fact, [string, string, string, string]> = {
@@ -34,9 +36,13 @@ const words: Record<Fact, [string, string, string, string]> = {
   file: ['file', 'files', 'file', 'files'],
   point: ['open point', 'open points', 'open point', 'open points'],
 };
+/** “3 mockups”; `short` is the List's column: “3 mocks”. */
+export const countWord = ({ fact, n }: Count, short = false) => n + ' ' + words[fact][(short ? 2 : 0) + (n === 1 ? 0 : 1)];
 /** “3 mockups, 1 flow, 1 open point”; `short` is the List's column: “3 mocks, 1 flow”. */
-export const countWords = (counts: Count[], short = false) =>
-  counts.map(({ fact, n }) => n + ' ' + words[fact][(short ? 2 : 0) + (n === 1 ? 0 : 1)]).join(', ');
+export const countWords = (counts: Count[], short = false) => counts.map((c) => countWord(c, short)).join(', ');
+/** A board a part's card shows as a small picture: a mock, a flow, states, an architecture, who does what, a choice. A
+ *  proof and a text have no picture; the card counts them beside the pictures. */
+export const pictured = (kind: CanvasKind) => kind !== 'proof' && kind !== 'text';
 const factOf = (kind: CanvasKind): Fact => kind === 'states' || kind === 'architecture' || kind === 'choice' ? 'diagram' : kind === 'text' ? 'file' : kind === 'lanes' ? 'flow' : kind;
 /** A rule binds when it has a ground or the person wrote it; a rule without either binds no one and is no fact. */
 const binds = (e: PlanElement) => e.body.kind === 'decision' && (!!e.body.ground || e.author?.kind === 'person');
@@ -92,13 +98,19 @@ export function glanceOf(page: PlanPage, part: string): Glance {
   const rules = page.items.filter(({ element }) => binds(element) && onPart(element, part, page.items)).length;
   if (rules) tally.set('rule', rules);
   const inside = boardOf(page, part);
-  const thumbs = boards.slice(0, 3).map(b => boardThumb(inside, b));
+  const thumbs = boards.filter(b => pictured(b.kind)).slice(0, 3).map(b => boardThumb(inside, b));
+  const without = new Map<Fact, number>();
+  for (const b of boards) if (!pictured(b.kind)) without.set(factOf(b.kind), (without.get(factOf(b.kind)) ?? 0) + 1);
   const agents: string[] = [];
   for (const live of page.working?.[part] ?? []) if (!agents.includes(live.agent)) agents.push(live.agent);
   const keys = new Set(boards.map(b => b.key));
   const slug = part.replace(/^part\//, '');
-  const fresh = new Set((page.unseen ?? []).filter(w => placeOf(page, w.at, part, keys, slug)).map(w => w.at)).size;
-  return { counts: order.filter(f => tally.has(f)).map(fact => ({ fact, n: tally.get(fact)! })), thumbs, boards: boards.length, working: agents, fresh };
+  const unseen = (page.unseen ?? []).filter(w => placeOf(page, w.at, part, keys, slug));
+  const fresh = new Set(unseen.map(w => w.at)).size;
+  // A record's id begins with its time, so the greatest id is the newest write.
+  const newest = unseen.reduce<typeof unseen[number] | undefined>((a, w) => (!a || w.record > a.record ? w : a), undefined)?.at;
+  const counted = (t: Map<Fact, number>) => order.filter(f => t.has(f)).map(fact => ({ fact, n: t.get(fact)! }));
+  return { counts: counted(tally), thumbs, rest: counted(without), boards: boards.length, working: agents, fresh, newest };
 }
 
 /** What is working, in words: one agent, two, or a number. */

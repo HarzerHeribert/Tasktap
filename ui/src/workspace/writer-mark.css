@@ -1,0 +1,5 @@
+/* The window's one writer's mark on a surface (writer-mark.tsx): its glyph at the size of a tile's glyph, in the colour
+   it stands in; lit while new since the person last looked. In a row it is the author mark (project.css). */
+.writer-mark { display: grid; place-items: center; line-height: 0; }
+.writer-mark > svg { width: var(--craft-glyph); height: var(--craft-glyph); }
+.writer-mark[data-new] { color: var(--craft-active); }

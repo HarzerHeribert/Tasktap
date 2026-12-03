@@ -1,16 +1,49 @@
-/* “Same page”, 3.5: a part's card at a glance. Name, thumbnails, one line of counts, and the live line; every row has
-   its own line, so the working words and the new count never push the name. Words wrap at spaces, never inside a word. */
-.glance { display: grid; gap: var(--sp2); padding: var(--sp3); min-width: 0; align-content: start; }
-.part-card .glance :is(.glance-name, .glance-room) { display: block; margin: 0; font: var(--f-title); letter-spacing: -0.02em; color: var(--fg); min-width: 0; overflow-wrap: break-word; hyphens: none; }
-.part-card .glance :is(strong, span) { overflow-wrap: break-word; margin: 0; font: inherit; color: inherit; }
-.glance-thumbs { display: flex; gap: var(--sp2); height: 28px; min-width: 0; }
-.part-card .glance .glance-counts, .part-card .glance .glance-live { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp1) var(--sp2); min-width: 0; font: var(--f-small); color: var(--fg2); }
-.part-card .glance .glance-words { display: block; flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; hyphens: none; }
-.part-card .glance .glance-working { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: var(--sp2); }
-.part-card .glance .glance-working > span:last-child { display: block; min-width: 0; overflow-wrap: break-word; hyphens: none; }
-.part-card .glance .glance-marks { flex: none; display: inline-flex; gap: var(--sp1); align-items: center; height: 1lh; }
-.part-card .glance .glance-new { flex: none; margin-left: auto; white-space: nowrap; color: var(--bloom-ice); font-variant-numeric: tabular-nums; }
-.glance-live:not(:has(.glance-working)) { justify-content: flex-end; }
-/* A part nobody has drawn for: its name alone, quieter, with no slot and no invitation. */
-.part-card:has(.glance[data-bare]) { border-style: dashed; background: transparent; }
-.part-card .glance[data-bare] :is(.glance-name, .glance-room) { font-weight: 500; color: var(--fg); }
+/* “Craft”: a part's card on the project board (part-card.tsx), the study's sketch in the app's tokens. One surface (the
+   card wears the foundation's .craft-surface): a head with the tile, the name and one quiet line of facts; the part's
+   sentence whole under the name; a well with the small pictures of its drawings and the count of what has none.
+   Words wrap at spaces and are never cut. */
+.glance { position: relative; min-width: 0; }
+/* The tile's mark: quiet when read, lit when new, ice while the card is selected (form A, board.css). */
+.glance .craft-tile { color: var(--fg3); }
+.glance .craft-tile .writer-mark[data-new], .board-thing.selected > .part-card .glance .craft-tile,
+.board-card.part-card:focus-visible .glance .craft-tile { color: var(--craft-active); }
+/* The keyboard's place on a card reads as a selected card does (form A): its name and mark ice, no outline round it. */
+.board-card.part-card.craft-surface:focus-visible { outline: none; }
+/* The facts keep one line of room even where there are none, and the work's words stand in the same room as the
+   counts: rest and work are one cell, so work starting or ending moves nothing. */
+.glance .craft-facts { position: relative; display: block; min-height: 1lh; }
+.glance :is(.glance-rest, .glance-work-line, .glance-work-counts) { display: flex; flex-wrap: wrap; align-items: center; align-content: start; gap: var(--craft-facts-row) var(--sp2); min-width: 0; }
+.glance[data-live] .glance-rest { visibility: hidden; }
+/* The work stands over the room the counts take, which it never enlarges: its words and clock from the first line, and
+   on the lines under it the counts that fit there whole (what is new first). Where the counts take one line the work
+   takes their place. */
+.glance .craft-facts > .glance-work { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--craft-facts-row); overflow: hidden; }
+/* The work's phrases flow as words do, a line breaking between them first; the clock follows the last. */
+.glance .glance-work-line { display: block; flex: none; }
+.glance .glance-work-line > .craft-clock { margin-inline-start: var(--sp1); }
+.glance .glance-work-counts { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.glance .glance-new { white-space: nowrap; }
+/* The name: a copy in the flow (never shown) keeps the head's layout at every zoom; the name stands over it. */
+.glance .craft-statement { position: relative; }
+.glance .glance-room { display: block; visibility: hidden; }
+.glance .glance-name { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; overflow-wrap: break-word; }
+/* The part's sentence, whole, under the name. */
+.glance > .glance-says { margin: calc(-2 * var(--craft-hair)) var(--sp3) var(--craft-pad) calc(2 * var(--craft-pad) + var(--craft-tile)); font: var(--f-small); color: var(--fg2);
+  overflow-wrap: break-word; text-wrap: pretty; }
+/* The well of pictures: each drawing small on its own dark ground, then what has no picture, in words. */
+.glance > .craft-well { gap: var(--craft-well-inset); padding: var(--craft-well-inset); }
+.board-card.part-card .glance .kind-thumb { flex: none; width: 50px; height: 31px; border-radius: var(--r2); background: var(--raised); box-shadow: var(--craft-tile-ring); color: var(--fg2); }
+.board-card.part-card .glance .kind-thumb img { border-radius: var(--r2); outline: 0; }
+.glance-more { margin-left: auto; padding-inline-end: var(--sp1); font: var(--f-small); color: var(--fg3); text-align: end; font-variant-numeric: tabular-nums; }
+.glance > .board-status { display: block; margin: 0 var(--sp3) var(--craft-pad) calc(2 * var(--craft-pad) + var(--craft-tile)); font: var(--f-small); color: var(--fg3); }
+
+/* Below 100 % a part's card is its name, held at its size on the screen over the card's silhouette, at the card's top
+   left as before; its tile, facts, sentence and pictures step back. The name may reach past the card into free ground
+   (board.tsx steps it back where it would reach another card). */
+.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance :is(.craft-tile, .craft-facts, .glance-says, .craft-well, .board-status) { visibility: hidden; }
+.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance .craft-statement { position: static; }
+.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .part-card .glance .glance-name {
+  left: var(--craft-pad); top: var(--craft-pad); box-sizing: border-box; width: calc((100% - 2 * var(--craft-pad)) / var(--hold, 1));
+  overflow-wrap: normal; word-break: normal; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
+.board-worktable:not([data-scope]) > .project-board .part-card .glance .glance-name[data-crowded] { visibility: hidden; }
+.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing > .part-card { overflow: visible; }

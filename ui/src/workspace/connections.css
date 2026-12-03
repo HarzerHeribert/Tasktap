@@ -15,10 +15,13 @@
   cursor: pointer;
   outline: none;
 }
-.board-wires .chosen,
-.board-wires [data-edge]:focus-visible,
-.connection-preview {
+.board-wires .connection-preview {
   color: var(--sketch-violet);
+}
+/* “Craft”, form A: a chosen connection, or one holding the keyboard, is its own line in ice. */
+.board-wires .chosen,
+.board-wires [data-edge]:focus-visible {
+  color: var(--craft-active);
 }
 .wire,
 .connection-head {
@@ -101,6 +104,11 @@
 .connection-end:hover::after {
   background: var(--sketch-violet);
 }
+/* “Craft”, form A: a board shows no ports at rest, selected or not. A port shows where the pointer is at the board's
+   edge, and every port shows while a connection is being drawn. */
+.connection-handle::after { opacity: 0; transition: opacity var(--t-switch) var(--ease); }
+.connection-handle:hover::after,
+.project-board[data-connecting] .connection-handle::after { opacity: 1; }
 .connection-handle.left {
   left: 0;
   top: 50%;

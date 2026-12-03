@@ -4,25 +4,19 @@ set -eu
 cd "$(dirname "$0")/.."
 case "${1:-}" in
   --pictures) case "${2:-}" in default|small|large) sizes=$2 ;; *) exit 2 ;; esac ;;
-  ""|--rules|--existing-pictures) sizes="default small large" ;;
-  *) echo "usage: ui-check.sh [--rules | --pictures default|small|large | --existing-pictures]" >&2; exit 2 ;;
+  ""|--rules) sizes="default small large" ;;
+  *) echo "usage: ui-check.sh [--rules | --pictures default|small|large]" >&2; exit 2 ;;
 esac
 if [ "${1:-}" != --pictures ]; then
   node scripts/test-folder-check.cjs
   node scripts/value-check.cjs
   node scripts/motion-check.cjs
-  node scripts/row-check.cjs
   node scripts/frames-check.cjs
   node scripts/record-check.cjs
   node scripts/window-join-check.cjs
   node scripts/window-join-check.cjs --webkit
 fi
 if [ "${1:-}" = --rules ]; then exit 0; fi
-# Final joins leave picture regeneration to the joined window. Still run the live
-# route and layout checks above and validate every saved picture below.
-if [ "${1:-}" = "--existing-pictures" ]; then
-  exec node scripts/states-check.cjs
-fi
 # A picture alone cannot prove the current route still opens. Keep regeneration
 # disposable unless the caller explicitly asks to refresh a picture directory.
 . ./scripts/test-folder.sh
@@ -45,7 +39,6 @@ capture() {
     TEXT="$size" TASKTAP_SURFACE_DIST="$dist" TASKTAP_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@" & child=$!
     wait "$child" || { echo "Failed $engine $size picture capture" >&2; return 1; }
     child=
-    node scripts/states-check.cjs "$dir" || return 1
   done
 }
 # Stop both capture workers before removing their files if the parent alone

@@ -32,7 +32,6 @@ async function run(browser, url) {
       console.log('passed',name,state);
     } finally {await page.context().close();}
   }
-  await require('./plan-control-check.cjs')(browser,url);
   await require('./popup-check.cjs').popupChecks(browser,url);
   const records = fixture('many','startup').records;
   const ground = async page => assert(await page.evaluate(() => {

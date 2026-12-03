@@ -14,15 +14,14 @@ import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
 import { Answer, Glyph, I, Key, Seat, ago, madeAt, when } from '../ui.tsx';
 import { COMMANDS, tip } from '../keys.ts';
-import { entryOf, newestKeys, putWords } from './beside.ts';
-import { KindThumb } from './kind-thumb.tsx';
-import { thumbOf } from './part-glance.ts';
+import { putFacts, putWords } from './beside.ts';
+import { Clock, Shimmer, Surface, WorkSign } from '../craft/index.tsx';
 import { shownPath } from '../system.ts';
 import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
 import {
   LOOSE, agentName, attach, call, closeTerminal, closeTab, projectName, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
-  endedSays, openBeside, putsOf, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
+  endedSays, openBeside, partOf, putsOf, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
 import { EndingRows } from './countdown.tsx';
 import { TerminalFind } from './terminal-find.tsx';
@@ -238,56 +237,72 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
   );
 }
 
-type Room = { chrome: number; gap: number; thumbs: number; full: number; short: number; key: number; text: string };
-/** “Same page”, the strip under a terminal: what its agent put into the plan that this device has not seen, as the
- *  service's record says: up to three thumbnails of the newest entries, one sentence, and the key that opens Project
- *  beside the terminal at them. It goes once those entries are seen, by any way. Its words are never cut: where the
- *  pane is narrow the thumbnails go first, then "and M other parts", and what is left wraps between words. */
+type Room = { chrome: number; full: number; key: number; text: string };
+/** “Craft”, the strip under a terminal: one surface with one head. After its agent put things into the plan that this
+ *  device has not seen: the agent's mark in the tile, one statement (“Codex put 3 things in Cue sheet export and 1 other
+ *  part”), its facts (when, and the things by kind) and the one key, which opens the plan beside the terminal at them;
+ *  the strip goes once those entries are seen, by any way. While the agent writes in a part: its work sign, “Codex
+ *  writes in Cue sheet export”, “Writing” shimmering with the clock, and the surface's light crossing it. Both forms
+ *  stand in one place, so the strip keeps its height from one to the other. Its words are never cut: where the pane is
+ *  narrow, “and M other parts” goes first, and what is left wraps between words. */
 function PutsStrip({ project, terminal, width }: { project: string; terminal: string; width: number }) {
   const page = planFor(project).page;
+  const s = sessionOf(terminal);
   const puts = putsOf(project, terminal);
-  const words = puts && putWords(agentName(puts.agent), puts, (part) =>
-    part ? page?.items.find((i) => i.element.key === part)?.element.name ?? part : projectName(project));
-  const keys = puts ? newestKeys(puts) : [];
-  const strip = useRef<HTMLDivElement>(null), ruler = useRef<HTMLSpanElement>(null);
+  const where = partOf(project, terminal);
+  const writing = where?.now ? where.part : undefined;
+  const agent = puts?.agent ?? s?.agent;
+  const nameOf = (part: string | null) => (part ? page?.items.find((i) => i.element.key === part)?.element.name ?? part : projectName(project));
+  const words = puts && putWords(agentName(puts.agent), puts, nameOf);
+  const head = useRef<HTMLDivElement>(null), ruler = useRef<HTMLSpanElement>(null);
   const [room, measured] = useState<Room | null>(null);
   const full = words ? words.lead + words.part + words.others : '';
   const text = document.documentElement.dataset.text ?? '';
-  // The natural width of each piece on one line, measured once per sentence and text size: the pane's width alone
-  // then decides what stands, so nothing here resizes what it measures.
+  // The natural width of the long sentence and of the key on one line, and what the head takes beside them, measured
+  // once per sentence and text size: the pane's width alone then decides what stands, so nothing here resizes what it
+  // measures.
   useLayoutEffect(() => {
     const measure = () => {
-      const el = strip.current, r = ruler.current;
+      const el = head.current, r = ruler.current;
       if (!el || !r) return;
-      const s = getComputedStyle(el), [thumbs, long, short, key] = [...r.children].map((c) => c.getBoundingClientRect().width);
-      const next = { chrome: (el.parentElement?.clientWidth ?? el.clientWidth) - el.clientWidth + parseFloat(s.paddingLeft) + parseFloat(s.paddingRight), gap: parseFloat(s.columnGap) || 0,
-        thumbs: thumbs ?? 0, full: long ?? 0, short: short ?? 0, key: key ?? 0, text: full + '\n' + text };
+      const s = getComputedStyle(el), tile = el.querySelector('.craft-tile')?.getBoundingClientRect().width ?? 0;
+      const [long, key] = [...r.children].map((c) => c.getBoundingClientRect().width);
+      const next = { chrome: parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + 2 * (parseFloat(s.columnGap) || 0) + tile, full: long ?? 0, key: key ?? 0, text: full + '\n' + text };
       measured((was) => was && Object.entries(next).every(([k, v]) => was[k as keyof Room] === v || (typeof v === 'number' && Math.abs(v - (was[k as keyof Room] as number)) < 0.5)) ? was : next);
     };
     if (room?.text !== full + '\n' + text) measure();
     let live = true;
     void document.fonts?.ready.then(() => live && measure());
     return () => { live = false; };
-  }, [full, text, keys.length]);
-  if (!puts || !words) return null;
-  const fits = (...w: number[]) => !!room && w.reduce((a, b) => a + b, 0) + room.gap * (w.length - 1) <= width - room.chrome;
-  const thumbs = !room || fits(room.thumbs, room.full, room.key);
-  const others = thumbs || fits(room!.full, room!.key);
-  // One picture per thing: two steps of one flow are its one flow, a part's own key its newest picture.
-  const pictured = keys.map((key) => ({ key, thumb: thumbOf(page, key) })).filter((t, i, all) => all.findIndex((u) => (u.thumb?.key ?? u.key) === (t.thumb?.key ?? t.key)) === i);
-  const tiles = pictured.map(({ key, thumb }) => <KindThumb key={key} class="put-thumb" page={page!} thumb={thumb} glyph={entryOf(page, key).glyph}/>);
-  const sentence = (more: boolean) => <>{words.lead}<b>{words.part}</b>{more && words.others}</>;
+  }, [full, text, !!writing]);
+  if (!agent || (!words && !writing)) return null;
+  // Under 520 px the key stands under the words (window.css), and the words have the row to themselves.
+  const others = !room || room.full + (width <= 520 ? 0 : room.key) <= width - room.chrome + 0.5;
+  const facts = puts ? putFacts(page, puts) : undefined;
+  const since = thoughtOf(s)?.created;
+  const put = (more: boolean) => words && <>
+    <p class="craft-statement put-words">{words.lead}<b>{words.part}</b>{more && words.others}</p>
+    <p class="craft-facts">{facts?.at !== undefined && <span>{when(facts.at)}</span>}{facts?.kinds.map((k) => <span key={k}>{k}</span>)}</p>
+  </>;
   // “Keys that say their outcome”: the key names what opens and where: the plan, beside this terminal.
-  const label = <><span>Open the plan beside</span><Key k={COMMANDS['open-beside']!} /></>;
+  const label = <span class="put-key-face"><span>Open the plan beside</span><Key k={COMMANDS['open-beside']!} /></span>;
+  const at = words?.part ?? nameOf(writing ?? null);
   return (
-    <div class="strip put-strip" ref={strip} role="status" data-puts={terminal}>
-      <span class="put-ruler" ref={ruler} aria-hidden="true">
-        <span class="put-thumbs">{tiles}</span><span class="put-words">{sentence(true)}</span><span class="put-words">{sentence(false)}</span><span class="btn put-key">{label}</span>
-      </span>
-      {thumbs && keys.length > 0 && <span class="put-thumbs" aria-hidden="true">{tiles}</span>}
-      <p class="put-words">{sentence(others)}</p>
-      <button type="button" class="btn put-key" aria-keyshortcuts={COMMANDS['open-beside']} title={'Opens ' + words.part + ' in the plan beside this terminal'} onClick={() => openBeside(project, terminal)}>{label}</button>
-    </div>
+    <Surface live={!!writing} class="put-strip" role="status" data-puts={terminal} data-state={writing ? 'writing' : 'written'}>
+      <div class="craft-head" ref={head}>
+        <span class="put-ruler" ref={ruler} aria-hidden="true"><span class="craft-statement put-words">{words && <>{words.lead}<b>{words.part}</b>{words.others}</>}</span><span class="craft-key">{label}</span></span>
+        <span class="craft-tile">{writing ? <WorkSign agent={agent} /> : <Glyph agent={agent} size={16} />}</span>
+        <div class="craft-said put-said">
+          {writing ? <div class="put-form">
+            <p class="craft-statement put-words">{agentName(agent)} writes in <b>{nameOf(writing)}</b></p>
+            <p class="craft-facts"><Shimmer>Writing</Shimmer>{since !== undefined && <Clock since={since} />}</p>
+          </div> : <div class="put-form">{put(others)}</div>}
+          {/* The other form, where it is known, holds its room: the strip keeps its height from one to the other. */}
+          {writing && words && <div class="put-form" data-sizer aria-hidden="true">{put(others)}</div>}
+        </div>
+        <button type="button" class="craft-key put-key" aria-keyshortcuts={COMMANDS['open-beside']} title={'Opens ' + at + ' in the plan beside this terminal'} onClick={() => openBeside(project, terminal)}>{label}</button>
+      </div>
+    </Surface>
   );
 }
 
@@ -335,6 +350,17 @@ export function ResultStrip({ t }: { t: Thought & { workdir: NonNullable<Thought
   );
 }
 
+/** A task's first words, whole: as many as fit about `room` letters, then “…”. */
+function firstWords(text: string, room = 26) {
+  const words = text.trim().split(/\s+/);
+  let kept = words[0] ?? '';
+  for (const w of words.slice(1)) {
+    if ((kept + ' ' + w).length > room) return kept.replace(/[,;:.]+$/, '') + '…';
+    kept += ' ' + w;
+  }
+  return kept;
+}
+
 function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string }) {
   const active = pane.active === id;
   // A preview's tab says what it shows, and by its mark who opened it: the agent's own mark when the agent did.
@@ -346,10 +372,17 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
   const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
   const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : undefined;
-  const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? label(id);
+  // “Craft”: an agent's tab names the agent and the part it works in or last wrote to, never a cut sentence; where no
+  // part is known, the first words of its task. A worker's tab keeps the name Tasktap gave its work.
+  const agent = !plan && !result && !shows && id !== L.DRAW && c.s !== 'shell' && !records.terminals.get(id)?.worker ? sessionOf(id) : undefined;
+  const at = agent ? partOf(project, id) : undefined;
+  const where = at && planFor(project).page?.items.find((i) => i.element.key === at.part)?.element.name;
+  const task = agent && !where ? label(id) : undefined;
+  const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? (agent && where ? agentName(agent.agent) + ' ' + where : label(id));
+  const words = agent && where ? <>{agentName(agent.agent)} <span class="where">{where}</span></> : task ? firstWords(task) : name;
   return (
     <div class={`tabw${active ? ' on' : ''}${result ? ' result-tab' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows && id !== L.DRAW ? ' shl' : ''}`}>
-      <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1}
+      <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1} data-reveal
         title={[name, c.words].filter(Boolean).join('\n')} aria-description="Drag onto a terminal to share its space, onto tabs to join them. Right-click for its commands"
         onPointerDown={(e) => grab(e, project, pane.id, id)}
         onClick={e => {
@@ -371,7 +404,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
         {result || id === L.DRAW ? <i class="st" aria-hidden="true"><I n={result ? 'ret' : 'pad'} /></i> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
-          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl">{name}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
+          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl" data-name data-full={typeof words === 'string' && words !== name ? name : undefined}>{words}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>
         : <button type="button" class="x" title={tip('Close tab', '⌘W')} aria-label={`Close ${name}`} onClick={() => closeTab(project, id)}><I n="x" /></button>}

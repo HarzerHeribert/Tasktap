@@ -42,14 +42,21 @@ async function checkRules(browser, url) {
     const group = (name) => view.locator('.rule-group[aria-label="' + name + '"]');
     const row = (key) => view.locator('.rule-row[data-key="' + key + '"]');
 
-    // Groups by what the rule binds: the whole project, each part in the board's order, then rules that bind no one.
-    assert.deepEqual(await texts(view.locator('.rule-group > header')), ['Whole project 2', 'Rehearsal timer 3', 'Cue sheet 1', 'No ground 2']);
+    // “Craft”: one surface per group, by what the rule binds: the whole project, then each part in the board's order; a
+    // rule that binds no one stands last on its part's surface.
+    assert.deepEqual(await texts(view.locator('.rule-group > header')), ['Whole project 2', 'Rehearsal timer 3', 'Cue sheet 2', 'Stage clock 1']);
+    assert.deepEqual(await view.locator('.rule-group').evaluateAll((els) => els.map((e) => e.classList.contains('craft-surface') && !e.closest('.rule-group .rule-group'))), [true, true, true, true],
+      'Each group is one surface of its own');
     assert.deepEqual(await texts(view.locator('.plan-view-switch button')), ['All 8', 'Yours 3', 'Proven 3', 'Assumptions 4']);
-    assert.deepEqual(await texts(view.locator('.rules-head span')), ['', 'Rule', 'Ground']);
-    assert.deepEqual(await texts(view.locator('[data-ground=none] .rule-ground')), ['Cue sheet', 'Stage clock'], 'A rule without a ground names what it would bind');
+    assert.equal(await view.locator('.rules-head').count(), 0, 'No column heads: the ground stands under its rule');
+    assert.deepEqual(await texts(view.locator('[data-ground=none] .rule-ground')), ['No ground', 'No ground'], 'A rule without a ground says so in its state word');
+    assert.deepEqual(await view.locator('.rule-group').evaluateAll((groups) => groups.flatMap((g) => {
+      const kinds = [...g.querySelectorAll('.rule-row')].map((r) => r.dataset.ground);
+      return kinds.some((k, i) => k === 'none' && kinds.slice(i + 1).some((n) => n !== 'none')) ? [g.getAttribute('aria-label')] : [];
+    })), [], 'A rule without a ground stands last on its surface');
 
-    // The ground beside every rule.
-    assert.equal(await text(row(RULES.own).locator('.rule-ground')), 'You');
+    // The ground under every rule: its state word and the place it stands on.
+    assert.equal(await text(row(RULES.own).locator('.rule-ground')), 'Your rule');
     assert.equal(await text(row(RULES.own).locator('.mark-column')), '', 'The person\'s own rule carries no agent mark');
     assert.equal(await row(RULES.long).locator('.author-mark').count(), 1, 'An agent\'s rule carries its mark');
     assert.equal(await text(row(RULES.long).locator('.ground-who')), 'You said');
@@ -60,29 +67,24 @@ async function checkRules(browser, url) {
     assert.equal(await text(row(RULES.code).locator('.rule-ground')), 'Proven src/stage/clock.rs:88');
     const fonts = await page.evaluate((key) => {
       const r = document.querySelector('.rule-row[data-key="' + key + '"]');
-      return [getComputedStyle(r.querySelector('code.ground-code')).fontFamily, getComputedStyle(r.querySelector('.rule-select')).fontFamily];
+      return [getComputedStyle(r.querySelector('.ground-code code.craft-cut')).fontFamily, getComputedStyle(r.querySelector('.rule-select')).fontFamily];
     }, RULES.code);
     assert.notEqual(fonts[0], fonts[1], 'A path and line stand in the code face');
     assert.match(fonts[0], /mono/i);
 
-    // A long quote shows three lines and opens in place; a short one has nothing to open.
+    // A sentence is never cut: every rule, quote and ground stands whole, the long quote too, on as many lines as it
+    // needs; a path and line is the one thing cut, on its line, and only where it has no room.
     const quote = row(RULES.long).locator('.rule-quote');
-    const measure = () => quote.evaluate((el) => { const w = el.firstElementChild; return { shown: w.clientHeight, whole: w.scrollHeight, line: parseFloat(getComputedStyle(w).lineHeight), open: el.getAttribute('aria-expanded') }; });
-    let q = await measure();
-    assert.ok(q.whole > q.shown + 1 && q.shown <= q.line * 3 + 1 && q.shown >= q.line * 3 - 1, 'A long quote is cut at three lines: ' + JSON.stringify(q));
-    assert.equal(q.open, 'false');
-    await quote.click();
-    q = await measure();
-    assert.equal(q.open, 'true');
-    assert.ok(q.shown >= q.whole - 1 && q.shown > q.line * 3 + 1, 'The long quote opens in place whole: ' + JSON.stringify(q));
-    assert.equal(await row(RULES.long).getAttribute('data-selected'), null, 'Opening a quote does not select its rule');
-    await quote.click();
-    assert.equal((await measure()).open, 'false');
-    assert.equal(await row(RULES.short).locator('.rule-quote').getAttribute('aria-expanded'), null, 'A short quote has nothing to open');
+    const q = await quote.evaluate((el) => ({ shown: el.clientHeight, whole: el.scrollHeight, clamp: getComputedStyle(el).webkitLineClamp, overflow: getComputedStyle(el).overflow }));
+    assert.ok(q.whole <= q.shown + 1 && q.clamp === 'none' && q.overflow === 'visible', 'The long quote stands whole: ' + JSON.stringify(q));
+    assert.deepEqual(await view.locator('.rule-select, .rule-quote, .ground-link, .ground-text, .ground-who, .rule-group > header h2').evaluateAll((els) => els
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)), [], 'A sentence or name of the Rules is cut');
+    assert.deepEqual(await view.locator('.ground-code code').evaluate((e) => { const s = getComputedStyle(e); return [s.whiteSpace, s.textOverflow]; }), ['nowrap', 'ellipsis'],
+      'A path and line stands on one line, cut at the letter where it has no room');
 
-    // Rules without a ground stand last under their own heading; their sentence reads in the bright tone as every
-    // other (“Readable at every zoom”: what a person reads is never the quiet tone).
-    assert.deepEqual(await view.locator('[data-ground=none] .rule-select').evaluateAll((els) => els.map((e) => e.closest('.rule-group').getAttribute('aria-label'))), ['No ground', 'No ground']);
+    // Rules without a ground stand on their part's surface; their sentence reads in the bright tone as every other
+    // (“Readable at every zoom”: what a person reads is never the quiet tone).
+    assert.deepEqual(await view.locator('[data-ground=none] .rule-select').evaluateAll((els) => els.map((e) => e.closest('.rule-group').getAttribute('aria-label'))), ['Cue sheet', 'Stage clock']);
     const grey = await page.evaluate(() => {
       const luminance = (el) => getComputedStyle(el).color.match(/\d+(\.\d+)?/g).slice(0, 3).reduce((a, b) => a + Number(b), 0);
       return [luminance(document.querySelector('[data-ground=none] .rule-select')), luminance(document.querySelector('[data-ground=you] .rule-select'))];
@@ -106,7 +108,13 @@ async function checkRules(browser, url) {
     assert.deepEqual(await texts(view.locator('.rule-group > header')), ['Rehearsal timer 2', 'Cue sheet 1', 'Export 1']);
     assert.equal(await view.locator('.rule-row .author-mark').count(), 4, 'Each assumption carries its writer\'s mark');
     assert.equal(await view.locator('.rule-row[data-key^="decided/"]').count(), 0);
-    assert.deepEqual(await texts(view.locator('.rules-head span')), ['', 'Assumption', 'Writer']);
+    assert.deepEqual([...new Set(await texts(view.locator('.rule-row .rule-ground .ground-who')))], ['Assumption'], 'An assumption says so in its state word');
+    // What is new since the person last looked: the writer's mark lit and the word “new” in the accent; nothing else.
+    const fresh = await view.locator('.rule-row').evaluateAll((els) => els.map((e) => [e.dataset.key, !!e.dataset.new, !!e.querySelector('.author-mark[data-new]'), e.querySelector('.rule-new')?.textContent ?? '']));
+    assert.deepEqual(fresh.filter((f) => f[1]), [['assumed/bell', true, true, 'new']], 'The new assumption is not lit as new: ' + JSON.stringify(fresh));
+    assert.deepEqual(fresh.filter((f) => !f[1] && (f[2] || f[3])), [], 'A read rule is lit as new');
+    assert.notEqual(await view.locator('.rule-row[data-key="assumed/bell"] .rule-new [data-tint=active]').evaluate((e) => getComputedStyle(e).color),
+      await view.locator('.rule-row:not([data-new]) .rule-ground').first().evaluate((e) => getComputedStyle(e).color), 'new is in the accent');
     await filter('All').click();
     assert.equal(await view.locator('.rule-row[data-key^="assumed/"]').count(), 0, 'All lists the rules and no assumption');
 
@@ -118,7 +126,10 @@ async function checkRules(browser, url) {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
     assert.equal(await row(RULES.own).getAttribute('data-selected'), 'true');
-    assert.deepEqual(await texts(row(RULES.own).locator('.rule-keys .btn')), ['Remove this rule', 'Add to my message']);
+    assert.deepEqual(await texts(row(RULES.own).locator('.rule-keys button')), ['Add to my message', 'Remove this rule']);
+    assert.equal(await row(RULES.own).locator('.rule-keys .rule-take-back[data-ends]').count(), 1, 'The key that removes the rule is the quiet red one');
+    assert.equal(await row(RULES.own).evaluate((e) => { const s = getComputedStyle(e); return s.outlineStyle === 'none' && s.borderTopStyle === 'none' && s.boxShadow === 'none'; }), true,
+      'A selected rule wears no frame: it is lit a step');
     assert.equal(await row(RULES.own).locator('input,textarea').count(), 0, 'A selected rule asks for nothing');
     await page.keyboard.press('Escape');
     assert.equal(await row(RULES.own).getAttribute('data-selected'), null, 'Escape lets go of the row');
@@ -206,6 +217,8 @@ async function checkRules(browser, url) {
 
 async function checkRecord(browser, url) {
   const scene = rulesScene();
+  // One of Claude Code's lines is new to this device.
+  scene.plan.unseen = [...(scene.plan.unseen ?? []), { at: 'challenge/2', record: 'record-5' }];
   const page = await open(browser, { label: 'workspace', records: scene.records, url, projectFixture: scene.fixtureCall,
     query: '?project=' + scene.id + '&tab=project', fixed: new Date(now), dpr: 1, viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(8000);
@@ -213,30 +226,37 @@ async function checkRecord(browser, url) {
     await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: 'Record', exact: true }).click();
     const view = page.getByRole('region', { name: 'Project record' });
     await view.locator('.record-run').first().waitFor();
-    const heads = view.locator('.record-run-head .record-row');
-    assert.deepEqual(await heads.evaluateAll((els) => els.map((e) => e.querySelector('.record-who').textContent + ' ' + e.querySelector('.record-action').textContent)),
-      ['You moved 3 things', 'Claude Code changed the detail of 9 points', 'Codex raised 7 points'], 'Consecutive lines of one writer and action are one row that counts them');
-    assert.equal(await view.locator('.record-run').count(), 3);
-    assert.equal(await view.locator('.record-day > .record-line').count(), 1, 'a single line stays a single row');
-    const stamp = await heads.first().locator('time').getAttribute('datetime');
-    assert.equal(stamp, new Date(now - 60000).toISOString(), 'A run states the time of its newest line');
-    assert.equal(await heads.first().getAttribute('aria-expanded'), 'false');
-    assert.equal(await view.locator('.record-run-lines').count(), 0, 'A run starts closed');
+    // “Craft”: a run is one surface; its head says who did what with how many, its day, time and part; its lines stand in
+    // the well under it. A single line is a surface of its own, its head alone.
+    const runs = view.locator('.record-run:not(.record-single)');
+    assert.deepEqual(await runs.evaluateAll((els) => els.map((e) => e.querySelector(':scope > .craft-head .craft-statement').textContent)),
+      ['You moved 3 things', 'Claude Code changed the detail of 9 points', 'Codex raised 7 points'], 'Consecutive lines of one writer and action are one surface that counts them');
+    assert.deepEqual(await runs.evaluateAll((els) => els.map((e) => e.classList.contains('craft-surface') && !!e.querySelector(':scope > .craft-head > .craft-tile .record-writer')
+      && !!e.querySelector(':scope > .craft-well > .record-lines'))), [true, true, true], 'A run is a surface with its head and its lines in the well');
+    assert.equal(await view.locator('.record-single').count(), 1, 'a single line is a surface of its own');
+    assert.equal(await view.locator('.record-single .craft-well').count(), 0, 'and its head alone');
+    assert.match(await text(runs.first().locator('.craft-facts')), /^Today \d{1,2}:\d\d\s?[AP]M$/, 'A run states its day and the time of its newest line');
+    assert.equal(await runs.first().locator('.craft-key').count(), 0, 'A run of three lines has nothing more to show');
 
-    // Opened: its lines stand indented with their own key, the first three and then a row that opens the rest.
-    await heads.nth(1).click();
-    const lines = view.locator('.record-run[data-count="9"] .record-run-lines');
-    assert.equal(await heads.nth(1).getAttribute('aria-expanded'), 'true');
-    assert.equal(await lines.locator('.record-line:not(.record-more) .record-row').count(), 3);
-    assert.equal(await text(lines.locator('.record-more')), '6 more');
-    const heading = await heads.nth(1).locator('.record-who').boundingBox(), inner = await lines.locator('.record-who').first().boundingBox();
-    assert.ok(inner.x > heading.x + 16, 'Opened lines are indented under their run');
-    // The run's row states the writer once; its lines keep the writer's mark and leave the name out.
-    assert.deepEqual(await lines.locator('.record-line:not(.record-more) .record-who').evaluateAll((els) => els.map((e) => e.textContent.trim())), ['', '', ''],
-      'an opened run repeats the writer\'s name on its lines');
-    assert.equal(await lines.locator('.record-line:not(.record-more) .record-who .mark-column svg').count(), 3, 'each line of a run keeps its writer\'s mark');
+    // The first three lines stand in the well; the key shows them all, and back, moving nothing beside it.
+    const nine = view.locator('.record-run[data-count="9"]');
+    const lines = nine.locator('.record-lines');
+    assert.equal(await lines.locator('.record-line').count(), 3);
+    const more = nine.locator(':scope > .craft-head .craft-key');
+    const label = more.locator(':scope > span:not([data-sizer])');
+    assert.equal(await label.textContent(), 'Show all 9');
+    // Each line: its kind's glyph, what it wrote whole, its kind at the right; the head states the writer once.
+    assert.deepEqual(await lines.locator('.record-line').evaluateAll((els) => els.map((e) => [!!e.querySelector('.record-kind svg'), e.querySelector('.record-tool').textContent])),
+      [[true, 'Challenge'], [true, 'Challenge'], [true, 'Challenge']]);
+    assert.deepEqual(await lines.locator('.record-action').evaluateAll((els) => els.filter((e) => /^Claude Code/.test(e.textContent)).length), 0, 'a line of a run repeats the writer');
+    const kinds = await lines.locator('.record-tool').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+    assert.equal(new Set(kinds).size, 1, 'The kinds stand at the right, one under the other');
     const key = lines.locator('.record-line').first();
+    const bounds = () => key.evaluate((l) => [l, ...l.querySelector('.record-row').children].map((e) => JSON.stringify(e.getBoundingClientRect())));
+    await page.mouse.move(2, 2);
+    const rest = await bounds();
     await key.hover();
+    assert.deepEqual(await bounds(), rest, 'The key that takes a line back moved the line or its columns');
     // A line that changed a point's detail undoes Claude Code's change; while the key has the pointer, the line shows
     // as the one taken back; after the press the way back stands.
     assert.equal(await text(key.locator('.take-back')), 'Undo Claude Code’s change ' + (await key.locator('.take-back kbd').textContent()).trim());
@@ -249,11 +269,21 @@ async function checkRecord(browser, url) {
     const recordBack = view.locator('.view-foot .way-back');
     await recordBack.waitFor();
     assert.equal(await text(recordBack.locator('.way-back-said')), 'Change undone');
-    await lines.locator('.record-more .record-row').click();
-    assert.equal(await lines.locator('.record-line:not(.record-more)').count(), 9, 'The rest opens in place');
-    assert.equal(await lines.locator('.record-more').count(), 0);
-    await heads.nth(1).click();
-    assert.equal(await view.locator('.record-run-lines').count(), 0, 'and the run closes again');
+    const width = (await more.boundingBox()).width;
+    await more.click();
+    assert.equal(await lines.locator('.record-line').count(), 9, 'The rest stands in the well');
+    assert.equal(await label.textContent(), 'Show the newest 3');
+    assert.equal((await more.boundingBox()).width, width, 'The key changed its width with its words');
+    await more.click();
+    assert.equal(await lines.locator('.record-line').count(), 3, 'and the run shows its newest three again');
+    // What is new to this device: the run holding the new line has its writer's mark lit in the tile.
+    assert.deepEqual(await view.locator('.record-run').evaluateAll((els) => els.filter((e) => e.querySelector('.record-writer[data-new]')).map((e) => e.dataset.run)),
+      await view.locator('.record-run[data-new]').evaluateAll((els) => els.map((e) => e.dataset.run)));
+    assert.deepEqual(await view.locator('.record-run[data-new]').evaluateAll((els) => els.map((e) => e.querySelector('.craft-statement').textContent)),
+      ['Claude Code changed the detail of 9 points'], 'The run holding the new line is not lit');
+    // Nothing that is a sentence is cut.
+    assert.deepEqual(await view.locator('.craft-statement, .record-action').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)), [],
+      'A sentence of the Record is cut');
 
     // Earlier entries continue a run of the page before. Its key is borderless and tinted, as the house's keys are, and
     // wears the depth of an ordinary key: its ring, top highlight and contact shadow (tokens.css, Depth by rank).
@@ -263,15 +293,15 @@ async function checkRecord(browser, url) {
     assert.notEqual(look.ground, 'rgba(0, 0, 0, 0)', 'Earlier entries is tinted');
     await earlier.click();
     await view.locator('.record-run[data-count="10"]').waitFor();
-    assert.equal(await view.locator('.record-run[data-count="10"] .record-action').textContent(), 'raised 10 points', 'A run continues over the page it was read in');
-    assert.equal(await view.locator('.record-run').count(), 3);
+    assert.equal(await view.locator('.record-run[data-count="10"] .craft-statement').textContent(), 'Codex raised 10 points', 'A run continues over the page it was read in');
+    assert.equal(await view.locator('.record-run:not(.record-single)').count(), 3);
 
     // The filters keep working; Decisions is now called Rules.
     const names = await texts(view.locator('.plan-view-switch button'));
     assert.deepEqual(names, ['All', 'Rules']);
     await view.getByRole('button', { name: 'Rules', exact: true }).click();
     await page.waitForFunction(() => document.querySelectorAll('.record-row').length === 2);
-    assert.equal(await view.locator('.record-run').count(), 0, 'Each rule line is one row');
+    assert.equal(await view.locator('.record-run:not(.record-single)').count(), 0, 'Each rule line is a surface of its own');
     await view.getByRole('button', { name: 'All', exact: true }).click();
     await view.locator('.record-run').first().waitFor();
 
@@ -333,10 +363,14 @@ async function checkLateEarlier(browser, url) {
       await add.click();
       await waitFor(() => ctl.held.length > 0, 'the rule\'s newest write being read');
       assert.equal(await row.locator('.rule-take-back').count(), 0, 'the undo key stood before its write was read');
+      // “Craft”: the undo key comes in after Add to my message; the pointer rests where it will stand.
+      const x = at.x + at.width + 24, y = at.y + at.height / 2;
+      await page.mouse.move(x, y);
       ctl.release();
       const undo = row.locator('.rule-take-back');
       await undo.waitFor();
-      const key = await undo.boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2;
+      assert.deepEqual(await add.boundingBox(), at, 'Add to my message moved as the undo key came in');
+      const key = await undo.boundingBox();
       assert.ok(x >= key.x && x <= key.x + key.width && y >= key.y && y <= key.y + key.height, 'the undo key did not appear under the resting pointer');
       const was = row.locator('.foretold-was');
       await waitFor(visible(was), 'the earlier sentence standing in place while the pointer rests on the undo key that appeared under it');

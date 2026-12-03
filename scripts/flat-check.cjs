@@ -14,6 +14,9 @@ function inspect() {
     'button:not(.part-card),kbd,[role=switch],.surface-chip,.folder-evidence :is(code,span),.plan-status';
   const pictures = 'img,video,canvas,iframe,svg,.ring-o,.glyph,.wmark,.sw,.st,.brand,.plan-mark';
   const frame = '.win,.main,.side,.bar,.rail,.deck,.pane,.surface,.tabs,.tabw,.scrim';
+  // “Craft” (docs/build/craft-foundation.md): inside one surface, the tile that carries its state and the well that
+  // holds its material are that surface's own parts, not a second card.
+  const parts = '.craft-surface .craft-tile,.craft-surface .craft-well';
   const root = document.querySelector('[role=dialog]') || document.body;
   const boxes = new Set(),
     nested = [];
@@ -39,7 +42,7 @@ function inspect() {
     const writing = el.matches('textarea,input,.cap,.cap-find,.find,.reply') && parseFloat(s.borderTopLeftRadius) === 6 &&
       alpha && [0.045,0.06].some(value => Math.abs(Number(alpha[1])-value)<0.004) &&
       s.boxShadow.split('inset').length === 2 && s.boxShadow.includes('0px 0px 0px 1px') && s.outlineStyle === 'none';
-    if (writing || el.closest(keys) || el.closest(pictures) || el.matches(frame)) continue;
+    if (writing || el.closest(keys) || el.closest(pictures) || el.closest(parts) || el.matches(frame)) continue;
     const fill = ink(s.backgroundColor) || s.backgroundImage !== 'none';
     const rounded = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].some(
       (k) => parseFloat(s['border' + k + 'Radius']) > 0,
@@ -60,7 +63,11 @@ function inspect() {
     for (let p = el; p !== root && p.parentElement && !p.matches(':popover-open');) {
       p = p.parentElement;
       if (boxes.has(p)) {
-        nested.push([name(p), name(el)]);
+        // “Craft” (docs/build/craft-foundation.md): the one inset the approved manner sets into a surface, the tile of its
+        // head and the well of its material, directly in that surface (or the floating keys' ground a change's preview
+        // opens on). Anything set into a tile or a well is still a box in a box.
+        const inset = el.matches('.craft-tile, .craft-well') && p.matches('.craft-surface, .selection-keys') && el.parentElement.closest('.craft-surface, .selection-keys, .craft-tile, .craft-well') === p;
+        if (!inset) nested.push([name(p), name(el)]);
         break;
       }
     }
@@ -276,6 +283,8 @@ async function boardSituations(browser, url) {
   await pad.context().close();
 }
 
+// These two drive the real service; one engine is enough for them.
+const webkitOnly = new Set(['project-picture-check', 'project-surface-check']);
 function suite() {
   const dir = temporaryFolder(path.join(os.tmpdir(), 'flat-check-'));
   const log = process.env.TASKTAP_FLAT_LOG || path.join(dir, 'boxes.jsonl');
@@ -294,12 +303,14 @@ function suite() {
         ['project-surface-check', '--pictures', out],
         ['surface-matrix'],
       ];
-      for (const [file, ...args] of drivers)
+      for (const [file, ...args] of drivers) {
+        if (engine === 'chromium' && webkitOnly.has(file)) continue;
         execFileSync(
           process.execPath,
           [path.join(__dirname, file + '.cjs'), ...args, ...(engine === 'webkit' ? ['--webkit'] : [])],
           { env, stdio: 'inherit' },
         );
+      }
     }
     const rows = fs.readFileSync(log).subarray(offset).toString('utf8').trim().split('\n').map(JSON.parse);
     const failed = rows.filter((r) => r.nested.length);

@@ -85,7 +85,14 @@ async function waitFor(fn, what, tries = 150) {
     // The canvas as the place of selection: a point opened from its badge is the List's row.
     await page.locator('.project-record .path-up').click();
     await page.locator('.canvas-entry[data-entry="' + RULE + '"]').waitFor();
-    await page.locator('.board-plane > [data-board-key="' + FLOW + '"] .canvas-badge[data-kind=point]').click();
+    // The flow with the rule's entry beside it is wider than the pane at reading size: the person moves the canvas until
+    // the flow's badges are in view.
+    const badge = page.locator('.board-plane > [data-board-key="' + FLOW + '"] .canvas-badge[data-kind=point]');
+    const [b, v] = await Promise.all([badge.boundingBox(), page.locator('.project-board').boundingBox()]);
+    await page.mouse.move(v.x + v.width / 2, v.y + v.height / 2);
+    await page.mouse.wheel(Math.round(b.x - (v.x + 160)), 0);
+    await page.waitForTimeout(400);
+    await badge.click();
     await page.locator('.canvas-entry[data-entry="' + POINT + '"]').waitFor();
     await toBoard();
     await view('List');
@@ -119,9 +126,12 @@ async function waitFor(fn, what, tries = 150) {
     await toBoard();
     await view('Record');
     const bell = scene.lines.find((l) => l.place === 'decided/timer/bell');
-    const row = page.locator('.record-line[data-line="' + bell.id + '"] .record-row');
-    if (!(await row.count())) await page.locator('.record-run-head .record-row').first().click();
-    if (!(await row.count())) await page.locator('.record-more .record-row').first().click();
+    // “Craft”: a line stands in its run's well (the run shows its newest three until its key shows all), or is a surface
+    // of its own.
+    const row = page.locator('[data-line="' + bell.id + '"] .record-row');
+    await page.locator('.record-run').first().waitFor();
+    for (const more of await page.locator('.record-run > .craft-head .craft-key').all())
+      if (!(await row.count()) && /^Show all/.test(await more.innerText())) await more.click();
     await row.click();
     await page.locator('.path-heading .path-up').first().click();
     await view('Document');

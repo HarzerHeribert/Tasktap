@@ -41,7 +41,7 @@ Tasktap is a dark drafting table. Use the shared rows, keys, drawings and signs.
 
 | Sign | While motion is on | Still twin |
 | --- | --- | --- |
-| Working | The agent’s own mark breathes while it works, one breath in 2.8 seconds. | Its mark and words stay. |
+| Working | The agent’s own mark lights its parts in turn (nine dots for a run that is nobody's), its words shimmer, its clock counts, and a soft light crosses the surface it works on about every three seconds, all on one clock. | Its mark stands still and bright, its words and clock stay. |
 | Loading | After 1 second a light crosses the grey lines once. The lines stay until the page arrives. | The lines stay. |
 | Arrived | An agent’s or an outside change lights its place once for 1.6 seconds in the cool end of the ramp. | Its ice-coloured mark stays until the person has seen the change. |
 | NeedsYou | An amber mark stands at a terminal that waits at its agent’s own prompt, and at that terminal’s session, until the prompt is answered in the terminal. | Same. |

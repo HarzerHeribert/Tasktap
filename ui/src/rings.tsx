@@ -55,7 +55,6 @@ export function AgentControl({ session, title }: { session?: string; title?: str
       onKeyDown={(e) => !fixed && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), open(true,e.currentTarget))}>
       <Glyph agent={a.id} size={16} />
       <span class="nm">{displayName}</span>
-      {fixed && title && <span class="tt">{title}</span>}
       {off && <span class="fix">signed out</span>}
       {!fixed && <I n="chev" />}
 

@@ -12,9 +12,11 @@ import type { Font, Label, Layout, Measure, PEdge, PNode, Prepared, Pt, Rect, Wo
 export const ROW_MAX = 10;
 /** A step card's insets: words start `padX` in, and the right side keeps room for the tick of a played step. */
 export const CARD = { padX: 12, padY: 10, tick: 20, radius: 8, minText: 96, maxText: 228 };
+/** “States against a flow”: from a step's number to its name. */
+export const NUM_GAP = 7;
 /** The elbow's radius. */
 export const ELBOW = 10;
-const GAP = 44; // between two cards of one row
+const GAP = 32; // between two cards of one row: a short plain arrow, as the approved sketch draws it
 const GAP_ROUTED = 64; // when lines also climb or drop between the cards
 const ROW_GAP = 36; // between two rows of one band, more when the words of a line between them need it
 const LANE_FIRST = 18; // from a card's foot to the first lane under it
@@ -56,11 +58,13 @@ function letters(text: string, f: Font, limit: number, measure: Measure): string
   return text.slice(0, n).trimEnd() + '…';
 }
 
-/** Equal cards for every step: the text width the longest name needs on two lines, the height of the tallest. A
- *  step's second line (its sentence) shows only when it fits whole on one line. */
+/** Equal cards for every step, as wide as the widest name on one line, up to the most a card holds; only a name wider
+ *  than that takes a second line (and one longer than two is cut). The height is the tallest's. A step's second line
+ *  (its sentence) shows only when it fits whole on one line. */
 export function flowCards(nodes: PNode[], notes: Map<string, string>, step: Font, word: Font, measure: Measure): void {
   const longestWord = Math.max(0, ...nodes.flatMap((n) => n.name.split(/\s+/).map((w) => measure(w, step))));
-  let limit = Math.min(CARD.maxText, Math.max(CARD.minText, Math.ceil(longestWord)));
+  const widest = Math.max(0, ...nodes.map((n) => measure(n.name, step)));
+  let limit = Math.min(CARD.maxText, Math.max(CARD.minText, Math.ceil(longestWord), Math.ceil(widest)));
   while (limit < CARD.maxText && nodes.some((n) => wrap(n.name, step, limit, measure).lines.length > 2)) limit += 12;
   limit = Math.min(limit, CARD.maxText);
   // Steps of a flow that wraps into rows stand in columns: their names are cut at the letter.
@@ -72,9 +76,14 @@ export function flowCards(nodes: PNode[], notes: Map<string, string>, step: Font
   });
   const most = Math.max(1, ...lines.map((l) => l.length));
   const h = 2 * CARD.padY + most * step.lh + (shown.some(Boolean) ? word.lh + 2 : 0);
+  // A flow is a process with a beginning and an end: each step carries its number in the flow's order, in the step's
+  // own face, every number given the room of the widest so that the names start in one column.
+  const lead = Math.ceil(Math.max(...nodes.map((_, i) => measure(String(i + 1), step)))) + NUM_GAP;
   nodes.forEach((n, i) => {
     n.lines = lines[i]!;
-    n.w = CARD.padX + text + CARD.tick;
+    n.num = i + 1;
+    n.lead = lead;
+    n.w = CARD.padX + lead + text + CARD.tick;
     n.h = Math.max(40, h);
     n.rx = CARD.radius;
     n.start = true;

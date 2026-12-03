@@ -73,6 +73,9 @@ export type PNode = {
   start?: boolean;
   /** The card's second line. */
   note?: string;
+  /** “States against a flow”: a flow step's number in its order, and the room its number takes before the name. */
+  num?: number;
+  lead?: number;
 };
 export type PEdge = { id: string; idx: number; from: string; to: string; label: Words | null; dashed: boolean };
 export type PGroup = { id: string; name: string; band: number; labelW: number };
@@ -145,6 +148,9 @@ export type LaidNode = {
   /** A flow step's card (flow.ts): words from the left inset, the name in the step role, a second line. */
   start?: boolean;
   note?: string;
+  /** “States against a flow”: a flow step's number in its order, and the room the number takes before the name. */
+  num?: number;
+  lead?: number;
   /** “Two drawings”: a step's lane and column; an option's words and ground under it, left-aligned; the option taken
    *  and what it became; the question of a choice. */
   lane?: number;

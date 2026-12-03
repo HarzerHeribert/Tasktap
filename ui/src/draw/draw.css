@@ -26,21 +26,34 @@
      drawing itself, a count ticking, an entry leaving, the still emphasis under reduced motion, the comet, the sweep
      through a step and the one band across a card or a place going live. */
   --draw-settle: 320ms; --draw-appear: 260ms; --draw-stroke-in: 380ms; --draw-tick: 300ms; --draw-leave: 300ms;
-  --draw-still: 700ms; --draw-comet: 260ms; --draw-sweep: 820ms; --draw-sweep-once: 900ms;
+  --draw-still: 700ms; --draw-comet: 360ms; --draw-sweep: 1150ms; --draw-sweep-once: 900ms;
   --draw-word-in: 220ms;
   --draw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --draw-port: 6.5px;               /* a ring port's width: radius 3.25 */
   --draw-lane: rgb(255 255 255/.085); /* “Two drawings”: the hairline between two lanes of who does what */
   --draw-lane-gap: 7px;             /* from a lane's mark to its name (lanes.ts MARK_GAP) */
-  --draw-pad: 10px;                 /* with the drawing's own 6 px margin, 16 px from the surface's edge to a node */
+  --draw-pad: 14px;                 /* with the drawing's own 6 px margin, 20 px from the surface's edge to a node */
+  /* “Craft”: a drawing's things are wells on its one surface: a quiet fill a step above the surface, a hairline ring. */
+  --draw-ring-well: 0 0 0 .75px rgb(255 255 255/.09);
+  --draw-self-fill: color-mix(in oklch, var(--lit-ice) 9%, var(--draw-node));
+  --draw-subject-gap: 10px;         /* from a states drawing's subject line to its states */
+  --draw-num-gap: 7px;              /* from a flow step's number to its name (flow.ts NUM_GAP) */
+  --draw-radius-state: 999px;       /* a state's ends: half its height, whatever its height */
 }
 
-/* The board's own surface. */
+/* The board's own surface: the one surface of “Craft” (craft.css .craft-surface), the drawing on it directly. */
 .canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture], [data-kind=lanes], [data-kind=choice]) {
-  box-sizing: border-box; width: max-content; padding: var(--draw-pad); background: var(--draw-board);
-  border-radius: var(--draw-radius-board); box-shadow: 0 0 0 1px var(--draw-ring), var(--draw-shadow);
+  box-sizing: border-box; width: max-content; padding: var(--draw-pad);
+}
+/* A drawing elsewhere (the Document) keeps its own surface. */
+.canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture], [data-kind=lanes], [data-kind=choice]):not(.craft-surface) {
+  background: var(--draw-board); border-radius: var(--draw-radius-board); box-shadow: 0 0 0 1px var(--draw-ring), var(--draw-shadow);
 }
 .part-group-thumb-face > .canvas-board-frame:is([data-kind=flow], [data-kind=states], [data-kind=architecture], [data-kind=lanes], [data-kind=choice]) { box-shadow: 0 0 0 1px var(--draw-ring); }
+/* “States against a flow”: states belong to one thing. Their surface begins with that thing in quiet words (“The Core
+   is”), and each state is a round form: a condition, not a step. */
+.diagram-subject { margin: 0 0 var(--draw-subject-gap); font: var(--f-small); color: var(--fg3); white-space: nowrap; }
+.canvas-diagram[data-kind=states] .diagram-node { border-radius: var(--draw-radius-state); }
 
 .canvas-diagram { position: relative; display: block; margin: 0; }
 .canvas-diagram > svg, .diagram-fit > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -56,7 +69,7 @@
 
 .diagram-node {
   position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center;
-  border: 0; border-radius: var(--draw-radius-node); background: var(--draw-node); box-shadow: 0 0 0 1px var(--draw-ring-node);
+  border: 0; border-radius: var(--draw-radius-node); background: var(--draw-node); box-shadow: var(--draw-ring-well);
   overflow: hidden; color: var(--fg); text-align: center; white-space: nowrap;
 }
 .diagram-node[data-start] { align-items: flex-start; padding-left: var(--sp3); text-align: start; }
@@ -64,28 +77,35 @@
 .diagram-node[data-start] .diagram-text { font: var(--f-label); }
 .diagram-node[data-role=subject] .diagram-text { font: var(--f-title); }
 .diagram-note { display: block; margin-top: var(--optical-inset); font: var(--f-small); color: var(--fg2); }
-.diagram-node[data-role=subject] { background: var(--draw-subject-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--lit-steel) 70%, transparent); }
-.diagram-node[data-role=neighbour] { box-shadow: 0 0 0 1px var(--draw-ring); color: var(--fg2); }
+.diagram-node[data-role=subject] { background: var(--draw-self-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--lit-ice) 50%, transparent); }
+.diagram-node[data-role=neighbour] { color: var(--fg2); }
+/* A flow is a process: each step its number in the flow's order, quiet, before its name. */
+.diagram-node[data-num] { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; }
+.diagram-num { flex: none; box-sizing: content-box; padding-right: var(--draw-num-gap); font: var(--f-label); color: var(--fg2); font-variant-numeric: tabular-nums; }
+.diagram-lines { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .diagram-node.movable { cursor: grab; }
 .canvas-diagram[data-chosen] .diagram-node:not([data-state=chosen]) { color: var(--fg2); }
 .diagram-node[data-state=chosen] { background: var(--draw-active-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--draw-active) 70%, transparent); }
-/* A played flow: the step in play wears the accent and the sweep, a done step its tick. */
-.diagram-node[data-state=current] { background: var(--draw-active-fill); box-shadow: 0 0 0 1px color-mix(in oklch, var(--draw-active) 70%, transparent); }
-.diagram-tick { position: absolute; right: 7px; top: 7px; width: 10px; height: 10px; fill: none; stroke: var(--draw-active); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.diagram-sweep { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+/* A played flow: a light passes the step in play (after the comet has carried it along the arrow from the step
+   before), and a step played keeps its tick. Still, the step in play is lit at once. */
+.diagram-tick { position: absolute; right: 7px; top: 7px; width: 10px; height: 10px; fill: none; stroke: var(--craft-passed); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.diagram-sweep { position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
   background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--draw-active) 16%, transparent) 50%, transparent); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { animation: diagram-sweep var(--draw-sweep) var(--ease-glide) both; }
+  :root:not([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { animation: diagram-sweep var(--draw-sweep) var(--draw-ease) both; }
+  :root:not([data-effects=still], [data-effects=off]) .diagram-node[data-state=current][data-follows] .diagram-sweep { animation-delay: var(--draw-comet); }
 }
-@media (prefers-reduced-motion: reduce) { .diagram-node[data-state=current] .diagram-sweep { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); } }
-:root:is([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { opacity: 1; transform: none; background: color-mix(in oklch, var(--draw-active) 8%, transparent); }
+@media (prefers-reduced-motion: reduce) { .diagram-node[data-state=current] { background: var(--draw-active-fill); } .diagram-node[data-state=current] .diagram-sweep { display: none; } }
+:root:is([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] { background: var(--draw-active-fill); }
+:root:is([data-effects=still], [data-effects=off]) .diagram-node[data-state=current] .diagram-sweep { display: none; }
 @keyframes diagram-sweep {
-  0% { opacity: 0; transform: translateX(-70%); }
-  25% { opacity: 1; }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(70%); }
+  0% { transform: translateX(-110%); }
+  35%, 60% { transform: translateX(0); }
+  100% { transform: translateX(110%); }
 }
-.diagram-comet { fill: var(--draw-active); stroke: none; opacity: 0; }
+.diagram-comet { stroke: none; opacity: 0; }
+/* The comet's light: clear at its tail, the accent at its head. */
+.diagram-comet-light { color: var(--draw-active); }
 
 .diagram-word { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; color: var(--draw-word); white-space: nowrap; pointer-events: none; }
 .diagram-word > span { display: block; font: var(--f-small); }
@@ -114,4 +134,5 @@
 .diagram-ground { color: var(--draw-active); }
 /* In the middle a drawing is its silhouette: lanes keep their hairlines, steps and options their shapes; words and marks
    step back, as the other drawings' do (board.css). */
-.project-board[data-detail=middle] .canvas-board .canvas-diagram :is(.diagram-lane, .diagram-caption, .diagram-ground, .diagram-taken-glyph) { visibility: hidden; opacity: 0; }
+.project-board[data-detail=middle] .canvas-board .canvas-diagram :is(.diagram-lane, .diagram-caption, .diagram-ground, .diagram-taken-glyph, .diagram-num),
+.project-board[data-detail=middle] .canvas-board .diagram-subject { visibility: hidden; opacity: 0; }

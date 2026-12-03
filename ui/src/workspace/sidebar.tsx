@@ -8,10 +8,13 @@ import * as L from './layout.ts';
 import { command } from './main.tsx';
 import { type Item, popup } from './menu.ts';
 import {
-  LOOSE, closeTerminal, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, popOut, questionOf,
+  LOOSE, closeTerminal, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, partOf, popOut, questionOf,
   records, redraw, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
 } from './model.ts';
-import { I, Seat, elapsed, madeAt, when } from '../ui.tsx';
+import { I, Seat, madeAt, when } from '../ui.tsx';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Clock, Shimmer, fontOf, roomBeside, wholeWords } from '../craft/index.tsx';
+import { planFor } from './plan-reader.ts';
 import { tip } from '../keys.ts';
 import { mac } from '../system.ts';
 import { MenuButton } from './chrome.tsx';
@@ -19,6 +22,61 @@ import { serves } from '../page.ts';
 import { StatisticsIcon } from './statistics.tsx';
 
 const ORDER = { asks: 0, working: 1, ready: 2, failed: 3, ended: 4, shell: 5 } as Record<string, number>;
+
+/** “Craft”: an agent's task in at most two lines of its row, broken between words; longer, its second line ends after
+ *  its last whole word that fits, and the whole task shows in its column while the pointer or the keyboard is on the
+ *  row (craft/cut.ts). Measured on the next frame after the row's width changes. */
+function Task({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, show] = useState(text);
+  useLayoutEffect(() => {
+    const el = ref.current, row = el?.parentElement;
+    if (!el || !row) return;
+    let frame = 0;
+    const fit = () => show(wholeWords(text, el.clientWidth, fontOf(getComputedStyle(el)), 2));
+    fit();
+    const room = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
+    room.observe(row);
+    return () => { room.disconnect(); cancelAnimationFrame(frame); };
+  }, [text]);
+  return <span ref={ref} class="task" data-name data-full={text} aria-label={shown === text ? undefined : text}>{shown}</span>;
+}
+
+/** The words of a row's facts line, on that one line before its time: whole, or cut after their last whole word that
+ *  fits, then “…”, and shown whole while the pointer or the keyboard is on them (craft/cut.ts). Measured again on the
+ *  next frame when the line or the time beside the words changes its width. */
+function FactWords({ words, kind }: { words: string; kind?: 'waits' | 'work' }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, show] = useState(words);
+  useLayoutEffect(() => {
+    const el = ref.current, line = el?.parentElement;
+    if (!el || !line) return;
+    let frame = 0;
+    const fit = () => show(wholeWords(words, roomBeside(el, line, line.clientWidth), fontOf(getComputedStyle(el)), 1));
+    fit();
+    const room = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
+    room.observe(line);
+    for (const c of line.children) if (c !== el) room.observe(c);
+    return () => { room.disconnect(); cancelAnimationFrame(frame); };
+  }, [words]);
+  return <span ref={ref} class="told-words" data-tint={kind === 'waits' ? 'waits' : undefined} data-reveal data-name data-full={words}
+    aria-label={shown === words ? undefined : words}>{kind === 'work' ? <Shimmer>{shown}</Shimmer> : shown}</span>;
+}
+
+/** What a session's row says under its task, on one line: while it works, where it writes (“Writes in Rehearsal timer”)
+ *  shimmering and the clock since its turn began; while it waits on the person, that, in amber and still, and since
+ *  when; otherwise its state in words and when it last changed. The time stands whole at the line's end, where the
+ *  row's cross stands under the pointer. */
+function Told({ project, id }: { project: string; id: string }) {
+  const c = cue(id), s = sessionOf(id), t = thoughtOf(s), q = questionOf(s);
+  if (c.s === 'asks') return <p class="craft-facts told-facts"><FactWords kind="waits" words="Waits on you" />{q && <span class="told-time">{when(madeAt(q.id))}</span>}</p>;
+  if (c.s === 'working') {
+    const where = partOf(project, id);
+    const part = where?.now ? planFor(project).page?.items.find((i) => i.element.key === where.part)?.element.name : undefined;
+    return <p class="craft-facts told-facts"><FactWords kind="work" words={part ? 'Writes in ' + part : c.words} />{t && <span class="told-time"><Clock since={t.created} /></span>}</p>;
+  }
+  return <p class="craft-facts told-facts"><FactWords words={c.words} />{t && <span class="told-time">{when(t.updated)}</span>}</p>;
+}
 
 function Session({ project, id, bg }: { project: string; id: string; bg: boolean }) {
   const c = cue(id);
@@ -28,8 +86,9 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   const shell = c.s === 'shell';
   const name = label(id);
   const selected = ui.view === project && L.selectedPane(layout(project))?.active === id;
-  const q = questionOf(s);
-  const time = shell ? '' : q ? elapsed(madeAt(q.id)) : c.s === 'working' ? elapsed(t?.created ?? Date.now()) : when(t?.updated ?? Date.now());
+  // An agent's row says its task whole, in two lines at most, and what it does under it (“Craft”); a shell is one line.
+  const told = !shell && !!s && !s.local_server;
+  const time = shell || told ? '' : when(t?.updated ?? Date.now());
   // ⌘W closes the terminal in front, which is this row's when it is selected.
   const shut = selected ? tip('Close tab', '⌘W') : 'Close tab';
   const menu: Item[] = [
@@ -43,12 +102,14 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
   // so neither holds the other, and the row's words and mark stay where they are.
   return (
     <><div class="srow" data-id={id}>
-      <button type="button" class={`row s${selected ? ' sel' : ''}${bg ? ' bg' : ''}${shell ? ' shl' : ''}`} data-s={c.s} data-local={s?.local_server ? true : undefined} data-id={id} onClick={() => focusSession(id)}
+      <button type="button" class={`row s${selected ? ' sel' : ''}${bg ? ' bg' : ''}${shell ? ' shl' : ''}${told ? ' told' : ''}`} data-s={c.s} data-local={s?.local_server ? true : undefined} data-id={id} onClick={() => focusSession(id)}
+        data-reveal={told ? 'down' : undefined}
         onContextMenu={(e) => popup(e, menu)} onKeyDown={(e) => e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && details(id) && e.preventDefault()}>
         <Seat agent={s?.agent} s={c.s} bg={bg} label={`${c.words}${bg ? ', in background' : ''}`} />
-        <span class="lbl" title={s?.local_server ? name + (s.model ? `, ${s.model}` : '') : name}>{s?.local_server
+        {told ? <span class="lbl"><Task text={name} /><Told project={project} id={id} /></span>
+          : <span class="lbl" title={s?.local_server ? name + (s.model ? `, ${s.model}` : '') : name}>{s?.local_server
           ? <><span class="session-name">{name}</span><span class="model-name" title={s.model ?? undefined}>{s.model}</span></>
-          : name}</span>
+          : name}</span>}
         {bg && <span class="bgi" title="Running in background"><I n="bg" /></span>}
         {time && <span class="meta">{time}</span>}
       </button>

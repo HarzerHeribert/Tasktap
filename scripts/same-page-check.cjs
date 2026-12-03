@@ -312,8 +312,8 @@ async function main() {
     let browser;
     try {
       browser = await engine.launch();
-      const tiles = await terminalAndBeside(browser, server.url, ctx);
-      await planAlone(browser, server.url, ctx, tiles);
+      await terminalAndBeside(browser, server.url, ctx);
+      await planAlone(browser, server.url, ctx);
     } finally {
       await browser?.close();
       await server.close();
@@ -351,22 +351,32 @@ async function terminalAndBeside(browser, url, ctx) {
     const strip = page.locator(`[data-puts="${A_t}"]`);
     await strip.waitFor();
     await settle(page);
-    assert.equal(await text(strip.locator('p.put-words')), ctx.words.A, 'the strip says what the page says Claude Code put there');
+    // The strip's written form: shown once the turn ends, held in its place (\`data-sizer\`) while the agent still writes,
+    // when the strip says where it writes instead.
+    const said = (t) => page.locator(`[data-puts="${t}"]`).evaluate((el) => {
+      const written = el.querySelector('.put-form[data-sizer]') ?? el.querySelector('.put-form');
+      return { state: el.dataset.state, shown: el.querySelector('.put-form:not([data-sizer]) .put-words').textContent.replace(/\s+/g, ' ').trim(),
+        written: written.querySelector('.put-words').textContent.replace(/\s+/g, ' ').trim(), facts: [...written.querySelectorAll('.craft-facts > span')].map((s) => s.textContent) };
+    });
+    const sa = await said(A_t);
+    assert.equal(sa.written, ctx.words.A, 'the strip says what the page says Claude Code put there');
+    if (sa.state === 'writing') assert.match(sa.shown, /^Claude Code writes in \S/, 'while Claude Code still writes, the strip says where');
     // Four pictures shown in groups, four steps and the tie between two pictures: nine things, each counted once. The
     // part the pictures were shown on is written by each of those writes too, and is not a tenth (core/src/plan/record.rs).
     assert.match(ctx.words.A, /^Claude Code put 9 things, set 1 rule and made 1 assumption in Menu bar icon$/);
-    assert.equal(await text(page.locator(`[data-puts="${B_t}"] p.put-words`)), ctx.words.B);
+    const sb = await said(B_t);
+    assert.equal(sb.written, ctx.words.B);
     assert.match(ctx.words.B, /^Codex put 3 things in Workspace window$/);
-    // Small pictures of the newest entries: the newest step its flow, then the two pictures shown before it in a group,
-    // each its mock; the part those pictures were shown on is no entry of its own (it is counted once, as its pictures).
-    const tiles = await strip.locator(':scope > .put-thumbs .put-thumb').evaluateAll((els) => els.map((e) => ({
-      kind: e.dataset.kind, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height,
-      svg: e.querySelector(':scope > svg')?.outerHTML ?? null, img: !!e.querySelector('img') })));
-    assert.deepEqual(tiles.map((t) => [t.kind, t.img]), [['flow', false], ['mock', true], ['mock', true]], 'the strip\'s pictures ' + JSON.stringify(tiles));
-    // Codex's two steps of one flow are that flow once; the part its picture was shown on, that picture.
-    assert.deepEqual(await page.locator(`[data-puts="${B_t}"] > .put-thumbs .put-thumb`).evaluateAll((els) => els.map((e) => [e.dataset.kind, !!e.querySelector('img')])),
-      [['flow', false], ['mock', true]], 'Codex\'s strip shows its flow and its mock once each');
-    step('the strip under Claude Code\'s terminal says "' + ctx.words.A + '" with the pictures of a flow and two mocks; Codex\'s says "' + ctx.words.B + '"');
+    // “Craft”: the agent's own mark in the tile instead of the kinds' pictures, and under the statement when it wrote and
+    // its things by kind, the part they were put in not one of them; their counts add up to the statement's.
+    const marks = (t) => page.locator(`[data-puts="${t}"] .craft-tile svg.amark`).count();
+    const [fa, fb] = [sa.facts, sb.facts];
+    const sum = (f) => f.slice(1).reduce((n, k) => n + Number(k.split(' ')[0]), 0);
+    assert.match(fa[0], /^\d{1,2}:\d\d\s?[AP]M$/, 'when it wrote: ' + JSON.stringify(fa));
+    assert.ok(fa.includes('4 steps') && fa.includes('4 pictures') && sum(fa) === 9, 'Claude Code\'s things by kind: ' + JSON.stringify(fa));
+    assert.ok(sum(fb) === 3 && fb.includes('2 steps'), 'Codex\'s things by kind: ' + JSON.stringify(fb));
+    assert.deepEqual([await marks(A_t), await marks(B_t), await strip.locator('.put-thumb, .kind-thumb').count()], [1, 1, 0], 'the agent\'s mark in the tile, no pictures of kinds');
+    step('the strip under Claude Code\'s terminal says "' + ctx.words.A + '" with ' + fa.join(', ') + '; Codex\'s says "' + ctx.words.B + '" with ' + fb.join(', '));
     await photograph(page, 'target-1');
 
     // Open beside: Project at the terminal's right, paired; the part opens as its canvas, drawn from the service's
@@ -393,7 +403,7 @@ async function terminalAndBeside(browser, url, ctx) {
     assert.ok(Math.abs(z - 1) < 1e-3 || (z < 1 && (framed.w / z > port.w - 32 || framed.h / z > port.h - 32)), 'the newest entry is framed at reading size, not fitted to everything: ' + z);
     for (const kind of ['mock', 'flow']) assert.ok(await pane.locator(`.canvas-board-frame[data-kind=${kind}]`).count() > 0, 'a ' + kind + ' board shows');
     assert.ok(await pane.locator('.canvas-board-frame[data-kind=mock] img').count() >= 4, 'the mocks show their pictures');
-    assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .diagram-node`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
+    assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .diagram-node .diagram-lines`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
       ['Agent asks', 'Mark turns amber', 'Menu names it', 'Terminal opens'], 'the flow shows its steps in order');
     step('Open beside pairs Project with the terminal and opens Menu bar icon as a canvas of the service\'s ' + canvas.boards.length + ' boards in ' + canvas.groups.join(', ') + ', at ' + z.toFixed(2) + ' on the newest entry; the keyboard stays in the terminal');
 
@@ -403,7 +413,8 @@ async function terminalAndBeside(browser, url, ctx) {
     await field.locator('form[data-beside]').waitFor();
     const chips = () => field.locator('.about-chip .about-name').allTextContents();
     assert.equal(await field.locator('.cap-agent .nm').textContent(), 'Claude Code');
-    assert.equal(await field.locator('.cap-agent .tt').textContent(), 'Waiting state of the menu bar icon');
+    assert.equal(await field.locator('.cap-agent .tt').count(), 0, 'the agent\'s name stands alone, the task in its title');
+    assert.match(await field.locator('.cap-agent').getAttribute('title'), / in Waiting state of the menu bar icon$/);
     assert.deepEqual(await chips(), ['Terminal opens'], 'the selected entry is the chip');
     await page.evaluate((p) => __ws.selectBoard(p, []), project);
     await page.waitForFunction(() => [...document.querySelectorAll('.project-composer .about-chip .about-name')].map((e) => e.textContent).join() === 'Menu bar icon');
@@ -412,7 +423,7 @@ async function terminalAndBeside(browser, url, ctx) {
     await page.evaluate(([p, k]) => __ws.selectBoard(p, [k]), [project, ctx.waits]);
     await page.waitForFunction(() => [...document.querySelectorAll('.project-composer .about-chip .about-name')].map((e) => e.textContent).join() === 'A terminal waits');
     await input.fill('show the level and keep the amber point beside it');
-    assert.equal(await field.locator('button[type=submit] .capture-action').textContent(), 'Send to terminal');
+    assert.equal(await field.locator('button[type=submit] .capture-action').textContent(), 'Send to its terminal');
     await photograph(page, 'target-2');
     // Add to my message from a badge puts its entry in the field. The whole canvas comes into view first (F).
     await pane.locator('.project-board').focus();
@@ -446,7 +457,6 @@ async function terminalAndBeside(browser, url, ctx) {
       'the session receives the person\'s words and one reference line');
     step('a follow-up about the selected board reaches Claude Code\'s session as the person\'s words and one reference line');
     assert.deepEqual(page.errors, []);
-    return tiles;
   } finally {
     await page.context().close();
   }
@@ -454,7 +464,7 @@ async function terminalAndBeside(browser, url, ctx) {
 
 /** 3.3 to 3.5 in the plan's own window: each board kind and the badges on the backend part, the Rules view with each
  *  ground and its proof that travels to its board, the cards' facts and their small pictures, and no stage word. */
-async function planAlone(browser, url, ctx, tiles) {
+async function planAlone(browser, url, ctx) {
   const { project } = ctx;
   const page = await windowPage(browser, url, ctx, '?project=' + project + '&tab=project');
   const card = (key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
@@ -462,31 +472,34 @@ async function planAlone(browser, url, ctx, tiles) {
     await page.locator('.project-board').waitFor();
     await card('part/core').waitFor();
     await settle(page);
-    // 3.5: the cards show facts, a part nobody drew for is its name, the arrows between parts stay.
+    // 3.5, in the manner of “Craft”: each card is a head with the writer's mark, the name and the facts in words (what is
+    // new first, then who works there, then the counts; a proof without a picture counted beside the pictures), the
+    // part's sentence whole, and the pictures in a well; a part nobody drew for is its name and sentence; the arrows stay.
     const facts = {
-      'part/core': ['Core', '2 diagrams, 1 proof, 2 rules, 1 open point', ''],
-      'part/menu-bar-icon': ['Menu bar icon', '4 mockups, 1 flow, 1 rule', 'Claude Code is working here'],
-      'part/workspace-window': ['Workspace window', '1 mockup, 1 flow', 'Codex is working here 3 new'],
-      'part/project-surface': ['Project surface', '3 mockups, 1 flow', ''],
+      'part/core': ['Core', '2 diagrams 2 rules 1 open point', '+ 1 proof'],
+      'part/menu-bar-icon': ['Menu bar icon', 'Claude Code is working here 4 mockups 1 flow 1 rule', ''],
+      'part/workspace-window': ['Workspace window', '3 new Codex is working here 1 mockup 1 flow', ''],
+      'part/project-surface': ['Project surface', '3 mockups 1 flow', ''],
       'part/speech': ['Speech', '1 flow', ''],
     };
-    for (const [key, [title, counts, live]] of Object.entries(facts)) {
+    for (const [key, [title, counts, more]] of Object.entries(facts)) {
       assert.equal(await text(card(key).locator('.glance-name')), title);
-      assert.equal(await text(card(key).locator('.glance-words')), counts, title + ' counts');
-      assert.equal(await card(key).locator('.glance-live').count() ? await text(card(key).locator('.glance-live')) : '', live, title + ' live line');
+      assert.equal(await text(card(key).locator('.craft-facts > .glance-rest')), counts, title + ' facts');
+      assert.equal(await card(key).locator('.glance-more').count() ? await text(card(key).locator('.glance-more')) : '', more, title + ': what has no picture');
+      assert.equal(await card(key).locator('.craft-tile .writer-mark').count(), 1, title + ': the writer\'s mark');
+      const says = await card(key).locator('.glance-says').evaluate((e) => ({ text: e.textContent, whole: e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1 }));
+      assert.ok(says.text.length > 10 && says.whole, title + ': the part\'s sentence stands whole: ' + says.text);
     }
-    assert.equal(await card('part/record').locator('.glance[data-bare]').count(), 1, 'a part nobody drew for is its name');
+    assert.equal(await card('part/record').locator('.glance[data-bare]').count(), 1, 'a part nobody drew for is its name and its sentence');
     assert.ok(await page.locator('.board-plane [data-edge]').count() >= 5, 'the arrows between parts stay');
-    // The strip and the cards draw one small picture per kind, the same size, the same drawing.
+    // The cards draw a small picture per kind, each on its own tile in the well, in the proportion of the study's sketch
+    // (the strip under a terminal shows its agent's mark instead, “Craft”).
     const thumbs = await page.locator('.part-card .glance-thumb').evaluateAll((els) => els.map((e) => ({
-      kind: e.dataset.kind, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, svg: e.querySelector(':scope > svg')?.outerHTML ?? null, img: !!e.querySelector('img') })));
-    for (const t of tiles) {
-      const same = thumbs.find((c) => c.kind === t.kind);
-      assert.ok(same, 'a card shows a ' + t.kind);
-      assert.deepEqual([t.w, t.h, t.svg, t.img], [same.w, same.h, same.svg, same.img], 'the strip and the card draw a ' + t.kind + ' alike');
-    }
+      kind: e.dataset.kind, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, well: !!e.closest('.craft-well') })));
+    for (const kind of ['flow', 'mock']) assert.ok(thumbs.some((t) => t.kind === kind), 'a card shows a ' + kind + ': ' + JSON.stringify(thumbs));
+    for (const t of thumbs) assert.ok(t.well && Math.abs(t.w / t.h - 50 / 31) < 0.05, 'a card\'s ' + t.kind + ' stands on its tile in the well');
     await noStages(page, 'the project board');
-    step('the cards show counts by kind, the agent working there and what is new; the strip and the cards draw the same pictures per kind');
+    step('the cards show the writer\'s mark, what is new, the agent working there and the counts in words, the sentence whole and their small pictures in a well');
     await photograph(page, 'target-5');
 
     // 3.3 on the backend part: the architecture with the part as its subject, the lifetime's states with their
@@ -503,7 +516,7 @@ async function planAlone(browser, url, ctx, tiles) {
     // The drawing is one picture named after its board.
     assert.equal(await board('architecture/core').locator('figure.canvas-diagram').evaluate((f) => document.getElementById(f.getAttribute('aria-labelledby'))?.textContent), 'Architecture');
     assert.equal(await board(ctx.proof).locator('code').textContent(), 'cargo test reconnect');
-    assert.equal(await board(ctx.proof).locator('.canvas-key', { hasText: 'Run in a terminal' }).count(), 1);
+    assert.equal(await board(ctx.proof).locator('.craft-key', { hasText: 'Run in a terminal' }).count(), 1);
     assert.equal(await page.locator('[data-dock-key="' + ctx.protocol + '"]').count(), 1, 'the protocol docks under the architecture');
     const badge = (key, kind) => board(key).locator('.canvas-badge[data-kind=' + kind + ']');
     assert.equal(await text(badge('states/core', 'assumption')), '1');
@@ -511,7 +524,7 @@ async function planAlone(browser, url, ctx, tiles) {
     // A neighbouring part the architecture draws keeps its own entries, and its changes, on its own canvas.
     assert.equal(await board('architecture/core').locator('.canvas-badge').count(), 0, 'Menu bar icon\'s rule and assumption count on Core\'s architecture');
     assert.equal(await board('architecture/core').locator('.canvas-new').count(), 0, 'Codex\'s change to Workspace window makes Core\'s architecture new');
-    assert.equal(await text(page.locator('.canvas-caption .canvas-badge[data-kind=decision]')), '3', 'the part\'s rules count on its caption, the one without a ground too');
+    assert.equal(await text(page.locator('.canvas-caption .canvas-badge[data-kind=decision] .canvas-badge-count')), '3', 'the part\'s rules count on its caption, the one without a ground too');
     await noStages(page, 'the part\'s canvas');
     // Without a terminal beside it, the task field's chip on a canvas is the part while nothing is selected there and
     // the selected board otherwise.
@@ -535,15 +548,18 @@ async function planAlone(browser, url, ctx, tiles) {
     const view = page.getByRole('region', { name: 'Rules', exact: true });
     await view.waitFor();
     const row = (key) => view.locator('.rule-row[data-key="' + key + '"]');
-    assert.deepEqual(await texts(view.locator('.rule-group > header')), ['Whole project 4', 'Core 2', 'Menu bar icon 1', 'No ground 1']);
-    assert.equal(await text(row('decided/plans-belong-to-the-project').locator('.rule-ground')), 'You');
+    // “Craft”: one surface per part; a rule without a ground stands last on its part's surface and says so.
+    assert.deepEqual(await texts(view.locator('.rule-group > header')), ['Whole project 4', 'Core 3', 'Menu bar icon 1']);
+    assert.equal(await text(row('decided/plans-belong-to-the-project').locator('.rule-ground .ground-who')), 'Your rule');
     assert.equal(await text(row(ctx.canvasRule).locator('.ground-who')), 'You said');
     assert.ok((await text(row(ctx.canvasRule).locator('.rule-quote'))).includes('Canvas or project tracker is never meant to replace working and chatting in the terminal.'),
       'the person\'s original typed words stand as the ground');
-    assert.equal(await text(row(ctx.onLine).locator('.rule-ground')), 'Proven src/agents/copilot.rs:183');
+    assert.equal(await text(row(ctx.onLine).locator('.rule-ground')).then((t) => t.replace(/ new$/, '')), 'Proven src/agents/copilot.rs:183');
     assert.equal(await text(row(ctx.onProof).locator('.ground-who')), 'Proven');
     assert.equal(await row(ctx.onProof).locator('.ground-link').count(), 1, 'a proof is a link to its board');
     assert.equal(await text(view.locator('[data-ground=none] .rule-select')), 'Cursor is supported from reading its code, not from a run.');
+    assert.equal(await text(view.locator('[data-ground=none] .rule-ground .ground-who')), 'No ground');
+    assert.equal(await view.locator('[data-ground=none]').evaluate((r) => !r.nextElementSibling && r.closest('.rule-group').getAttribute('aria-label')), 'Core', 'A rule without a ground does not stand last on its part');
     await noStages(page, 'the Rules view');
     await photograph(page, 'target-4');
     await row(ctx.onLine).locator('.rule-select').click();

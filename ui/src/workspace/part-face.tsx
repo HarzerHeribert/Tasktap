@@ -1,17 +1,12 @@
-import type { ComponentChildren } from 'preact';
 import { Difference } from './delivery.tsx';
 import { LiveMarks } from './live-work.tsx';
 import type { DrawingView, PlanElement, PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
-import { agentName } from '../page.ts';
-import { Glyph } from '../ui.tsx';
 import { cap } from '../capture.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { openPad } from './model.ts';
 import { FacePicture } from './picture.tsx';
-import { KindThumb } from './kind-thumb.tsx';
 import { scratchPicture } from './picture-data.ts';
-import { countWords, glanceOf, workingWords, onPart, parentOf } from './part-glance.ts';
-import './part-glance.css';
+import { onPart, parentOf } from './part-glance.ts';
 
 export { onPart, parentOf };
 
@@ -58,28 +53,4 @@ export function PartFace({ part, page }: { part: PlanElement; page: PlanPage }) 
       <div class="face-caption"><span>{picture.sentence}</span><Difference page={page} file={picture.file}/></div>
     </div>
   )}</div>;
-}
-
-/** A part's card on the top-level board: its name and the facts that are true without anyone setting them. A part
- *  nobody has drawn for is only its name, drawn quieter. */
-export function PartGlance({ page, part, open = 0, children }: { page: PlanPage; part: PlanElement; open?: number; children?: ComponentChildren }) {
-  const g = glanceOf(page, part.key);
-  const names = g.working.map(agentName);
-  const bare = !g.counts.length && !g.working.length && !g.fresh && !open;
-  return <div class="glance" data-bare={bare || undefined}>
-    <span class="glance-room" aria-hidden="true">{part.name}</span>
-    <strong class="glance-name">{part.name}</strong>
-    {g.thumbs.length > 0 && <div class="glance-thumbs">{g.thumbs.map(t => <KindThumb key={t.key} class="glance-thumb" page={page} thumb={t}/>)}</div>}
-    {(g.counts.length > 0 || open > 0) && <div class="glance-counts">
-      <span class="glance-words">{countWords(open > 0 ? [...g.counts, { fact: 'point', n: open }] : g.counts)}</span>
-    </div>}
-    {(g.working.length > 0 || g.fresh > 0) && <div class="glance-live">
-      {g.working.length > 0 && <span class="glance-working">
-        <span class="glance-marks">{g.working.slice(0, 2).map(a => <Glyph key={a} agent={a} size={14}/>)}</span>
-        <span>{workingWords(names)}</span>
-      </span>}
-      {g.fresh > 0 && <span class="glance-new" title={g.fresh + (g.fresh === 1 ? ' entry' : ' entries') + ' you have not seen'}>{g.fresh} new</span>}
-    </div>}
-    {children}
-  </div>;
 }

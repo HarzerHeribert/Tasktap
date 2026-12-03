@@ -1,10 +1,15 @@
-// “Proofs”: a proof runs as its own process and its outcome is known, against a real service. A Tasktap service runs
-// on a throwaway data folder with a plan whose Core holds two proofs an outside agent wrote; the built window shows the
-// Core's canvas. Writing the proofs ran nothing. While the pointer is on a proof's key, the exact command it runs is
-// marked; the press asks the service to run it, the board turns live and says “Running since …”, and the outcome
-// arrives in the same row as a still word with its time (“Passed 14:02”, “Failed, exit 1, 14:02”). Every frame from the
-// press to the rest is measured: no board of the canvas changes its size or its place, and the fact's row keeps its
-// height. The Record shows each run as a line with its outcome that opens to its facts.
+// “Proofs”, in the approved manner (“Craft”, docs/build/craft-foundation.md): a proof runs as its own process and its
+// outcome is known, against a real service. A Tasktap service runs on a throwaway data folder with a plan whose Core
+// holds three proofs an outside agent wrote; the built window shows the Core's canvas. Writing the proofs ran nothing.
+// A proof's board is one surface: the tile with its verdict, the claim, the facts of its last run and the one key, and
+// the command in the well with the mark of the agent that wrote it, cut at the letter and whole under the pointer.
+// Before any run it says “Not run yet”. While the pointer is on the key, the exact command it runs is marked; the press
+// asks the service to run it, the board turns live (its light crosses it, nine dots in its tile) and says “Running
+// since 4:13 PM 0:00” with its clock, the key now shows its terminal; the outcome arrives with one crossing of the
+// light: “Passed 9:05 AM 2 s”, “Failed, exit 1 9:06 AM 1 s”, “Stopped 4:14 PM” for a run whose terminal the person
+// stopped, “Not run since its command changed”. Every frame from the press to the rest is measured: no board of the
+// canvas and no proof's surface changes its size or its place. The Record shows each run as a line with its outcome
+// (a stopped run “Stopped”, never “Ended by a signal”) that opens to its facts.
 //   --webkit runs WebKit; --plan <project root> runs on a copy of that project's plan (its Core part) instead of the
 //   synthetic one; --pictures <dir> photographs each state at device scale 2.
 const { temporaryFolder } = require('./test-folder.cjs');
@@ -25,18 +30,8 @@ if (pictures) fs.mkdirSync(pictures, { recursive: true });
 const step = (words) => console.log(name + ': ' + words);
 const VIEW = { width: 1440, height: 900 };
 // Short commands of the check's own: one that takes long enough to be seen running, one that fails.
-const PASSES = 'sleep 1.5; exit 0', FAILS = 'sleep 0.5; exit 1';
+const PASSES = 'sleep 1.5; exit 0', FAILS = 'sleep 0.5; exit 1', STOPS = 'sleep 30; exit 0';
 
-/** Every `animate()` the page starts, with what it moved. */
-const RECORD = `(() => {
-  const list = window.__moves = [];
-  const original = Element.prototype.animate;
-  Element.prototype.animate = function (frames, options) {
-    const keys = Array.isArray(frames) ? frames.flatMap((f) => Object.keys(f)) : Object.keys(frames || {});
-    list.push({ cls: String(this.getAttribute && this.getAttribute('class') || ''), keys: [...new Set(keys)] });
-    return original.call(this, frames, options);
-  };
-})();`;
 
 function folder(root) {
   if (plan) {
@@ -70,7 +65,8 @@ async function main() {
     };
     A('proof', 'Plan reads', '--at', 'Core', '--run', PASSES, '--says', 'The plan reads back as it was written.');
     A('proof', 'Lock holds', '--at', 'Core', '--run', FAILS, '--says', 'A second service waits for the first one\'s lock.');
-    const quick = 'proofs/core/plan-reads', breaks = 'proofs/core/lock-holds';
+    A('proof', 'Soak holds', '--at', 'Core', '--run', STOPS, '--says', 'The service runs half a minute without a fault.');
+    const quick = 'proofs/core/plan-reads', breaks = 'proofs/core/lock-holds', long = 'proofs/core/soak-holds';
     const item = async (key) => (await device('plan.read', { project_id: project })).items.find((i) => i.element.key === key);
     assert.equal((await item(quick)).last_run, undefined, 'writing a proof ran it');
 
@@ -79,14 +75,18 @@ async function main() {
     shown.liveFromService = true;
     delete shown.projectPlan;
     const conn = await core.connect();
-    const proves = [];
+    const proves = [], terminals = new Map();
     const call = (n, a) => {
-      if (n === 'plan.prove') proves.push(a);
       if (n === 'fixture.file') return null;
-      return conn(n, a);
+      const answer = conn(n, a);
+      if (n === 'plan.prove') {
+        proves.push(a);
+        Promise.resolve(answer).then((t) => terminals.set(a.proof, t), () => {});
+      }
+      return answer;
     };
     const page = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: pictures ? 2 : 1, projectFixture: call,
-      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ');' + RECORD });
+      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ');' });
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -136,7 +136,7 @@ async function main() {
     if (plan) {
       await shoot('0-core-canvas');
       // The project's own proofs, which the check never runs: their boards as they stand.
-      for (const own of (await device('plan.read', { project_id: project })).items.filter((i) => i.element.body.kind === 'proof' && i.element.body.part === 'part/core' && ![quick, breaks].includes(i.element.key))) {
+      for (const own of (await device('plan.read', { project_id: project })).items.filter((i) => i.element.body.kind === 'proof' && i.element.body.part === 'part/core' && ![quick, breaks, long].includes(i.element.key))) {
         await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, own.element.key]);
         await page.waitForTimeout(700);
         await settle();
@@ -146,123 +146,157 @@ async function main() {
       await page.waitForTimeout(700);
       await settle();
     }
-    // The command names the agent that wrote it; before any run the fact's row stands empty.
-    assert.equal(await face.locator('.canvas-proof-run .author-mark').getAttribute('aria-label'), 'Command written by Codex');
-    assert.equal((await face.locator('.canvas-proof-fact').textContent()).trim(), '');
-    const factHeight = await face.locator('.canvas-proof-fact').evaluate((e) => e.offsetHeight);
-    assert.ok(factHeight >= 16, 'the fact\'s row takes no height before the first run');
-    await shoot('1-before', face);
+    const facts = (f) => f.locator('.craft-facts').evaluate((e) => e.innerText.replace(/\s+/g, ' ').trim());
+    const state = (f) => f.getAttribute('data-run').catch(() => null);
+    const verdict = (f) => f.locator('.craft-tile').evaluate((t) => t.querySelector('[data-verdict]')?.dataset.verdict ?? (t.querySelector('.craft-dots') ? 'dots' : ''));
+    const said = (f) => f.locator('.craft-key > span:not([data-sizer])').textContent();
+    const light = (key) => board(key).locator(':scope > .board-card > .craft-light');
+    // One surface: the head (tile, claim, facts, key) over the well with the command and its writer's mark.
+    assert.deepEqual(await face.evaluate((f) => [...f.children].map((c) => c.className)), ['craft-head', 'craft-well']);
+    assert.equal(await face.evaluate((f) => f.classList.contains('craft-surface')), true);
+    assert.equal(await face.locator('.craft-statement').textContent(), 'The plan reads back as it was written.');
+    assert.equal(await face.locator('.craft-well .author-mark').getAttribute('aria-label'), 'Command written by Codex');
+    assert.equal(await face.locator('.craft-well .craft-cut').textContent(), PASSES);
+    // Before any run: “Not run yet”, an open verdict, and the key that runs it.
+    assert.deepEqual([await state(face), await facts(face), await verdict(face), await said(face)], ['none', 'Not run yet', 'open', 'Run in a terminal']);
+    await shoot('1-none', face);
     // While the pointer is on the key the exact command it runs is marked, and the key says it.
-    const key = face.locator('.canvas-key', { hasText: 'Run in a terminal' });
+    const key = face.locator('.craft-key', { hasText: 'Run in a terminal' });
     assert.equal(await key.getAttribute('title'), 'Runs ' + PASSES + ' in a new terminal beside the plan');
     await key.hover();
-    await until(async () => (await face.locator('code[data-runs]').count()) === 1, 'the command marked as what runs');
-    assert.equal(await face.locator('code[data-runs]').textContent(), PASSES);
+    await until(async () => (await face.locator('.craft-cut[data-marked]').count()) === 1, 'the command marked as what runs');
+    assert.equal(await face.locator('.craft-cut[data-marked]').textContent(), PASSES);
     await shoot('2-preview', face);
-    step('the key says the exact command before the press, and the command it runs is marked while the pointer is on it');
+    step('before any run the proof says “Not run yet”; the key says the exact command before the press, and the command it runs is marked while the pointer is on it');
 
-    // Every frame from the press until the outcome rests: the boards' sizes and places, and the fact's height.
+    // Every frame from the press until the outcome rests: the boards' sizes and places, and each proof's surface.
     const sample = () => page.evaluate(() => {
       window.__frames = [];
       const tick = () => {
         if (!window.__frames) return;
         const plane = document.querySelector('.board-plane');
         const boards = [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.dataset.boardKey + ' ' + e.style.left + ',' + e.style.top + ' ' + e.offsetWidth + 'x' + e.offsetHeight);
-        const facts = [...plane.querySelectorAll('.canvas-proof-fact')].map((e) => e.offsetWidth + 'x' + e.offsetHeight);
-        window.__frames.push(boards.join('|') + '#' + facts.join('|'));
+        const proofs = [...plane.querySelectorAll('.canvas-board-frame[data-kind=proof]')].map((e) => [e, ...e.querySelectorAll('.craft-head, .craft-tile, .craft-said, .craft-key, .craft-well')]
+          .map((x) => x.offsetLeft + ',' + x.offsetTop + ' ' + x.offsetWidth + 'x' + x.offsetHeight).join(' '));
+        window.__frames.push(boards.join('|') + '#' + proofs.join('|'));
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     const frames = () => page.evaluate(() => { const f = window.__frames; window.__frames = undefined; return f; });
-    const word = (f) => f.locator('.canvas-proof-word');
-    const moved = () => page.evaluate(() => window.__moves.length);
 
     await sample();
-    let n = await moved();
     await key.click();
-    await until(async () => (await word(face).getAttribute('data-state').catch(() => null)) === 'running', 'the run saying it runs');
-    assert.match(await word(face).textContent(), /^Running since \S/);
+    await until(async () => (await state(face)) === 'running', 'the run saying it runs');
+    assert.match(await facts(face), /^Running since \S.* \d+:\d\d$/);
+    assert.equal(await verdict(face), 'dots', 'a running proof shows no nine dots');
+    assert.equal(await face.locator('.craft-facts .craft-shimmer').textContent(), 'Running');
+    assert.equal(await said(face), 'Show its terminal');
     assert.equal(await key.getAttribute('title'), 'Shows the terminal ' + PASSES + ' runs in', 'while it runs the key goes to its terminal');
     assert.notEqual(await board(quick).getAttribute('data-live'), null, 'a running proof\'s board is not live');
-    if (pictures) await page.waitForTimeout(400);
+    assert.equal(await light(quick).getAttribute('data-work'), 'light', 'no light crosses a running proof');
+    // The picture of the running proof is taken with the pointer away from the key, as a person who pressed and looks.
+    if (pictures) { await page.mouse.move(4, 4); await page.waitForTimeout(1100); }
     await shoot('3-running', face);
-    step('the press runs the proof: its board is live and says ' + JSON.stringify(await word(face).textContent()));
-    await until(async () => (await word(face).getAttribute('data-state').catch(() => null)) === 'passed', 'the outcome arriving', 20000);
-    assert.match(await word(face).textContent(), /^Passed \S/);
+    step('the press runs the proof: its board is live, its light crosses it, and it says ' + JSON.stringify(await facts(face)));
+    await until(async () => (await state(face)) === 'passed', 'the outcome arriving', 20000);
+    assert.match(await facts(face), /^Passed \S.* \d+ s$/);
+    assert.equal(await verdict(face), 'passed');
+    assert.equal(await said(face), 'Run in a terminal');
     await page.waitForTimeout(900);
     assert.equal(await board(quick).getAttribute('data-live'), null, 'the board stays live after its run');
-    const arrived = (await page.evaluate((from) => window.__moves.slice(from), n)).filter((m) => m.cls.includes('canvas-proof-word'));
-    assert.ok(arrived.length >= 2, 'the outcome did not arrive as an arrival: ' + JSON.stringify(arrived));
-    assert.ok(arrived.every((m) => m.keys.every((k) => ['opacity', 'transform', 'offset', 'easing', 'composite'].includes(k))), 'the arrival moves more than transform and opacity');
-    assert.deepEqual(await word(face).evaluate((e) => e.getAnimations().length), 0, 'the outcome is not still');
+    assert.equal(await light(quick).getAttribute('data-work'), null, 'the light goes on crossing after the run');
+    assert.notEqual(await light(quick).getAttribute('data-cross'), null, 'the outcome did not arrive with one crossing of the light');
+    assert.equal(await face.evaluate((f) => f.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), 0, 'the outcome is not still');
     const seen = await frames();
     assert.ok(seen.length > 30, 'too few frames measured: ' + seen.length);
     const kinds = [...new Set(seen)];
-    assert.equal(kinds.length, 1, 'a board or the fact\'s row changed its size or place while the run came and went:\n' + kinds.join('\n'));
-    assert.match(kinds[0], new RegExp('x' + factHeight + '(\\||$)'));
+    assert.equal(kinds.length, 1, 'a board or a proof\'s surface changed its size or place while the run came and went:\n' + kinds.join('\n'));
     await shoot('4-passed', face);
-    step('the outcome arrives as one still word with its time, ' + JSON.stringify(await word(face).textContent()) + '; ' + seen.length + ' frames, no board changed size or place');
+    step('the outcome arrives with one crossing of the light and then is still: ' + JSON.stringify(await facts(face)) + '; ' + seen.length + ' frames, no board changed size or place');
     // The service ran the command its entry held, by the person's press, and nothing else.
     assert.deepEqual(proves.map((a) => [a.proof, a.seen]), [[quick, PASSES]]);
     const ran = (await item(quick)).last_run;
     assert.deepEqual([ran.who, ran.action, ran.proof.outcome, ran.proof.command], ['you', 'ran', 'passed', PASSES]);
 
-    // A failing proof says its status.
+    // A failing proof says its status in its tint.
     const failing = board(breaks).locator('.canvas-board-frame[data-kind=proof]');
     await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, breaks]);
     await page.waitForTimeout(700);
     await settle();
     await sample();
-    await failing.locator('.canvas-key').click();
-    await until(async () => (await word(failing).getAttribute('data-state').catch(() => null)) === 'failed', 'the failure arriving', 20000);
-    assert.match(await word(failing).textContent(), /^Failed, exit 1, \S/);
+    await failing.locator('.craft-key').click();
+    await until(async () => (await state(failing)) === 'failed', 'the failure arriving', 20000);
+    assert.match(await facts(failing), /^Failed, exit 1 \S.* \d+ s$/);
+    assert.equal(await verdict(failing), 'failed');
     await page.waitForTimeout(900);
     assert.equal([...new Set(await frames())].length, 1, 'a board changed its size or place while the failing run came and went');
-    const tint = await word(failing).evaluate((e) => getComputedStyle(e).color);
-    assert.notEqual(tint, await word(face).evaluate((e) => getComputedStyle(e).color), 'failed and passed share a tint');
+    const tint = (f) => f.locator('.craft-facts [data-tint]').first().evaluate((e) => getComputedStyle(e).color);
+    assert.notEqual(await tint(failing), await tint(face), 'failed and passed share a tint');
     await shoot('5-failed', failing);
-    step('a failing proof says ' + JSON.stringify(await word(failing).textContent()));
+    step('a failing proof says ' + JSON.stringify(await facts(failing)));
+
+    // A run the person stops: its terminal is stopped while it runs, and the proof says “Stopped” with its time.
+    const stopping = board(long).locator('.canvas-board-frame[data-kind=proof]');
+    await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, long]);
+    await page.waitForTimeout(700);
+    await settle();
+    await sample();
+    await stopping.locator('.craft-key').click();
+    await until(async () => (await state(stopping)) === 'running' && terminals.has(long), 'the long run running');
+    await page.waitForTimeout(1200);
+    const clock = await stopping.locator('.craft-clock').textContent();
+    assert.match(clock, /^0:0[1-9]$/, 'the running clock does not count: ' + clock);
+    await device('terminal.stop', { id: terminals.get(long) });
+    await until(async () => (await state(stopping)) === 'stopped', 'the stopped run arriving', 20000);
+    assert.match(await facts(stopping), /^Stopped \S.*(AM|PM|\d)$/);
+    assert.equal(await verdict(stopping), 'stopped');
+    await page.waitForTimeout(900);
+    assert.equal([...new Set(await frames())].length, 1, 'a board changed its size or place while the stopped run came and went');
+    await shoot('6-stopped', stopping);
+    step('a run whose terminal the person stopped says ' + JSON.stringify(await facts(stopping)));
+
     // Its command changes: the outcome belonged to the command that ran, and nothing runs.
     const element = (await item(breaks)).element;
+    await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, breaks]);
+    await page.waitForTimeout(700);
+    await settle();
     await sample();
     await device('plan.write', { project_id: project, if_rev: null, edit: { kind: 'write', element: { ...element, body: { ...element.body, run: 'exit 0' } }, after: null } });
-    await until(async () => (await word(failing).getAttribute('data-state').catch(() => null)) === 'changed', 'the changed command said');
-    assert.equal(await word(failing).textContent(), 'Not run since its command changed');
+    await until(async () => (await state(failing)) === 'changed', 'the changed command said');
+    assert.equal(await facts(failing), 'Not run since its command changed');
+    assert.equal(await verdict(failing), 'open');
     await page.waitForTimeout(600);
-    assert.equal([...new Set(await frames())].length, 1, 'a board changed its size or place when the command changed');
+    const changedFrames = [...new Set(await frames())];
+    assert.equal(changedFrames.length, 1, 'a board changed its size or place when the command changed:\n' + changedFrames.join('\n'));
     assert.equal((await item(breaks)).last_run.proof.command, FAILS, 'a write ran the proof');
-    await shoot('6-changed', failing);
-    step('a changed command says ' + JSON.stringify(await word(failing).textContent()) + ', and nothing ran');
+    await shoot('7-changed', failing);
+    step('a changed command says ' + JSON.stringify(await facts(failing)) + ', and nothing ran');
 
     // The Record: each run is a line with its outcome, which opens to its facts.
     await page.locator('.path-heading .path-up').first().click();
     await page.locator('.board-worktable:not([data-scope])').waitFor();
     await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
-    // Two runs in a row by one writer stand as one row that says how many; opened, it shows each run's line.
-    const head = page.locator('.record-run-head .record-row', { hasText: 'ran 2 proofs' }).first();
-    await head.waitFor();
-    await head.click();
-    const line = (thing) => page.locator('.record-run-lines .record-line').filter({ has: page.locator('.record-action', { hasText: 'ran “' + thing + '”' }) }).first();
-    await line('Plan reads').waitFor();
-    assert.equal((await line('Plan reads').locator('.record-tool').textContent()).trim(), 'Passed');
-    assert.equal((await line('Lock holds').locator('.record-tool').textContent()).trim(), 'Failed, exit 1');
-    const row = line('Plan reads').locator('.record-row');
-    assert.equal(await row.getAttribute('aria-expanded'), 'false');
-    await row.click();
-    const facts = line('Plan reads').locator('.record-facts');
-    await facts.waitFor();
-    await page.waitForTimeout(900);
-    const pairs = await facts.evaluate((dl) => [...dl.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
-    const fact = Object.fromEntries(pairs);
-    assert.deepEqual(Object.keys(fact), ['Command', 'Outcome', 'Started', 'Ended', 'Took', 'Asked by', 'Terminal']);
-    assert.equal(await line('Plan reads').locator('.record-facts-keys .btn').textContent(), 'Show on board');
-    assert.equal(await page.locator('.record-more').count(), 0, 'a run of two lines offers more of them');
-    assert.equal(fact.Command, PASSES);
-    assert.equal(fact.Outcome, 'Passed');
-    assert.equal(fact['Asked by'], 'You');
-    await shoot('7-record', page.locator('.project-record'));
-    step('the Record shows each run as a line with its outcome that opens to its facts: ' + pairs.map((p) => p.join(' ')).join('; '));
+    // “Craft”: each run of a proof is a surface of its own, as the proof on the canvas: who ran what in its head, how it
+    // ended with its day, time and how long it took, the verdict in its tile, the command in the well with the mark of
+    // who ran it, and the one key, which runs it again.
+    const run = (thing) => page.locator('.record-proof-run').filter({ has: page.locator('.craft-statement', { hasText: 'ran “' + thing + '”' }) }).first();
+    await run('Plan reads').waitFor();
+    const runSaid = async (thing) => (await run(thing).locator('.craft-facts').innerText()).replace(/\s+/g, ' ').trim();
+    assert.match(await runSaid('Plan reads'), /^Passed (Today|[A-Z][a-z]{2} \d{1,2}) \d{1,2}:\d\d\s?[AP]M \d+ (s|min)/);
+    assert.match(await runSaid('Lock holds'), /^Failed, exit 1 (Today|[A-Z][a-z]{2} \d{1,2}) \d{1,2}:\d\d\s?[AP]M/);
+    assert.match(await runSaid('Soak holds'), /^Stopped (Today|[A-Z][a-z]{2} \d{1,2}) \d{1,2}:\d\d\s?[AP]M$/, 'the Record does not say a stopped run stopped');
+    assert.deepEqual(await Promise.all(['Plan reads', 'Lock holds', 'Soak holds'].map((t) => run(t).locator(':scope > .craft-head > .craft-tile [data-verdict]').getAttribute('data-verdict'))),
+      ['passed', 'failed', 'stopped']);
+    assert.deepEqual(await Promise.all(['Plan reads', 'Lock holds'].map((t) => run(t).locator('.craft-facts [data-tint]').first().getAttribute('data-tint'))), ['passed', 'failed']);
+    assert.equal(await run('Plan reads').locator('.craft-statement').innerText(), 'You ran “Plan reads”');
+    assert.equal(await run('Plan reads').locator(':scope > .craft-well .craft-cut').textContent(), PASSES);
+    assert.equal(await run('Plan reads').locator(':scope > .craft-well > .craft-who [data-writer=you]').count(), 1, 'the command does not carry the mark of who ran it');
+    assert.equal(await run('Plan reads').locator(':scope > .craft-head .craft-key > span:not([data-sizer])').textContent(), 'Run again');
+    assert.equal(await page.locator('.record-run-head, .record-facts, .record-proof-run .record-lines').count(), 0, 'a run of a proof is folded into rows');
+    const pairs = await Promise.all(['Plan reads', 'Lock holds', 'Soak holds'].map(async (t) => [t, await runSaid(t)]));
+    await shoot('8-record', page.locator('.project-record'));
+    step('the Record shows each run of a proof as the proof: ' + pairs.map((p) => p.join(' ')).join('; '));
     assert.deepEqual(errors, [], 'the page reported an error');
     step('the proof check passed.');
   } finally {

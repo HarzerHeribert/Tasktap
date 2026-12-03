@@ -29,7 +29,7 @@ import { PartList } from './part-list.tsx';
 import { useStages } from './stage-data.ts';
 import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
-import { PackageLines, Packages } from './packages.tsx';
+import { PackageEntry, PackageLines, Packages } from './packages.tsx';
 import { Pictures } from './picture.tsx';
 import { onPart, parentOf } from './part-face.tsx';
 import { ProjectStart } from './project-start.tsx';
@@ -484,6 +484,11 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && e.body.kind !== 'purpose') { event.preventDefault(); void remove(e); }
       else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
+    // “Craft”: in the List, a package in the form of the purpose (packages.tsx).
+    if (e.body.kind === 'package' && outline) return <PackageEntry key={e.key} page={page!} element={e} selected={current} fresh={!!fresh}
+      select={() => select(current ? '' : e.key)} edit={() => editExisting(e)} open={() => to(e.key)} onKeyDown={keys}
+      keys={<><button type="button" class="btn" onClick={() => editExisting(e)}>Change</button>
+        {fresh && <><TakeBackKey project={project} write={fresh} name={e.name}/><WhatChanged project={project} write={fresh} now={e.text}/></>}{more}</>}/>;
     if (e.body.kind === 'package' && !summary) return <div key={e.key} data-element={e.key} data-live={live.has(e.key) || undefined} class={'plan-row package-brief' + (current ? ' selected' : '')}>
       <LiveMarks at={e.key}/>
       <PackageLines name={e.name} outcome={e.text} value={e.body.package} author={e.author} fresh={!!fresh}

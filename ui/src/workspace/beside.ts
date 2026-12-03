@@ -4,6 +4,7 @@
 import type { ElementBody, PinBody, PlanPage, SessionPuts } from '../../../core/proto/protocol.ts';
 import type { DrawingName } from '../drawings/hand.ts';
 import { boardOf } from './board-scope.ts';
+import { nounOf } from './change-words.ts';
 
 /** The strip's sentence in its pieces: "<Agent> put 3 things and set 1 rule in " `lead`, the part's name, and
  *  " and 2 other parts" `others`, the piece the strip leaves out first when room is short. */
@@ -27,6 +28,34 @@ export function putWords(agent: string, puts: SessionPuts, place: (part: string 
     lead: `${agent} ${did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did.at(-1) : did[0]} in `,
     part: place(first.part),
     others: others > 0 ? ` and ${count(others, 'other part', 'other parts')}` : '',
+  };
+}
+
+/** When a write was recorded: a record's id begins with its time (core/src/plan/record.rs). */
+export const writtenAt = (record: string) => (/^\d{16}-/.test(record) ? Number(record.slice(0, 16)) : undefined);
+
+const plural = (noun: string) => (noun.endsWith('y') ? noun.slice(0, -1) + 'ies' : noun + 's');
+/** “Craft”, the facts under the strip's statement: when the session's newest unseen write was recorded, and the things
+ *  it put there by kind, the most first (“2 steps”, “1 component”); its rules and assumptions the statement names. */
+export function putFacts(page: PlanPage | undefined, puts: SessionPuts): { at?: number; kinds: string[] } {
+  const writes = (page?.unseen ?? []).filter((w) => w.session === puts.session);
+  // A part a picture was shown on is written by that write too: it counts as its picture, once (core/src/plan/record.rs).
+  const shown = new Set(writes.filter((w) => w.at.startsWith('picture/')).map((w) => w.at.slice('picture/'.length)));
+  const kinds = new Map<string, Set<string>>();
+  for (const w of writes) {
+    let noun = nounOf(page, w.at);
+    if (noun === 'part') {
+      const pictures = page?.items.find((i) => i.element.key === w.at)?.element.pictures ?? [];
+      if (pictures.some((p) => shown.has(p.file))) continue;
+      noun = 'picture';
+    }
+    if (noun === 'rule' || noun === 'assumption') continue;
+    kinds.set(noun, (kinds.get(noun) ?? new Set()).add(w.at));
+  }
+  const times = writes.map((w) => writtenAt(w.record)).filter((t): t is number => t !== undefined);
+  return {
+    at: times.length ? Math.max(...times) : undefined,
+    kinds: [...kinds].sort((x, y) => y[1].size - x[1].size).map(([noun, keys]) => keys.size + ' ' + (keys.size === 1 ? noun : plural(noun))),
   };
 }
 

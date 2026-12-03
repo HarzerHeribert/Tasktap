@@ -1,14 +1,10 @@
 // “Signs”. Keep the content and its accessible name when the person chooses
 // still motion. A timer belongs to the pending read and dies with it.
-import { cloneElement, type ComponentChildren, type VNode } from 'preact';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { duration } from '../motion/timing.ts';
 import { cheer } from '../prism/effects.tsx';
 import './signs.css';
-
-export function Working({ children, active = true }: { children: VNode; active?: boolean }) {
-  return active ? cloneElement(children, { 'data-sign': 'working' }) : children;
-}
 
 interface Transfer {
   have: number;

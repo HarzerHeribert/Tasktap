@@ -49,13 +49,19 @@ export function nodeText(n: LaidNode, measure: Measure): Rect[] {
   }
   const f = FONTS.step, g = FONTS.word;
   const height = n.lines.length * f.lh + (n.note ? g.lh + 2 : 0);
-  const top = n.y - height / 2, x = n.x - n.w / 2 + CARD.padX;
+  const top = n.y - height / 2, left = n.x - n.w / 2 + CARD.padX, x = left + (n.lead ?? 0);
+  // A flow step's number stands at the left inset, in the middle of the card's height.
+  const num = (): Rect[] => {
+    if (!n.num) return [];
+    const m = measure.metrics(f), base = n.y - f.lh / 2 + (f.lh - (m.asc + m.desc)) / 2 + m.asc;
+    return [{ x: left, y: base - m.asc, w: measure(String(n.num), f), h: m.asc + m.desc }];
+  };
   const at = (lines: string[], font: Font, y: number): Rect[] => {
     const m = measure.metrics(font);
     const base = y + (font.lh - (m.asc + m.desc)) / 2 + m.asc;
     return lines.map((l, i) => ({ x, y: base + i * font.lh - m.asc, w: measure(l, font), h: m.asc + m.desc }));
   };
-  return [...at(n.lines, f, top), ...(n.note ? at([n.note], g, top + n.lines.length * f.lh + 2) : [])];
+  return [...num(), ...at(n.lines, f, top), ...(n.note ? at([n.note], g, top + n.lines.length * f.lh + 2) : [])];
 }
 
 /** Points along a path at every `step` px of its length, then its end; curves by arc length. */

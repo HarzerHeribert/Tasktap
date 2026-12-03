@@ -1,4 +1,5 @@
-import { NeedsYou, Working } from './signs/index.tsx';
+import { NeedsYou } from './signs/index.tsx';
+import { Dots, Turning, turnOf } from './craft/sign.tsx';
 // The small parts both pages draw (parts.css): the icon set, the state mark with its words, Tasktap's mark, key caps,
 // an answer, a diffstat, and the words for times.
 import type { Workdir } from '../../core/proto/protocol.ts';
@@ -56,7 +57,8 @@ export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?:
   if (s === 'shell') return <i class="st" data-s="shell" {...named}><I n="term" /></i>;
   if (s === 'asks') return <i class="st" data-s={s} {...named}><NeedsYou /></i>;
   if (s === 'later') return <i class="st" data-s={s} {...named} />;
-  if (s === 'working') return <i class="st" data-s={s} {...named}><Working><span><I n="term" /></span></Working></i>;
+  // A terminal at work that no agent's mark stands for: the nine dots of a run that is nobody's.
+  if (s === 'working') return <i class="st" data-s={s} {...named}><Dots /></i>;
   return (
     <i class={`st${bg ? ' bgd' : ''}`} data-s={s} {...named}>
       <svg class="ring-o" viewBox="0 0 24 24" aria-hidden="true" data-tone={TONES[s]}>
@@ -124,11 +126,16 @@ const lit = () => (
 /** An agent's mark as the ring and the plain mark both draw it: its glyph, or the two letters its name gives (one in a
  *  box too small for two), in the colour of whatever it stands in. One the person added is lettered by the name they
  *  gave it: its id is Tasktap's and says nothing. */
-function glyph(agent: string, one: boolean) {
-  // Files written by an outside agent can carry the product's display name.
+/** The product an agent's name stands for: its id, or the name itself; none for an unknown writer. Files written by
+ *  an outside agent can carry the product's display name. */
+function productOf(agent: string) {
   const name = agent.trim().toLowerCase();
-  if (!name || name === 'external' || name === 'unknown') return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
-  const product = [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
+  if (!name || name === 'external' || name === 'unknown') return '';
+  return [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
+}
+function glyph(agent: string, one: boolean) {
+  const product = productOf(agent);
+  if (!product) return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
   if (product === 'crush' || product === 'aider')
     return <image href={product+'.png'} x="3" y="3" width="18" height="18" />;
   const word = (id: string) => ownName(id) ?? id;
@@ -139,20 +146,23 @@ export function Ring({ agent, s, turns = s === 'working', size, tone, one = (siz
   agent: string; s: RingState; turns?: boolean; size?: number; tone?: RingTone; one?: boolean;
 }) {
   return (
-    <svg class="ring-o" viewBox="0 0 24 24" aria-hidden="true" data-tone={tone} style={size ? { '--ring-px': size } : undefined}>
+    <svg class="ring-o" viewBox="0 0 24 24" aria-hidden="true" data-tone={tone} data-sign={turns && s !== 'asks' ? 'working' : undefined} style={size ? { '--ring-px': size } : undefined}>
       {lit()}
       <circle cx="12" cy="12" r="11" pathLength="100" />
-      <Working active={turns && s !== 'asks'}><g>{glyph(agent, one)}</g></Working>
+      {turns && s !== 'asks' ? <Turning bounds={turnOf(productOf(agent))} draw={() => <g>{glyph(agent, one)}</g>} /> : <g>{glyph(agent, one)}</g>}
     </svg>
   );
 }
 /** What the plain mark says of its agent, in tone: it failed or was stopped (`fail`), it asks (`asks`), it is signed out
- *  or not here (`quiet`); `working` moves it gently (parts.css). */
+ *  or not here (`quiet`); `working` is the work sign (craft/sign.tsx): its parts lit in turn, on the window's one clock. */
 export type GlyphTone = 'asks' | 'fail' | 'quiet';
 /** An agent's plain mark: its glyph with no circle, `size` px wide. The ring (Ring) is for where its arc shows the
  *  agent's remaining usage; everywhere else an agent is this. */
 export function Glyph({ agent, size = 18, tone, working = false }: { agent: string; size?: number; tone?: GlyphTone; working?: boolean }) {
-  return <Working active={working && !tone}><svg class="amark" viewBox="4 4 16 16" aria-hidden="true" data-tone={tone} data-working={working || undefined} style={{ '--g': size }}>{glyph(agent, size < 16)}</svg></Working>;
+  if (working && !tone)
+    return <svg class="amark craft-sign" data-sign="working" viewBox="4 4 16 16" aria-hidden="true" data-working style={{ '--g': size }}>
+      <Turning bounds={turnOf(productOf(agent))} draw={() => glyph(agent, size < 16)} /></svg>;
+  return <svg class="amark" viewBox="4 4 16 16" aria-hidden="true" data-tone={tone} style={{ '--g': size }}>{glyph(agent, size < 16)}</svg>;
 }
 
 /** An answer: its key cap and its label; `lead` is the mark of what it is, `more` a few quiet words about it. */

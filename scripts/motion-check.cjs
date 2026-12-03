@@ -11,15 +11,22 @@ const movable = new Set(['transform', 'opacity']);
 // `fold-row`, ui/src/workspace/fold.tsx). Any other use of that property, and any keyframe of it, still fails.
 const FOLD = { property: 'grid-template-rows', marks: /\.fold-row(?![\w-])(?:\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?)*$/ };
 const foldHeight = (d) => d.parent.selectors?.every((s) => FOLD.marks.test(s.trim()));
-// Nothing loops without a cause. Two causes are named, and an endless animation stands only on a rule whose every
-// selector ends on the element that carries one: the working sign (`[data-sign=working]`), and a place where an agent
-// acts (the owner, 2026-12-02: “As long as work is going on, I find such a subtle pulsing of components good”): the
-// element carrying `data-live` itself, or its own ::before or ::after (ui/src/workspace/arrivals.css). A rule that
-// reaches anything else, a descendant of a live place included, still fails, and says which two exceptions there are.
-const WORKING = /\[data-sign=["']?working["']?\]/;
-const LIVE = /\[data-live\](?:\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?)*(?:::(?:before|after))?$/;
-const endless = (d) => d.parent.selectors?.every((s) => WORKING.test(s) || LIVE.test(s.trim()));
-const LOOPS = ' (the two exceptions: the working sign, [data-sign=working], and a place where an agent acts, the element carrying [data-live] or its own ::before or ::after)';
+// Nothing loops without a cause, and the one cause is work going on (the owner, 2026-12-02: work shows “variant B”, the
+// mark's rays lit in turn or the nine dots, the shimmering word, the clock, and one soft light crossing the surface).
+// An endless animation stands only on a rule whose every selector ends on one of the three motions of work, each on
+// the element that carries the work state (ui/src/craft/craft.css): a part of a work sign (`[data-work=sign]`, a wedge
+// of an agent's mark or a dot of the nine), the crest of a shimmering word (`[data-work=shimmer]` or its own ::before),
+// and the light that crosses a working surface (the ::before of `[data-work=light]`). A rule that reaches anything else
+// (a descendant of one of them, another pseudo-element, a look-alike attribute or value, a rule that also reaches
+// another element) still fails, and says which three there are.
+const TAIL = '(?:\\[[^\\]]*\\]|:[\\w-]+(?:\\([^)]*\\))?)*';
+const WORK = [
+  new RegExp('\\[data-work=["\']?sign["\']?\\]' + TAIL + '$'),
+  new RegExp('\\[data-work=["\']?shimmer["\']?\\]' + TAIL + '(?:::before)?$'),
+  new RegExp('\\[data-work=["\']?light["\']?\\]' + TAIL + '::before$'),
+];
+const endless = (d) => d.parent.selectors?.every((s) => WORK.some((w) => w.test(s.trim())));
+const LOOPS = ' (the three motions of work: a part of a work sign, [data-work=sign]; the crest of a shimmering word, [data-work=shimmer] or its own ::before; the light across a working surface, the ::before of [data-work=light])';
 const unless = (property) => (property === FOLD.property ? ' (the one exception is a fold\'s own height: a transition of ' + FOLD.property + ' on .fold-row)' : '');
 function split(value) {
   return value.split(/,(?![^()]*\))/);
@@ -76,13 +83,15 @@ async function main() {
   const wider = inspectCSS(postcss.parse('.wrong{transition:grid-template-rows 1s}.fold-row .x{transition:grid-template-rows 1s}.fold-row,.wrong{transition:grid-template-rows 1s}.fold{transition:grid-template-rows 1s}.fold-rows{transition:grid-template-rows 1s}@keyframes y{to{grid-template-rows:1fr}}'), 'test');
   assert.equal(wider.length, 6, wider.join('\n'));
   assert.ok(wider.every((p) => p.includes('the one exception is a fold')), wider.join('\n'));
-  // The two exceptions and nothing wider: the working sign and a live place's own element or pseudo-element loop; an
-  // endless animation anywhere else (a descendant of a live place, a look-alike attribute, a rule that also reaches
-  // another element) fails and names both exceptions.
-  assert.deepEqual(inspectCSS(postcss.parse('[data-sign=working]{animation:w 1s infinite}.board-card[data-live]::before{animation:b 1s infinite}:root .x :is(.a,.b)[data-live]:not([data-live-away])::before{animation:b 1s infinite}.live-glyph[data-live]{animation:b 1s infinite}'), 'test'), []);
-  const loops = inspectCSS(postcss.parse('.wrong{animation:b 1s infinite}[data-live] .x{animation:b 1s infinite}[data-live] ::before{animation:b 1s infinite}[data-lively]{animation:b 1s infinite}.a[data-live],.wrong{animation:b 1s infinite}.a[data-live-ending]::before{animation:b 1s infinite}'), 'test');
-  assert.equal(loops.length, 6, loops.join('\n'));
-  assert.ok(loops.every((p) => p.includes('[data-sign=working]') && p.includes('[data-live]')), loops.join('\n'));
+  // The three motions of work and nothing wider: a sign's part, a word's crest and its own ::before, a working light's
+  // ::before loop, as the craft stylesheet writes them; an endless animation anywhere else fails and names the three:
+  // a plain class, a descendant of a sign's part, a sign part's pseudo-element, the light's own element, a look-alike
+  // value, a look-alike attribute, a rule that also reaches another element, the last round's breathing place and
+  // working sign, a crest's ::after, a light's ::after.
+  assert.deepEqual(inspectCSS(postcss.parse(':root:not([data-effects=still],[data-effects=off]) svg:not([data-away]) > [data-work=sign]{animation:t 1s infinite}svg:not([data-away]) > circle[data-work=sign]{animation:d 1s infinite}.craft-shimmer:not([data-away]) > [data-work=shimmer]{animation:g 1s linear infinite}.craft-shimmer:not([data-away]) > [data-work=shimmer]::before{animation:g 1s infinite}:root .craft-light[data-work=light]:not([data-away])::before{animation:c 1s infinite}'), 'test'), []);
+  const loops = inspectCSS(postcss.parse('.wrong{animation:b 1s infinite}[data-work=sign] .x{animation:b 1s infinite}[data-work=sign]::before{animation:b 1s infinite}[data-work=light]{animation:b 1s infinite}[data-work=signs]{animation:b 1s infinite}[data-working]{animation:b 1s infinite}.a[data-work=sign],.wrong{animation:b 1s infinite}.board-card[data-live]::before{animation:b 1s infinite}[data-sign=working]{animation:b 1s infinite}[data-work=shimmer]::after{animation:b 1s infinite}[data-work=light]::after{animation:b 1s infinite}'), 'test');
+  assert.equal(loops.length, 11, loops.join('\n'));
+  assert.ok(loops.every((p) => p.includes('[data-work=sign]') && p.includes('[data-work=shimmer]') && p.includes('[data-work=light]')), loops.join('\n'));
   finish('Motion properties', issues, keyframes + ' keyframes');
   const example = await specimen(),
     browser = await chromium.launch();
@@ -125,7 +134,7 @@ async function main() {
         const animations = await names();
         const animated = signs.includes(name) || tools.includes(name);
         if (still === 'full' && animated)
-          assert(animations.includes(tools.includes(name) ? 'tool-stroke' : name), name + ' ' + animations);
+          assert(animations.includes(tools.includes(name) ? 'tool-stroke' : name === 'working' ? 'craft-turn' : name), name + ' ' + animations);
         else assert.deepEqual(animations, [], name + ' ' + still);
         if (still === 'full' && tools.includes(name)) {
           // The play itself: more than the one style animation, and only the properties a play may move.

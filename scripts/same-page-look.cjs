@@ -3,7 +3,8 @@
 // root>` is served by a real service (`--core <tasktap>`, else the fixture core) on a throwaway data folder, and the
 // built window (`ui/dist`) shows it in Chromium and WebKit at device scale 2, 1440 by 900: the project board at 100 %,
 // 50 %, 20 % and 30 % and its List, Rules and Record, and each part's canvas as it opens, at 100 %, at 50 % and at 20 %,
-// with an entry opened from a badge, into `--out <folder>`.
+// with an entry opened from a badge, into `--out <folder>`. It fails when two things on the project board lie over each
+// other or words in a card are cut.
 //   node scripts/same-page-look.cjs --plan ~/projects/tapped-review --core "/Applications/Tasktap Review.app/Contents/MacOS/tasktap" --out output/same-page/look/after
 const fs = require('node:fs');
 const os = require('node:os');
@@ -100,6 +101,18 @@ async function main() {
             console.log(file + ' at ' + (await zoomOf(tab)).toFixed(2));
           };
           await shot('top-opened');
+          // “Craft”: the cards hold their whole sentences and the purpose its whole lines; on the plan's own layout no
+          // two things on the project board lie over each other, and no words in a card are cut.
+          const laid = await tab.evaluate(() => {
+            const all = [...document.querySelectorAll('.board-plane > [data-board-key]')].filter((e) => e.offsetWidth).map((e) => ({ k: e.dataset.boardKey, r: e.getBoundingClientRect(), e }));
+            const over = [];
+            for (const a of all) for (const b of all) if (a.k < b.k && a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom) over.push(a.k + ' over ' + b.k);
+            const cut = all.flatMap(({ k, e }) => [...e.querySelectorAll('.glance-says, .glance-rest > *, .craft-statement, .vision-value')]
+              .filter((w) => w.scrollWidth > w.clientWidth + 1 || w.scrollHeight > w.clientHeight + 1).map((w) => k + ': ' + w.textContent.slice(0, 40)));
+            return { over, cut, n: all.length };
+          });
+          if (laid.over.length || laid.cut.length) throw new Error('On the project board ' + JSON.stringify(laid));
+          console.log(name + ': ' + laid.n + ' things on the project board, none over another, no words cut');
           for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', ZOOMS.far], ['far30', 0.3]]) { await zoomTo(tab, z); await shot('top-' + label); }
           // The project's other views: the List, the Rules and the Record.
           for (const view of ['List', 'Rules', 'Record']) {

@@ -9,16 +9,6 @@
 button.vision-value:hover, button.vision-value:focus-visible { background: var(--hover); }
 .vision-edit textarea { border: 0; border-radius: 0; padding: 0; resize: none; field-sizing: content; }
 .vision-edit .plan-actions { margin-top: var(--sp2); }
-.card-lines .vision-line { padding-block: var(--sp1); }
-.card-lines .vision-line:last-child { border-bottom: 0; }
-/* On the purpose card a line that does not fit ends in an ellipsis after its last whole word: each word is one atomic
-   piece, and an ellipsis hides whole atomic pieces. Selected, or framed by the camera, the card shows every line whole. */
-.card-lines .card-words { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
-.card-lines .card-words > span { display: inline-block; white-space: pre; }
-.board-thing.purpose:is(.selected, [data-framed]) .card-words { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
-/* Whole, the card lies over what stands under it, as a selected card does. */
-.board-thing.purpose[data-framed] { z-index: var(--layer-bar); }
-.board-thing.purpose:is(.selected, [data-framed]) .card-words > span { display: inline; white-space: normal; }
 .project-page .project-draft { padding: 0; border: 0; background: transparent; }
 .project-page article:has(.stage-packages) { max-width: 1200px; }
 .stage-packages table { width: 100%; table-layout: fixed; border-collapse: collapse; font: var(--f-text); }

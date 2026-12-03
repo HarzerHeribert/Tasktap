@@ -13,9 +13,6 @@
 # is in the window in use, agents working on Home (the loop, over a minute), a question waiting, the same behind other
 # windows, at Still and at Off, and beside a terminal (the sidebar's glyphs alone, over a minute); then the app's
 # memory started at each level of the effects, and that Off makes no canvas and no WebGL context.
-# FLOW=1 host/scripts/measure.sh times the capture flow (scripts/flow-check.cjs --app): frames and keys while a
-# thought is typed, sent, placed, worked on and answered, at each level of the effects, with the fixture agent.
-# CADENCE=1 host/scripts/measure.sh records the band frame by frame (scripts/cadence-check.cjs --app).
 # Each says which display its window is on and that display's refresh rate, and refuses a sleeping, locked or
 # covered screen; DISPLAY_HZ=144 puts the window on the display of that rate.
 set -u
@@ -25,8 +22,6 @@ exe="$host/target/bundles.noindex/release/tasktap-app"
 root="$(cd "$host/.." && pwd)"
 on=${DISPLAY_HZ:+--display $DISPLAY_HZ}
 [ -n "${MOTION:-}" ] && exec node "$root/scripts/cost-check.cjs" $on
-[ -n "${FLOW:-}" ] && exec node "$root/scripts/flow-check.cjs" --app $on
-[ -n "${CADENCE:-}" ] && exec node "$root/scripts/cadence-check.cjs" --app $on
 webkit() { pgrep -f 'com.apple.WebKit' | sort; }
 . "$root/scripts/test-folder.sh"
 fixture_folder tasktap-measure

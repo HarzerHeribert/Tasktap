@@ -4,7 +4,7 @@ import { Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: the preview and the Project page read the same asset. “Realignment”: a picture an agent
 // shows holds at once on its element with the agent's mark. Its numbered points are the agent's annotations; the
 // person may settle one as a decision or change the drawing view, and nothing waits for either.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { DrawingView, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
 import { agentName, call } from '../page.ts';
 import { mac } from '../system.ts';
@@ -223,7 +223,10 @@ function useAsset(project: string, picture: PlanPicture, rev?: number, snapshot?
     say('The picture could not be displayed.');
     set(undefined);
   };
-  return { asset, error, readyAt, unreadable, reload: () => retry(n => n + 1) };
+  // When the file was last written: its stamp is the time in nanoseconds and the size, in hexadecimal (core/src/files.rs).
+  const ms = parseInt(previous.current.stamp?.split('-')[0] ?? '', 16) / 1e6;
+  const written = ms > 1e12 && ms < 8.64e15 ? ms : undefined;
+  return { asset, error, readyAt, unreadable, written, reload: () => retry(n => n + 1) };
 }
 
 export function SealedFrame({ html, title, thumbnail }: { html: string; title: string; thumbnail?:boolean }) {
@@ -271,15 +274,18 @@ function Transcript({ text }: { text: string }) {
 }
 
 /** A picture's face. `sized` hears the size the picture takes at its own density, in CSS pixels, once it is known. */
-export function FacePicture({ project, picture, rev, sized }: { project: string; picture: PlanPicture; rev: number; sized?: (size: { w: number; h: number }) => void }) {
-  const { asset, error, reload, unreadable } = useAsset(project, picture, rev);
+export function FacePicture({ project, picture, rev, sized, told }: { project: string; picture: PlanPicture; rev: number; sized?: (size: { w: number; h: number }) => void;
+  /** “Craft”: the face that shows this picture says itself that it cannot be read, and when its file was written. */
+  told?: (read: { error: string; reload: () => void; written?: number }) => void }) {
+  const { asset, error, reload, unreadable, written } = useAsset(project, picture, rev);
+  useLayoutEffect(() => told?.({ error, reload, written }), [error, written]);
   const own = (e: Event) => {
     const img = e.currentTarget as HTMLImageElement, d = asset?.density ?? 1;
     const s = asset?.size ?? (img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth / d, h: img.naturalHeight / d } : undefined);
     if (s) sized?.(s);
   };
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind} data-density={asset?.density}>
-    {error ? <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read picture again</button></Failed> : !asset ? <Loading /> :
+    {error ? (told ? null : <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read picture again</button></Failed>) : !asset ? <Loading /> :
       asset.kind === 'video' ? <Recording url={asset.url!}/> :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
       <img alt={picture.sentence} src={asset.url} onError={unreadable} onLoad={sized ? own : undefined}/>}

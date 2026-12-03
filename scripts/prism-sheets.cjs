@@ -1,7 +1,7 @@
 // “Package 30. Prism, the picked hand”, Done when: contact sheets for the owner, output/rebuild/prism-sheet-<n>.jpg.
 // 1: the tray on the board and a tool's example. 2: the board with an arriving card and a popup arriving (frames of
 // the recordings). 3: the signs, the List with stage marks and the stage line. 4: the same in the real Mac window,
-// where prism-native-check.cjs has left its pictures. Run after `npm run build` in ui and after the recordings.
+// from pictures taken there. Run after `npm run build` in ui and after the recordings.
 const { execFileSync } = require('node:child_process'),
   fs = require('node:fs'),
   os = require('node:os'),

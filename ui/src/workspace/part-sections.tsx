@@ -6,13 +6,10 @@ import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/prot
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
 import { toolName } from './plan-tools.ts';
-import { installReveal } from './name-reveal.ts';
-import { fontOf, roomBeside, wholeWords } from './name-cut.ts';
-
-installReveal();
+import { fontOf, roomBeside, wholeWords } from '../craft/index.tsx';
 
 /** “A name shown whole”: a step's name on its one line in the List, cut after its last whole word that fits the card
- *  at its most width; the whole name shows while the step is pointed at or has the keyboard (name-reveal.ts). */
+ *  at its most width; the whole name shows while the step is pointed at or has the keyboard (craft/cut.ts). */
 function StepName({ name }: { name: string }) {
   const ref = useRef<HTMLElement>(null);
   const [shown, show] = useState(name);

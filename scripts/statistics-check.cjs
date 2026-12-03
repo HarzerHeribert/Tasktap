@@ -1,11 +1,14 @@
 // “Many views”, Statistics: the two windows (ui/src/workspace/statistics.tsx) on a real Tasktap service built with its
 // test fixtures, given its figures through `fixture.usage` (docs/build/many-views-statistics-service.md). Across
-// projects, at the top of the sidebar: what runs now and where, the amber of an agent that waits on the person, each
-// agent's limits as meters with the limit, the reset and the time gone, an absent window absent and an unknown one
-// unknown, tokens per day by agent, which project took what, the sub-agents' part, and Claude Code's own reading of the
+// projects, at the top of the sidebar: what runs now and where, each session a statement on one surface with its agent
+// as the subject (the one that waits on the person first, still, in amber, with the key to its terminal; the working
+// ones with their work sign and shimmering words), each agent's limits on a surface of its own with a meter per window,
+// its reset and the time gone as a tick, a window the plan does not have one sentence and never an empty bar, an
+// unknown one unknown, tokens per day by agent, which project took what, the sub-agents' part, and Claude Code's own reading of the
 // week as the provider's figures and words. Inside one project, beside its readings of the plan: the same figures by
-// part, today's lanes named by the part each stretch wrote to with a tick per write (hollow where tied by time), amber
-// where an agent waited, now at the right running with the clock; lines per part, and a project whose changed lines lie
+// part, today's lanes on one surface named by the part each stretch wrote to with a tick per write (hollow where tied by
+// time), amber where an agent waited, a stretch too narrow for its name showing none and naming itself whole under the
+// pointer, the running one under the foundation's light, now at the right running with the clock; lines per part, and a project whose changed lines lie
 // in no part says so in one statement; where each session's tokens went. Every figure against the fixture's numbers,
 // no money anywhere, nothing that takes or gives room while figures change (measured on every frame), the end state at
 // once where motion is reduced, and no sideways scroll at a phone's width.
@@ -65,7 +68,7 @@ function plan(root, parts) {
 }
 
 /** The figures the service is given, in millions of tokens, and what each window must show of them. */
-function figures(T, P, Q, L) {
+function figures(T, P, Q, L, terminal) {
   const day = new Date(T).setHours(0, 0, 0, 0);
   const h = (hh, mm = 0) => day + hh * HOUR + mm * MIN;
   const ago = (k) => day - k * DAY + 12 * HOUR;
@@ -127,12 +130,12 @@ function figures(T, P, Q, L) {
     // The ledger has a code registry, and none of what changed lies in what it maps.
     { project: L, time: h(12), agent: 'agy', files: [file('docs/a.md', null, 50, 5)] },
   ];
-  const live = (agent, agent_session, project, state, since, m, doing = [], worker = false, n = 0) =>
-    ({ session: uuid7(n), agent, agent_session, project, terminal: null, state, doing, since, tokens: m === null ? null : Math.round(m * M), tokens_at: since, worker });
+  const live = (agent, agent_session, project, state, since, m, doing = [], worker = false, n = 0, terminal = null) =>
+    ({ session: uuid7(n), agent, agent_session, project, terminal, state, doing, since, tokens: m === null ? null : Math.round(m * M), tokens_at: since, worker });
   const now = [
     live('claude', 'cc-1', P, 'working', h(14, 10), 72, [{ word: 'writing', at: 'part/workspace-window', part: 'part/workspace-window', name: 'Workspace window', since: h(14, 20) }], false, 1),
     live('codex', 'cx-1', P, 'working', h(11, 40), 121, [{ word: 'building', at: 'package/board-order', part: 'part/board', name: 'Board order', since: h(11, 40) }], true, 2),
-    live('claude', 'cc-3', Q, 'waiting', h(14, 31), 9, [], false, 3),
+    live('claude', 'cc-3', Q, 'waiting', h(14, 31), 9, [], false, 3, terminal),
     live('agy', 'ag-l', L, 'prompt', null, null, [], false, 4),
   ];
   return { day, h, ago, fixture: { sessions, limits, waits, writes, commits, now } };
@@ -168,7 +171,8 @@ async function main() {
   const records = scene('beside'), P = records.ids.projects.cuegrid, Q = records.ids.projects.fieldnotes, L = records.ids.projects.ledger;
   const T = new Date().setHours(14, 40, 0, 0);
   const zone = -new Date(T).getTimezoneOffset();
-  const F = figures(T, P, Q, L);
+  // The session that waits on the person runs in one of the scene's terminals, so its row can show it.
+  const F = figures(T, P, Q, L, records.ids.timer.terminal);
   const core = await planService(temp);
   const device = core.rpc;
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
@@ -232,47 +236,73 @@ async function main() {
     assert.equal(await page.locator('.bar .crumb b').textContent(), 'Statistics');
     await page.waitForTimeout(1400);
     await scrollShots('overview', '.statistics');
+    // Each of the craft round's pieces on its own, to stand beside its sketch.
+    const piece = async (file, sel) => { if (out) { await page.locator(sel).scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.locator(sel).screenshot({ path: path.join(out, name + '-' + file + '.png') }); } };
+    await piece('now', '.stat-band[aria-label=Now]');
+    await piece('limits', '.stat-band[aria-label=Limits]');
 
-    // Now: the one that waits on the person first, in the amber, never pulsing; working marks pulse.
+    // Now: one surface, a head per session, the agent the subject of each statement; the one that waits on the person
+    // first, in the amber and still, with the key to its terminal; the working ones with their work sign turning and
+    // their words shimmering; what is unknown said so.
+    assert.equal(await page.locator('.stat-band[aria-label=Now] > .craft-surface.stat-now').count(), 1, 'Now stands on one surface');
     const nowRows = await page.locator('.stat-now-row').evaluateAll((rows) => rows.map((r) => ({
-      text: [...r.children].slice(1).map((c) => c.textContent.replace(/\s+/g, ' ').trim()), state: r.dataset.state,
-      working: !!r.querySelector('[data-sign=working]'), tone: r.querySelector('.amark')?.getAttribute('data-tone') ?? null,
-      doing: getComputedStyle(r.querySelector('.stat-doing')).color, since: r.querySelector('.stat-since').dataset.value, tokens: r.querySelector('[data-figure=now-tokens]').dataset.value })));
+      statement: r.querySelector('.craft-statement').textContent, facts: [...r.querySelector('.craft-facts').children].map((c) => c.textContent),
+      state: r.dataset.state, working: !!r.querySelector('.craft-tile [data-sign=working]'), shimmer: r.querySelector('.craft-statement .craft-shimmer')?.firstChild.textContent ?? null,
+      tone: r.querySelector('.craft-tile .amark')?.getAttribute('data-tone') ?? null, waits: r.querySelector('.craft-statement [data-tint=waits]') ? getComputedStyle(r.querySelector('.craft-statement [data-tint=waits]')).color : null,
+      keys: [...r.querySelectorAll('.craft-key')].map((k) => k.textContent), tokens: r.querySelector('[data-figure=now-tokens]').dataset.value })));
     const asks = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--asks)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
     const hm = (t) => page.evaluate((x) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(x), t);
-    assert.deepEqual(nowRows.map((r) => r.state), ['waiting', 'working', 'working', 'prompt']);
-    assert.deepEqual(nowRows[0].text, ['Claude Code', 'fieldnotes', 'waits on you in its terminal', 'since ' + await hm(F.h(14, 31)), '9 Mtokens']);
-    assert.equal(nowRows[0].doing, asks, 'the wait is said in the amber');
-    assert.equal(nowRows[0].tone, 'asks');
-    assert.equal(nowRows[0].working, false, 'a waiting agent’s mark stands still');
-    assert.deepEqual(nowRows[1].text, ['Claude Code', 'tapped', 'writes in Workspace window', 'since ' + await hm(F.h(14, 10)), '72 Mtokens']);
-    assert.deepEqual(nowRows[2].text, ['Codex', 'tapped', 'builds the package Board order', 'since ' + await hm(F.h(11, 40)), '121 Mtokens']);
-    assert.ok(nowRows[1].working && nowRows[2].working, 'a working agent’s mark is in motion');
-    assert.deepEqual(nowRows[3].text, ['Antigravity', 'ledger-api', 'at its prompt', 'unknown', 'unknown'], 'what the service did not see is unknown, never a zero or a time');
+    assert.deepEqual(nowRows.map((r) => r.state), ['waiting', 'working', 'working', 'prompt'], 'the session that waits on the person stands first');
+    assert.deepEqual([nowRows[0].statement, nowRows[0].facts, nowRows[0].keys], ['Claude Code waits on you in its terminal', ['fieldnotes', 'since ' + await hm(F.h(14, 31)), '9 M tokens'], ['Show its terminal']]);
+    assert.equal(nowRows[0].waits, asks, 'the wait is said in the amber');
+    assert.equal(nowRows[0].tone, 'asks', 'the waiting agent’s mark is amber');
+    assert.ok(!nowRows[0].working && nowRows[0].shimmer === null, 'a waiting agent’s mark and words stand still');
+    assert.deepEqual([nowRows[1].statement, nowRows[1].shimmer, nowRows[1].facts, nowRows[1].keys], ['Claude Code writes in Workspace window', 'writes in Workspace window', ['tapped', 'since ' + await hm(F.h(14, 10)), '72 M tokens'], []]);
+    assert.deepEqual([nowRows[2].statement, nowRows[2].shimmer, nowRows[2].facts], ['Codex builds the package Board order', 'builds the package Board order', ['tapped', 'since ' + await hm(F.h(11, 40)), '121 M tokens']]);
+    assert.ok(nowRows[1].working && nowRows[2].working, 'a working agent’s tile carries its work sign');
+    assert.deepEqual([nowRows[3].statement, nowRows[3].facts, nowRows[3].working, nowRows[3].shimmer], ['Antigravity is at its prompt', ['ledger-api', 'tokens unknown'], false, null], 'what the service did not see is unknown, never a zero or a time');
     assert.equal(nowRows[3].tokens, '');
-    step('now: waiting first in amber, the working marks in motion, the unknown said so');
+    // Still: nothing in the waiting row moves on any frame, while the working rows' signs and words run.
+    const moving = () => page.evaluate(() => [...document.querySelectorAll('.stat-now-row')].map((r) => document.getAnimations().filter((a) => a.playState === 'running' && r.contains(a.effect?.target)).length));
+    await page.waitForTimeout(300);
+    const motion = await moving();
+    assert.equal(motion[0], 0, 'the waiting row stands still');
+    assert.ok(motion[1] > 0 && motion[2] > 0, 'the working rows’ signs and words run: ' + motion);
+    assert.equal(motion[3], 0, 'the row at its prompt stands still');
+    const rowBox = await page.locator('.stat-now-row').first().evaluate((r) => JSON.stringify(r.getBoundingClientRect()));
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator('.stat-now-row').first().evaluate((r) => JSON.stringify(r.getBoundingClientRect())), rowBox, 'the waiting row keeps its place');
+    step('now: one surface, waiting first and still in amber with its key, the working signs and words running, the unknown said so');
 
-    // Limits: meters with the limit at their end, the reset, the time gone; absent and unknown said so, never drawn as zero.
-    const limits = await page.locator('.stat-agent-limits').evaluateAll((blocks) => blocks.map((b) => ({ agent: b.dataset.agent, head: b.querySelector('header').textContent,
-      rows: [...b.querySelectorAll('.stat-meter-row')].map((r) => ({ state: r.dataset.state, label: r.querySelector('.stat-meter-label').textContent, value: r.querySelector('.stat-figure').textContent,
+    // Limits: one surface per agent, its head (mark, name, plan, when read, how known), a meter per window with its
+    // figure, the time gone as a tick on the bar and in words, the reset; a window the plan does not have is one
+    // sentence and never an empty bar, an unknown one says so and draws none, a model's own window after them.
+    const limits = await page.locator('.stat-agent-limits').evaluateAll((blocks) => blocks.map((b) => ({ agent: b.dataset.agent, surface: b.classList.contains('craft-surface'),
+      tile: !!b.querySelector(':scope > .craft-head .craft-tile .amark'), statement: b.querySelector(':scope > .craft-head .craft-statement').textContent,
+      facts: [...b.querySelector(':scope > .craft-head .craft-facts').children].map((c) => c.textContent),
+      rows: [...b.querySelectorAll('.stat-meter-row')].map((r) => ({ state: r.dataset.state, label: r.querySelector('.stat-meter-label').textContent, value: r.querySelector('.stat-figure')?.textContent ?? null,
         meter: !!r.querySelector('.stat-meter'), fill: r.querySelector('.stat-meter > i') ? r.querySelector('.stat-meter > i').getBoundingClientRect().width / r.querySelector('.stat-meter').getBoundingClientRect().width : null,
-        gone: r.querySelector('.stat-meter > s') ? parseFloat(r.querySelector('.stat-meter > s').style.left) : null,
-        words: [...r.querySelectorAll('.stat-meter-words')].map((x) => x.textContent) })) })));
+        gone: r.querySelector('.stat-meter > s') ? (() => { const m = r.querySelector('.stat-meter').getBoundingClientRect(), s = r.querySelector('.stat-meter > s').getBoundingClientRect(); return ((s.left + s.width / 2 - m.left) / m.width) * 100; })() : null,
+        tick: r.querySelector('.stat-meter > s') ? (() => { const m = r.querySelector('.stat-meter').getBoundingClientRect(), s = r.querySelector('.stat-meter > s').getBoundingClientRect(); return s.top < m.top && s.bottom > m.bottom; })() : null,
+        words: [...(r.querySelector('.stat-meter-words')?.children ?? [])].map((x) => x.textContent), said: r.querySelector('.stat-meter-said')?.textContent ?? null })) })));
     assert.deepEqual(limits.map((l) => l.agent), ['claude', 'codex', 'agy']);
-    assert.match(limits[0].head, /^Claude CodeMax planread at /);
+    assert.ok(limits.every((l) => l.surface && l.tile), 'each agent’s limits stand on a surface of their own with the agent’s mark in the tile');
+    assert.deepEqual([limits[0].statement, limits[0].facts], ['Claude Code', ['Max plan', 'read at ' + await hm(T - 3 * MIN), 'measured']]);
     const [weekly, five, fable, spend] = limits[0].rows;
     assert.deepEqual([weekly.label, weekly.value, weekly.state], ['Weekly', '24.9 %', 'used']);
     assert.ok(Math.abs(weekly.fill - 0.249) < 0.01, 'the weekly meter is filled to its share: ' + weekly.fill);
-    assert.ok(Math.abs(weekly.gone - 100 * 2 / 7) < 0.01, 'the time gone stands at two of seven days');
-    assert.match(weekly.words[0], /^resets .+measured$/);
+    assert.ok(Math.abs(weekly.gone - 100 * 2 / 7) < 0.5 && weekly.tick, 'the time gone is a tick on the bar at two of seven days: ' + weekly.gone);
+    assert.equal(weekly.words.length, 2);
+    assert.match(weekly.words[0], /^resets \S/);
     assert.equal(weekly.words[1], '28.6 % of the week goneestimated');
-    assert.deepEqual([five.label, five.value, five.state, five.fill, five.words[0]], ['Five hours', 'none', 'absent', null, 'this plan has no such windowabsent']);
-    assert.deepEqual([fable.label, fable.value, fable.gone], ['Fable', '17 %', null]);
-    assert.deepEqual([spend.label, spend.value, spend.state, spend.words[0]], ['Beyond the plan', 'switched off', 'absent', 'no spending past the planabsent']);
+    assert.deepEqual([five.label, five.value, five.state, five.meter, five.said], ['Five hours', null, 'absent', false, 'This plan has no such window.'], 'a window the plan does not have is one sentence, never an empty bar');
+    assert.deepEqual([fable.label, fable.value, fable.gone, fable.words], ['Fable', '17 %', null, ['no reset named']], 'a model’s own window under them');
+    assert.deepEqual([spend.label, spend.value, spend.state, spend.meter, spend.said], ['Beyond the plan', null, 'absent', false, 'Spending beyond the plan is switched off.']);
     const [cxWeekly, cxFive] = limits[1].rows;
-    assert.deepEqual([cxWeekly.value, cxFive.label, cxFive.value, cxFive.meter, cxFive.words[0]], ['1.2 %', 'Five hours', 'unknown', false, 'The agent named no share used.unknown'], 'an unknown window draws no meter');
-    assert.deepEqual([limits[2].rows[0].label, limits[2].rows[0].value], ['gemini-pro', '38 %']);
-    step('limits: meters with reset and time gone, absent and unknown windows said so');
+    assert.deepEqual([cxWeekly.value, cxFive.label, cxFive.value, cxFive.meter, cxFive.said], ['1.2 %', 'Five hours', 'unknown', false, 'The agent named no share used.'], 'an unknown window says so and draws no meter');
+    assert.deepEqual([limits[2].facts, limits[2].rows[0].label, limits[2].rows[0].value], [['read at ' + await hm(T - 3 * MIN), 'measured'], 'gemini-pro', '38 %']);
+    assert.equal(await page.locator('.stat-agent-limits .stat-meter:not(:has(> i))').count(), 0, 'no bar stands empty for a window without a figure');
+    step('limits: a surface per agent, meters with reset and the time gone as a tick, absent and unknown windows a sentence');
 
     // Tokens per day by agent: seven stacks, today's in full, each agent on its own tone.
     const days = await page.locator('.stat-day').evaluateAll((cols) => cols.map((c) => ({ value: +c.dataset.value, today: c.hasAttribute('data-today'),
@@ -299,6 +329,13 @@ async function main() {
     await noMoney();
     step('days, projects, sub-agents and the provider’s reading as the fixture gives them; no money');
 
+    // The key on the waiting row shows its terminal: its project's workspace with that terminal in front.
+    await page.locator('.stat-now-row[data-state=waiting] .craft-key').click();
+    await page.waitForFunction(([p, t]) => __ws.ui.view === p && __ws.L.selectedPane(__ws.layout(p))?.active === t, [P, records.ids.timer.terminal]);
+    await place.click();
+    await page.locator('.statistics .stat-now-row').first().waitFor();
+    step('Show its terminal brings the waiting session’s terminal to the front');
+
     // ——— Inside the project ———
     const overview = page;
     page = await openPage('?project=' + P + '&tab=project');
@@ -311,6 +348,7 @@ async function main() {
     await page.waitForTimeout(1400);
     const scroller = '.project-page';
     await scrollShots('project', scroller);
+    if (out) { const lanesBand = page.locator('.stat-band[aria-label="Who did what today"]'); await lanesBand.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await lanesBand.screenshot({ path: path.join(out, name + '-lanes.png') }); }
     const kpi = await page.locator('.stat-kpis > div').evaluateAll((ds) => ds.map((d) => d.textContent.replace(/\s+/g, ' ').trim()));
     // A real session is a worker when it runs in one of Tasktap's worker panes; a fixture session keeps the value it is given.
     assert.deepEqual(served.project.sessions.filter((s) => s.worker).map((s) => s.session), ['cx-1'], 'the service counts the fixture’s one worker');
@@ -328,9 +366,16 @@ async function main() {
     // Lanes: one per session today, stretches named by the part, amber waits, ticks per write, now at the right.
     const lanes = await page.locator('.stat-track').evaluateAll((tracks) => tracks.map((t) => ({ lane: t.dataset.lane,
       blocks: [...t.querySelectorAll('.stat-block')].map((b) => ({ kind: b.dataset.kind, label: b.dataset.label, live: b.hasAttribute('data-live'), byTime: b.hasAttribute('data-by-time'),
-        ticks: [...b.querySelectorAll('.stat-write')].map((i) => i.hasAttribute('data-by-time')), sheen: !!b.querySelector('.stat-sheen[data-sign=working]'),
+        ticks: [...b.querySelectorAll('.stat-write')].map((i) => i.hasAttribute('data-by-time')), sheen: !!b.querySelector(':scope > .craft-light[data-work=light]'),
         colour: getComputedStyle(b).color, left: b.getBoundingClientRect().left })) })));
     assert.deepEqual(lanes.map((l) => l.lane), ['claude:cc-2', 'claude:cc-1', 'codex:cx-1', 'agy:ag-1']);
+    assert.equal(await page.locator('.craft-surface.stat-lanes-surface > .stat-lanes').count(), 1, 'the lanes stand on one surface');
+    // A name is whole or not there: a stretch too narrow for its name shows none, never a cut one.
+    const names = await page.locator('.stat-block').evaluateAll((blocks) => blocks.map((b) => { const n = b.querySelector(':scope > b');
+      return { label: b.dataset.label, short: b.hasAttribute('data-short'), shown: !!n && getComputedStyle(n).visibility === 'visible', fits: b.scrollWidth <= b.clientWidth + 0.5,
+        whole: !n || n.scrollWidth <= n.clientWidth + 0.5, ellipsis: !!n && getComputedStyle(n).textOverflow === 'ellipsis' }; }));
+    assert.ok(names.every((n) => (n.short ? !n.shown : n.fits && n.whole) && !n.ellipsis), 'every stretch shows its name whole or none: ' + JSON.stringify(names));
+    assert.ok(names.some((n) => n.short) && names.some((n) => !n.short && n.shown), 'the fixture has stretches of both: ' + JSON.stringify(names));
     const cc2 = lanes[0].blocks, cc1 = lanes[1].blocks, cx1 = lanes[2].blocks;
     assert.deepEqual(lanes[3].blocks.map((b) => [b.label, b.ticks.length]), [['Site', 1]]);
     assert.deepEqual(cc2.map((b) => [b.kind, b.label, b.ticks.length]), [['work', 'Core', 2], ['wait', 'Waits', 0], ['work', 'Site', 1]]);
@@ -344,7 +389,15 @@ async function main() {
     await page.locator('.stat-track[data-lane="codex:cx-1"] .stat-block').hover();
     const card = await text('.stat-card');
     assert.deepEqual(card, [`Codex in Record${await hm(F.h(11, 40))} to now, 121 M tokens3 plan writes, 1 tied by time`]);
+    // The stretch too narrow for its name names itself whole under the pointer and the keyboard.
+    const narrow = page.locator('.stat-track[data-lane="claude:cc-2"] .stat-block[data-kind=wait]');
+    assert.equal(await narrow.getAttribute('data-short'), '', 'the wait of a quarter hour is too narrow for its name');
+    await narrow.hover();
+    assert.deepEqual(await text('.stat-card'), [`Claude Code waited on you${await hm(F.h(8, 50))} to ${await hm(F.h(9, 5))}, for an answer`], 'the narrow stretch names itself whole under the pointer');
     await page.mouse.move(5, 5);
+    await narrow.focus();
+    assert.equal((await text('.stat-card'))[0].startsWith('Claude Code waited on you'), true, 'and under the keyboard');
+    await narrow.blur();
     // The lanes run with the clock: ten minutes on, every stretch stands further left and now names the new time.
     await page.clock.setFixedTime(T + 10 * MIN);
     await page.waitForFunction((t) => +document.querySelector('.stat-now-line').dataset.at >= t, T + 10 * MIN, { timeout: 5000 });
@@ -403,7 +456,7 @@ async function main() {
     await notice(11);
     await page.waitForFunction(() => document.querySelector('.stat-line-row[data-part="part/core"] [data-figure=lines]')?.textContent === '+830 −163');
     assert.equal(await rose(), 0, 'nothing rises where motion is reduced');
-    const sheen = await page.locator('.stat-sheen').first().evaluate((s) => getComputedStyle(s).animationName);
+    const sheen = await page.locator('.stat-block > .craft-light[data-work=light]').first().evaluate((s) => getComputedStyle(s, '::before').animationName);
     assert.equal(sheen, 'none', 'the sheen stands still where motion is reduced');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     step('reduced motion shows the end state');
@@ -427,7 +480,7 @@ async function main() {
     // A phone's width: no sideways scroll in either window.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(400);
-    const sideways = () => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.statistics, .project-page')].flatMap((e) => e.scrollWidth - e.clientWidth > 0 ? [e.scrollWidth - e.clientWidth, ...[...e.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5).slice(0, 4).map((c) => c.className?.baseVal ?? c.className)] : [0])]);
+    const sideways = () => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.statistics, .project-page')].flatMap((e) => e.scrollWidth - e.clientWidth > 0 ? [e.scrollWidth - e.clientWidth, ...[...e.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5).slice(0, 4).map((c) => (c.className?.baseVal ?? c.className) || c.tagName + ':' + c.textContent.slice(0, 30))] : [0])]);
     await shot('narrow-project');
     assert.ok((await sideways()).every((d) => d <= 0), 'no sideways scroll in a project: ' + await sideways());
     page = overview;

@@ -38,6 +38,19 @@ test('thumbnails show mocks first, at most three, with the file of a picture', (
   assert.equal(glanceOf(page, 'part/c').thumbs.length, 0);
 });
 
+test('a proof and a text have no picture: the card counts them beside its pictures', () => {
+  const g = glanceOf(page, 'part/a');
+  assert.ok(g.thumbs.every((t) => t.kind !== 'proof'));
+  assert.deepEqual(g.rest, [{ fact: 'proof', n: 1 }]);
+  assert.deepEqual(glanceOf(page, 'part/b').rest, []);
+});
+
+test('the newest write this device has not seen is the one with the greatest record', () => {
+  assert.equal(glanceOf(page, 'part/a').newest, 'pin/1');
+  assert.equal(glanceOf(page, 'part/b').newest, 'flow/b');
+  assert.equal(glanceOf(page, 'part/c').newest, undefined);
+});
+
 test('working agents are named once; new entries are counted once each, per part', () => {
   assert.deepEqual(glanceOf(page, 'part/a').working, ['claude']);
   assert.equal(glanceOf(page, 'part/a').fresh, 2);

@@ -8,14 +8,16 @@
 // old words struck, then the new ones) and the reading place never moves: what stands at the top of the view keeps its
 // place while anything above it changes. What is new since the person last read stays marked for the whole visit; what
 // stood in view for a moment counts as read when the person leaves.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+// “Craft”: the writer's mark in the margin says what is new (lit while new, grey once read) in place of the word; where
+// an agent writes now, its work sign stands there with “Claude Code writes here” and the clock over the words.
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { agentName } from '../page.ts';
 import { Glyph } from '../ui.tsx';
 import { Diagram } from '../draw/diagram.tsx';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
-import { AuthorMark, authorName } from './authored.tsx';
+import { WriterMark, authorName } from './writer-mark.tsx';
 import { carriedEntry, carry } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import { entryOf } from './board-pin.tsx';
@@ -27,6 +29,8 @@ import { FacePicture } from './picture.tsx';
 import { boardOf, planFor } from './plan-reader.ts';
 import { groundOf } from './project-rules.tsx';
 import { readDocument, type Block, type Chapter } from './document-read.ts';
+import { Clock, Columns, Fact, Shimmer, WorkSign } from '../craft/index.tsx';
+import { LivePlaces, doesWords } from './live-work.tsx';
 import './document.css';
 
 const HEADINGS: Record<string, string> = { built: 'To be built', looks: 'What it looks like', pinned: 'Pinned', rules: 'Rules', assumed: 'Assumed', open: 'Still open', other: 'More' };
@@ -97,6 +101,8 @@ export function DocumentView({ project, name, page, back, open, openList }: {
   const elements = new Map(page.items.map((i) => [i.element.key, i.element]));
   const partName = (key: string) => elements.get(key)?.name ?? key;
   const chosen = carriedEntry(project);
+  // Where an agent writes now: the entry it writes at, and the part it writes in.
+  const live = useContext(LivePlaces);
 
   // What is new since the person last read: the service's unseen marks, kept for the whole visit.
   const held = useRef(new Set<string>());
@@ -254,15 +260,17 @@ export function DocumentView({ project, name, page, back, open, openList }: {
     const on = chosen === key;
     const fresh = read.some(isNew);
     const way = on ? wayOf(key, chapter) : undefined;
+    const mark = live.get(key)?.[0];
     return <div key={key} class={'doc-entry' + (kind ? ' ' + kind : '')} data-entry={key} data-read={read.join(' ')} data-anchor="" data-selected={on || undefined} data-pointed-entry={on || undefined}
-      data-new={fresh || undefined} data-arriving={read.some((k) => arrival.current.added.has(k)) && arriving ? '' : undefined}>
-      <span class="mark-column"><AuthorMark author={author} fresh={fresh} /></span>
+      data-new={fresh || undefined} data-live={mark ? '' : undefined} data-arriving={read.some((k) => arrival.current.added.has(k)) && arriving ? '' : undefined}>
+      <span class="mark-column">{mark ? <WorkSign agent={mark.agent} /> : <WriterMark author={author} fresh={fresh} row />}</span>
       <div class="doc-words" role="button" tabIndex={0} aria-pressed={on} onClick={choose(key, read)} onDblClick={() => wayOf(key, chapter)?.go()}
         onKeyDown={(e) => {
           step(e);
           if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); choose(key, read)(); }
           if (e.key === 'Escape' && on) { e.preventDefault(); carry(project, ''); }
         }}>
+        {mark && <span class="doc-label doc-at-work"><Shimmer>{doesWords(mark, undefined) + ' here'}</Shimmer><Clock since={mark.since} /></span>}
         {children}
         {on && detail}
       </div>
@@ -270,7 +278,7 @@ export function DocumentView({ project, name, page, back, open, openList }: {
     </div>;
   };
   const sentence = (key: string, text: string, tail?: ComponentChildren) =>
-    <p class="doc-sentence"><Words text={text} arriving={arriving} keep={keepNow} />{isNew(key) && <em class="doc-new"> new</em>}{tail}</p>;
+    <p class="doc-sentence"><Words text={text} arriving={arriving} keep={keepNow} />{tail}</p>;
 
   const block = (b: Block, chapter: Chapter) => {
     switch (b.kind) {
@@ -287,7 +295,7 @@ export function DocumentView({ project, name, page, back, open, openList }: {
         return entry({ key: b.key, chapter, author: b.element.author, kind: 'doc-package' }, <>
           <p class="doc-name">{b.element.name}{fields && <span class="doc-aside">{packageLabels[fields.state]}</span>}</p>
           {sentence(b.key, b.element.text)}
-          {lines.length > 0 && <dl class="doc-fields">{lines.map(([f, label]) => <div key={f}><dt>{label}</dt><dd>{fields![f].join(' ')}</dd></div>)}</dl>}
+          {lines.length > 0 && <Columns>{lines.map(([f, label]) => <Fact key={f} label={label}>{fields![f].join(' ')}</Fact>)}</Columns>}
         </>);
       }
       case 'drawing': {
@@ -295,7 +303,7 @@ export function DocumentView({ project, name, page, back, open, openList }: {
         const author = elements.get(b.keys[0]!)?.author;
         return <figure key={b.key} class="doc-figure" data-board={b.key} data-anchor="">
           {entry({ key: b.key, read: b.keys, chapter, author, kind: 'doc-caption' },
-            <p class="doc-name">{b.board.name}{b.keys.some(isNew) && <em class="doc-new"> new</em>}</p>)}
+            <p class="doc-name">{b.board.name}</p>)}
           <div class="doc-drawing"><div class="canvas-board-frame" data-kind={b.board.kind}><Diagram project={project} board={b.board} /></div></div>
           {nodes.length > 0 && <div class="doc-nodes">{nodes.map((n) =>
             entry({ key: n.key, chapter, author: elements.get(n.key)?.author, kind: 'doc-node' },
@@ -379,10 +387,14 @@ export function DocumentView({ project, name, page, back, open, openList }: {
       <nav class="doc-outline" aria-label="Parts">
         {chapters.map((c) => {
           const n = fresh(c), working = c.key ? page.working?.[c.key] ?? [] : [];
+          // The part an agent writes in carries its work sign; agents working in a part without writing stand still there.
+          const writes = c.key ? live.get('board:' + c.key)?.[0] : undefined;
           return <button key={c.key} type="button" class="doc-outline-row" data-chapter={c.key} aria-current={current === c.key || undefined} onClick={() => go(c.key)}
-            title={working.length ? working.map((a) => agentName(a.agent)).join(' and ') + (working.length > 1 ? ' work in ' : ' works in ') + label(c) : undefined}>
-            <span class="doc-outline-name">{label(c)}</span>
-            {working.length > 0 && <span class="doc-working">{working.slice(0, 2).map((a) => <Glyph key={a.session} agent={a.agent} size={14} />)}</span>}
+            data-live={writes ? '' : undefined}
+            title={writes ? doesWords(writes, label(c)) : working.length ? working.map((a) => agentName(a.agent)).join(' and ') + (working.length > 1 ? ' work in ' : ' works in ') + label(c) : undefined}>
+            <span class="doc-outline-name"><span class="doc-outline-words">{label(c)}</span>
+              {writes ? <span class="doc-working"><WorkSign agent={writes.agent} size={14} /></span>
+                : working.length > 0 && <span class="doc-working">{working.slice(0, 2).map((a) => <Glyph key={a.session} agent={a.agent} size={14} />)}</span>}</span>
             {n > 0 && <span class="doc-outline-new">{n} new</span>}
           </button>;
         })}

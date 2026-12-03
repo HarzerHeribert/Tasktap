@@ -1,48 +1,61 @@
 // “Package 28. Record”. Keep days in local time. The cursor belongs to the
 // chosen filter so a page of ordinary work cannot hide an older decision. “Realignment”, decision 2: a line that
 // kept the previous blocks offers Take back while the pointer or the keyboard is on it.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { PlanPage, ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
-import { agentName, call, records, redraw } from '../page.ts';
+// “Craft”: a run is one surface with a head (the writer's mark, what it did, its day, time and part, and the key that
+// shows every line) and its lines in a well, each with its kind at the right. While the agent writes there, the head
+// says so with its work sign, the shimmering word and the clock, and its lines arrive one by one. A proof's run reads as
+// the proof on the canvas: who ran what, how it ended with its times, the command in the well and the one key.
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { LiveMark, PlanPage, ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
+import { agentName, call, fail as failed, records, redraw } from '../page.ts';
+import { uuid7 } from '../client.ts';
+import { Clock, Cut, Dots, Head, crossOnce, Key, Shimmer, Surface, Verdict, Well, WorkSign, Word, type Verdicts } from '../craft/index.tsx';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
+import { LivePlaces, doesWords } from './live-work.tsx';
+import { focusTerminal, layout as layoutOf, setLayout } from './model.ts';
+import * as L from './layout.ts';
+import { PROJECT, paneOf } from './layout.ts';
 import { DeliveryRings } from './delivery.tsx';
 import { spell } from '../keys.ts';
 import { planFor, takeBack } from './plan-reader.ts';
-import { AuthorMark, TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
+import { TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
+import { WriterMark } from './writer-mark.tsx';
 import { OfferKey } from './board-keys.tsx';
 import { nounOfTool } from './change-words.ts';
 import { foretell, putBack, sentenceCase, undoLabel } from './outcome.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
 import { canvasName } from './part-canvas.ts';
-import { Fold } from './fold.tsx';
 import { carriedEntry } from './board-selection.ts';
-import { outcomeWords } from './proof-run.ts';
+import { Fold } from './fold.tsx';
+import { outcomeWords, tookWords } from './proof-run.ts';
 import { focusSession, planWindow } from './model.ts';
+import { partOf } from './project-rules.tsx';
 import './project-record.css';
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-const seconds = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-/** “Proofs”: a run's facts, opened under its line: the command that ran, how it ended, when, who asked, and its terminal. */
-function ProofFacts({ line, visit }: { line: ProjectRecord; visit: (line: ProjectRecord) => void }) {
-  const run = line.proof!;
-  const terminal = records.terminals.get(run.terminal);
-  const showTerminal = () => {
-    if (planWindow) void call('host.show', { surface: 'workspace', at: run.terminal }).catch(() => {});
-    else focusSession(run.terminal);
-  };
-  const took = run.ended != null ? Math.max(0, Math.round((run.ended - run.started) / 1000)) : undefined;
-  return <dl class="record-facts">
-    <dt>Command</dt><dd><code>{run.command}</code></dd>
-    <dt>Outcome</dt><dd data-state={run.outcome}>{outcomeWords(run)}</dd>
-    <dt>Started</dt><dd><time dateTime={new Date(run.started).toISOString()}>{seconds.format(run.started)}</time></dd>
-    {run.ended != null && <><dt>Ended</dt><dd><time dateTime={new Date(run.ended).toISOString()}>{seconds.format(run.ended)}</time></dd></>}
-    {took != null && <><dt>Took</dt><dd>{took < 60 ? took + ' s' : Math.round(took / 60) + ' min'}</dd></>}
-    <dt>Asked by</dt><dd>{speaker(line.who)}</dd>
-    <dt>Terminal</dt><dd>{terminal ? <button type="button" class="btn" onClick={showTerminal}>Show the terminal</button> : 'Closed'}</dd>
-    <dd class="record-facts-keys"><button type="button" class="btn" onClick={() => visit(line)}>Show on board</button></dd>
-  </dl>;
-}
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+/** A day as the facts say it: “Today”, “Dec 1”, and the year only when it is another. */
+const dayWords = (ms: number, now = Date.now()) => new Date(ms).toDateString() === new Date(now).toDateString() ? 'Today'
+  : new Date(ms).getFullYear() === new Date(now).getFullYear() ? shortDay.format(ms) : date.format(ms);
+const VERDICT: Record<string, Verdicts> = { passed: 'passed', failed: 'failed', signalled: 'stopped', interrupted: 'stopped' };
+const TINT = { passed: 'passed', failed: 'failed' } as const;
+
+
+/** The name of the part a place stands in, for a head's facts. */
+function partName(page: PlanPage | undefined | null, place: string) {
+  if (!page) return undefined;
+  const element = page.items.find(i => i.element.key === place)?.element;
+  const part = element?.body.kind === 'part' ? element.key : element ? partOf(element, page)
+    : page.board?.find(i => i.key === place)?.part ?? page.challenges?.find(p => 'challenge/' + p.id === place || p.id === place)?.part;
+  return part ? page.items.find(i => i.element.key === part)?.element.name : undefined;
+}
+/** The part named by a live mark's place (a key, or a heading as the agent named it). */
+function markPart(page: PlanPage | undefined | null, mark: LiveMark) {
+  const at = page?.items.find(i => i.element.key === mark.at || i.element.name.trim() === mark.at.trim())?.element.key ?? mark.at;
+  return partName(page, at);
+}
 const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Tasktap', external: 'External agent' };
 // “Readable at every zoom”: a board inside a part that the service names by its key (a picture's file, a flow's or a
 // diagram's place) is named as its canvas names it, in quotes like a sentence.
@@ -68,7 +81,11 @@ export function lineOutcome(line: ProjectRecord) {
   return { label: undoLabel(speaker(line.who)), said: 'Change undone', back: 'Put back the change' };
 }
 /** A line in words: who did what to which thing. */
-export const recordWords = (line: ProjectRecord) => speaker(line.who) + ' ' + actionText(line);
+export const recordWords = (line: ProjectRecord, page?: PlanPage | null) => speaker(line.who) + ' ' + actionText(line, page);
+/** What a line in a run wrote, the run's head saying who and how: the thing alone, a board by its canvas's name. */
+const thingText = (line: ProjectRecord, page?: PlanPage | null) => (line.thing === line.place && page ? canvasName(page, line.place)?.name : undefined) ?? line.thing;
+/** How long before its mark an agent's newest line may stand and still belong to the run it writes now. */
+const LATE = 60_000;
 
 // “Same page”: where the Rules view sends the person, to the line that grounds a rule. The Record reads on until it has
 // that line, opens the run that holds it and stands on it.
@@ -92,7 +109,8 @@ export function runsOf(lines: ProjectRecord[]): Run[] {
   const runs: Run[] = [];
   for (const line of lines) {
     const run = runs.at(-1), last = run?.lines.at(-1);
-    if (run && last && last.who === line.who && last.session === line.session && last.action === line.action) run.lines.push(line);
+    // A proof's run is a thing of its own: it never joins the lines around it.
+    if (run && last && !line.proof && !last.proof && last.who === line.who && last.session === line.session && last.action === line.action) run.lines.push(line);
     else runs.push({ id: line.id, lines: [line] });
   }
   return runs;
@@ -116,10 +134,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   const [usedFilter, setUsedFilter] = useState(false);
   const [taking, setTaking] = useState('');
   const [refusal, refuse] = useState<{ line: string; words: string }>();
-  // Runs the person opened, runs that show every line, and the line the Rules view pointed at.
-  const [opened, open] = useState<Set<string>>(() => new Set());
-  // Proof runs whose facts stand open.
-  const [facts, showFacts] = useState<Set<string>>(() => new Set());
+  // Runs that show every line, and the line the Rules view pointed at.
   const [whole, showWhole] = useState<Set<string>>(() => new Set());
   const [point, setPoint] = useState(() => { const id = points.get(project); points.delete(project); return id; });
   // “Many views”: without a pointed line, the Record opens on the newest line that wrote the entry selected in another
@@ -129,6 +144,8 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     return planFor(project).page?.items.some(i => i.element.key === key) || /^(pin|challenge|picture)\//.test(key) ? key : '';
   });
   const [stood, stand] = useState<string>();
+  // The run the window opened to reach a pointed line: its fold opens at once.
+  const travelled = useRef('');
   const hops = useRef(0);
   const toggle = (set: Set<string>, id: string, change: (s: Set<string>) => void) => {
     const next = new Set(set);
@@ -184,8 +201,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     const day = [...days.values()].flatMap(runsOf).find(run => run.lines.some(wanted));
     if (day) {
       const at = day.lines.findIndex(wanted);
-      if (day.lines.length > 1) open(set => new Set(set).add(day.id));
-      if (at >= FIRST) showWhole(set => new Set(set).add(day.id));
+      if (at >= FIRST) { travelled.current = day.id; showWhole(set => new Set(set).add(day.id)); }
       stand(day.lines[at]!.id);
       setPoint(undefined);
       setPlace('');
@@ -199,60 +215,132 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.focus({ preventScroll: true });
-  }, [stood, opened, whole]);
-  // A line inside an opened run leaves the writer's name to the run's row, which states it once; its mark stays, lit
-  // while the line is new to this device.
-  const row = (line: ProjectRecord, inRun = false) => {
-    const who = speaker(line.who);
-    const run = line.proof;
-    const detail = line.replaces ? 'Replaces “' + line.replaces + '”' : run ? outcomeWords(run) : line.tool;
-    const words = who + ' ' + actionText(line, planFor(project).page) + ' at ' + clock.format(line.when) + (detail ? ' ' + detail : '');
-    const author = line.who === 'helper' ? {kind:'helper' as const} : line.who === 'you' ? {kind:'person' as const}
-      : line.who === 'outside' ? undefined : {kind:'agent' as const,agent:line.who};
-    const undoable = !!line.blocks?.length;
-    return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined}>
-      <button type="button" class="record-row" onClick={() => run ? toggle(facts, line.id, showFacts) : visit(line)} title={words} aria-label={words}
-        aria-expanded={run ? facts.has(line.id) : undefined} data-proof={run?.outcome}
-        aria-keyshortcuts={undoable ? 'Alt+Meta+Z' : undefined}
-        onKeyDown={e => { if (undoable && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } }}>
-        <span class="record-who"><span class="mark-column"><AuthorMark author={author} fresh={!!planFor(project).page?.unseen?.some(w => w.record === line.id)}/></span>{!inRun && <span>{who}</span>}</span>
-        <span class="record-action">{actionText(line, planFor(project).page)}</span>
-        <time dateTime={new Date(line.when).toISOString()}>at {clock.format(line.when)}</time>
-        {detail && <span class="record-tool"><RecordTool name={line.tool}/>{detail}</span>}
-        <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={planFor(project).page} at={line.place}/>}</span>
+    // A line that is a surface of its own is arrived at as a board is: its light crosses it once.
+    if (!row.closest('.record-lines')) crossOnce(row.closest('.craft-surface'));
+  }, [stood, whole]);
+  // Where an agent writes now: its newest run (begun since its mark stood, in the same terminal where both say one)
+  // is the run being written; an agent whose first line has not arrived yet stands above the day as a run to come.
+  const places = useContext(LivePlaces);
+  // Only an agent that writes into the plan has a run being written; a test or a build shows where it runs.
+  const marks = [...new Map([...places.values()].flat().filter(m => m.word === 'writing' || m.word === 'drawing')
+    .map(m => [m.agent + '\n' + (m.terminal ?? ''), m])).values()];
+  const plan = planFor(project).page;
+  const allRuns = [...days.values()].flatMap(runsOf);
+  const writing = new Map<string, LiveMark>();
+  const coming: LiveMark[] = [];
+  for (const mark of marks) {
+    const run = allRuns.find(r => r.lines[0]!.who === mark.agent && !r.lines[0]!.proof);
+    const newest = run?.lines[0];
+    if (run && newest && newest.when >= mark.since - LATE && (!mark.terminal || !newest.terminal || mark.terminal === newest.terminal)) writing.set(run.id, mark);
+    else if (!decisions && !historical) coming.push(mark);
+  }
+  // A line that arrives settles into its well, one by one: opacity and a few pixels, nothing else moves.
+  const seen = useRef<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    const root = scroller.current;
+    if (!root || !page) return;
+    const lines = [...root.querySelectorAll<HTMLElement>('.record-lines > [data-line]')];
+    const known = seen.current;
+    seen.current = new Set(lines.map(l => l.dataset.line!));
+    if (!known || !motionAllowed()) return;
+    lines.filter(l => !known.has(l.dataset.line!)).forEach((l, n) => l.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+      { duration: duration('--draw-settle'), delay: n * duration('--draw-settle') / 2, easing: token('--draw-ease'), fill: 'backwards' }));
+  });
+
+  const authorOf = (who: string) => who === 'helper' ? {kind:'helper' as const} : who === 'you' ? {kind:'person' as const}
+    : who === 'outside' ? undefined : {kind:'agent' as const,agent:who};
+  const isNew = (line: ProjectRecord) => !!plan?.unseen?.some(w => w.record === line.id);
+  /** The key that takes a line back, shown while the pointer or the keyboard is on its line. */
+  const takeKey = (line: ProjectRecord) => <button type="button" class="btn take-back" disabled={!!taking} title={lineOutcome(line).label + ': ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
+    {...foretell(() => [], (key) => [key.closest('.record-line, .record-single')!])}
+    onClick={(e) => { e.stopPropagation(); void takeLineBack(line); }}>
+    <span>{lineOutcome(line).label}</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
+  </button>;
+  const takes = (line: ProjectRecord) => (e: KeyboardEvent) => { if (line.blocks?.length && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } };
+  /** One line in a run's well: its kind's glyph, what it wrote, its kind at the right. */
+  const lineOf = (line: ProjectRecord) => {
+    const what = thingText(line, plan);
+    const words = speaker(line.who) + ' ' + actionText(line, plan) + ' at ' + clock.format(line.when) + ' ' + line.tool;
+    return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined} data-new={isNew(line) || undefined}>
+      <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
+        aria-keyshortcuts={line.blocks?.length ? 'Alt+Meta+Z' : undefined} onKeyDown={takes(line)}>
+        <span class="record-kind" aria-hidden="true"><RecordTool name={line.tool}/></span>
+        <span class="record-action">{what}{line.replaces && <span class="record-replaces">Replaces “{line.replaces}”</span>}</span>
+        <span class="record-tool">{line.tool}</span>
+        <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={plan} at={line.place}/>}</span>
       </button>
-      {undoable && <button type="button" class="btn take-back" disabled={!!taking} title={lineOutcome(line).label + ': ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
-        {...foretell(() => [], (key) => [key.closest('.record-line')!])}
-        onClick={() => void takeLineBack(line)}>
-        <span>{lineOutcome(line).label}</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
-      </button>}
+      {!!line.blocks?.length && takeKey(line)}
       {refusal?.line === line.id && <Failed>{refusal.words}</Failed>}
-      {run && <Fold open={facts.has(line.id)}>{fold => <div {...fold} class={fold.class + ' record-proof'}><div class="fold-lines">
-        <ProofFacts line={line} visit={visit}/></div></div>}</Fold>}
     </div>;
   };
+  /** The tile of a run that is nobody's work now: its writer's mark, lit while the run holds a line new to this device. */
+  const writerTile = (who: string, fresh: boolean) => <span class="record-writer" data-new={fresh || undefined} title={speaker(who)}><WriterMark who={who} label={false}/></span>;
+  const workHead = (mark: LiveMark) => <Head tile={<WorkSign agent={mark.agent}/>} statement={doesWords(mark, markPart(plan, mark))}
+    facts={<><Shimmer>{mark.word === 'drawing' ? 'Drawing' : 'Writing'}</Shimmer><span>since {clock.format(mark.since)}</span><Clock since={mark.since}/></>}/>;
+  /** A proof's run, as the proof on the canvas: who ran what, how it ended and when, the one key, the command in the well. */
+  const proofRun = (line: ProjectRecord) => {
+    const run = line.proof!, running = run.outcome === 'running';
+    const proof = plan?.items.find(i => i.element.key === line.place)?.element;
+    const command = proof?.body.kind === 'proof' ? proof.body.run : undefined;
+    const terminal = records.terminals.get(run.terminal);
+    const ended = run.ended ?? line.when;
+    const words = speaker(line.who) + ' ran “' + line.thing + '”';
+    const showTerminal = () => {
+      if (planWindow) void call('host.show', { surface: 'workspace', at: run.terminal }).catch(() => {});
+      else focusSession(run.terminal);
+    };
+    const again = async () => {
+      if (!command) return;
+      try {
+        const id = uuid7();
+        const runs: string = await call('plan.prove', { project_id: project, proof: line.place, terminal: id, seen: command });
+        if (runs !== id) return void focusSession(runs);
+        const l = layoutOf(project), into = paneOf(l, PROJECT)?.id;
+        setLayout(project, into ? L.split(l, into, 'x', id) : L.open(l, id));
+        focusTerminal(id);
+      } catch (e) { failed(e); } finally { redraw(); }
+    };
+    const key = running ? (terminal ? 'Show its terminal' : undefined) : command ? 'Run again' : undefined;
+    return <Surface key={line.id} class="record-proof-run" live={running} data-line={line.id} data-proof={run.outcome} data-pointed={stood === line.id || undefined}>
+      <Head tile={running ? <Dots label="Running"/> : <Verdict is={VERDICT[run.outcome] ?? 'stopped'}/>}
+        statement={<button type="button" class="record-row" title={'Show “' + line.thing + '” on the board'} aria-label={words} onClick={() => visit(line)}>{words}</button>}
+        facts={running ? <><Shimmer>Running</Shimmer><span>since {clock.format(run.started)}</span><Clock since={run.started}/></>
+          : <><Word tint={TINT[run.outcome as keyof typeof TINT]}>{outcomeWords(run)}</Word><span>{dayWords(ended)}</span><span><time dateTime={new Date(ended).toISOString()}>{clock.format(ended)}</time></span>
+            {(run.outcome === 'passed' || run.outcome === 'failed') && run.ended != null && <span>{tookWords(run.ended - run.started)}</span>}</>}
+        keys={key && <Key also={['Run again', 'Show its terminal']} onClick={running ? showTerminal : () => void again()}>{key}</Key>}/>
+      <Well who={<WriterMark who={line.who} label={false}/>}><Cut code text={run.command}/></Well>
+    </Surface>;
+  };
+  /** A run: one surface, its head saying who did what and where, its lines in the well. A single line is its head. */
   const group = (run: Run) => {
-    if (run.lines.length === 1) return row(run.lines[0]!);
-    const words = runWords(run), newest = run.lines[0]!, shown = opened.has(run.id), every = whole.has(run.id);
-    const unseen = planFor(project).page?.unseen;
-    const sign = newest.who === 'helper' ? {kind:'helper' as const}
-      : newest.who === 'you' || newest.who === 'outside' ? undefined : {kind:'agent' as const,agent:newest.who};
-    const lines = every ? run.lines : run.lines.slice(0, FIRST);
-    return <div class="record-run" key={run.id} data-run={run.id} data-count={run.lines.length}>
-      <div class="record-line record-run-head">
-        <button type="button" class="record-row" aria-expanded={shown} onClick={() => toggle(opened, run.id, open)}
-          title={words} aria-label={words + ', newest at ' + clock.format(newest.when)}>
-          <span class="record-who"><span class="mark-column"><AuthorMark author={sign} fresh={!!unseen?.some(w => run.lines.some(l => l.id === w.record))}/></span><span>{speaker(newest.who)}</span></span>
-          <span class="record-action">{words.slice(speaker(newest.who).length + 1)}<span class="record-chevron record-chevron-inline" aria-hidden="true"/></span>
-          <span class="record-when"><time dateTime={new Date(newest.when).toISOString()}>at {clock.format(newest.when)}</time><span class="record-chevron" aria-hidden="true"/></span>
-        </button>
-      </div>
-      <Fold open={shown}>{fold => <div {...fold} class={fold.class + ' record-run-lines'} role="group" aria-label={words}><div class="fold-lines">
-        {lines.map(l => row(l, true))}
-        {!every && run.lines.length > FIRST && <div class="record-line record-more"><button type="button" class="record-row" onClick={() => toggle(whole, run.id, showWhole)}>
-          <span class="record-action">{run.lines.length - FIRST} more</span></button></div>}
-      </div></div>}</Fold>
-    </div>;
+    const newest = run.lines[0]!;
+    if (newest.proof) return proofRun(newest);
+    const mark = writing.get(run.id);
+    const fresh = run.lines.some(isNew);
+    const facts = <><span>{dayWords(newest.when)}</span><span><time dateTime={new Date(newest.when).toISOString()}>{clock.format(newest.when)}</time></span>
+      {partName(plan, newest.place) && <span>{partName(plan, newest.place)}</span>}</>;
+    if (run.lines.length === 1 && !mark) {
+      const words = recordWords(newest, plan);
+      const said = words + ' at ' + clock.format(newest.when) + ' ' + (newest.replaces ? 'Replaces “' + newest.replaces + '”' : newest.tool);
+      return <Surface key={run.id} class="record-run record-single" data-run={run.id} data-count={1} data-line={newest.id} data-pointed={stood === newest.id || undefined} data-new={fresh || undefined}>
+        <Head tile={writerTile(newest.who, fresh)} statement={<><button type="button" class="record-row" title={said} aria-label={said}
+          aria-keyshortcuts={newest.blocks?.length ? 'Alt+Meta+Z' : undefined} onKeyDown={takes(newest)} onClick={() => visit(newest)}>{words}</button>
+          {newest.replaces && <span class="record-replaces">Replaces “{newest.replaces}”</span>}</>}
+          facts={<>{facts}<span>{newest.tool}</span></>}
+          keys={<span class="record-end">{!!newest.blocks?.length && takeKey(newest)}{latest.get(newest.place) === newest.id && <span class="entry-end"><DeliveryRings page={plan} at={newest.place}/></span>}</span>}/>
+        {refusal?.line === newest.id && <Failed>{refusal.words}</Failed>}
+      </Surface>;
+    }
+    const words = runWords(run), every = whole.has(run.id), n = run.lines.length;
+    const rest = run.lines.slice(FIRST);
+    const all = 'Show all ' + n, fewer = 'Show the newest ' + FIRST;
+    return <Surface key={run.id} class="record-run" live={!!mark} data-run={run.id} data-count={n} data-live={mark ? '' : undefined} data-new={fresh || undefined}>
+      {mark ? workHead(mark) : <Head tile={writerTile(newest.who, fresh)} statement={words} facts={facts}
+        keys={n > FIRST && <Key also={[all, fewer]} aria-expanded={every} onClick={() => toggle(whole, run.id, showWhole)}>{every ? fewer : all}</Key>}/>}
+      <Well><div class="record-lines" role="group" aria-label={words}>{run.lines.slice(0, FIRST).map(lineOf)}
+        {rest.length > 0 && <Fold open={every} still={travelled.current === run.id}>{fold => <div {...fold} class={fold.class + ' record-more-lines'}>
+          <div class="fold-lines">{rest.map(lineOf)}</div></div>}</Fold>}</div></Well>
+    </Surface>;
   };
   return <section class="project-record" aria-label="Project record" ref={scroller}>
     <header class="part-heading path-heading">
@@ -268,15 +356,16 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       <p class="record-tool"><RecordTool name={historical.tool}/>{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
       {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
       <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>
-    </div> : <>
+    </div> : <div class="record-runs">
       {error && <Failed>{error} <button type="button" class="btn" onClick={() => retry(n => n + 1)}>Read record again</button></Failed>}
       {reading && !page && <Loading label="Reading project record"/>}
+      {coming.map(mark => <Surface key={'coming\n' + mark.agent + '\n' + (mark.terminal ?? '')} class="record-run record-coming" live data-live="">{workHead(mark)}</Surface>)}
       {[...days].map(([day, lines]) => <section key={day} class="record-day" aria-label={day}>
-        <h2>{day}</h2>
+        <h2 class="sr">{day}</h2>
         {runsOf(lines).map(group)}
       </section>)}
       {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries{reading && <Loading local label="Reading project record"/>}</button>}
-    </>}
+    </div>}
     <div class="view-foot"><OfferKey project={project}/></div>
   </section>;
 }

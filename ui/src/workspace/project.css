@@ -12,11 +12,10 @@
 .plan-parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp2)}
 @container(max-width:600px){.plan-parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:340px){.plan-parts{grid-template-columns:1fr}.project-page article{padding:var(--sp3)}}
-.part-card,.plan-look,.plan-picture{background:var(--fill);border-radius:var(--r2);border:1px solid var(--line);padding:var(--sp2) var(--sp3);text-align:left;min-width:0}
-.part-card,.plan-look{box-shadow:inset 0 1px 0 var(--line2)}
-.part-card{min-height:56px}
-.part-card:hover,.plan-line:hover,.plan-look:hover{background:var(--hover)}
-.part-card span,.plan-by,.plan-picture figcaption{display:block;font:var(--f-small);color:var(--fg2);margin-top:var(--optical-inset)}
+.plan-look,.plan-picture{background:var(--fill);border-radius:var(--r2);border:1px solid var(--line);padding:var(--sp2) var(--sp3);text-align:left;min-width:0}
+.plan-look{box-shadow:inset 0 1px 0 var(--line2)}
+.plan-line:hover,.plan-look:hover{background:var(--hover)}
+.plan-by,.plan-picture figcaption{display:block;font:var(--f-small);color:var(--fg2);margin-top:var(--optical-inset)}
 .project-page strong{font:var(--f-title)}
 .plan-look{width:100%;min-height:40px;color:var(--fg)}
 .plan-look>.i:last-child{margin-left:auto}
@@ -45,8 +44,6 @@
 
 .tabw.plan-tab{flex:none;max-width:none;min-width:fit-content}
 .plan-tab-icon{width:16px;display:inline-grid;place-items:center}
-.part-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
-.part-card>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 
 .registry-path{overflow-wrap:anywhere;text-align:left}
 .registry-source pre{max-height:22rem;overflow:auto;background:var(--raised);padding:var(--sp2)}
@@ -96,11 +93,6 @@
 .project-page :is(.plan-add,.part-back):hover{color:var(--fg);background:var(--hover)}
 .plan-group[aria-label="Purpose"] .plan-row,.part-purpose .plan-row{border:0}
 .plan-group[aria-label="Purpose"] .plan-line{padding:0}
-.part-card{position:relative;min-height:60px;gap:var(--sp1);padding:var(--sp2) var(--sp3);box-shadow:none}
-/* Depth by rank: a part's card on the board stands in the plane: its ring and one tight shadow, no border (board.css). */
-.board-card.part-card{border:0;box-shadow:var(--depth-plane)}
-.part-card strong{color:var(--fg)}
-.part-card>span:last-child{margin:0}
 .plan-decisions .plan-line{padding:var(--sp1) 0}
 .plan-decisions .plan-line strong{font:var(--f-text)}
 .part-heading{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2) var(--sp3);margin-bottom:var(--sp1)}
@@ -151,14 +143,18 @@
 .project-composer{container:workspace-composer/inline-size;min-width:0;padding:var(--sp2) var(--sp3) var(--sp3)}
 .project-composer .capture.raised{width:100%;margin:0}
 .project-composer .capture.raised::before{display:none}
-.project-composer .capture.raised .cap{background:var(--surface);box-shadow:inset 0 1px 0 var(--line2),inset 0 0 0 1px var(--line);border-radius:var(--r3);padding:var(--sp1);min-height:calc(var(--ctl-l) + 2 * var(--sp1));box-sizing:border-box;cursor:text}
-.project-composer .capture.raised:is(:focus-within,.has) .cap{background:var(--surface-lit)}
-.project-composer .capture.raised .cap::after{inset:auto var(--sp3) 0}
+/* “Craft”, the task field: a faint tint and a top light instead of a frame; a little lighter while it has the keyboard. */
+.project-composer .capture.raised .cap{border:0;background:var(--field-fill);box-shadow:var(--task-light);border-radius:var(--craft-radius);padding:var(--craft-well-inset) var(--craft-well-inset) var(--craft-well-inset) var(--craft-pad);min-height:var(--task-h);box-sizing:border-box;cursor:text;
+  --task-h:44px;--task-light:inset 0 .5px 0 rgb(255 255 255/.05)}
+.project-composer .capture.raised:is(:focus-within,.has) .cap{background:color-mix(in srgb,var(--fg) 6%,transparent);box-shadow:var(--task-light)}
+.project-composer .capture.raised .cap::after{display:none}
 .project-composer .cap :is(button,kbd,.cap-list){cursor:default}
 .project-composer .capture.raised .cap textarea{cursor:text}
 .project-composer .capture.raised :is(.cap-agent,.mic,.board-task-chip){border-radius:var(--r2)}
-.project-composer .capture.raised .board-task-chip{background:transparent;border:0;box-shadow:none;padding-inline:var(--sp2)}
-.project-composer .capture.raised .board-task-chip:hover{background:var(--hover)}
+/* The part or the selection the words are about: a chip, a small well, as the paired field's (window.css). */
+.project-composer .capture.raised .board-task-chip{height:auto;min-height:var(--ctl-h);border:0;border-radius:var(--r2);background:var(--craft-well);box-shadow:var(--craft-tile-ring);color:var(--fg);font:var(--f-key);padding-inline:var(--sp2);gap:var(--sp2)}
+.project-composer .capture.raised .board-task-chip:hover{background:var(--craft-key-hover)}
+.project-composer .capture.raised .board-task-chip>span:last-child{color:var(--fg3)}
 .project-composer .task-actions kbd.cap-shortcut{flex:none;display:inline-grid;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 var(--sp1);box-sizing:border-box;border-radius:var(--r1);background:var(--fill-hover);color:var(--fg-field)}
 .project-composer .capture.raised:focus-within .cap-shortcut{visibility:hidden}
 /* UI rule 1: the field keeps its one line; the agent's name and the board selection's words give way first. */
@@ -188,7 +184,6 @@
   .project-composer .board-task-chip{max-width:30cqw}
   .project-composer .task-actions .cap-to{max-width:16cqw;min-width:0}
 }
-.part-card{padding:0;gap:0;overflow:hidden}
 .part-link{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp1);padding:var(--sp2) var(--sp3);text-align:left;background:transparent;border:0}
 .part-link::after{content:"";position:absolute;inset:0}
 .part-link span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -197,10 +192,6 @@
 .face-art{margin:0}
 .face-art{display:block;height:clamp(100px,21vh,190px);padding:0}
 .face-art img,.face-art iframe,.face-art>div{width:100%;height:100%;object-fit:contain;border:0;pointer-events:none}
-.part-card .part-faces{margin:0;padding:0;border:0;border-radius:0}
-.part-card .part-face{border:0;border-radius:0}
-.part-card .face-art{height:86px;min-height:86px}
-.part-card .face-art{padding:0}
 .face-caption{display:block;padding:var(--sp2) 0 0;font:var(--f-small);color:var(--fg2)}
 .face-caption strong{color:var(--fg)}
 .drawing-kind{text-transform:capitalize;font:var(--f-title)}
@@ -329,8 +320,6 @@
 }
 
 .part-face .face-art img{object-position:left center}
-.part-card .part-face .face-art{height:auto;min-height:0}
-.part-card .part-face img{display:block;width:100%;height:auto}
 .package-picture figure.plan-picture.rendered{padding-inline:0}
 .project-page .plan-status,.package-browser .plan-status{font:var(--f-small)}
 .project-look .plan-look{border:0;border-radius:0;border-block:1px solid var(--line);background:transparent;padding-inline:0}
@@ -361,8 +350,20 @@
    it never widens the keys' ground. Whose change and to what is one statement; a changed sentence stands once, its
    unchanged words plain, the removed words struck in the quiet tone, the added words in the bright tone. */
 .what-changed{display:contents}
-.change-panel{flex:1 1 100%;display:flex;flex-direction:column;gap:var(--sp1);box-sizing:border-box;max-width:440px;min-width:0;padding:var(--sp1) var(--sp2) var(--sp2);white-space:normal;overflow-wrap:break-word;font:var(--f-small);color:var(--fg2)}
-.change-heading{color:var(--fg2)}
+.change-panel{flex:1 1 100%;display:flex;flex-direction:column;box-sizing:border-box;max-width:440px;min-width:0;margin-top:var(--sp1);border-top:1px solid var(--line);white-space:normal;overflow-wrap:break-word;font:var(--f-small);color:var(--fg2)}
+/* “Craft”, the preview of a change: a head (the writer's mark in its tile, whose change and to what, when), then the
+   material in wells: the sentence once with its changed words marked, or the picture before and now side by side,
+   the old one stepped back. The keys over it, the undo key among them, stand at its head. */
+.change-panel>.craft-head{padding-inline:var(--craft-well-inset)}
+.change-panel .craft-said{display:block;min-width:0}
+.change-panel .craft-statement{display:block}
+.change-panel .change-heading{color:var(--fg)}
+.change-panel>.craft-well{display:block}
+.change-pictures.craft-well{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--craft-pad);align-items:start}
+.change-picture{display:grid;gap:var(--sp1);min-width:0}
+.change-picture-label{font:var(--f-cap);color:var(--fg3)}
+.change-picture .face-art{height:var(--change-picture-h);border-radius:var(--r2);background:var(--bg);box-shadow:var(--craft-tile-ring);overflow:hidden;--change-picture-h:96px}
+.change-picture[data-was] .face-art{opacity:.45}
 /* Opened over a selection, the keys' ground takes the panel's width so the panel stands on its own line under them. */
 .selection-keys:has(.change-panel){width:calc(440px + 2 * var(--sp1))}
 .selection-keys .change-panel{max-width:none}
@@ -423,7 +424,6 @@
 .fresh-mark{padding:var(--sp2) 0;border-bottom:1px solid var(--line)}
 .fresh-mark .thread-who{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-small);color:var(--fg2)}
 .package-working{gap:var(--sp2)}
-.part-card strong .author-mark{display:inline-flex}
 
 /* Each sentence has the same gutter, including sentences written by the person. */
 .project-page article:has(.part-worktable){max-width:1040px}

@@ -64,7 +64,7 @@ pub const BROWSER: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenP
 /// layer of their own, which every rule of the page outranks: a page that sets `scrollbar-width` itself keeps its
 /// bar, and so does one that draws a bar of its own, or that replaces its document's adopted style sheets; a PDF is
 /// drawn by the web view's own viewer, which no style reaches. It reads nothing and gives the frame nothing.
-/// (scripts/frame-check.cjs runs it in headless Chromium; host/scripts/smoke.sh reads what WebKit makes of it.)
+/// (host/scripts/smoke.sh reads what WebKit makes of it.)
 pub const BARS: &str = r#"(() => {
   if (window === window.top || !/^https?:$/.test(location.protocol)) return;
   try {

@@ -267,9 +267,9 @@ async function main() {
     const draftRun = line => line.tool === 'Run' && line.thing === 'Draft from folder';
     assert.equal((await history()).lines.filter(draftRun).length, 1);
     await taskName('Draft from folder');
-    // Read the actual rendered time, once the draft worker has finished.
+    // Read the actual rendered time, once the draft worker has finished: under its task, in the row's facts (“Craft”).
     const time = page.locator('.srow').filter({has:page.getByText('Draft from folder',{exact:true})})
-      .locator('.meta').filter({hasText:'12:59 PM'}).first();
+      .locator('.craft-facts > span').filter({hasText:'12:59 PM'}).first();
     await time.waitFor();
     assert.ok(await time.evaluate(el => el.scrollWidth <= el.clientWidth), 'Two-digit hour fits in full');
     await page.locator('[data-part="part/tide-clock"]').dblclick();

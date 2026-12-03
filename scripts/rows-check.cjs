@@ -90,7 +90,7 @@ async function check(browser, url) {
     assert.equal((await ordered()).at(-1), names[0]);
     const timer = rows.filter({ hasText: names[0] });
     // A press selects a part's row; a double press opens its part view.
-    await timer.locator('[data-column=Open]').dblclick();
+    await timer.locator('.outline-name').dblclick();
     await page.locator('.part-heading').waitFor();
     const chip = page.locator('.board-task-chip');
     for (const width of [360, 768, 1280]) {

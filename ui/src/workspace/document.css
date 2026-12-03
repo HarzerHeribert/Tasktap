@@ -18,16 +18,18 @@
 
 .doc { display: grid; grid-template-columns: var(--doc-outline) minmax(0, 1fr); column-gap: var(--sp7); align-items: start; margin-top: var(--sp5); }
 
-/* The outline: each part's name, what is new in it, and the mark of an agent working there now. */
-.doc-outline { position: sticky; top: var(--sp4); display: grid; align-content: start; }
+/* The outline: each part's name, what is new in it in the tint of a new writer's mark, and the work sign where an agent
+   writes now. The part the reader is in stands on the well's ground. */
+.doc-outline { position: sticky; top: var(--sp4); display: grid; gap: var(--craft-hair); align-content: start; }
 .doc-outline-row {
-  display: flex; align-items: center; gap: var(--sp2); min-height: var(--row-h); padding: 0 var(--sp2); border-radius: var(--r1);
-  font: var(--f-small); color: var(--fg); text-align: start;
+  display: flex; align-items: center; gap: var(--sp2); min-height: var(--row-h); padding: 0 var(--sp2); border-radius: var(--craft-radius-key);
+  font: var(--f-text); color: var(--fg2); text-align: start;
 }
-.doc-outline-row[data-chapter=""] { margin-bottom: var(--sp1); box-shadow: 0 1px 0 var(--line2); border-radius: var(--r1) var(--r1) 0 0; }
-.doc-outline-row[aria-current=true] { background: var(--sel); }
-.doc-outline-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-outline-new { flex: none; color: var(--writer-new); font-variant-numeric: tabular-nums; }
+.doc-outline-row:hover { color: var(--fg); }
+.doc-outline-row[aria-current=true] { background: var(--craft-well); color: var(--fg); }
+.doc-outline-name { flex: 1; display: flex; align-items: center; gap: var(--sp2); min-width: 0; }
+.doc-outline-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-outline-new { flex: none; font: var(--f-small); color: var(--writer-new); font-variant-numeric: tabular-nums; }
 .doc-working { flex: none; display: inline-flex; gap: var(--sp1); }
 /* A narrow pane gives the text the whole width. */
 @container (max-width: 760px) {
@@ -55,7 +57,10 @@
   align-items: start; padding: var(--sp1) var(--sp2); margin-inline: calc(-1 * var(--sp2)); border-radius: var(--r2);
   font: var(--f-text); line-height: var(--doc-line);
 }
-.doc-entry > .mark-column { height: var(--doc-line); }
+.doc-entry > .mark-column { display: flex; align-items: center; height: var(--doc-line); }
+.doc-entry > .mark-column :is(.amark, .craft-dots) { width: var(--doc-mark); height: var(--doc-mark); }
+/* Where an agent writes now: its words of work and the clock over the entry's words. */
+.doc-label.doc-at-work { display: flex; align-items: center; gap: var(--sp2); }
 .doc-entry[data-selected] { background: var(--sel); }
 .doc-words { min-width: 0; cursor: default; outline: 0; border-radius: var(--r1); }
 .doc-words:focus-visible { box-shadow: 0 0 0 1.5px var(--accent); }
@@ -64,7 +69,6 @@
 .project-page .doc-entry :is(p, span, dd, code) { overflow-wrap: break-word; }
 /* A path, a file:line or a command moves to the next line whole; only one longer than the line breaks inside. */
 .project-page .doc-entry code { font: var(--f-code); line-height: var(--doc-line); color: var(--fg); }
-.doc-new { font: var(--f-small); line-height: var(--doc-line); font-style: normal; color: var(--writer-new); white-space: nowrap; }
 .doc-ground { font: var(--f-small); line-height: var(--doc-line); color: var(--fg2); }
 .doc-name { font: var(--f-label); line-height: var(--doc-line); color: var(--fg); }
 .doc-aside { margin-left: var(--sp2); font: var(--f-small); color: var(--fg2); }
@@ -88,11 +92,8 @@
 /* A part's own sentence opens its text. */
 .doc-lede .doc-sentence { font: var(--f-question); letter-spacing: var(--ls-question); line-height: round(24px * var(--ts), 1px); }
 .doc-lede > .mark-column { height: round(24px * var(--ts), 1px); }
-/* A package: its name and state, its outcome, and what it leaves out, settles first and reuses. */
-.doc-fields { display: grid; margin: var(--sp1) 0 0; }
-.doc-fields > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--sp3); }
-.doc-fields dt { font: var(--f-small); line-height: var(--doc-line); color: var(--fg2); }
-.doc-fields dd { margin: 0; color: var(--fg); }
+/* A package: its name and state, its outcome, and what it leaves out, settles first and reuses, as fact columns. */
+.doc-package .craft-columns { margin-top: var(--sp2); padding-top: var(--sp3); }
 
 /* What it looks like: drawings and pictures take the column's width, and stand whole. */
 .doc-figure { margin: var(--sp2) 0 var(--sp3); }
@@ -103,7 +104,7 @@
 .doc-node > .doc-words { display: grid; grid-template-columns: 136px minmax(0, 1fr); column-gap: var(--sp3); }
 /* On a phone's width a name stands over its sentence. */
 @container (max-width: 520px) {
-  :is(.doc-vision, .doc-node) > .doc-words, .doc-fields > div { grid-template-columns: minmax(0, 1fr); }
+  :is(.doc-vision, .doc-node) > .doc-words { grid-template-columns: minmax(0, 1fr); }
 }
 .doc-picture-room { margin-left: var(--doc-room); max-width: calc(100% - var(--doc-room)); }
 .doc-picture { position: relative; box-sizing: border-box; max-width: 100%; }

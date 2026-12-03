@@ -1,12 +1,14 @@
-import { Failed, Loading, Working } from '../signs/index.tsx';
+import { Failed, Loading } from '../signs/index.tsx';
 // “Packages, send-off and results”, boards 11 and 12. The selected package remains on its part while the worker and
 // its result come and go. “Realignment”, decision 7: Build is a tool anyone may use; the worker runs in a terminal
 // pane the person sees from its first second; a clean result is kept by itself and Discard takes it back.
 import { DeliveryRings } from './delivery.tsx';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import type { PackageCheck, PackageFields, PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
-import { AuthorMark } from './authored.tsx';
+import type { PackageCheck, PackageFields, PackageState, PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { AuthorMark, authorName, knownWriter } from './authored.tsx';
+import { Clock, Columns, Fact, Head, Key, Light, Shimmer, Verdict, Word, WorkSign, type Tint } from '../craft/index.tsx';
+import { focusSession } from './model.ts';
 import { PackageMessages } from './package-messages.tsx';
 import { agentName, call, records } from '../page.ts';
 import { Glyph, elapsed } from '../ui.tsx';
@@ -74,6 +76,61 @@ export function PackageLines({name, outcome, value, start, change, focus = 'Name
     {line('Outcome', outcome, text => change?.(name, text, value))}
     {!short && fields.map(([key,label]) => line(label, value[key].join('\n'),
       text => change?.(name, outcome, {...value, [key]:text.split('\n')})))}
+  </div>;
+}
+
+const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+/** A package's state as its tile's glyph: not ready yet or changed since (an open ring), ready (half filled), built and
+ *  returned or kept (a tick), discarded (a square). While a worker builds it, the worker's work sign stands there. */
+function StateGlyph({ state }: { state: PackageState }) {
+  switch (state) {
+    case 'returned': case 'kept': return <Verdict is="passed"/>;
+    case 'discarded': return <Verdict is="stopped"/>;
+    case 'ready': return <svg class="craft-glyph" viewBox="0 0 16 16" data-ready aria-hidden="true">
+      <circle cx="8" cy="8" r="4.6" stroke-width="1.4"/><path d="M8 3.4a4.6 4.6 0 0 1 0 9.2z" fill="currentColor" stroke="none"/></svg>;
+    default: return <Verdict is="open"/>;
+  }
+}
+const TINTS: Partial<Record<PackageState, Tint>> = { draft: 'quiet', changed: 'quiet', returned: 'active', kept: 'passed', discarded: 'quiet' };
+const OPEN = 'Open package', SHOW = 'Show its terminal';
+
+/** “Craft”: a package in the List, in the form of the purpose. Its head: its state in the tile (Draft, the worker's work
+ *  sign while it is built with “Codex builds it since 3:52 PM” and the clock, built), its name, its facts and the key at
+ *  the right; under it its outcome as the statement, large and whole, and what it leaves out, takes as settled and
+ *  reuses as columns of full text. Selected, its keys stand under the columns. */
+export function PackageEntry({ page, element, selected, fresh, select, edit, open, onKeyDown, keys }: {
+  page: PlanPage; element: PlanElement; selected: boolean; fresh: boolean; select: () => void; edit: () => void; open: () => void;
+  onKeyDown: (e: KeyboardEvent) => void; keys?: ComponentChildren;
+}) {
+  const { data } = usePackageActivity(page.project_id);
+  if (element.body.kind !== 'package') return null;
+  const value = element.body.package;
+  const run = data?.runs.slice().reverse().find((r) => r.package === element.key);
+  const state: PackageState = run?.state ?? (value.state === 'ready' && changedPackage(page, element) ? 'changed' : value.state);
+  const thought = run ? records.thoughts.get(run.thought) : undefined;
+  const worker = run?.agent ?? thought?.agent;
+  const building = state === 'building';
+  const partKey = element.body.part;
+  const part = page.items.find((i) => i.element.key === partKey)?.element.name;
+  const session = thought?.session_id && records.sessions.has(thought.session_id) ? thought.session_id : undefined;
+  const name = (key: string) => page.items.find((i) => i.element.key === key)?.element.name ?? key;
+  const columns = fields.filter(([f]) => value[f].some((l) => l.trim()));
+  const key = building ? (session ? SHOW : undefined) : OPEN;
+  return <div class={'plan-row package-entry' + (selected ? ' selected' : '')} data-element={element.key} data-state={state} data-live={building || undefined}>
+    <Light live={building}/>
+    <Head tile={building && worker ? <WorkSign agent={worker}/> : <StateGlyph state={state}/>}
+      statement={<button type="button" class="plan-line package-select" aria-expanded={selected} aria-keyshortcuts="Enter Delete"
+        onClick={select} onDblClick={edit} onKeyDown={onKeyDown}><span class="sentence">{element.name}</span></button>}
+      facts={building ? <><Shimmer>{agentName(worker ?? '') + ' builds it'}</Shimmer>{thought && <span>since {time.format(thought.created)}</span>}{thought && <Clock since={thought.created}/>}</>
+        : <><Word tint={TINTS[state]}>{packageLabels[state]}</Word>{part && <span>{part}</span>}{knownWriter(element.author) && <span>{authorName(element.author)}</span>}
+          {fresh && <Word tint="active">new</Word>}</>}
+      keys={key && <Key also={[OPEN, SHOW]} onClick={(e) => { e.stopPropagation(); if (key === SHOW) focusSession(session!); else open(); }}>{key}</Key>}/>
+    <div class="package-body">
+      <p class="package-outcome">{element.text}</p>
+      {columns.length > 0 && <Columns>{columns.map(([f, label]) => <Fact key={f} label={label}>
+        {(f === 'depends_on' ? value[f].map(name).join(', ') : value[f].join(' '))}</Fact>)}</Columns>}
+    </div>
+    {selected && keys && <div class="row-keys package-keys">{keys}</div>}
   </div>;
 }
 
@@ -283,7 +340,7 @@ export function Packages({
             </div>
           )}
           {run?.state === 'building' && <div class="package-working" role="status">
-            {(run.agent || thought?.agent) && <Working><span class="build-mark" title={agentName(worker)}><Glyph agent={worker} size={14}/></span></Working>}
+            {(run.agent || thought?.agent) && <span class="build-mark" title={agentName(worker)}><Glyph agent={worker} size={14} working/></span>}
             {buildingLabel(thought?.created)}
             <WorkerTerminal thought={thought} agent={worker}/>
           </div>}

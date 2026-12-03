@@ -288,7 +288,7 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
     glance: { rev: 44, working, needs_you: needs, done: thoughts.filter((t) => t.status === 'done' && !t.read).length, failed: thoughts.filter((t) => t.status === 'failed' && !t.read).length, question: questions[0]?.id ?? null, retiring: false, usage: 0 },
     // The paths its terminals print that exist, as the host would say: what each really is.
     files: Object.fromEntries(['src/rehearsal/Timer.tsx', 'src/rehearsal/timer.css', 'notes/rehearsal-05.md', 'src/export/pdf.ts', 'src/menu.ts'].map((p) => [p, `/Users/example/projects/cuegrid/${p}`])),
-    ...(beside ? { projectPlan: besidePlan(P.cuegrid, T) } : {}),
+    ...(beside ? { projectPlan: besidePlan(P.cuegrid, T, now) } : {}),
     screens: scr, diffs: T.pdf ? { [T.pdf.t.id]: diff } : {}, ids: { projects: P, ...Object.fromEntries(Object.entries(T).map(([k, v]) => [k, { thought: v.t?.id, session: v.sid, terminal: v.tid }])) },
   };
 }
@@ -299,7 +299,7 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
  *  this device has not seen: Claude Code three things, one rule and one assumption in Rehearsal timer; Codex three
  *  things in Cue sheet export and Stage clock. `unseen` names each entry's writer; `puts` follows from it
  *  (`putsOf`). */
-function besidePlan(project, T) {
+function besidePlan(project, T, now) {
   const el = (key, name, text, body) => ({ element: { key, name, text, body, pictures: [] }, agreement: 'unagreed' });
   const items = [
     el('purpose', 'cuegrid', 'Cue sheets and a rehearsal timer for stage managers.', { kind: 'purpose' }),
@@ -322,7 +322,8 @@ function besidePlan(project, T) {
     ['assumed/timer-font', T.timer, 'part/timer', 'assumptions'], ['decided/timer-width', T.timer, 'part/timer', 'rules'],
     ['states/timer/running', T.timer, 'part/timer', 'things'], ['states/timer/paused', T.timer, 'part/timer', 'things'], ['flow/timer/start', T.timer, 'part/timer', 'things'],
     ['flow/export/print', T.cues, 'part/export', 'things'], ['flow/export/paginate', T.cues, 'part/export', 'things'], ['component/clock/sync', T.cues, 'part/clock', 'things'],
-  ].map(([at, t, part, counts], i) => ({ at, record: 'record-' + (900 - i), session: t.sid, terminal: t.tid, agent: t.t.agent, part, counts }));
+  // A record's id begins with its time, as the service's do (core/src/plan/record.rs): a minute apart, the newest a minute ago.
+  ].map(([at, t, part, counts], i) => ({ at, record: String(now - (i + 1) * 60_000).padStart(16, '0') + '-record-' + (900 - i), session: t.sid, terminal: t.tid, agent: t.t.agent, part, counts }));
   return { project_id: project, rev: 40, items, board: [card('part/timer', 0), card('part/export', 440), card('part/clock', 880)], challenges: [],
     unseen: writes.map(({ at, record, session }) => ({ at, record, session })), puts: putsFrom(writes), working: {}, canvases: [], next: null, writes };
 }

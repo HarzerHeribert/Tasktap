@@ -76,6 +76,24 @@ button.row:active{background:var(--sel)}
 .srow>.x:hover{opacity:1;background:var(--line2);color:var(--fg)}
 .srow:is(:hover,:focus-within)>.row.s{padding-right:calc(var(--ctl-h) + 2 * var(--sp2))}
 .srow:is(:hover,:focus-within)>.row.s>:is(.meta,.bgi){display:none}
+/* “Craft”, an agent's session in the sidebar: its task in at most two lines across the row's whole width, and under it
+   on one line what it does (where it writes shimmering, “Waits on you” in amber and still, or its state), its words
+   cut after a whole word where they must be, and its time whole at the line's end. Under the pointer the row's cross
+   stands over that time, on the facts line, so the task keeps its width and nothing re-wraps. */
+.row.s.told{height:auto;align-items:start;padding-block:var(--told-pad) var(--told-foot);white-space:normal;cursor:default;
+  --told-pad:5px;--told-foot:6px;--told-line:round(16px * var(--ts), 1px)}
+.srow:is(:hover,:focus-within)>.row.s.told{padding-right:var(--sp3)}
+.srow:has(>.row.s.told)>.x{top:auto;bottom:calc(var(--told-foot) + (var(--told-line) - var(--ctl-h)) / 2)}
+.row.s.told>.st{align-self:start}
+.row.s.told>.lbl{display:grid;overflow:visible}
+.row.s.told .task{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:var(--f-small);color:var(--fg);text-wrap:wrap;overflow-wrap:normal}
+.row.s.told .told-facts{flex-wrap:nowrap;white-space:nowrap;min-width:0}
+.row.s.told .told-words{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.row.s.told .told-time{flex:none;margin-left:auto}
+.row.s.told .told-facts:not(:has(>.told-time)){padding-right:var(--ctl-h)}
+.srow:is(:hover,:focus-within)>.row.s.told .told-time{visibility:hidden}
+.row.s.told[data-s=ended] .task{color:var(--fg2)}
+
 
 /* ——— title bar ——— */
 .bar{position:relative;z-index:var(--layer-bar);display:flex;align-items:center;gap:var(--sp3);min-width:0;padding:0 var(--sp2) 0 var(--sp4);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
@@ -138,6 +156,9 @@ button.row:active{background:var(--sel)}
 .tabw.result-tab{flex-shrink:0}
 @media(max-width:520px){.tabs .tab{padding-inline:var(--sp2);gap:var(--sp1)}.tabs .plan-tab .tab .key{display:none}}
 .tab .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* “Craft”: an agent's tab names the agent, then the part in the quiet tone. */
+.tab .lbl .where{color:var(--fg3)}
+.tabw.on .tab .lbl .where{color:var(--fg2)}
 .tabw.shl .lbl{font:var(--f-code)}
 .tabw:hover .tab{color:var(--fg);background:var(--hover)}
 .tab:active{background:var(--sel)}
@@ -817,26 +838,49 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 /* “Same page”: under an agent's terminal, what it put into the plan (deck.tsx PutsStrip). Thumbnails, one sentence that
    wraps between words and is never cut, and the key at its right. The ruler measures each piece on one line, out of
    the flow and out of the strip's scrolling area. */
-.strip.put-strip{display:flex;align-items:center;gap:var(--sp3);overflow:hidden}
+/* “Craft”, the strip under a terminal (deck.tsx PutsStrip): one surface square to the pane, a hairline at its top, one
+   head: the agent's mark in the tile (ice while what it put is new here, its work sign while it writes), the statement,
+   its facts, the one key. The two forms of the head stand in one place, so the strip keeps its height. */
+.put-strip.craft-surface{position:relative;border-radius:0;box-shadow:0 -1px 0 var(--line2),inset 0 1px 0 color-mix(in srgb,var(--fg) 4%,transparent);overflow:hidden;container:put-strip/inline-size}
+/* In a narrow pane the key stands under the words, as the study has it, so that the words keep the pane's width. */
+@container put-strip (max-width:520px){.put-strip .craft-head>.put-key{grid-column:2;justify-self:start}}
+.put-strip[data-state=written] .craft-tile{color:var(--craft-active)}
+.put-said{display:grid;min-width:0}
+.put-said>.put-form{grid-area:1/1;min-width:0}
+.put-said>.put-form[data-sizer]{visibility:hidden}
+.put-words{overflow-wrap:normal;word-break:normal;hyphens:none}
+.put-words b{font-weight:600}
+.put-key-face{display:inline-flex;align-items:center;gap:var(--sp2)}
+.put-key kbd{font:var(--f-key);color:var(--fg3)}
 .put-ruler{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 .put-ruler>*{position:absolute;width:max-content;white-space:nowrap}
-.put-thumbs{display:flex;gap:var(--sp2);flex:none}
-.put-words{flex:1 1 0;min-width:0;margin:0;font:var(--f-small);color:var(--fg);overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:pretty}
-.put-words b{font-weight:600;color:var(--fg)}
-.strip .put-key{flex:none;margin-left:auto;gap:var(--sp2);border:0;box-shadow:var(--depth-key);background:var(--entry-key)}
-.strip .put-key:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
-.put-key kbd{font:var(--f-key);color:var(--fg2)}
 
-/* “Same page”: the task field paired with a terminal (capture.tsx): the terminal's title after the agent's name, one
-   chip per entry the words are about, wrapping and never cut, and the sentence that stands where the key was while
-   the agent waits for an answer in its terminal. */
-.cap-agent:has(.tt) .nm{flex:none}
-.cap-agent .tt{min-width:0;max-width:18ch;overflow:hidden;text-overflow:ellipsis;opacity:.6}
+/* “Same page”: the task field paired with a terminal (capture.tsx): the agent's mark and name, one chip per entry the
+   words are about, wrapping and never cut, and the sentence that stands where the key was while the agent waits for an
+   answer in its terminal. “Craft”: a chip is a small well, the part's name in the field's own tone and its cross quiet;
+   the key that sends names where the words go and stands only while there are words; the microphone gives the key its
+   place while there are. */
+.project-composer .cap-agent .nm{flex:none}
 .task-actions .about-chips{display:flex;flex-wrap:wrap;gap:var(--sp1);flex:0 1 auto;min-width:0}
-.task-actions .about-chip{height:auto;min-height:var(--ctl-h);max-width:100%;padding:var(--sp1) var(--sp2);gap:var(--sp1);border:0;box-shadow:none;background:var(--entry-key);color:var(--lit-ice);text-align:left;justify-content:flex-start;flex:0 1 auto}
-.task-actions .about-chip:hover{background:var(--hover);box-shadow:none}
+.task-actions .about-chip{height:auto;min-height:var(--ctl-h);max-width:100%;padding:var(--chip-pad) var(--sp2);gap:var(--sp2);border:0;border-radius:var(--r2);box-shadow:var(--craft-tile-ring);background:var(--craft-well);color:var(--fg);font:var(--f-key);text-align:left;justify-content:flex-start;flex:0 1 auto;
+  --chip-pad:3px}
+.task-actions .about-chip:hover{background:var(--craft-key-hover);box-shadow:var(--craft-tile-ring)}
 .about-chip .about-name{min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .about-chip>span:last-child{flex:none;color:var(--fg3)}
+.project-composer .capture.raised.has .task-actions>.mic{display:none}
+.project-composer .capture.raised .task-actions>.key{height:auto;padding:var(--craft-key-pad) var(--craft-pad);border-radius:var(--craft-radius-key);font:var(--f-key)}
+.project-composer .capture.raised .task-actions>.key .i{width:14px;height:14px}
+.project-composer .capture.raised .task-actions .cap-shortcut{font:var(--f-key)}
+/* Listening, in the task field: the word shimmering where the words will stand, the level and the microphone at the end. */
+.project-composer .capture.raised .cap:not(:has(textarea:not(:placeholder-shown)))>.cap-row.hear{grid-column:2/-1;grid-row:1;z-index:var(--layer-row);pointer-events:none}
+.project-composer .capture.raised .cap-row.hear>*{pointer-events:auto}
+.project-composer .capture.raised .cap-row.hear>b{font:var(--f-text);color:var(--fg2);padding-inline:var(--sp2)}
+.hear-level{display:inline-flex;align-items:center;gap:var(--level-gap);height:14px;margin-left:auto;--level-gap:2px}
+.hear-level>i{width:2px;height:13px;border-radius:var(--r1);background:var(--craft-active);transform:scaleY(calc(.23 + .77 * var(--l,0)));transition:transform var(--t-switch) var(--ease-linear)}
+.hear-mic{display:inline-flex;align-items:center;gap:var(--sp1);color:var(--craft-active)}
+.hear-mic kbd{color:var(--fg3);background:none;box-shadow:none;padding:0}
+.project-composer .capture.raised.has .task-actions>.key{margin-left:auto}
+
 .cap-waits{flex:0 1 auto;min-width:0;margin:0 var(--sp2) 0 var(--sp1);font:var(--f-small);color:var(--asks);text-wrap:pretty}
 /* One chip stands in the field's line, as in the board's selection. Several chips, the waiting sentence, or a field
    under 760 px give the chips and the keys a row of their own under the words, where the chips wrap between words. */

@@ -145,7 +145,10 @@ const inside = (p, b, s = 0) => p.x > b.x + s && p.x < b.x + b.w - s && p.y > b.
 
 /** The drawings' one look and the module's fault reading, on the drawing as the page shows it. */
 function lookOf(d) {
-  assert.ok(d.surface.shadows.some((s) => /0px 0px 0px 1px/.test(s)), d.board + ': the surface has no hairline ring');
+  // “Craft”: the one surface, a hairline ring, a faint top light and one soft shadow.
+  const ring = d.surface.shadows.filter((s) => /0px 0px 0px 0\.5px/.test(s) && !s.includes('inset')), top = d.surface.shadows.filter((s) => s.includes('inset') && /0px 0\.5px 0px 0px/.test(s));
+  assert.ok(ring.length === 1 && top.length === 1 && d.surface.shadows.length === 3, d.board + ': the surface is not one ring, one top light and one shadow: ' + d.surface.shadows);
+  assert.equal(d.surface.fill, 'rgb(20, 20, 23)', d.board + ': the surface\'s fill');
   assert.equal(d.surface.radius, '12px', d.board + ': the surface\'s radius');
   for (const l of d.lines) {
     assert.equal(l.width, '1.5px', d.board + ': a line is ' + l.width);
@@ -157,7 +160,7 @@ function lookOf(d) {
   assert.ok(d.ports.length >= 1, d.board + ': no port where a line leaves');
   for (const n of d.nodes) {
     assert.equal(n.border, '0px 0px 0px 0px', d.board + ': ' + n.key + ' has a border');
-    assert.match(n.shadow, /0px 0px 0px 1(\.5)?px/, d.board + ': ' + n.key + ' has no hairline ring');
+    assert.match(n.shadow, /0px 0px 0px (0\.75|1|1\.5)px/, d.board + ': ' + n.key + ' has no hairline ring');
     assert.equal(n.radius, '8px', d.board + ': ' + n.key + ' radius');
     // No text cut: every line of a node's words stands inside it with a pixel to spare, and reads at 4.5 to 1.
     for (const t of n.texts) {
@@ -417,7 +420,9 @@ async function main() {
     assert.equal(await page.locator('.board-plane .canvas-caption .canvas-badge[data-kind=decision]').count(), 0, 'the rule still counts on the part');
     await board(CHOICE).locator('.canvas-badge[data-kind=decision]').click();
     await page.locator('.canvas-entry[data-entry="' + rule + '"]').waitFor();
-    assert.match(await page.locator('.canvas-entry[data-entry="' + rule + '"] .canvas-entry-ground').textContent(), /core\/src\/serve\.rs:20/);
+    // “Craft”: the proven rule's head says “Proven”, and the place in the code that proves it stands in its well.
+    assert.equal(await page.locator('.canvas-entry[data-entry="' + rule + '"] .craft-facts > :first-child').textContent(), 'Proven');
+    assert.equal(await page.locator('.canvas-entry[data-entry="' + rule + '"] .craft-well .canvas-entry-code > .craft-cut').first().textContent(), 'core/src/serve.rs:20');
     // Escape takes one thing at a time: the opened entry first, the part's canvas stays.
     await page.keyboard.press('Escape');
     await page.locator('.canvas-entry').waitFor({ state: 'detached' });

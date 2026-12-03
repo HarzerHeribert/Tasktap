@@ -26,8 +26,8 @@ test('a live session says what it does where the service knows, and that it wait
   assert.equal(doingWords(n({ doing: [{ word: 'writing', at: 'part/core', part: 'part/core', name: 'Core', since: 1 }] })), 'writes in Core');
   assert.equal(doingWords(n({ doing: [{ word: 'building', at: 'package/board-order', part: 'part/board', name: 'Board order', since: 1 }] })), 'builds the package Board order');
   assert.equal(doingWords(n({ state: 'waiting' })), 'waits on you in its terminal');
-  assert.equal(doingWords(n({ state: 'prompt' })), 'at its prompt');
-  assert.equal(doingWords(n({})), 'working');
+  assert.equal(doingWords(n({ state: 'prompt' })), 'is at its prompt');
+  assert.equal(doingWords(n({})), 'is working');
 });
 
 test('a limit is a meter with its reset and the time gone; an absent window is absent and an unknown one says why', () => {
@@ -47,6 +47,7 @@ test('a limit is a meter with its reset and the time gone; an absent window is a
   assert.equal(m[0]!.span, 'of the week');
   assert.equal(m[2]!.elapsed, undefined, 'a model window of unknown length has no time gone');
   assert.equal(m[3]!.words, 'The agent named no share used.');
+  assert.deepEqual([m[1]!.words, m[4]!.words], ['This plan has no such window.', 'Spending beyond the plan is switched off.'], 'an absent window is one sentence');
   assert.equal(m[1]!.fraction, undefined, 'an absent window draws no fill');
 });
 

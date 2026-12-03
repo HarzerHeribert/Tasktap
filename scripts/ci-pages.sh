@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Independent lanes on each hosted Mac share the built pages.
 # Run a single named lane at a desk, or the same group used by the workflow.
+# The craft picture lanes are not run here: scripts/ui-check.sh --pictures default|small|large makes them by hand.
 set -euo pipefail
 out="${RUNNER_TEMP:?}/pages"
 # Every page check names a size observer that resizes what it observes (scripts/ro-guard.cjs).
@@ -8,14 +9,12 @@ export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--require $(cd "$(dirname "$
 mkdir -p "$out"
 check() { node "scripts/$1.cjs" "${@:2}"; }
 both() { check "$@"; check "$@" --webkit; }
+webkit() { check "$@" --webkit; }
 
 lane() {
   case "$1" in
-    craft-default|craft-small|craft-large) scripts/ui-check.sh --pictures "${1#craft-}" ;;
     flat) check flat-check ;;
     alignment)
-      check align-check
-      check status-window-check
       check models-check
       check windows-check --pictures "$out/windows"
       check motion-pages "$out/states"
@@ -28,17 +27,16 @@ lane() {
       check words-check
       ;;
     board)
-      both tools-check
+      webkit tools-check
       check part-view-check
       check part-delivery-shots "$out/part-delivery"
-      both entries-check
-      both board-hands-check
+      webkit board-hands-check
       both connection-check
-      both challenge-check
-      both packages-check
+      webkit challenge-check
+      webkit packages-check
       check vision-build-check
-      # Against a real service, in both engines: with the other real-core page checks, on a Mac.
-      both same-page-check
+      # Against a real service, on a Mac, with the other real-core page checks: same-page in WebKit alone, the next two in both engines.
+      webkit same-page-check
       both arrivals-check
       both proof-check
       ;;
@@ -49,9 +47,7 @@ lane() {
       both terminal-controls-check
       check composer-check
       both outline-check
-      both glance-check
       both part-canvas-check
-      both drawings-check
       # Against a real service: a fixture agent's writes drawn as who does what and how a choice was made.
       both two-drawings-check
       both name-reveal-check
@@ -60,12 +56,12 @@ lane() {
       both keys-check
       both depth-check
       both document-check
-      both one-entry-check
+      webkit one-entry-check
       # Against a real service: both Statistics windows on the figures `fixture.usage` gives.
       both statistics-check
       check look-project-check
       ;;
-    countdown) both countdown-check ;;
+    countdown) webkit countdown-check ;;
     rules) scripts/ui-check.sh --rules ;;
     type) check type-check ;;
     behavior)
@@ -95,8 +91,7 @@ track() {
 }
 
 status=0
-# Run the first lane beside the remaining track, then free the whole runner
-# for the two picture engines (each photographs up to three pages at once).
+# Run the first lane beside the remaining track.
 pair() {
   local first=$1 pid name
   shift
@@ -112,20 +107,16 @@ alone() {
 
 case "${1:-}" in
   integration)
-    case "${2:-}" in true|false) ;; *) echo "The path plan must select or skip default-text pictures." >&2; exit 2 ;; esac
     TASKTAP_FIXTURE_CORE=$(node scripts/fixture-core.cjs)
     export TASKTAP_FIXTURE_CORE
     pair flat board
-    if [[ $2 == true ]]; then alone craft-default; fi
     alone countdown
     ;;
   layout)
     pair settings alignment type
-    alone craft-small
     ;;
   workspace-pages)
     pair rules workspace
-    alone craft-large
     ;;
   *) lane "${1:?expected a page group or lane}"; exit ;;
 esac

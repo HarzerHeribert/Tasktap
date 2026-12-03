@@ -39,7 +39,6 @@ async function sheet(browser, target, built, file) {
   fs.mkdirSync(out, { recursive: true });
   for (const engine of [[], ['--webkit']]) {
     run('same-page-check.cjs', ...engine, '--pictures', out);
-    run('glance-check.cjs', ...engine, '--pictures', path.join(out, 'glance'));
     run('part-canvas-check.cjs', ...engine, '--pictures', path.join(out, 'canvas'));
     run('beside-check.cjs', path.join(out, 'beside'), ...engine);
   }

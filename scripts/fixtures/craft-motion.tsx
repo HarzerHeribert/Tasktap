@@ -1,6 +1,7 @@
 // Exercise the published parts directly, including unmounting a pending read.
 import { render } from 'preact';
-import { Arrived, Done, Failed, Loading, NeedsYou, Refused, Working } from '../../ui/src/signs';
+import { Arrived, Done, Failed, Loading, NeedsYou, Refused } from '../../ui/src/signs';
+import { Turning, turnOf } from '../../ui/src/craft/sign.tsx';
 import { MARKS } from '../../ui/src/marks.ts';
 import { Drawing, tools, type ToolName } from '../../ui/src/drawings';
 import '../../ui/src/tokens.css';
@@ -35,11 +36,9 @@ function sample(name: string) {
   if (name === 'working')
     return (
       <span>
-        <Working>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d={MARKS.claude} />
-          </svg>
-        </Working>{' '}
+        <svg class="amark craft-sign" data-sign="working" width="22" height="22" viewBox="4 4 16 16" fill="currentColor" aria-hidden="true">
+          <Turning bounds={turnOf('claude')} draw={() => <path d={MARKS.claude} transform="translate(5.5 5.5) scale(.542)" />} />
+        </svg>{' '}
         Claude Code is working
       </span>
     );

@@ -32,8 +32,10 @@ const isHalo = (l) => !l.inset && !l.y && l.blur > 0 && light(l);
 function rank(shadow) {
   const ls = layers(shadow);
   if (!ls.length) return 'flat';
-  // A typing field is light: one hairline inside its edge (the house's field), never a well.
+  // A typing field is light: one hairline inside its edge (the house's field), or in the craft manner a faint top
+  // light alone over its tint (the task field); never a well.
   if (ls.length === 1 && ls[0].inset && !ls[0].x && !ls[0].y && !ls[0].blur && ls[0].spread <= 1) return 'field';
+  if (ls.length === 1 && isHighlight(ls[0]) && !ls[0].x && ls[0].y <= 1 && !ls[0].spread) return 'field';
   const rings = ls.filter(isRing), shadows = ls.filter(isShadow);
   if (ls.length === 6 && rings.length === 1 && ls.some(isHighlight) && ls.some((l) => l.inset && l.y < 0) && shadows.length === 2
     && shadows.some((l) => l.blur <= 1.5) && shadows.some((l) => l.blur >= 6) && ls.some(isHalo)) return 'main';

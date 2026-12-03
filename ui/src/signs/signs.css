@@ -1,6 +1,6 @@
 /* “Signs”, in Prism's look (plan, “Package 30”, point 3). Each resting style carries the meaning without its
-   animation. Nothing blinks; "needs you" and "failed" stand still; a refusal shakes once. */
-[data-sign=working]{transform-box:fill-box;transform-origin:center}
+   animation. Nothing blinks; "needs you" and "failed" stand still; a refusal shakes once. Work going on is the work
+   sign of the craft foundation (craft/sign.tsx, craft.css). */
 [data-sign=loading]{display:block;position:relative;overflow:hidden;}
 .plan-skeleton[data-sign=loading]{border-radius:var(--r1);background:var(--line2);width:65%;height:var(--sp2)}
 .loading-spinner[data-sign=loading]{display:inline-block;width:14px;height:14px;flex:none;border-radius:var(--r-round);background:transparent;border:2px solid var(--line2);border-top-color:var(--lit-ice)}
@@ -15,14 +15,12 @@
 [data-sign=done]{display:inline-flex;align-items:center;gap:var(--sp1)}
 [data-sign=done] svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 [data-sign=done] rect{fill:var(--fg);stroke:none;transform-box:fill-box}
-@keyframes working{0%,100%{opacity:.55}50%{opacity:1}}
 @keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @keyframes loading-spin{to{transform:rotate(360deg)}}
 @keyframes arrived{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
 @keyframes refused{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 @keyframes done{from{transform:translateX(-100%)}to{transform:none}}
 @media(prefers-reduced-motion:no-preference){
-  :root:not([data-effects=still],[data-effects=off]) [data-sign=working]{animation:working var(--t-working) var(--ease-breathe) infinite}
   :root:not([data-effects=still],[data-effects=off]) .plan-skeleton[data-sign=loading]::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--lit-ice) 55%,transparent) 40%,color-mix(in srgb,var(--tool-package) 50%,transparent) 60%,transparent);transform:translateX(100%);animation:loading var(--t-loading) var(--ease-linear)}
   :root:not([data-effects=still],[data-effects=off]) .loading-spinner[data-sign=loading]{animation:loading-spin var(--t-spinner) var(--ease-linear)}
   :root:not([data-effects=still],[data-effects=off]) [data-sign=arrived]:not([data-seen])::after{animation:arrived var(--t-arrived) var(--ease-linear)}

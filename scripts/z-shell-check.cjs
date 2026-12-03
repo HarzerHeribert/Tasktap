@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { chromium, webkit } = require('playwright');
+const { webkit } = require('playwright');
 const { temporaryFolder } = require('./test-folder.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const {visit} = require('./state-pictures.cjs');
@@ -124,7 +124,7 @@ async function startup(browser,url,width,folder) {
   }
 }
 async function main() {
-  const server=await serve(path.resolve('ui/dist')), folder=temporaryFolder(), engines=[chromium,webkit];
+  const server=await serve(path.resolve('ui/dist')), folder=temporaryFolder(), engines=[webkit];
   if(output) fs.mkdirSync(output,{recursive:true});
   try {
     for (const [i,engine] of engines.entries()) {

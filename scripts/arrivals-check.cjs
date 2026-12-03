@@ -6,7 +6,8 @@
 // badge appears and its count ticks, a title writes itself in, a changed sentence shows its old words struck and then
 // the new ones, a removed entry leaves, and on the project board a part's card takes its new picture with one sweep.
 // A burst of ten writes is staggered and done within the cap. A place an agent acts at is live while the service's
-// mark lasts and still after. With nobody acting and nothing pressed no element of the Project view has a running
+// mark lasts (“Craft”: the agent's work sign and its shimmering words at the place, and the light crossing the place's
+// surface, every one on the window's one clock; never a ring or a tint) and still after. With nobody acting and nothing pressed no element of the Project view has a running
 // animation. Reduced motion gives each arrival its end state with one still emphasis. The camera never moves for an
 // agent's write. --webkit runs WebKit; --frames <dir> keeps each arrival as a series of frames.
 const { temporaryFolder } = require('./test-folder.cjs');
@@ -210,33 +211,37 @@ async function main() {
     }).map((a) => (a.effect.target.className?.baseVal ?? a.effect.target.className) + ' ' + (a.animationName ?? a.constructor.name)));
     const liveMarks = () => page.locator('.board-plane .live-marks').count();
     /** Every running animation on a Project view, with what it moves and on which clock. */
-    const breaths = () => page.evaluate(() => document.getAnimations().filter((a) => {
+    const works = () => page.evaluate(() => document.getAnimations().filter((a) => {
       const t = a.effect?.target;
       return a.playState === 'running' && t instanceof Element && t.closest('.project-page, .board-worktable');
     }).map((a) => {
-      const t = a.effect.target;
-      return { name: a.animationName ?? a.constructor.name, live: t.hasAttribute('data-live'), start: a.startTime, pseudo: a.effect.pseudoElement ?? '',
-        what: t.matches('.live-glyph') ? 'mark' : t.closest('[data-board-key]')?.dataset.boardKey ?? t.dataset.column ?? t.closest('[data-group]')?.dataset.group ?? t.tagName };
+      const t = a.effect.target, pseudo = a.effect.pseudoElement ?? '';
+      const kind = t.matches('[data-work=sign]') ? 'sign' : t.matches('[data-work=shimmer]') ? 'crest' : t.matches('.craft-light[data-work=light]') && pseudo === '::before' ? 'light' : 'other';
+      return { name: a.animationName ?? a.constructor.name, kind, start: a.startTime, pseudo,
+        what: t.closest('.live-marks, .canvas-name-row > .mark-column') ? 'mark' : t.closest('[data-board-key]')?.dataset.boardKey ?? t.closest('td')?.dataset.column ?? t.closest('[data-group]')?.dataset.group ?? t.tagName };
     }));
-    /** Exactly the live places breathe, every one on the same clock. */
-    const breathing = async (what) => {
-      const list = await breaths();
-      assert.deepEqual(list.filter((b) => b.name !== 'live-breathe' || !b.live), [], what + ': something other than a live place moves');
-      assert.ok(list.length > 0, what + ': nothing breathes');
-      assert.equal(new Set(list.map((b) => Math.round(b.start))).size, 1, what + ': the live places breathe on different clocks: ' + JSON.stringify(list));
+    /** Exactly the motions of work move (signs, crests, lights), every one on the one clock. */
+    const working = async (what) => {
+      const list = await works();
+      assert.deepEqual(list.filter((b) => b.kind === 'other'), [], what + ': something other than the motions of work moves');
+      assert.ok(list.length > 0, what + ': nothing shows that work goes on');
+      assert.deepEqual([...new Set(list.map((b) => b.start))], [0], what + ': the motions of work run on different clocks: ' + JSON.stringify(list));
       return list;
     };
-    /** The tints of these places stand at the same strength at every moment, and that strength changes: read three
-     *  times a quarter of a breath apart, two of the readings always differ, wherever the breath stood at the first. */
+    /** The lights of these places stand at the same point of their crossing at every moment (each light as far along
+     *  its own surface), and that point changes: read three times a quarter of a crossing apart, every reading equal
+     *  across the places, and the readings differ. */
     const inPhase = async (selectors, what) => {
-      const read = () => page.evaluate((list) => list.map((s) => Number(getComputedStyle(document.querySelector(s), '::before').opacity)), selectors);
-      const quarter = await page.evaluate(() => Number(document.getAnimations().find((a) => a.animationName === 'live-breathe').effect.getComputedTiming().duration) / 4);
-      assert.ok(quarter > 400, what + ': a breath lasts ' + quarter * 4 + ' ms');
+      const read = () => page.evaluate((list) => list.map((s) => {
+        const a = document.querySelector(s).getAnimations({ subtree: true }).find((x) => x.animationName === 'craft-cross');
+        return a ? a.effect.getComputedTiming().progress.toFixed(3) : 'none';
+      }), selectors);
+      const quarter = await page.evaluate(() => Number(document.getAnimations().find((a) => a.animationName === 'craft-cross').effect.getComputedTiming().duration) / 4);
+      assert.ok(quarter > 600, what + ': a crossing lasts ' + quarter * 4 + ' ms');
       const readings = [];
       for (let i = 0; i < 3; i++) { if (i) await page.waitForTimeout(quarter); readings.push(await read()); }
-      for (const now of readings) assert.ok(Math.max(...now) - Math.min(...now) < 0.005, what + ' breathe out of phase: ' + now);
-      const firsts = readings.map((r) => r[0]);
-      assert.ok(Math.max(...firsts) - Math.min(...firsts) > 0.05, what + ' do not breathe: ' + firsts.join(', '));
+      for (const now of readings) assert.equal(new Set(now).size, 1, what + ' cross out of step: ' + now);
+      assert.ok(new Set(readings.map((r) => r[0])).size > 1, what + ' do not cross: ' + readings.map((r) => r[0]).join(', '));
     };
     /** Frames of several boards at once, every 100 ms. */
     const filmBoth = async (label, keys, count) => {
@@ -294,7 +299,8 @@ async function main() {
     assert.ok(line[0].delay <= line.at(-1).delay, 'the line does not draw from its start to its end');
     await page.waitForTimeout(BURST + 400);
     assert.equal(await board('states/core').locator('.arrival-draw').count(), 0, 'the drawing pieces stay');
-    assert.equal(await board('states/core').evaluate((e) => [...e.querySelectorAll('*')].filter((x) => x.getAnimations().length).length), 0, 'the drawing is not at rest');
+    // The drawing itself (the agent's sign and words of work on the board's name row run while its mark lingers).
+    assert.equal(await board('states/core').locator('.canvas-board-frame').evaluate((e) => [...e.querySelectorAll('*')].filter((x) => x.getAnimations().length).length), 0, 'the drawing is not at rest');
     step('a drawing builds itself: the state appears (' + node.node + '), then its transition draws in ' + line.length + ' pieces from its start, and rests');
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write: ' + 'a drawing builds itself: the state');
 
@@ -347,39 +353,60 @@ async function main() {
     step('a removed board leaves: its face fades where it stood, then goes');
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write: ' + 'a removed board leaves: its face f');
 
-    // 7. A place an agent acts at breathes while the service's mark stands there: two boards at once, with the agent's
-    // own mark, on one clock; the band crosses each once as the agent begins; when the mark ends the tint fades and
-    // everything is still within the fade.
-    await until(async () => !(await page.locator('.board-plane [data-live], [data-live-ending]').count()) && (await atRest()).length === 0, 'the earlier writes\' marks ending', 20000);
+    // 7. A place an agent acts at is live while the service's mark stands there: two boards at once, each with the
+    // agent's work sign and its words over it and its light crossing its surface, all on one clock; when the mark ends
+    // the signs, words and lights go and everything is still.
+    await until(async () => !(await page.locator('.board-plane [data-live]').count()) && (await atRest()).length === 0, 'the earlier writes\' marks ending', 20000);
     const signal = await sessionCall(core.address, launched.token, sockets), signalling = sockets.at(-1);
     const both = ['architecture/core', 'states/core'];
+    // Nothing on the two boards changes its size or its place as the work starts and ends, read on every frame: the board,
+    // its surface, its mark, its name and its badges.
+    await page.evaluate((keys) => {
+      const read = () => keys.map((k) => { const b = document.querySelector('.board-plane > [data-board-key="' + k + '"]');
+        return [b, b.querySelector('.canvas-board-frame'), ...b.querySelectorAll('.canvas-name-row > :is(.mark-column, strong, .canvas-badges)')]
+          .map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(','); }).join('|'); }).join('#');
+      window.__still = { frames: new Set([read()]), on: true };
+      const tick = () => { if (!window.__still.on) return; window.__still.frames.add(read()); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }, both);
     await signal('project.signal', { folder: null, agent: null, places: both, word: 'writing', refusal: null });
     await until(async () => (await Promise.all(both.map((k) => board(k).getAttribute('data-live')))).every((v) => v !== null), 'two places showing they are live');
-    const said = await page.$$eval('.board-plane .live-marks', (els) => els.map((e) => e.dataset.liveAt + ' ' + e.innerText));
-    assert.ok(said.length && said.every((s) => / Writing in /.test(s)), 'the agent\'s mark does not say what it does where: ' + said);
-    const bands = await Promise.all(both.map((k) => board(k).locator(':scope > .board-card').evaluate((c) => { const a = getComputedStyle(c, '::after'); return a.animationName + ' ' + a.animationIterationCount; })));
-    assert.deepEqual(bands, ['arrival-sweep 1', 'arrival-sweep 1'], 'a live place does not carry its one band as the agent begins');
+    // “Craft”, a board with its name: the writer's mark is the agent's work sign, and the words of work and their clock
+    // stand at the right end of the board's own name row (the name says where), clear of the group's heading.
+    const said = await page.$$eval('.board-plane .canvas-name-row > .live-marks', (els) => els.map((e) => e.dataset.liveAt + ' ' + e.innerText.replace(/\s+/g, ' ')));
+    assert.ok(said.length === 2 && said.every((s) => / writes \d+:\d\d$/.test(s)), 'the agent\'s words do not say what it does, with its clock, on the board\'s name row: ' + said);
+    assert.equal(await page.locator('.board-plane .canvas-name-row > .mark-column .craft-sign[data-sign=working]').count(), 2, 'the board\'s mark is not the agent\'s work sign');
+    const rows = await page.$$eval('.board-plane .canvas-name-row:has(> .live-marks)', (els) => els.map((r) => {
+      const words = r.querySelector(':scope > .live-marks').getBoundingClientRect(), row = r.getBoundingClientRect(), b = r.closest('[data-board-key]').getBoundingClientRect();
+      const label = [...document.querySelectorAll('.board-plane > .canvas-group-label')].map((l) => l.getBoundingClientRect()).find((l) => Math.abs(l.left - b.left) < 1.5 && l.bottom <= row.top + 0.5);
+      return { end: Math.abs(words.right - row.right) < 1, inRow: words.top >= row.top - 1 && words.bottom <= row.bottom + 1, clear: !label || label.bottom <= words.top };
+    }));
+    assert.deepEqual(rows, rows.map(() => ({ end: true, inRow: true, clear: true })), 'the words of work do not stand at the right end of the name row clear of the heading: ' + JSON.stringify(rows));
+    const lights = await Promise.all(both.map((k) => board(k).locator(':scope > .board-card > .craft-light').evaluate((l) => { const a = getComputedStyle(l, '::before'); return l.dataset.work + ' ' + a.animationName + ' ' + a.animationIterationCount; })));
+    assert.deepEqual(lights, ['light craft-cross infinite', 'light craft-cross infinite'], 'a live place\'s light does not cross it');
+    assert.equal(await page.locator('.board-plane [data-live]').evaluateAll((els) => els.filter((e) => getComputedStyle(e, '::before').content !== 'none' && getComputedStyle(e, '::before').animationName !== 'none').length), 0, 'a live place still breathes');
     await film('8-live', page.locator('.board-plane > [data-board-key="architecture/core"], .board-plane > [data-board-key="states/core"]').first(), 2);
     await page.waitForTimeout(1000);
-    const pulse = await breathing('two places an agent acts at');
-    for (const k of both) assert.ok(pulse.some((b) => b.what === k && b.pseudo === '::before'), k + ' does not breathe');
-    assert.ok(pulse.some((b) => b.what === 'mark'), 'the agent\'s own mark does not breathe with the place');
-    await inPhase(both.map((k) => '.board-plane > [data-board-key="' + k + '"] > .board-card'), 'the two boards');
+    const pulse = await working('two places an agent acts at');
+    for (const k of both) assert.ok(pulse.some((b) => b.what === k && b.kind === 'light'), k + ': its light does not cross it');
+    assert.ok(pulse.some((b) => b.what === 'mark' && b.kind === 'sign'), 'the agent\'s own mark does not light its parts in turn');
+    assert.ok(pulse.some((b) => b.what === 'mark' && b.kind === 'crest'), 'the agent\'s words do not shimmer');
+    await inPhase(both.map((k) => '.board-plane > [data-board-key="' + k + '"] > .board-card > .craft-light'), 'the two boards\' lights');
     await filmBoth('8-live-phase', both, 28);
-    await page.waitForTimeout(2600);
-    assert.deepEqual((await breaths()).filter((b) => b.name !== 'live-breathe'), [], 'something other than the live places moves while the agent acts');
-    // The agent stops: the mark lingers three seconds, then the places fade to rest together.
+    await working('the agent acting on');
+    // The agent stops: the mark lingers three seconds, then the places rest together, at once.
     signalling.destroy();
     await until(async () => (await Promise.all(both.map((k) => board(k).getAttribute('data-live')))).every((v) => v === null), 'the live sign ending with the mark', 20000);
-    const ended = Date.now();
-    await filmBoth('8-live-end', both, 12);
-    await until(async () => (await atRest()).length === 0, 'everything still within the fade', 1400);
-    assert.ok(Date.now() - ended <= 600 + 1400, 'the fade outlasts its time');
-    assert.equal(await page.locator('[data-live-ending]').count(), 0, 'a tint stays after its fade');
+    await page.waitForTimeout(200);
+    const still = await page.evaluate(() => { window.__still.on = false; return [...window.__still.frames]; });
+    assert.equal(still.length, 1, 'a board, its surface, mark, name or badges changed size or place as the work started or ended: ' + still.join('\n'));
+    await filmBoth('8-live-end', both, 6);
+    await until(async () => (await atRest()).length === 0, 'everything still once the mark ended', 600);
+    assert.equal(await page.locator('.board-plane .craft-light[data-work], .board-plane .live-marks').count(), 0, 'a light or a mark stays after the mark ended');
     await settle();
     assert.deepEqual(await atRest(), [], 'something still moves after the agent stopped acting');
-    step('two places an agent acts at breathe on one clock with its mark (' + pulse.length + ' breaths, “Writing in …”), each after one band, and are still within the fade once the mark ends');
-    assert.equal(await camera(), view, 'the camera moved for an agent\'s write: two places breathing');
+    step('two places an agent acts at show its work sign and words (“' + said[0].replace(/^\S+ /, '') + '”) and their lights cross them, ' + pulse.length + ' motions on one clock and the lights in step; all still once the mark ends');
+    assert.equal(await camera(), view, 'the camera moved for an agent\'s write: two places live');
 
     // 8. A burst of ten writes in one: staggered, 70 ms apart at most, all done within 1.2 s.
     const rev = (await device('plan.read', { project_id: project })).rev;
@@ -440,11 +467,12 @@ async function main() {
     await until(async () => (await card.getAttribute('data-swept')) !== null || (await moves(n)).some((m) => m.cls.includes('glance-thumb')), 'the card taking its picture', 6000);
     await film('10-card', card, 14);
     assert.ok((await moves(n)).some((m) => m.cls.includes('glance-thumb')), 'the picture does not appear on the card');
-    step('a part\'s card takes its new picture with one sweep');
+    assert.notEqual(await card.locator(':scope > .craft-light').getAttribute('data-cross'), null, 'the card\'s light did not cross it once');
+    step('a part\'s card takes its new picture with one crossing of its light');
     // Once the mark ends nothing moves on any Project view while the agent works on without touching the plan: the
     // project board, its List, its Rules and its Record.
     await until(async () => (await liveMarks()) === 0 && !(await page.locator('[data-live], [data-swept]').count()), 'the project board resting', 20000);
-    await until(async () => (await atRest()).length === 0, 'the project board still within the fade', 1400);
+    await until(async () => (await atRest()).length === 0, 'the project board still', 1400);
     await settle();
     assert.deepEqual(await atRest(), [], 'something moves on the project board while nobody acts');
     for (const view of ['List', 'Rules', 'Record']) {
@@ -458,8 +486,10 @@ async function main() {
     }
     step('with the agent working but not touching the plan, the project board, List, Rules and Record are still');
 
-    // 12. The part an agent acts in breathes on the project board, in the List's table and in the Rules, and rests when
-    // the mark ends; at the far zoom level and with reduced motion its tint stands still.
+    // 12. The part an agent acts in is live on the project board (its card's light crosses it, the agent's work sign
+    // in its tile and the words of its work with the clock in its head), in the List's table (the work sign and its verb after the part's name, the row keeping its
+    // height) and in the Rules (the same after the group's count), and rests when the mark ends; at the far zoom level
+    // and with reduced motion nothing moves.
     const there = await sessionCall(core.address, launched.token, sockets), thereSocket = sockets.at(-1);
     await page.evaluate((p) => __board.showOnBoard(p, 'part/core'), project);
     await page.waitForTimeout(900);
@@ -469,24 +499,46 @@ async function main() {
     const coreCard = page.locator('.board-plane > [data-board-key="part/core"] > .board-card');
     await until(async () => (await coreCard.getAttribute('data-live')) !== null, 'the Core card showing it is live');
     await page.waitForTimeout(1000);
-    assert.ok((await breathing('the project board')).some((b) => b.what === 'part/core' && b.pseudo === '::before'), 'the Core card does not breathe');
+    const onCard = await working('the project board');
+    for (const kind of ['light', 'sign', 'crest']) assert.ok(onCard.some((b) => b.what === 'part/core' && b.kind === kind), 'the Core card does not show its work by its ' + kind);
+    assert.equal(await coreCard.locator('.craft-tile .craft-sign[data-sign=working]').count(), 1, 'the Core card\'s tile is not the agent\'s work sign');
+    assert.match(await coreCard.locator('.glance-work').evaluate((e) => e.querySelector('.craft-shimmer').firstChild.textContent + ' ' + e.querySelector('.craft-clock').textContent), / writes \d+:\d\d$/, 'the Core card does not say what the agent does, with its clock');
+    assert.equal(await page.locator('.board-plane > .board-live .live-marks[data-live-at="board:part/core"]').count(), 0, 'the words of work stand over the Core card');
     await filmBoth('12-card', ['part/core'], 14);
     await zoomTo(0.12);
     assert.equal(await page.locator('.project-board').getAttribute('data-detail'), 'far');
     assert.notEqual(await coreCard.getAttribute('data-live'), null);
-    assert.deepEqual((await breaths()).filter((b) => b.what === 'part/core' || b.what === 'mark'), [], 'the Core card breathes at the far zoom level');
-    assert.equal(await coreCard.evaluate((c) => getComputedStyle(c, '::before').opacity), '1', 'the Core card has no still tint at the far zoom level');
+    assert.deepEqual((await works()).filter((b) => b.what === 'part/core' || b.what === 'mark'), [], 'the Core card moves at the far zoom level');
     await zoomTo(1);
     const views = {};
     for (const view of ['List', 'Rules']) {
       await page.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
       await page.waitForTimeout(1200);
-      const list = await breathing('the ' + view);
+      // “Craft”: in the List the agent's work sign, its words and the clock stand under the part's name; in the Rules
+      // the sign and its verb after the group's count.
+      const at = view === 'List' ? page.locator('tr.outline-row[data-live] td[data-column=Part]') : page.locator('.rule-group[data-group="part/core"] > header[data-live]');
+      const sign = at.locator(view === 'List' ? '.list-at-work' : '.live-sign');
+      assert.equal(await sign.count(), 1, 'the ' + view + ' does not show the agent at work at the Core');
+      assert.equal(await sign.locator('.craft-sign[data-sign=working]').count(), 1);
+      assert.equal(await sign.locator('.craft-shimmer').textContent(), view === 'List' ? 'Claude Code writes here' : 'writes');
+      if (view === 'List') assert.match(await sign.locator('.craft-clock').textContent(), /^\d+:\d\d$/, 'the List shows no clock under the Core');
+      const list = await working('the ' + view);
       views[view] = list.length;
+      assert.ok(list.some((b) => b.kind === 'sign') && list.some((b) => b.kind === 'crest'), 'the ' + view + ': the sign or the word does not move');
       if (view === 'List') {
-        assert.deepEqual(list.filter((b) => b.pseudo === '::before').map((b) => b.what).sort(), ['Changed', 'Drawn', 'Open', 'Package', 'Part'], 'the Core row does not breathe cell by cell');
-        await inPhase(['Part', 'Drawn', 'Changed'].map((c) => 'tr.outline-row td[data-live][data-column=' + c + ']'), 'the cells of the Core row');
-      } else assert.deepEqual(list.map((b) => b.what), ['part/core'], 'the Core group does not breathe in the Rules');
+        // The work line stands under the name: the Core's row grows by it alone, every other row keeps its height, and
+        // the Core's other cells stay on its name's line, in their columns.
+        const rows = await page.evaluate(() => [...document.querySelectorAll('tr.outline-row:not(.outline-points-row)')].map((r) => {
+          const name = r.querySelector('.outline-name').getBoundingClientRect(), drawn = r.querySelector('td[data-column=Drawn]')?.getBoundingClientRect();
+          return { live: r.hasAttribute('data-live'), height: r.offsetHeight, top: Math.round(drawn ? drawn.top - name.top : 0), left: drawn && Math.round(drawn.left) };
+        }));
+        const live = rows.filter((r) => r.live), rest = rows.filter((r) => !r.live);
+        assert.equal(live.length, 1);
+        assert.equal(new Set(rest.map((r) => r.height)).size, 1, 'the other rows do not keep one height: ' + JSON.stringify(rows));
+        assert.ok(live[0].height > rest[0].height, 'the Core row has no room for the work line under its name');
+        assert.equal(new Set(rows.map((r) => r.top)).size, 1, 'a cell of the Core row left its name\'s line: ' + JSON.stringify(rows));
+        assert.equal(new Set(rows.map((r) => r.left)).size, 1, 'the Drawn column does not keep one edge: ' + JSON.stringify(rows));
+      }
       const back = page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
       if (await back.count()) await back.first().click();
       else await page.locator('.path-heading .path-up').first().click();
@@ -494,13 +546,14 @@ async function main() {
     }
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(300);
-    assert.deepEqual(await breaths(), [], 'a live place breathes under reduced motion');
-    assert.equal(await coreCard.evaluate((c) => getComputedStyle(c, '::before').opacity), '1', 'a live place has no still tint under reduced motion');
+    assert.deepEqual(await works(), [], 'a live place moves under reduced motion');
+    assert.equal(await coreCard.locator('.craft-tile .craft-sign[data-sign=working]').count(), 1, 'the work sign is gone under reduced motion');
+    assert.equal(await page.locator('.board-plane :is(.live-marks, .canvas-name-row > .mark-column, .part-card .craft-tile) .craft-sign').count() > 0, true, 'the work sign is gone under reduced motion');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     thereSocket.destroy();
     await until(async () => (await coreCard.getAttribute('data-live')) === null, 'the Core card resting with the mark', 20000);
-    await until(async () => (await atRest()).length === 0, 'the project board still within the fade', 1400);
-    step('the part an agent acts in breathes on the project board, in the List (' + views.List + ' cells) and in the Rules on one clock, stands still at the far zoom level and under reduced motion, and rests when the mark ends');
+    await until(async () => (await atRest()).length === 0, 'the project board still', 1400);
+    step('the part an agent acts in is live on the project board, in the List (' + views.List + ' motions) and in the Rules on one clock, stands still at the far zoom level and under reduced motion, and rests when the mark ends');
     assert.deepEqual(errors, [], 'the page reported an error');
     step('the arrivals check passed.');
   } finally {

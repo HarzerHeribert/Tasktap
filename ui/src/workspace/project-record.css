@@ -1,72 +1,74 @@
-/* “The 23 changes”, 22. The actor and the action share a baseline.
-   The tool gives its column to the name as the pane narrows. */
+/* “The 23 changes”, 22, in the manner of “Craft”: the Record. A run is one surface (craft/craft.css): its head says who
+   did what, when and where, with the key that shows every line; its lines stand in the well, each its kind's glyph, what
+   it wrote whole and its kind at the right. A line's key that takes it back stands over its kind while the pointer or
+   the keyboard is on it, and moves nothing. A proof's run reads as the proof on the canvas. */
 .project-record .path-heading{display:flex;align-items:center;justify-content:space-between}
 .project-record .path-heading h1{margin:0}
 .project-record .plan-view-switch{padding:0;flex:none}
-.record-day{margin-top:var(--sp5)}
-.project-record .record-day h2{margin:0 0 var(--sp2);font:var(--f-small);color:var(--fg2)}
-.record-line{--record-columns:112px minmax(0,1fr) max-content minmax(80px,190px);--record-gap:var(--sp3);
-  display:grid;grid-template-columns:var(--record-columns) [content-end] var(--record-ring,);column-gap:var(--record-gap);
-  grid-template-rows:minmax(var(--sp1),1fr) auto minmax(var(--sp1),1fr);
-  position:relative;min-height:var(--ctl-l);border-top:1px solid var(--line);padding-inline:var(--sp1)}
-.record-day>:is(.record-line,.record-run):last-child{border-bottom:1px solid var(--line)}
-.record-row{display:grid;grid-column:1/-1;grid-row:1/4;grid-template:subgrid / subgrid;align-items:start;
-  width:100%;text-align:left;font:var(--f-text)}
-.record-row>*{grid-row:2}
-.record-row:hover,.record-row:focus-visible{background:var(--hover)}
-.record-who span,.record-tool,.record-row time{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.record-action{white-space:normal;overflow-wrap:anywhere}
-.record-line:has(.delivery-ring){--record-ring:max-content}
-.record-row>.entry-end{grid-column:content-end;height:1lh}
-.record-row>.entry-end:empty{display:none}
-.record-who{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:var(--sp2);font:var(--f-label)}
-.record-who svg{flex:none}
-.record-tool,.record-row time{color:var(--fg2)}
-.record-row time{text-align:right;font:var(--f-small);line-height:inherit;font-variant-numeric:tabular-nums}
+.project-record{
+  --record-lines-pad:2px;    /* the lines inside their well */
+  --record-line-pad:7px;     /* a line's padding above and below */
+  --record-line-side:6px;
+  --record-kind:14px;        /* a line's kind glyph */
+  --record-hair:color-mix(in srgb,var(--fg) 5%,transparent);
+  --record-lit:var(--field-fill);
+}
+.record-runs{display:grid;gap:var(--sp3);max-width:720px;margin-top:var(--sp5)}
+.record-day{display:contents}
 .record-entry,.record-older{margin-top:var(--sp5)}
+.record-runs>.record-older{justify-self:start;margin-top:var(--sp2)}
 /* “Earlier entries” is a key of the house: borderless and tinted. */
 .project-page .btn.record-older{min-height:24px;height:auto;padding:var(--sp1) var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small)}
 .project-page .btn.record-older:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
-@container(max-width:680px){.record-line{--record-columns:112px minmax(0,1fr) max-content}.record-when{grid-column:3}.record-row .record-tool{display:none}}
-@container(max-width:400px){.record-when{display:none}.record-run-head .record-chevron-inline{display:inline-block}.record-line{--record-columns:min(112px,38%) minmax(0,1fr);--record-gap:var(--sp2)}.record-row time{display:none}}
 
-.record-tool svg {width:16px;height:16px;display:inline-block;vertical-align:middle;margin-inline-end:var(--sp2)}
+/* The head's tile: the writer's mark, grey once read, lit while the run holds a line new to this device. */
+.record-writer{display:grid;place-items:center;color:var(--fg3)}
+.record-writer[data-new]{color:var(--craft-active)}
+.record-writer :is(.amark,svg){width:var(--craft-glyph);height:var(--craft-glyph)}
+.craft-well [data-writer]{width:var(--craft-glyph);height:var(--craft-glyph)}
+/* A head's statement that leads to the board where the line wrote. */
+.project-record .craft-statement>.record-row{display:inline;margin:0;padding:0;border-radius:var(--r1);font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere}
+.project-record .craft-statement>.record-row:hover{text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.project-record .craft-statement>.record-row:focus-visible{outline:1.5px solid var(--accent);outline-offset:var(--craft-hair)}
 
-/* The key shares the first line’s grid origin but floats over the content before the ring. */
-.project-page .record-line>.btn.take-back{position:absolute;grid-column:1/content-end;grid-row:2;
-  inset-inline-end:0;inset-block-start:calc((1lh - var(--ctl-h)) / 2);line-height:inherit;
-  --record-tint:var(--entry-key);background:linear-gradient(var(--record-tint),var(--record-tint)),var(--raised);
-  box-shadow:var(--depth-key)}
-.project-page .record-line>.btn.take-back:hover{--record-tint:var(--flow-edge);box-shadow:var(--depth-key-hover)}
+/* The lines in the well. */
+.record-lines{flex:1;min-width:0;display:grid;padding:var(--record-lines-pad) var(--sp1)}
+/* A line and its key share one grid: its kind's glyph, its words, its kind, the delivery ring; the key that takes it back
+   stands in the kind's column, so it ends a column gap before the ring. */
+.record-line{display:grid;grid-template-columns:var(--craft-glyph) minmax(0,1fr) auto auto;column-gap:var(--craft-pad);align-items:start;
+  position:relative;padding:var(--record-line-pad) var(--record-line-side);border-radius:var(--r2)}
+.record-line+.record-line,.record-more-lines .record-line:first-child{box-shadow:0 calc(-1 * var(--craft-hair)) 0 var(--record-hair)}
+.record-line>.record-row{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:subgrid;align-items:start;
+  width:100%;padding:0;text-align:left;font:var(--f-text);color:var(--fg)}
+.record-line:is(:hover,:focus-within,[data-pointed]){background:var(--record-lit)}
+.record-line>.record-row:focus-visible{outline:0}
+.record-kind{display:flex;height:1lh;align-items:center;color:var(--fg2)}
+.record-kind .tool-drawing,.record-kind svg{width:var(--record-kind);height:var(--record-kind)}
+.record-action{min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+.record-replaces{display:block;font:var(--f-small);color:var(--fg2)}
+.record-line .record-tool{justify-self:end;font:var(--f-small);line-height:inherit;color:var(--fg3);white-space:nowrap}
+.record-row>.entry-end{height:1lh}
+.record-row>.entry-end:empty{display:none}
+/* The key that takes a line back stands over the line's kind, on the well's own ground, while the pointer or the
+   keyboard is on the line. */
+.project-page .record-line>.btn.take-back{grid-column:3;grid-row:1;justify-self:end;align-self:start;position:relative;z-index:var(--layer-row);
+  margin-top:calc((1lh - var(--ctl-h)) / 2);font:var(--f-text);background:linear-gradient(var(--entry-key),var(--entry-key)),var(--craft-well);box-shadow:var(--depth-key)}
+.project-page .record-line>.btn.take-back:hover{background:linear-gradient(var(--flow-edge),var(--flow-edge)),var(--craft-well);box-shadow:var(--depth-key-hover)}
 .record-line:not(:hover,:focus-within)>.take-back{visibility:hidden}
-.record-line>[role=alert]{grid-column:1/-1;margin:var(--sp1) 0 var(--sp2)}
+.record-line>[role=alert]{grid-column:1/-1;margin:var(--sp1) 0 0}
+/* A single line is its head: its key stands in the head's key place while the pointer or the keyboard is on it. */
+.record-end{display:flex;align-items:center;gap:var(--craft-pad)}
+.record-end>.entry-end:empty{display:none}
+.record-single:not(:hover,:focus-within) .record-end>.take-back{visibility:hidden}
+.project-page .record-single .record-end>.btn.take-back{background:var(--craft-key);box-shadow:var(--depth-key)}
+.record-single>[role=alert]{margin:0 var(--craft-pad) var(--craft-pad)}
+@container(max-width:520px){
+  .project-record .craft-head>.craft-key{grid-column:2;justify-self:start}
+  .record-line>.record-row{grid-template-columns:var(--craft-glyph) minmax(0,1fr) auto}
+  .record-line .record-tool{display:none}
+}
 
-/* “Same page”: a run of lines by one writer with one action is one row that says how many, with the time of the newest
-   and a chevron. Opened, its first lines stand indented under it, each with its own key. */
-.record-when{grid-column:3/span 2;display:inline-flex;align-items:center;justify-content:flex-start;gap:var(--sp2);min-width:0;white-space:nowrap}
-.record-when time{min-width:0}
-.record-chevron{display:inline-block;flex:none;width:6px;height:6px;margin-inline:var(--sp1);border-right:1.5px solid var(--fg2);border-bottom:1.5px solid var(--fg2);transform:rotate(-45deg);transition:transform var(--t-switch) var(--ease)}
-.record-run-head [aria-expanded=true] .record-chevron{transform:rotate(45deg) translate(-1px,-1px)}
-/* Opened, a run's lines hang under its head joined by small rounded tree lines (project.css, Depth by rank): a line
-   from under the head's mark turns into each line at its first line of words. */
-.record-run-lines>.fold-lines{padding-inline-start:var(--sp5)}
-.record-run-lines .record-line::before{content:"";position:absolute;left:calc(var(--sp3) - var(--sp5));top:-1px;width:calc(var(--sp3) - 2px);height:18px;
-  border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);border-bottom-left-radius:var(--r-tree);pointer-events:none}
-.record-run-lines .record-line:not(:last-child)::after{content:"";position:absolute;left:calc(var(--sp3) - var(--sp5));top:-1px;bottom:-1px;
-  border-left:1px solid var(--line2);pointer-events:none}
-.record-more .record-action{grid-column:2;color:var(--fg2)}
-.record-line[data-pointed]{background:var(--sel)}
-.record-chevron-inline{display:none;margin-inline-start:var(--sp2)}
-/* “Proofs”: a proof's run is a line whose outcome stands in its tool's column; pressed, it opens to its facts in two
-   columns under it, the names where the writer stands and the facts where the action does. */
-.record-row[data-proof=passed] .record-tool{color:var(--patina)}
-.record-row[data-proof=failed] .record-tool{color:var(--fail)}
-.record-proof{grid-column:1/-1;grid-row:4}
-.record-facts{display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:var(--record-gap);row-gap:var(--sp1);align-items:center;margin:0;padding:0 0 var(--sp3);font:var(--f-small)}
-.record-facts dt{color:var(--fg2)}
-.record-facts dd{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp2);min-width:0;margin:0;color:var(--fg)}
-.record-facts code{font:var(--f-code);color:var(--fg);overflow-wrap:anywhere}
-.record-facts dd[data-state=passed]{color:var(--patina)}
-.record-facts dd[data-state=failed]{color:var(--fail)}
-.record-facts time{font-variant-numeric:tabular-nums}
-.record-facts>.record-facts-keys{grid-column:2;padding-top:var(--sp1)}
+.record-entry .record-tool svg{width:16px;height:16px;display:inline-block;vertical-align:middle;margin-inline-end:var(--sp2)}
+.record-entry .record-tool{color:var(--fg2)}
+/* A single line's key and ring stand on its first line of words. */
+.record-single .craft-head>.record-end{align-self:start;height:1lh;font:var(--f-label)}

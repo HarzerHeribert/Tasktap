@@ -1,7 +1,7 @@
 // Exercise delivery through the same revision-only updates that a running window receives.
 const { chromium, webkit } = require('playwright');
 const { visit } = require('./state-pictures.cjs');
-const { checkRecordHover } = require('./row-check.cjs');
+const { checkRecordHover, LINE } = require('./record-hover.cjs');
 const { serve } = require('./motion-pages.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -216,37 +216,39 @@ async function photograph(browser, server, width, screen, out) {
       },longName);
       assert.ok(fits,'A long step stays on one line cut after a whole word in a card at its most width, equal to the others, and makes room for its ring');
     } else {
-      const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-row'}[screen];
+      // “Craft”: a single line of the Record is a surface whose head is the line; its ring stands at the head's end.
+      const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-single .record-end'}[screen];
       await page.locator(target).first().waitFor();
       const slots = page.locator(target+' > .entry-end');
       await count(slots, screen === 'record' ? 2 : 1);
       if (screen.startsWith('package')) await count(page.locator('.package-browser'),1);
       const marked = slots.filter({has:page.locator('.delivery-ring')});
       const targetRow = screen === 'record' ? marked.last().locator('..') : marked.first().locator('..');
-      const line = screen === 'package-list' ? targetRow.locator('..') : targetRow;
-      const words = {record:'.record-action',vision:':scope > span:nth-child(2)',package:':scope > span:nth-child(2)',
+      const line = screen === 'package-list' ? targetRow.locator('..') : screen === 'record' ? targetRow.locator(LINE) : targetRow;
+      const words = {record:'.craft-statement > .record-row',vision:':scope > span:nth-child(2)',package:':scope > span:nth-child(2)',
         'package-list':'strong','package-return':'strong'}[screen];
       await aligned(line,words);
       if (screen === 'record') {
         const mark = targetRow.locator('.delivery-ring');
-        const record = targetRow.locator('..');
-        const action = targetRow.locator(words);
-        assert.equal(await action.innerText(),'drew the rehearsal sequence');
+        const record = line;
+        const action = line.locator(words);
+        assert.equal(await action.innerText(),'Codex drew the rehearsal sequence');
         const fragments = await action.evaluate(el => {
           const range = document.createRange();
           range.selectNodeContents(el);
-          return [...range.getClientRects()].map(rect => rect.toJSON());
+          const box = el.closest('.craft-said').getBoundingClientRect();
+          return [...range.getClientRects()].map(rect => ({...rect.toJSON(), inside: rect.left >= box.left - 1 && rect.right <= box.right + 1}));
         });
         if (width >= 720) assert.equal(fragments.length,1,'The rehearsal sentence fits on one line');
-        else assert.ok(fragments.length > 1,'The narrow sentence wraps');
+        assert.ok(fragments.every(f => f.inside),'The sentence stands whole in its head');
         await page.mouse.move(0,0);
         await capture('record-rest',record);
-        await checkRecordHover(targetRow);
-        const key = record.locator('.take-back');
+        await checkRecordHover(action);
+        const key = targetRow.locator('.take-back');
         const box = await key.boundingBox(), ring = await mark.boundingBox();
         assert.ok(Math.abs(box.y+box.height/2-fragments[0].y-fragments[0].height/2) <= 1.5,
           'Take back floats on the first text line');
-        const gap = await record.evaluate(el => parseFloat(getComputedStyle(el).columnGap));
+        const gap = await targetRow.evaluate(el => parseFloat(getComputedStyle(el).columnGap));
         assert.ok(Math.abs(ring.x - box.x - box.width - gap) <= 1, 'Take back ends one column gap before the ring');
         const style = await key.evaluate(el => {
           const css = getComputedStyle(el);
@@ -260,7 +262,7 @@ async function photograph(browser, server, width, screen, out) {
         assert.ok(await mark.evaluate(el => el.matches(':hover')));
         await aligned(line,words);
       }
-      await capture(screen+'-ring',screen==='record' ? targetRow.locator('..') : line);
+      await capture(screen+'-ring',line);
     }
     assert.deepEqual(page.errors,[]);
   } finally {await page.context().close();}

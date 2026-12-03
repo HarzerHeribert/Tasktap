@@ -40,7 +40,8 @@ export function prepare(model: Model, measure: Measure): Prepared {
     const one = t.lines.length === 1;
     const h = (one ? 36 : t.lines.length * f.lh + 20) + (n.subject ? 8 : 0);
     const w = Math.max(states ? 88 : n.subject ? 96 : model.kind === 'flow' ? 96 : 116, Math.ceil(t.width) + 2 * pad + 2);
-    const rx = 8;
+    // “States against a flow”: a state is a condition of one thing, not a step: a round form, its ends half its height.
+    const rx = states ? h / 2 : 8;
     const p: PNode = { id: n.id, idx: n.idx, name: n.name, lines: t.lines, w, h, rx, subject: !!n.subject, band: bandOf.get(n.group ?? NO_GROUP)! };
     if (n.group !== undefined) p.group = n.group;
     if (n.pin) p.pin = n.pin;
@@ -274,7 +275,7 @@ function applyPins(L: Layout, G: Prepared, style: Style): Layout {
 
 function toLaid(L: Layout, meta: Meta): Laid {
   const nodes = L.nodes.map((n): LaidNode => ({ id: n.id, idx: n.idx, name: n.name, x: n.x, y: n.y, w: n.w, h: n.h, rx: n.rx, lines: n.lines, subject: n.subject, group: n.group, pinned: !!n.pinned,
-    ...(n.start ? { start: true } : {}), ...(n.note ? { note: n.note } : {}) }));
+    ...(n.start ? { start: true } : {}), ...(n.note ? { note: n.note } : {}), ...(n.num ? { num: n.num, lead: n.lead ?? 0 } : {}) }));
   const edges = L.edges.map((e): LaidEdge => ({
     id: e.id, from: e.from, to: e.to, segs: e.segs, head: e.head,
     label: e.label ? { x: e.label.x, y: e.label.y, w: e.label.w, h: e.label.h, lines: e.label.lines } : null,

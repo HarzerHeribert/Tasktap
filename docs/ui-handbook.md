@@ -108,7 +108,7 @@ Notes for use:
 2. Press, select and hover answer at once. Arriving may take time; leaving is fast.
 3. Only `transform` and `opacity` move. A line may draw itself.
 4. Every motion can be interrupted by the next input. A popup takes keys from its first frame.
-5. One thing moves at a time. Nothing blinks. Nothing loops without a cause: "an agent is working", "a page is loading", and a place where an agent acts, which breathes for as long as the service reports the agent there and then rests. With nobody acting and nothing pressed the views are still.
+5. One thing moves at a time. Nothing blinks. Nothing loops without a cause: "a page is loading", and work going on, which shows in three motions only, each on the element that carries the work: the parts of the agent's own mark lit in turn (or nine dots for a run that is nobody's), its words shimmering, and one soft light crossing the surface where it works about every three seconds, all on the window's one clock (`ui/src/craft/`, `scripts/motion-check.cjs`). Never a ring or a tint over a place. When the work ends they stop, and with nobody acting and nothing pressed the views are still.
 6. Every effect starts on an event and comes to rest. Leave an effect out behind rows a person works in, and where it would fire twice for one event.
 7. Reduced motion shows a still twin of every sign. Meaning, focus and hit areas stay the same.
 8. All times and curves are named values in one token file. No bare millisecond value in a component.
@@ -119,7 +119,7 @@ One sign for one meaning, at the place the sign is about. The sign paints its st
 
 | What happened | What the person sees | With motion reduced |
 | --- | --- | --- |
-| An agent is working | Its own mark breathes at the place of work | The mark stands still, the words stay |
+| An agent is working | Its own mark lights its parts in turn at the place of work, its words shimmer, its clock counts, and a soft light crosses the surface it works on | The mark stands still and bright, the words and the clock stay |
 | A page loads for more than a second | Grey lines with a light passing over them | The lines without the light |
 | Something arrived that the person did not do | The place lights once and fades, a mark stays | The mark stays |
 | A terminal waits for the person at an agent's prompt | The accent mark at that terminal and its session, standing still, until the prompt is answered in the terminal | The same |
@@ -157,7 +157,7 @@ Tasktap is a dark drafting table: rows between hairlines, numbers in columns, am
 | A card dropped on the board | 560 ms spring that passes its end by 16 % |
 | A thing that grows | passes its end by 4 % |
 | A tool's drawing plays once | 1200 ms |
-| A working agent's breath | 2.8 s |
+| A working mark's turn, the words' shimmer, the light across a working surface | 1.2 s, 2.4 s, 3.2 s |
 | Something arrived | lights once for 1.6 s |
 | Refused entry, drawn check | 300 ms |
 | Curve | `cubic-bezier(.16, 1, .3, 1)` |

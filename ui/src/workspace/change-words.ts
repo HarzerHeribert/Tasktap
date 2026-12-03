@@ -144,6 +144,24 @@ export function changeAt(blocks: RecordedBlock[], now: { sentence: string; eleme
   return change;
 }
 
+/** “Craft”: the picture a write replaced at an entry and the one it holds now, where it put a picture of another file in
+ *  the place of one: from the blocks it recorded there and what the entry holds now. */
+export function pictureChange(blocks: RecordedBlock[], now: { element?: PlanElement; item?: BoardItem }): { was: string; now: string } | undefined {
+  for (const b of blocks) {
+    if (b.previous == null) continue;
+    if (b.file.startsWith('board/pins/')) {
+      const before = (json(b.previous) as { body?: { kind?: string; file?: string } } | undefined)?.body, after = now.item?.pin?.body;
+      if (before?.kind === 'picture' && before.file && after?.kind === 'picture' && after.file !== before.file) return { was: before.file, now: after.file };
+    } else if (b.previous.startsWith('#') && now.element) {
+      const was = fields(b.previous).meta.filter(([k]) => ASPECT[k] === 'picture' && !IGNORED.has(k)).map(([, v]) => v.split(' | ')[0]!.trim());
+      const is = now.element.pictures.map((p) => p.file);
+      const old = was.find((f) => !is.includes(f)), fresh = is.find((f) => !was.includes(f));
+      if (old && fresh) return { was: old, now: fresh };
+    }
+  }
+  return undefined;
+}
+
 const list = (words: string[]) => words.length < 2 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words.at(-1);
 /** The comparison's heading: whose change and to what, in one statement. */
 export function changeStatement(writer: string, noun: string, change: Change): string {

@@ -5,7 +5,7 @@
 // its own, and fails on any that is not a role's, or whose width is not normal. It prints the roles and where each is
 // used. A terminal's own text is left out: its font is the person's. And every key shown, on a cap or as a hint, in
 // every one of those states, at all three text sizes: none under the key role's floor (12 px on 18), which no text
-// size shrinks; a key a row has no room for is dropped (align-check.cjs holds what is left whole).
+// size shrinks; a key a row has no room for is dropped.
 // usage: node scripts/type-check.cjs   (exit status 1 on a failure; ui/dist must be built)
 const fs = require('node:fs');
 const path = require('node:path');
@@ -109,7 +109,7 @@ async function main() {
     }
   };
   // Every key shown, on a cap or as a hint, at each text size: never under the key role's floor, which no text size
-  // shrinks. A key a row has no room for at that size is dropped (align-check.cjs holds the rest of it whole).
+  // shrinks. A key a row has no room for at that size is dropped.
   const floor = keyFloor(), keysAt = Object.fromEntries(SIZES.map((s) => [s, 0]));
   const measureKeys = (found, at, size) => {
     keysAt[size] += found.length;

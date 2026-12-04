@@ -1,6 +1,6 @@
-# Run elevated as tasktap after the clean snapshot.
+# Run elevated as align52 after the clean snapshot.
 $ErrorActionPreference = 'Stop'
-$root = 'C:\tasktap'
+$root = if ($env:ALIGN52_WIN_ROOT) { $env:ALIGN52_WIN_ROOT } else { 'C:\align52' }
 New-Item -ItemType Directory "$root\target" -Force | Out-Null
 [Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', "$root\target", 'User')
 Start-Transcript "$root\provision.log" -Append

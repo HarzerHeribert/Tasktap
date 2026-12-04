@@ -16,11 +16,11 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
     purpose
       ? 'The person gave this purpose: ' + purpose
       : (sketch ? 'Read the sketch and caption.' : 'Read the README and source folders.') +
-        ' Write one purpose with tasktap project purpose --says "<sentence>".',
-    'Write the three remaining vision lines with tasktap project vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
+        ' Write one purpose with align52 project purpose --says "<sentence>".',
+    'Write the three remaining vision lines with align52 project vision <for-whom|done-when|left-out> --says "<sentence>". Use the person’s purpose and any evidence in the folder. Name the intended user, an observable finish and the scope left out.',
     sketch && sketch.caption,
     sketch && 'Original scratch file: ' + JSON.stringify(sketch.path),
-    'Write the functional parts one by one with tasktap project part "<name>" --says "<what it does>". Each line holds at once and shows on the board with your mark.',
+    'Write the functional parts one by one with align52 project part "<name>" --says "<what it does>". Each line holds at once and shows on the board with your mark.',
     reader.facts?.sources
       ? 'End each part sentence with "Read from " and the actual source folders (or project root) that support it.'
       : '',
@@ -31,7 +31,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
   const id = uuid7();
   reader.draftError = '';
   reader.agentRequest = id;
-  localStorage.setItem('tasktap.draft-request.' + page.project_id, id);
+  localStorage.setItem('align52.draft-request.' + page.project_id, id);
   redraw();
   try {
     await call('thought.capture', {
@@ -46,7 +46,7 @@ export async function requestParts(page: PlanPage, purpose?: string, sketch?: {p
     });
   } catch (error) {
     reader.agentRequest = '';
-    if (localStorage.getItem('tasktap.draft-request.' + page.project_id) === id) localStorage.removeItem('tasktap.draft-request.' + page.project_id);
+    if (localStorage.getItem('align52.draft-request.' + page.project_id) === id) localStorage.removeItem('align52.draft-request.' + page.project_id);
     throw error;
   }
 }

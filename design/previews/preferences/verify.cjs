@@ -78,7 +78,7 @@ const { chromium } = require('playwright');
     await nav('General').click();await page.getByRole('button',{name:'Set up voice…',exact:true}).click();
     assert.equal(await page.getByRole('heading',{name:'Voice',exact:true}).isVisible(),true,'first-run entry goes straight to the same setup');
     await nav('Notifications').click();
-    await page.getByRole('switch',{name:'Allow Tasktap notifications',exact:true}).uncheck();
+    await page.getByRole('switch',{name:'Allow Align52 notifications',exact:true}).uncheck();
     assert.equal(await page.getByRole('switch',{name:'A result is ready',exact:true}).isDisabled(),true);
     await nav('Appearance').click();await screenshot('appearance');
     await page.getByRole('button',{name:'Daylight',exact:true}).click();

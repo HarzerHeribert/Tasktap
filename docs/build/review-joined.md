@@ -22,7 +22,7 @@ All checks in the table below ran on `build/same-page` commit `49cdfd594f9e2e77b
   - **Proven cause**: Package `repair` (item C) scoped standing way-back/Undo offers to the surface that produced the edit (`standingOffer` checks `o.scope === visible`), while `outline-check.cjs:445-450` still closed a challenge inside `part/timer` and navigated back to the project List expecting the List to display that part's offer.
   - **Repair**: Updated `scripts/outline-check.cjs` so the List layout assertion produces its own way-back offer on the List (`decided/timer/source` take-back) before entering `part/timer` for the part-view way-back assertion.
 
-### 3. Tasktap checks (`144718000281`)
+### 3. Align52 checks (`144718000281`)
 
 - **Proven cause**: `ruby scripts/ci-scope.rb verify` exited 1 solely because the `board` and `workspace_pages` jobs failed (`board was failure, expected success`); every other job in run `47233781330` succeeded. (A later compile error on `core/tests/agents.rs:1210` missing `AgentHealth.shell_observer` from package `session` was already repaired upstream in `d76228ea` on `build/same-page`.)
 - **Repair**: Repairing the `board` and `workspace_pages` failures resolves the aggregate gate.

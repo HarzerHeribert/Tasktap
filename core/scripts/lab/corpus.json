@@ -1,5 +1,5 @@
 {
- "about": "The routing lab's made-up corpus (core/scripts/lab/README.md): six invented persons, their projects as Tasktap's map reads them (name, other names from the package file, the line from the package or the README, the Git remote's name, five commit subjects as history, the names at the folder's top), the tasks they say with where each belongs, and situations with agent sessions open, with the tasks said in them. Written by context-free writers; nothing in it comes from a real machine.",
+ "about": "The routing lab's made-up corpus (core/scripts/lab/README.md): six invented persons, their projects as Align52's map reads them (name, other names from the package file, the line from the package or the README, the Git remote's name, five commit subjects as history, the names at the folder's top), the tasks they say with where each belongs, and situations with agent sessions open, with the tasks said in them. Written by context-free writers; nothing in it comes from a real machine.",
  "now": 1800000000000,
  "earlier_tasks_leak": true,
  "dropped_by_check": {

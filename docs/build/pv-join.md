@@ -13,7 +13,7 @@ Folded sections collect their delivery rings. Opening one puts each ring beside 
 
 ## Waits
 
-All seven join tasks are complete. The local `build/pv-join` branch is clean, and both Rust target directories were removed. Goose's observer hook cannot deliver context mid-turn. A Goose session can collect a queued edit with `tasktap project read`. Its turn can finish while the edit is queued.
+All seven join tasks are complete. The local `build/pv-join` branch is clean, and both Rust target directories were removed. Goose's observer hook cannot deliver context mid-turn. A Goose session can collect a queued edit with `align52 project read`. Its turn can finish while the edit is queued.
 
 ## Seam
 

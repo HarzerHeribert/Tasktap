@@ -1,6 +1,6 @@
 import { Failed } from '../signs/index.tsx';
 // New versions, as the host tells them (host/src/update.rs): a row in Settings › About, which asks when it is shown
-// while the person lets Tasktap ask by itself (the `update_checks` preference, its switch), and one quiet line in the
+// while the person lets Align52 ask by itself (the `update_checks` preference, its switch), and one quiet line in the
 // rail while a new version waits. With the switch off nothing asks but the person's own Check now. Nothing is
 // installed but from About, at the person's word; nothing interrupts.
 import { useEffect, useState } from 'preact/hooks';
@@ -25,13 +25,13 @@ export function heard(said: HostUpdate | null) {
 }
 
 /** Where things stand; with `look`, the host asks GitHub now if the person lets it ask by itself; `now`: they asked. */
-export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', operation:'check', details:reason instanceof Error ? reason.message : String(reason), version:null, why:'Tasktap could not check for updates.'}));
+export const askUpdate = (look = false, now = false) => call('host.update', look ? { look, ...(now ? { now } : {}) } : {}).then(heard, reason => heard({state:'failed', operation:'check', details:reason instanceof Error ? reason.message : String(reason), version:null, why:'Align52 could not check for updates.'}));
 
 const install = () => {
   const version = update.now.state === 'available' ? update.now.version : null;
-  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', operation:'install', details:reason instanceof Error ? reason.message : String(reason), version, why:'Tasktap could not install the update.'}));
+  void call('host.update', { install: true }).then(heard, reason => heard({state:'failed', operation:'install', details:reason instanceof Error ? reason.message : String(reason), version, why:'Align52 could not install the update.'}));
 };
-/** Whether the person lets Tasktap ask by itself: on until they turn it off. */
+/** Whether the person lets Align52 ask by itself: on until they turn it off. */
 export const checks = () => pref('update_checks');
 
 /** The newest the host found, while it waits for the person: the rail's line. */
@@ -39,7 +39,7 @@ export const waiting = () => (update.now.state === 'available' ? update.now.vers
 
 const NAME = 'Check for new versions';
 
-/** Switched on, Tasktap asks at once: About is open. Off, it asks nothing more. */
+/** Switched on, Align52 asks at once: About is open. Off, it asks nothing more. */
 const allow = (on: boolean) => {
   setPref({ id: 'update_checks', patch: on });
   if (on) void askUpdate(true, true);
@@ -52,7 +52,7 @@ export function UpdateRow() {
   const [restartError, reportRestart] = useState('');
   const restart = () => {
     reportRestart('');
-    void call('host.restart', {}).catch(() => reportRestart('Quit Tasktap and open Tasktap again to finish the update.'));
+    void call('host.restart', {}).catch(() => reportRestart('Quit Align52 and open Align52 again to finish the update.'));
   };
   useEffect(() => void askUpdate(checks()), []);
   const u = update.now;
@@ -66,7 +66,7 @@ export function UpdateRow() {
     }, 65000);
     return () => { clearInterval(poll); clearTimeout(limit); };
   }, [u.state]);
-  const restarts = mac ? 'Tasktap restarts to finish; your agents keep working.' : 'Tasktap closes while it installs and opens again; your agents keep working.';
+  const restarts = mac ? 'Align52 restarts to finish; your agents keep working.' : 'Align52 closes while it installs and opens again; your agents keep working.';
   if (u.state === 'off') return <Row name={NAME} hint="This copy was built on this computer, so it never checks for new versions."><span class="v">Not for this copy</span></Row>;
   const toggle = <Switch on={on} name={NAME} set={allow} />;
   const now = <button type="button" class="btn" onClick={() => void askUpdate(true, true)}>Check now</button>;
@@ -74,10 +74,10 @@ export function UpdateRow() {
     case 'unknown':
       return <Row name={NAME}>{toggle}<span class="v">Not checked</span>{now}</Row>;
     case 'looking':
-      return <Row name={NAME} hint={on ? `Tasktap asks GitHub ${ASKS}, and installs one only when you say.` : 'Tasktap asks GitHub this once, and installs a new version only when you say.'}>{toggle}<span class="v">Checking…</span></Row>;
+      return <Row name={NAME} hint={on ? `Align52 asks GitHub ${ASKS}, and installs one only when you say.` : 'Align52 asks GitHub this once, and installs a new version only when you say.'}>{toggle}<span class="v">Checking…</span></Row>;
     case 'current':
-      return on ? <Row name={NAME} hint={`Version ${u.version} is the newest; Tasktap asks GitHub again ${ASKS}.`}>{toggle}<span class="v">Up to date</span></Row>
-        : <Row name={NAME} hint={`Version ${u.version} is the newest; Tasktap asks GitHub again only when you check now.`}>{toggle}<span class="v">Up to date</span>{now}</Row>;
+      return on ? <Row name={NAME} hint={`Version ${u.version} is the newest; Align52 asks GitHub again ${ASKS}.`}>{toggle}<span class="v">Up to date</span></Row>
+        : <Row name={NAME} hint={`Version ${u.version} is the newest; Align52 asks GitHub again only when you check now.`}>{toggle}<span class="v">Up to date</span>{now}</Row>;
     case 'available':
       return (
         <Row name={NAME} hint={restarts}>
@@ -90,12 +90,12 @@ export function UpdateRow() {
     case 'downloading':
       return <Row name={NAME} hint={restarts}>{toggle}<span class="v">Downloading version {u.version}{u.percent == null ? '…' : `, ${u.percent}%`}</span></Row>;
     case 'installing':
-      return <Row name={NAME} hint="Tasktap opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
+      return <Row name={NAME} hint="Align52 opens again by itself.">{toggle}<span class="v">Installing version {u.version}…</span></Row>;
     case 'restarting':
-      return <Row name={NAME}>{toggle}<span class="v">Restarting Tasktap…</span></Row>;
+      return <Row name={NAME}>{toggle}<span class="v">Restarting Align52…</span></Row>;
     case 'restart_failed':
       return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>
-        <button type="button" class="btn" onClick={restart}>Restart Tasktap</button>
+        <button type="button" class="btn" onClick={restart}>Restart Align52</button>
         {restartError && <Failed as="span" class="v">{restartError}</Failed>}</Row>;
     case 'failed':
       return <Row name={NAME} hint={u.details}>{toggle}<Failed as="span" class="v">{u.why}</Failed>

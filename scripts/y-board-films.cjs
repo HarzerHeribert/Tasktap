@@ -1,7 +1,7 @@
 // The owner's first try of the board (y-board, 2026-11-28), filmed. In WebKit against a disposable core and project
-// (the real `tasktap project` command reads the result back), and in the native debug window with the system's own
+// (the real `align52 project` command reads the result back), and in the native debug window with the system's own
 // pointer events (native-pointer.swift): the hover along the tool rail, the zoom control appearing and leaving, each
-// shape drawn with the drawing bar and read back with `tasktap project read`, picking and adding a colour, and the
+// shape drawn with the drawing bar and read back with `align52 project read`, picking and adding a colour, and the
 // Composer at rest, after its "/" key and with words. Films go to output/rebuild/motion/y-board-*.webm and frames
 // taken out of each film to output/rebuild/y-board-frames/ (to look at, not committed).
 // usage: node scripts/y-board-films.cjs [--webkit-only | --native-only | --join]
@@ -49,7 +49,7 @@ async function project(core, id, folder) {
 }
 
 async function webkitFilms() {
-  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-y-board-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'align52-y-board-'));
   const folder = path.join(tmp, 'Sign in');
   fs.mkdirSync(folder);
   const core = await planService(tmp);
@@ -179,7 +179,7 @@ async function webkitFilms() {
     const read = cli('read');
     fs.writeFileSync(path.join(frames, 'y-board-shapes-read.txt'), read);
     console.log(read.split('\n').filter((l) => /diamond|box|ellipse|arrow|line|words/.test(l)).join('\n'));
-    assert.match(read, /a diamond "Signed in\?" with an arrow to the box "Home"/, 'tasktap project read tells the diamond and its arrow');
+    assert.match(read, /a diamond "Signed in\?" with an arrow to the box "Home"/, 'align52 project read tells the diamond and its arrow');
     await film('colour', async (page) => {
       const b = await port(page);
       await page.locator('.project-board').focus();
@@ -219,7 +219,7 @@ async function webkitFilms() {
     });
     // A move the core refuses (its board folder read-only for the moment): the card goes back and says why.
     await film('refusal', async (page) => {
-      const boardDir = path.join(folder, '.tasktap/project/board');
+      const boardDir = path.join(folder, '.align52/project/board');
       const card = await page.locator('[data-board-key="part/home"] .board-card').boundingBox();
       const drag = async () => {
         await page.mouse.move(card.x + 40, card.y + 20, { steps: 6 });
@@ -256,7 +256,7 @@ async function nativeFilms() {
   const ask = (e) => app.ask('workspace', e, undefined, 8000);
   const until = async (e, s, label) => assert.ok(await app.until('workspace', e, 'true', s), label);
   const h = hand(app);
-  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-y-board-native-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'align52-y-board-native-'));
   // Keep the elapsed time of each capture. A slow screenshot must not make a
   // real drag or the time a hint stays on screen play back faster.
   const run = require('node:util').promisify(require('node:child_process').execFile);
@@ -378,16 +378,16 @@ async function nativeFilms() {
     await ask("(document.querySelector('.board-ink-tools .bar-done').click(), true)");
     await sleep(1000);
     await stop();
-    const read = execFileSync(path.join(root, 'host/binaries/fixtures/tasktap'), ['project', 'read'], { cwd: app.project, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: path.join(path.dirname(app.project), 'home') } });
+    const read = execFileSync(path.join(root, 'host/binaries/fixtures/align52'), ['project', 'read'], { cwd: app.project, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: path.join(path.dirname(app.project), 'home') } });
     fs.writeFileSync(path.join(frames, series + '-shapes-read-native.txt'), read);
     assert.match(read, /a diamond "Signed in\?" with an arrow to the box "Home"/, 'the native board\'s shapes read back in words');
     if (joined) {
       // Read the words in the same project through its shell, on camera.
-      fs.symlinkSync(path.join(root,'host/binaries/fixtures/tasktap'),path.join(app.tmp,'agents/tasktap'));
+      fs.symlinkSync(path.join(root,'host/binaries/fixtures/align52'),path.join(app.tmp,'agents/align52'));
       const end = record('read');
       await ask("(__ws.command('new-terminal'),true)");
       await until("!!__ws.engines.get(__ws.current()?.id)?.attached",5,'Project terminal');
-      await ask("__ws.type('tasktap project read | grep -i diamond')");
+      await ask("__ws.type('align52 project read | grep -i diamond')");
       assert.ok(await app.until('workspace',"__ws.text().includes('Signed in?')",'true',10),'Shell read: '+await ask('__ws.text()'));
       await app.snapshot('workspace',path.join(frames,'cli-read.png'));
       await sleep(1000); await end();

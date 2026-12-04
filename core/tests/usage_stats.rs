@@ -3,18 +3,18 @@
 //! figures, on a real socket in a temporary home.
 mod common;
 
+use align52_proto::{
+    AnswerQuestion, EditPlan, ElementBody, FixtureCommit, FixtureFile, FixtureUsage, FixtureWait,
+    FixtureWrite, Joined, Known, LinesFrom, LiveWord, NowState, PlanEdit, PlanElement, PrefPatch,
+    Put, PutTarget, ReadUsage, Response, Secret, SignalWork, Time, Tokens, UsageNow, UsageSession,
+    UsageTurn, UsageView, WaitSource, call,
+};
 use common::{EXE, Scene};
 use serde_json::{Value, json};
 use std::{
     fs,
     path::Path,
     process::{Command, Stdio},
-};
-use tasktap_proto::{
-    AnswerQuestion, EditPlan, ElementBody, FixtureCommit, FixtureFile, FixtureUsage, FixtureWait,
-    FixtureWrite, Joined, Known, LinesFrom, LiveWord, NowState, PlanEdit, PlanElement, PrefPatch,
-    Put, PutTarget, ReadUsage, Response, Secret, SignalWork, Time, Tokens, UsageNow, UsageSession,
-    UsageTurn, UsageView, WaitSource, call,
 };
 
 fn hook(scene: &Scene, agent: &str, token: &Secret, payload: &Value) {
@@ -23,9 +23,9 @@ fn hook(scene: &Scene, agent: &str, token: &Secret, payload: &Value) {
         .env_clear()
         .env("HOME", &scene.data.0)
         .env("USERPROFILE", &scene.data.0)
-        .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+        .env("ALIGN52_SOCKET", scene.data.0.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(token).unwrap().as_str().unwrap(),
         )
         .stdin(Stdio::piped())
@@ -93,7 +93,7 @@ fn claude(s: &mut Scene) {
     });
 }
 
-fn part(project: tasktap_proto::ProjectId, key: &str, name: &str) -> EditPlan {
+fn part(project: align52_proto::ProjectId, key: &str, name: &str) -> EditPlan {
     EditPlan {
         project_id: Some(project),
         if_rev: None,
@@ -166,7 +166,7 @@ fn a_turn_is_named_by_the_part_it_wrote_and_a_wait_by_when_it_began_and_ended() 
         .call::<call::PlanWrite>(&part(s.project, "part/window", "Window"))
         .unwrap()
         .unwrap();
-    let wrote = (fs::read_dir(root.join(".tasktap/project/record")).unwrap())
+    let wrote = (fs::read_dir(root.join(".align52/project/record")).unwrap())
         .map(|e| fs::read_to_string(e.unwrap().path()).unwrap())
         .map(|t| serde_json::from_str::<Value>(t.lines().next().unwrap()).unwrap())
         .find(|v| v["place"] == "part/window")
@@ -366,7 +366,7 @@ fn lines_per_part_come_from_git_through_the_registry_and_a_commit_names_its_sess
     let start = s.now;
     s.tick(5_000);
     fs::write(
-        root.join(".tasktap/project/code.json"),
+        root.join(".align52/project/code.json"),
         r#"{"bindings":[{"code":{"kind":"folder","path":"src/"},"at":"part/window","samples":{}}]}"#,
     )
     .unwrap();
@@ -509,7 +509,7 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
         worker: false,
     };
     let live = UsageNow {
-        session: tasktap_proto::SessionId::mint(),
+        session: align52_proto::SessionId::mint(),
         agent: "codex".into(),
         agent_session: Some("c1".into()),
         project: p,

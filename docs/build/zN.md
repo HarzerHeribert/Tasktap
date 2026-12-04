@@ -1,4 +1,4 @@
-# zN. Tasktap’s status menu
+# zN. Align52’s status menu
 
 ## Built
 
@@ -6,14 +6,14 @@ The terminal and capture controls live in the workspace. The menu bar icon on ma
 
 | What the notch showed or accepted | Where it went |
 | --- | --- |
-| Housing, animated forms, hover expansion and the Windows screen-edge tab | Removed. At rest the menu bar shows Tasktap’s mark in the system colours. |
+| Housing, animated forms, hover expansion and the Windows screen-edge tab | Removed. At rest the menu bar shows Align52’s mark in the system colours. |
 | Amber count, expanded list and shortcut to the next item | One amber dot. The native menu lists each waiting terminal by agent, project and first prompt line. Choosing a row opens that terminal and focuses its keyboard. |
 | Result key and returned-work announcement | The result stays in the window’s Result tab and project Record. Returning work produces no Dock badge, notification or sound. |
 | Global capture key | Tap to open New task. Hold to speak from another app. The configured talk key also records from another app. Both work after the workspace window closes. |
 | Recording form, input level and destination label | The status icon meters live input. Releasing the key sends the spoken task to the last visited open project, or to For later. A capture failure becomes the first menu item until the next capture. |
 | Typing, reviewing words and editing a capture | New task and the Composer keep the editable text, agent, destination and drawing. During dictation in a field, pressing E before release keeps the words for editing. |
 
-The status menu keeps Open Tasktap, Settings… and Quit Tasktap. Appearance keeps Text size and Full or Still effects for workspace motion and working agent marks. Voice keeps speech recognition, language and the talk shortcut. Welcome keeps its microphone test. The Form, Colour, custom hue, Lumen, microphone-driven appearance preview, separate Off effect and Windows tab-display choices went.
+The status menu keeps Open Align52, Settings… and Quit Align52. Appearance keeps Text size and Full or Still effects for workspace motion and working agent marks. Voice keeps speech recognition, language and the talk shortcut. Welcome keeps its microphone test. The Form, Colour, custom hue, Lumen, microphone-driven appearance preview, separate Off effect and Windows tab-display choices went.
 
 At 390 px, Project and Result stay readable while the session title gives way. All 13 known agent IDs use their product marks. Entries and pins with a missing, unknown or “external” author show a neutral dot with “Unknown agent” in the hint.
 
@@ -36,7 +36,7 @@ Windows kept the fixture icon in tray overflow. Its native popup and focused ter
 
 ## Stand-ins
 
-- `site/app/window/fixture.js` supplies the product page’s sample records and host calls to the real built window. Desktop Tasktap uses the core and native host.
+- `site/app/window/fixture.js` supplies the product page’s sample records and host calls to the real built window. Desktop Align52 uses the core and native host.
 - `core/src/roles/fixture.rs` supplies the scripted terminal agent. `scripts/native-status-check.cjs`, `host/scripts/speech-engine-fixture.py`, `scripts/winvm/status.ps1` and `scripts/linux-status-check.py` supply a synthetic tone and local transcription. The Linux check supplies a private desktop panel. The operating systems provide the menus.
 
 ## Done when

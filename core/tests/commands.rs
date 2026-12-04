@@ -1,7 +1,7 @@
 //! How a person starts an agent their own way (the `agent_commands`
 //! preference): what they would type in a terminal up to where the task
 //! goes, such as `caffeinate -i claude --model opus`. Their words run as
-//! written, the first found as a program, and Tasktap's arguments for a run
+//! written, the first found as a program, and Align52's arguments for a run
 //! follow the last. An agent with no command starts as it always did. Real
 //! runs are the fixture agent in a core of the test's own, through
 //! `/usr/bin/env` as the program of the person's that runs it.
@@ -11,10 +11,10 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use align52_core::agents::{self, Agent, Run, Start};
+use align52_proto::call::{self, Code};
+use align52_proto::{AgentCommand, PrefPatch, Put, PutTarget, SessionId};
 use common::*;
-use tasktap_core::agents::{self, Agent, Run, Start};
-use tasktap_proto::call::{self, Code};
-use tasktap_proto::{AgentCommand, PrefPatch, Put, PutTarget, SessionId};
 
 const RUN: &str = "01930000-0000-7000-8000-0000000000aa";
 
@@ -23,13 +23,13 @@ static COMMANDS: Mutex<()> = Mutex::new(());
 
 fn run<'a>(resume: Option<&'a str>, args: &'a [String]) -> Run<'a> {
     Run {
-        session: SessionId::try_from(RUN.parse::<tasktap_proto::Uuid>().unwrap()).unwrap(),
+        session: SessionId::try_from(RUN.parse::<align52_proto::Uuid>().unwrap()).unwrap(),
         cwd: Path::new("/tmp/project"),
         prompt: "Fix the build",
         words: None,
         model: None,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/x"),
         allowed: &[],
         args,
@@ -127,7 +127,7 @@ fn an_agent_with_no_command_starts_as_it_always_did() {
 }
 
 #[test]
-fn the_persons_command_runs_as_written_and_tasktaps_arguments_follow_its_last_word() {
+fn the_persons_command_runs_as_written_and_align52s_arguments_follow_its_last_word() {
     for agent in agents::all() {
         let (name, program) = (agent.name(), agent.program());
         let command = words(&format!("caffeinate -i {program} --verbose 'two words'"));
@@ -136,8 +136,8 @@ fn the_persons_command_runs_as_written_and_tasktaps_arguments_follow_its_last_wo
         assert_eq!(start.head, command[1..], "{name}");
         assert!(start.theirs);
         // A new run and one that continues a conversation alike: the
-        // command word for word, then Tasktap's, the check's first; and
-        // Tasktap's own questions start with the same words.
+        // command word for word, then Align52's, the check's first; and
+        // Align52's own questions start with the same words.
         for resume in [None, Some("abc")] {
             let theirs = agents::theirs(program, &command);
             assert_eq!(theirs, ["--verbose", "two words"]);
@@ -167,7 +167,7 @@ fn the_persons_command_runs_as_written_and_tasktaps_arguments_follow_its_last_wo
 }
 
 #[test]
-fn a_path_is_used_as_written_and_a_first_word_tasktap_does_not_find_is_said() {
+fn a_path_is_used_as_written_and_a_first_word_align52_does_not_find_is_said() {
     let folder = Folder::new("cp");
     let program = folder.0.join("my tools").join("claude");
     runnable(&program);
@@ -187,7 +187,7 @@ fn a_path_is_used_as_written_and_a_first_word_tasktap_does_not_find_is_said() {
         let e = agents::start("Claude Code", "claude", &words(&format!("'{lost}'")), none);
         assert_eq!(
             e.unwrap_err(),
-            format!("Tasktap finds no program named {lost} for the command of Claude Code")
+            format!("Align52 finds no program named {lost} for the command of Claude Code")
         );
     }
     // A leading `~/` is the home folder, as in a shell; nothing else is.
@@ -223,9 +223,9 @@ fn quotes_group_words_and_no_shell_reads_the_command() {
 }
 
 #[test]
-fn what_tasktap_sets_for_a_run_is_refused_in_the_persons_arguments_with_one_sentence() {
+fn what_align52_sets_for_a_run_is_refused_in_the_persons_arguments_with_one_sentence() {
     let says = |flag: &str, name: &str| {
-        format!("Tasktap sets {flag} itself for {name}: take {flag} out of the command")
+        format!("Align52 sets {flag} itself for {name}: take {flag} out of the command")
     };
     // As the shim reads what is typed: what makes nobody type to the agent,
     // a subcommand or an alias of one, also given together or with a value.
@@ -330,14 +330,14 @@ fn a_stored_command_this_build_refuses_harms_only_its_own_agent() {
     // Put: a command kept as it was stands; one new or changed is judged.
     let was = [bad.clone()];
     assert!(agents::check_commands(&[bad.clone(), good.clone()], &was).is_ok());
-    let said = "Tasktap sets --resume itself for Claude Code: take --resume out of the command";
+    let said = "Align52 sets --resume itself for Claude Code: take --resume out of the command";
     assert_eq!(
         agents::check_commands(std::slice::from_ref(&bad), &[]).unwrap_err(),
         said
     );
     assert_eq!(
         agents::check_commands(&[line("own-a1", "x")], &[]).unwrap_err(),
-        "Tasktap brings no agent named own-a1"
+        "Align52 brings no agent named own-a1"
     );
     let twice = [good.clone(), line("codex", "codex")];
     assert_eq!(
@@ -398,7 +398,7 @@ fn on_windows_the_command_starts_with_the_agents_own_program() {
 }
 
 #[test]
-fn the_persons_approval_policy_stands_and_tasktaps_is_added_only_without_one() {
+fn the_persons_approval_policy_stands_and_align52s_is_added_only_without_one() {
     let claude = agents::find("claude").unwrap();
     let codex = agents::find("codex").unwrap();
     let has = |agent: &dyn Agent, args: &[String], word: &str| {
@@ -423,7 +423,7 @@ fn a_command_is_refused_when_it_is_put_in_one_sentence() {
         (e.code, e.message.as_str()),
         (
             Code::Invalid,
-            "Tasktap sets --hook itself for Fixture agent: take --hook out of the command"
+            "Align52 sets --hook itself for Fixture agent: take --hook out of the command"
         )
     );
     assert!(
@@ -440,7 +440,7 @@ fn a_command_is_refused_when_it_is_put_in_one_sentence() {
 fn a_command_that_does_not_start_the_agent_says_so() {
     let mut s = Scene::real("cs", "fixture");
     let detect = |s: &mut Scene| {
-        s.w.ok::<call::AgentsDetect>(&tasktap_proto::DetectAgents {
+        s.w.ok::<call::AgentsDetect>(&align52_proto::DetectAgents {
             agents: Some(vec!["fixture".into()]),
             unchecked: false,
         });
@@ -458,7 +458,7 @@ fn a_command_that_does_not_start_the_agent_says_so() {
         let a = &m.agents["fixture"];
         !a.installed
             && a.command_fails.as_deref()
-                == Some("Tasktap finds no program named cluade for the command of Fixture agent")
+                == Some("Align52 finds no program named cluade for the command of Fixture agent")
     });
     // A program of the person's that does not start the agent: asked for its
     // version it printed no version, and nothing of a sign-in counts. What
@@ -468,8 +468,8 @@ fn a_command_that_does_not_start_the_agent_says_so() {
     for (typed, missing) in [
         ("/usr/bin/env cluade", "cluade"),
         (
-            "/usr/bin/env no-such-agent-of-tasktap",
-            "no-such-agent-of-tasktap",
+            "/usr/bin/env no-such-agent-of-align52",
+            "no-such-agent-of-align52",
         ),
     ] {
         // The look the change itself asks for, before the one asked here.
@@ -514,7 +514,7 @@ fn a_run_starts_through_the_persons_program_and_the_agent_gets_its_task() {
     let mut s = Scene::real("cr", "fixture");
     let wrapped = [(
         "fixture",
-        "/usr/bin/env TASKTAP_WRAPPED='by env' fixture-agent env:TASKTAP_WRAPPED wait",
+        "/usr/bin/env ALIGN52_WRAPPED='by env' fixture-agent env:ALIGN52_WRAPPED wait",
     )];
     put(&mut s.w, commands(&wrapped)).unwrap();
     let t = s.capture("fix the build");
@@ -530,16 +530,16 @@ fn a_run_starts_through_the_persons_program_and_the_agent_gets_its_task() {
     #[rustfmt::skip]
     assert_eq!(
         argv[..6],
-        ["/usr/bin/env", "TASKTAP_WRAPPED=by env", "fixture-agent", "env:TASKTAP_WRAPPED", "wait", "--hook"]
+        ["/usr/bin/env", "ALIGN52_WRAPPED=by env", "fixture-agent", "env:ALIGN52_WRAPPED", "wait", "--hook"]
     );
     assert_eq!(argv.last().unwrap(), "fix the build");
     let mut screen = Screen::open(&s.core, terminal);
     screen.until("fix the build");
-    screen.until("TASKTAP_WRAPPED=by env");
+    screen.until("ALIGN52_WRAPPED=by env");
 }
 
 /// The shim reads nothing of the person's commands: an agent typed in a
-/// Tasktap shell runs as typed, also one whose command is set, with no data
+/// Align52 shell runs as typed, also one whose command is set, with no data
 /// folder named, from a folder that holds a file the shim once read.
 #[cfg(unix)]
 #[test]
@@ -566,17 +566,17 @@ fn an_agent_typed_in_a_shell_runs_as_typed_and_the_shim_reads_no_file_of_command
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("command.json"), file).unwrap();
     }
-    let start = tasktap_proto::StartTerminal {
+    let start = align52_proto::StartTerminal {
         project: None,
         argv: Vec::new(),
         title: None,
         agent: None,
     };
-    let mut screen = Screen::start(&s.core, tasktap_proto::TerminalId::mint(), Some(start));
+    let mut screen = Screen::start(&s.core, align52_proto::TerminalId::mint(), Some(start));
     screen.line(&format!("cd '{}'", project.display()));
     screen.line("fixture help print:as-typed");
     screen.until("fixture-agent help print:as-typed");
-    screen.line("env -u TASKTAP_DATA fixture help print:no-data");
+    screen.line("env -u ALIGN52_DATA fixture help print:no-data");
     screen.until("fixture-agent help print:no-data");
     screen.line("echo shell-$((2+3))");
     screen.until("shell-5");
@@ -597,6 +597,6 @@ fn adding_a_second_command_for_an_existing_agent_fails_in_either_order() {
         vec![other, old.clone()],
         vec![old.clone(), old.clone()],
     ] {
-        assert!(tasktap_core::agents::check_commands(&list, std::slice::from_ref(&old)).is_err());
+        assert!(align52_core::agents::check_commands(&list, std::slice::from_ref(&old)).is_err());
     }
 }

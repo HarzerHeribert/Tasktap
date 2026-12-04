@@ -134,7 +134,7 @@ function laidOut(model: Model, m: { key: string; measure: Measure }, previous: P
 /** What a board keeps on this device: the input it was last drawn from, that layout, and the pins the person set. */
 type Kept = { input: string; previous: Previous | null; pins: Record<string, XY>; result?: LayoutResult };
 const kept = new Map<string, Kept>();
-const storeKey = (project: string, board: string) => 'tasktap.diagram.' + project + '.' + board;
+const storeKey = (project: string, board: string) => 'align52.diagram.' + project + '.' + board;
 function keptFor(project: string, board: string): Kept {
   const key = storeKey(project, board);
   let k = kept.get(key);

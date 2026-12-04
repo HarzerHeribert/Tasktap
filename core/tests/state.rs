@@ -9,26 +9,26 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use serde_json::Value;
-use tasktap_core::state::{
+use align52_core::state::{
     self, Deliver, Effect, Error, Event, FixtureLauncher, Ignored, Launch, Launcher, Report,
 };
-use tasktap_core::store::{AttemptKind, AttemptOutcome, Store, Tx};
-use tasktap_proto::{
+use align52_core::store::{AttemptKind, AttemptOutcome, Store, Tx};
+use align52_proto::{
     AttemptId, Capture, Change, Changes, Code, Collection, Device, DeviceId, Event as Said,
     Isolate, Mode, Offset, Outcome, Phase, Placed, Project, ProjectId, ProjectKind, Question,
     QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, ReplyVia, Response,
     ResultKind, Rev, Secret, Session, SessionId, SessionState, Set, Source, Status, Terminal,
     TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Workdir,
 };
+use serde_json::Value;
 
 /// A fresh folder under the system's temporary folder, removed afterwards.
 struct Dir(PathBuf);
 
 impl Dir {
     fn new(name: &str) -> Dir {
-        let path = tasktap_test_folder::root()
-            .join(format!("tasktap-state-{name}-{}", std::process::id()));
+        let path = align52_test_folder::root()
+            .join(format!("align52-state-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Dir(path)
@@ -133,8 +133,8 @@ fn ask(question: Question) -> Event {
 fn workdir(changes: Changes) -> Workdir {
     Workdir {
         conflict_files: None,
-        path: "/work/app-tasktap".into(),
-        branch: "tasktap/fix".into(),
+        path: "/work/app-align52".into(),
+        branch: "align52/fix".into(),
         destination: Some("main".into()),
         base: "0123abc".into(),
         left_out: false,
@@ -150,7 +150,7 @@ fn ok_reply() -> Option<AttemptOutcome> {
 }
 
 fn failed_reply(message: &str) -> Option<AttemptOutcome> {
-    let error = tasktap_proto::Error::new(Code::Failed, message);
+    let error = align52_proto::Error::new(Code::Failed, message);
     Some(AttemptOutcome::Reply(Outcome::Err(error)))
 }
 
@@ -1326,7 +1326,7 @@ fn row_settle_keeps_or_discards_pending_changes_once_the_session_ended() {
     let refused = Event::Settled {
         attempt: first,
         kept: false,
-        error: Some(tasktap_proto::Error::new(Code::Failed, "main moved")),
+        error: Some(align52_proto::Error::new(Code::Failed, "main moved")),
     };
     assert_eq!(w.ok(refused), NONE);
     assert_eq!(w.thought(t).workdir.unwrap().changes, Changes::Pending);
@@ -1631,7 +1631,7 @@ fn row_pruned_takes_an_ended_session_with_its_last_thought_and_an_agents_termina
             };
             tx.update_thought(&t).unwrap();
             let r = TurnResult {
-                id: tasktap_proto::ResultId::mint(),
+                id: align52_proto::ResultId::mint(),
                 rev: Rev::ZERO,
                 thought_id: t.id,
                 session_id,
@@ -1732,7 +1732,7 @@ fn row_pruned_goes_in_steps_of_fifty_oldest_first_and_says_when_more_is_left() {
 
 #[test]
 fn a_preview_is_one_per_target_beside_a_terminal_and_goes_with_the_terminals_record() {
-    use tasktap_proto::{MAX_PREVIEWS, PreviewBy, PreviewKind};
+    use align52_proto::{MAX_PREVIEWS, PreviewBy, PreviewKind};
     let mut w = World::new("previews");
     let p = w.project;
     let (mut person, mut agent) = (None, None);
@@ -2395,7 +2395,7 @@ impl Sweep {
                 let settled = Event::Settled {
                     attempt,
                     kept,
-                    error: error.map(|why: String| tasktap_proto::Error::new(Code::Failed, why)),
+                    error: error.map(|why: String| align52_proto::Error::new(Code::Failed, why)),
                 };
                 moves.push(settled);
             }
@@ -2418,7 +2418,7 @@ impl Sweep {
                 },
                 Said::TurnInterrupted,
                 Said::Question {
-                    question: tasktap_proto::Ask {
+                    question: align52_proto::Ask {
                         request: "call-1".into(),
                         kind: QuestionKind::Confirm,
                         prompt: "Allow rm?".into(),
@@ -2601,7 +2601,7 @@ fn label(step: &Step) -> String {
 fn made(name: &str) -> Workdir {
     Workdir {
         path: format!("/data/worktrees/{name}"),
-        branch: format!("tasktap/{name}"),
+        branch: format!("align52/{name}"),
         changes: Changes::Clean,
         files: 0,
         insertions: 0,
@@ -2700,7 +2700,7 @@ fn rows_a_worktree_is_recorded_looked_at_and_tidied_once_it_holds_nothing() {
     w.ok(Event::Settled {
         attempt,
         kept: false,
-        error: Some(tasktap_proto::Error::new(
+        error: Some(align52_proto::Error::new(
             Code::Conflict,
             "The fixture destination changed.",
         )),
@@ -2743,7 +2743,7 @@ fn rows_a_worktree_is_recorded_looked_at_and_tidied_once_it_holds_nothing() {
     let refused = Event::Settled {
         attempt,
         kept: false,
-        error: Some(tasktap_proto::Error::new(Code::Failed, "it has changes")),
+        error: Some(align52_proto::Error::new(Code::Failed, "it has changes")),
     };
     assert_eq!(w.ok(refused), NONE);
     assert_eq!(w.ok(surveyed(1, &tree.path)), NONE);
@@ -2959,11 +2959,11 @@ fn every_event_in_every_reachable_state_keeps_the_rules() {
 // proven through the binary in `tests/speech.rs`.
 
 mod dictations {
-    use tasktap_core::state::{
+    use align52_core::state::{
         DICTATIONS, Dictating, Error, Heard, INTERRUPTED, Ignored, NOTHING_HEARD, RECORDING,
         Spoken, dictate,
     };
-    use tasktap_proto::{
+    use align52_proto::{
         Capture, DictationId, DictationPhase as P, DictationTarget, Source, ThoughtId,
     };
 
@@ -3025,7 +3025,7 @@ mod dictations {
         id
     }
 
-    fn row(all: &[Dictating], id: DictationId) -> &tasktap_proto::Dictation {
+    fn row(all: &[Dictating], id: DictationId) -> &align52_proto::Dictation {
         &all.iter().find(|d| d.row.id == id).expect("its row").row
     }
 

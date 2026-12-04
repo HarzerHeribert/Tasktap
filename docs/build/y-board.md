@@ -46,7 +46,7 @@ takes the words typed right after drawing it, or after a double-click; text open
 or a straight line drawn from one thing to another becomes a connection ("leads to" or "joins"), as a pen stroke
 between two cards already did, and the pen stroke rule stays. In the Draw pane the shapes live in the pad
 (`ScratchPad.shapes`) with the same selection, grips, colours, weights, ⌫ and ⌘Z / ⇧⌘Z history; Undo stands at the
-paper's lower left after an edit; the exported SVG gives each shape its kind and words. `tasktap project read` tells
+paper's lower left after an edit; the exported SVG gives each shape its kind and words. `align52 project read` tells
 an agent `a diamond "Signed in?" with an arrow to the box "Home"`, `an arrow from the diamond "Signed in?" to the box
 "Home"`, `an ellipse "Guest"`, `the words "Leaves after sign out"`; shapes in a drawing pin read the same way. The
 protocol, the files (`board/pins/<id>.json`), the CLI's reading, `docs/project-command.md` and the guide say so.
@@ -167,7 +167,7 @@ None.
 | `output/rebuild/y-board-sheet-2.jpg` | The zoom control at rest, while zooming and after; Undo after an edit |
 | `output/rebuild/y-board-sheet-3.jpg` | The tool rail: the large example and the moved board before; the hint and the still board after |
 | `output/rebuild/y-board-sheet-4.jpg` | The Pen's bar and the Draw pane before and after; the colour field |
-| `output/rebuild/y-board-sheet-5.jpg` | Shapes drawn, a decision, and what `tasktap project read` tells |
+| `output/rebuild/y-board-sheet-5.jpg` | Shapes drawn, a decision, and what `align52 project read` tells |
 | `output/rebuild/y-board-sheet-6.jpg` | The Composer before and after at 1180, 720 and 360 px, and with words |
 | `output/rebuild/y-board-sheet-7.jpg` | The folder path before and after; a refused move with its reason at the card |
 | `output/rebuild/y-board-sheet-8.jpg` | The native window with the system's own pointer events |
@@ -186,7 +186,7 @@ in WebKit against a disposable core, and `y-board-rail`, `-zoom`, `-shapes`, `-c
   the pointer and by the keyboard, the bar zooms, F fits while hidden, ⌘= and ⌘0 zoom, no fade under reduced motion.
 - `tools-check.cjs`: every card's place, the board's frame and its camera unchanged to the pixel while resting on each
   of the eleven tools; no large example; a press right after the pointer arrives reaches the key; six shape kinds
-  drawn with the bar keep their kinds in `.tasktap/project/board/pins/*.json`, read back as sentences through the real
+  drawn with the bar keep their kinds in `.align52/project/board/pins/*.json`, read back as sentences through the real
   CLI, an arrow onto another shape becomes a connection, and recolour, corner resize, ⌫, ⌘Z and ⇧⌘Z (with Redo standing
   at the lower left) work on a shape.
 - `board-hands-check.cjs`: a move the core refuses (board folder read-only) takes the card back, shows the reason at

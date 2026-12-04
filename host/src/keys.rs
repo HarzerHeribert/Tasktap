@@ -1,16 +1,16 @@
 //! The keys a person records (design §12). Four are global: the capture key, which opens capture from any app, and
 //! the three keys that answer a waiting question from any app (one goes to the question, one says yes, one says no).
-//! The talk key reaches the focused field inside Tasktap and starts a spoken task in another app. Each is what its preference says
+//! The talk key reaches the focused field inside Align52 and starts a spoken task in another app. Each is what its preference says
 //! (`capture_key`, `question_key`, `yes_key`, `no_key`, `talk_key`), or with none this system's own
 //! (`Shortcut::usual`). The host registers the global ones whenever the core's records say they changed: the capture
 //! key always, the answer keys only while a question waits, so that they take no keys from other apps the rest of
-//! the time. A review build takes no global key at all, chosen or not: they are the person's own Tasktap's, which it
+//! the time. A review build takes no global key at all, chosen or not: they are the person's own Align52's, which it
 //! runs beside, and its pages name none (`takes` in the replies below).
 //!
 //! Settings records every key through the host (`host.capture_key {key}`, `host.answer_key {which, key}`,
 //! `host.talk_key {key}`) rather than with a `put` of its own, so that it hears a refusal at once and the key in use
-//! stays. Each is held, in this order, to the rule of a shortcut (`Shortcut::refused`), to Tasktap's other keys as they
-//! are now (`tasktap_proto::clash`, whose sentence names the key that has it already), and to the system: a key another
+//! stays. Each is held, in this order, to the rule of a shortcut (`Shortcut::refused`), to Align52's other keys as they
+//! are now (`align52_proto::clash`, whose sentence names the key that has it already), and to the system: a key another
 //! app holds is refused when it is recorded, whichever key it is and whether or not a question waits. The capture key,
 //! and an answer key while a question waits, is registered in place of the old one, which is let go only once the new
 //! one is held; an answer key while none waits, and the talk key, is registered and let go at once, only to ask. A
@@ -19,17 +19,17 @@
 //! `key` each call only answers, which is how a page learns the keys in use, and that the stored capture key was
 //! refused at start.
 use crate::Host;
+use align52_proto::{clash, AnswerKey as Which, Outcome, PrefKey, Shortcut as Key};
 use serde_json::{json, Value};
 use std::str::FromStr;
 use std::sync::Mutex;
 use std::time::Duration;
-use tasktap_proto::{clash, AnswerKey as Which, Outcome, PrefKey, Shortcut as Key};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 pub const TAKEN: &str = "That key is taken by the system or another app";
 /// What a review build answers when asked to take a global key.
-pub const NONE_HERE: &str = "Tasktap Review takes no keys from other apps";
+pub const NONE_HERE: &str = "Align52 Review takes no keys from other apps";
 
 /// The capture key registered now: none before the core's records arrived, while the system refuses the only key
 /// asked for so far, and always in a review build.
@@ -39,7 +39,7 @@ pub static CAPTURE: Mutex<Option<Key>> = Mutex::new(None);
 pub static ANSWERS: Mutex<Answers> =
     Mutex::new(Answers { keys: [None, None, None], held: [None, None, None], asking: false });
 
-/// The person's talk shortcut. While Tasktap is in front its text fields handle it locally.
+/// The person's talk shortcut. While Align52 is in front its text fields handle it locally.
 pub static TALK: Mutex<Option<Key>> = Mutex::new(None);
 
 /// Whether this copy takes global keys: every copy but a review build.
@@ -92,17 +92,17 @@ pub fn back(held: &mut Option<Key>, before: Option<Key>, mut set: impl FnMut(&Ke
 }
 
 /// Whether `key` may be the key preference `id` before the system is asked: the rule of a shortcut, then no key of
-/// Tasktap's own window (`own_key`), then none of Tasktap's other keys as they are now (`others`), then, for a key
+/// Align52's own window (`own_key`), then none of Align52's other keys as they are now (`others`), then, for a key
 /// taken from other apps, none every app has (`every_app`).
 fn allowed(id: PrefKey, key: &Key, others: &[(PrefKey, Key)]) -> Result<(), String> {
     if let Some(why) = key.refused() {
         return Err(why.into());
     }
     let mac = cfg!(target_os = "macos");
-    if let Some(why) = tasktap_proto::own_key(id, key, mac) {
+    if let Some(why) = align52_proto::own_key(id, key, mac) {
         return Err(why);
     }
-    match clash(id, key, others).or_else(|| tasktap_proto::every_app(id, key, mac)) {
+    match clash(id, key, others).or_else(|| align52_proto::every_app(id, key, mac)) {
         Some(why) => Err(why.into()),
         None => Ok(()),
     }
@@ -162,7 +162,7 @@ fn hold(
     }
 }
 
-/// Makes `key` (none: this system's own) the capture key, beside Tasktap's other keys (`others`): the rule, the
+/// Makes `key` (none: this system's own) the capture key, beside Align52's other keys (`others`): the rule, the
 /// others, then the system, which registers it in place of the key before; a refusal leaves that one registered. The
 /// key before.
 fn take_capture(
@@ -181,8 +181,8 @@ fn take_capture(
     Ok(before)
 }
 
-/// Makes `key` (none: the pages' own) the talk key, beside Tasktap's other keys (`others`): the rule, the others, then
-/// the system, asked whether another app holds it, which would never let it reach Tasktap. The key before.
+/// Makes `key` (none: the pages' own) the talk key, beside Align52's other keys (`others`): the rule, the others, then
+/// the system, asked whether another app holds it, which would never let it reach Align52. The key before.
 fn take_talk(
     now: &mut Option<Key>,
     key: Option<Key>,
@@ -213,7 +213,7 @@ pub fn talk(key: Option<Key>) {
     *TALK.lock().unwrap() = Some(talk_key(key));
 }
 
-/// Tasktap's keys but the one `except` names, as the host has them now: the capture key registered, the answer keys,
+/// Align52's keys but the one `except` names, as the host has them now: the capture key registered, the answer keys,
 /// the talk key.
 fn others(except: PrefKey) -> Vec<(PrefKey, Key)> {
     let capture = CAPTURE.lock().unwrap().clone().map(|k| (PrefKey::CaptureKey, k));
@@ -222,7 +222,7 @@ fn others(except: PrefKey) -> Vec<(PrefKey, Key)> {
     capture.into_iter().chain(answers).chain(talk).filter(|(id, _)| *id != except).collect()
 }
 
-/// “Terminals first”. Leave the talk key to the focused field when Tasktap is active.
+/// “Terminals first”. Leave the talk key to the focused field when Align52 is active.
 /// Keep its global registration until a running hold receives its release.
 static GLOBAL_TALK: Mutex<Option<Key>> = Mutex::new(None);
 pub fn sync_talk(app: &AppHandle, front: bool) {
@@ -253,7 +253,7 @@ fn store(app: &AppHandle, id: PrefKey, key: &Option<Key>) -> Result<(), String> 
     };
     let (tell, told) = std::sync::mpsc::channel();
     let Some(link) = app.state::<Host>().link.get().cloned() else {
-        return Err("Tasktap's core is still starting, so the key was not changed".into());
+        return Err("Align52's core is still starting, so the key was not changed".into());
     };
     link.call(name, stored, move |outcome| drop(tell.send(outcome)));
     match told.recv_timeout(Duration::from_secs(2)) {
@@ -362,7 +362,7 @@ impl Answers {
         Which::ALL.into_iter().filter_map(|w| Some((w.pref(), self.keys[w as usize].clone()?))).collect()
     }
 
-    /// Makes `key` (none: this system's own) the `which` key, beside Tasktap's other keys but the answer keys
+    /// Makes `key` (none: this system's own) the `which` key, beside Align52's other keys but the answer keys
     /// (`others`): the rule, every other key, then the system. While a question waits it is registered in place of
     /// the old one; otherwise the system is asked for it and it is let go at once. A refusal leaves the key before.
     /// The key it was before.
@@ -629,7 +629,7 @@ mod tests {
         assert_eq!(system.asked, vec![(mine.clone(), true), (mine.clone(), false)]);
         assert!(system.registered.is_empty());
         assert_eq!(answers.keys[1], Some(mine.clone()));
-        // The same refusals as the capture key's: no modifier, Tasktap's own other keys (each named), and the key
+        // The same refusals as the capture key's: no modifier, Align52's own other keys (each named), and the key
         // another app holds, also with no question waiting; each leaves the key before, and only the last asks the
         // system.
         let refusals = [
@@ -687,7 +687,7 @@ mod tests {
         let mut held = None;
         assert_eq!(take_capture(&mut held, None, &others, system.set()), Ok(None));
         assert_eq!(system.registered, vec![first.clone()]);
-        // Tasktap's other keys are refused before the system is asked, each named.
+        // Align52's other keys are refused before the system is asked, each named.
         for (k, id) in [(Key::answer(mac, Which::No), PrefKey::NoKey), (Key::talk(mac), PrefKey::TalkKey)] {
             assert_eq!(take_capture(&mut held, Some(k), &others, NEVER), Err(Key::taken(id).unwrap().into()));
         }
@@ -707,11 +707,11 @@ mod tests {
         let (mine, taken) = (key(true, false, "F9"), key(true, false, "KeyH"));
         let others = [(PrefKey::CaptureKey, Key::capture(mac)), (PrefKey::YesKey, Key::answer(mac, Which::Yes))];
         let mut now = Some(Key::talk(mac));
-        // Another app holds it globally, so it would never reach Tasktap: refused, the talk key before stays.
+        // Another app holds it globally, so it would never reach Align52: refused, the talk key before stays.
         let mut system = System::new(vec![taken.clone()]);
         assert_eq!(take_talk(&mut now, Some(taken.clone()), &others, system.set()), Err(TAKEN.into()));
         assert_eq!(now, Some(Key::talk(mac)));
-        // Tasktap's other keys, and the rule, are refused before the system is asked.
+        // Align52's other keys, and the rule, are refused before the system is asked.
         let yes = Key::answer(mac, Which::Yes);
         assert_eq!(take_talk(&mut now, Some(yes), &others, NEVER), Err(Key::taken(PrefKey::YesKey).unwrap().into()));
         assert_eq!(take_talk(&mut now, Some(key(false, false, "KeyH")), &others, NEVER), Err(Key::BARE.into()));
@@ -729,13 +729,13 @@ mod tests {
     }
 
     #[test]
-    fn a_key_of_tasktaps_own_window_or_of_every_app_is_refused_before_the_system_is_asked() {
+    fn a_key_of_align52s_own_window_or_of_every_app_is_refused_before_the_system_is_asked() {
         if crate::REVIEW {
             return;
         }
         let mac = cfg!(target_os = "macos");
-        let own = |k: &str| tasktap_proto::keys::shortcut(k, mac).unwrap();
-        let says = |k: &str, name: &str| format!("Tasktap uses {} for {name}", tasktap_proto::keys::spell(k, mac));
+        let own = |k: &str| align52_proto::keys::shortcut(k, mac).unwrap();
+        let says = |k: &str, name: &str| format!("Align52 uses {} for {name}", align52_proto::keys::spell(k, mac));
         // ⌘N (Control-N on Windows) and ⌘J, for each key a person records.
         let mut held = None;
         assert_eq!(take_capture(&mut held, Some(own("⌘N")), &[], NEVER), Err(says("⌘N", "New session")));

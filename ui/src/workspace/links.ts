@@ -54,7 +54,7 @@ export function find(text: string): Found[] {
 }
 
 /** What a hyperlink a program printed points at: a web address, or the file of a `file:` address. Anything else is
- *  nothing Tasktap opens. */
+ *  nothing Align52 opens. */
 export function pointsAt(uri: string): Pick<Found, 'kind' | 'target'> | null {
   try {
     const u = new URL(uri);

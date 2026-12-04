@@ -51,7 +51,7 @@ export function CoreUpdate({ waiting = false }: { waiting?: boolean }) {
     } finally { setBusy(false); }
   }
   const newer = !!status && status.v[0] > VERSION;
-  const reason = newer ? 'The running core needs a newer version of Tasktap' : 'Tasktap finishes updating when running work ends';
+  const reason = newer ? 'The running core needs a newer version of Align52' : 'Align52 finishes updating when running work ends';
   const headline = accepted === 'now' ? 'Restarting the core…' : accepted === 'idle' ? 'Waiting for sessions to end' : reason;
   const restart = status?.terminals ? `Restart now (ends ${plural(status.terminals, 'session', 'sessions')})` : 'Restart now';
   return <section class="core-update" aria-label="Core update">
@@ -64,7 +64,7 @@ export function CoreUpdate({ waiting = false }: { waiting?: boolean }) {
       {!newer && <div class="core-actions">
         {waiting && <button class="btn" disabled={busy || !!accepted} onClick={() => void retire('idle')}>Wait for sessions to end</button>}
         <button aria-label={restart} title={restart} class={status.terminals ? 'btn danger' : 'btn'} disabled={busy || accepted === 'now'} onClick={() => void retire('now')}>Restart now{status.terminals > 0 && <span class="core-impact"> (ends {plural(status.terminals, 'session', 'sessions')})</span>}</button></div>}</>}
-    {readError && <Failed>Tasktap could not read the running core. {readError} <button class="btn" onClick={() => retry(n => n + 1)}>Read core status again</button></Failed>}
-    {actionError && <Failed>Tasktap could not change when the core restarts. {actionError}</Failed>}
+    {readError && <Failed>Align52 could not read the running core. {readError} <button class="btn" onClick={() => retry(n => n + 1)}>Read core status again</button></Failed>}
+    {actionError && <Failed>Align52 could not change when the core restarts. {actionError}</Failed>}
   </section>;
 }

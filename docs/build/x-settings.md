@@ -1,6 +1,6 @@
 # x-settings: the close-up findings of Settings, repaired
 
-Area: every Settings section (findings: `tapped-work/closeup/5-settings/findings.md`, 28 findings). Repaired: 28.
+Area: every Settings section (findings: `align52-work/closeup/5-settings/findings.md`, 28 findings). Repaired: 28.
 Declined: 0.
 
 Comparison sheets, before and after, close up (WebKit; Chromium measured the same, see Checks):
@@ -81,7 +81,7 @@ the keyboard before the window is drawn; the menu items the arrows reach are lit
 - Finding 17: "two lines reserved" is kept as the least; a longer hint gets the lines it needs, reserved for the whole
   section, since two lines cannot hold the Effects hint at 720 px nor most hints at 360 px.
 - Finding 13 with Tasks' and About's read failures: all now one shape, a row of its own, since a failure's sentence
-  names what failed ("Tasktap could not read the capture key.").
+  names what failed ("Align52 could not read the capture key.").
 
 ## Inventories looked at
 

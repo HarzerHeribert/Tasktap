@@ -1,4 +1,4 @@
-// “Same page”, the terminal and beside (tapped-work/briefs/same-page.md 3.1 and 3.2): the strip under an agent's
+// “Same page”, the terminal and beside (align52-work/briefs/same-page.md 3.1 and 3.2): the strip under an agent's
 // terminal that says what it put into the plan, in the craft round's form (one surface, the agent's mark in the tile,
 // one statement, its facts, the one key; while the agent writes its work sign, its words, “Writing” and the clock, the
 // strip keeping its height on every frame), Open beside, the pairing of a terminal with the Project pane, and the
@@ -62,7 +62,7 @@ async function start(browser, url, { out: planOut = false, own = false } = {}) {
   const query = own ? '?project=' + project + '&tab=project' : '';
   delete records.projectPlan;
   const page = await open(browser, { label: 'workspace', records, url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: service.call, query,
-    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ')' });
+    init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ')' });
   page.setDefaultTimeout(15000);
   await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
   if (!query) await page.evaluate((p) => __ws.show(p), project);
@@ -185,21 +185,118 @@ async function check(browser, url) {
   assert.deepEqual(await tabWords(A.terminal), { text: 'Claude Code Rehearsal timer', where: 'Rehearsal timer', cut: false });
   assert.deepEqual(await tabWords(B.terminal), { text: 'Codex Cue sheet export', where: 'Cue sheet export', cut: false });
   assert.equal((await tabWords(s.zsh)).text, 'zsh');
-  // The sidebar: each agent's task whole in two lines at most, and under it what it does.
+  // The sidebar: each agent's task in two lines at most beside a ~26 px mark, state under it, time right-aligned and
+  // vertically centred across both lines.
+  const wholeOrCut = (text, full) => text === full || (text.endsWith('…') && full.startsWith(text.slice(0, -1)) && /[\s,;:.]/.test(full.charAt(text.length - 1)));
   const side = (t) => page.locator(`.srow[data-id="${t}"] > .row.told`).evaluate((r) => {
     const task = r.querySelector('.task'), lh = parseFloat(getComputedStyle(task).lineHeight);
-    return { task: task.textContent, full: task.dataset.full, lines: Math.round(task.getBoundingClientRect().height / lh), facts: [...r.querySelector('.craft-facts').children].map((c) => c.textContent),
+    const time = r.querySelector(':scope > .told-time')?.textContent ?? null;
+    const words = r.querySelector('.told-words')?.textContent ?? null;
+    const mark = r.querySelector(':scope > .st').getBoundingClientRect();
+    return { task: task.textContent, full: task.dataset.full, lines: Math.round(task.getBoundingClientRect().height / lh),
+      facts: [words, ...(time ? [time] : [])], markHeight: Math.round(mark.height),
       working: !!r.querySelector('.st [data-sign=working]'), shimmer: r.querySelector('.craft-facts .craft-shimmer')?.firstChild.textContent ?? null, waits: r.querySelector('.craft-facts [data-tint=waits]')?.textContent ?? null, said: r.querySelector('.told-words')?.dataset.full ?? null,
       moving: document.getAnimations().filter((a) => a.playState === 'running' && r.contains(a.effect?.target)).length };
   });
   const sa = await side(A.terminal);
-  assert.deepEqual([sa.task, sa.full, sa.lines <= 2, sa.working, sa.shimmer, sa.facts[0]], ['Make the rehearsal timer readable on mobile', 'Make the rehearsal timer readable on mobile', true, true, 'Working', 'Working'], 'the task whole in two lines at most, the work sign, Working: ' + JSON.stringify(sa));
-  assert.match(sa.facts[1], /^\d+:\d\d$/, 'and the clock');
-  // The task across the row's whole width: where it runs to a second line, its first line holds every word that fits
-  // before the row's text edge; under it, the facts on one line, their words whole or cut after a whole word, the time
-  // whole at the line's end. At the usual text size and the large one, where the row holds the fewest letters.
+  assert.ok(wholeOrCut(sa.task, sa.full) && sa.full === 'Make the rehearsal timer readable on mobile' && sa.lines <= 2, 'the task whole or cut after a whole word in two lines at most: ' + JSON.stringify(sa));
+  assert.deepEqual([sa.working, sa.shimmer, sa.facts[0], sa.markHeight >= 24 && sa.markHeight <= 28], [true, 'Working', 'Working', true], 'the ~26 px work sign and Working: ' + JSON.stringify(sa));
+  assert.match(sa.facts[1], /^(?:\d+ s|\d+ min|\d+ h(?: \d+ min)?)$/, 'and the elapsed duration');
+
+  // Sidebar grouping & alignment (Parts 3c & 3d): no vertical guide line or hairline under project names; project fold
+  // chevron vertically centred on the project name's first line within 0.5 px (expanded and folded); every session mark
+  // (agent and plain terminal) starts at the project name's left edge; tight project-to-first-session gap vs clearly
+  // larger inter-project gap.
+  const sidebarAlignment = async (label) => {
+    const g = await page.evaluate(() => {
+      const workspaces = [...document.querySelectorAll('.side .ws')].map((ws) => {
+        const rowW = ws.querySelector('.row.w');
+        const fold = rowW.querySelector('.fold');
+        const chev = fold.querySelector('.i');
+        const lbl = rowW.querySelector('.name .lbl');
+        const textNode = [...lbl.childNodes].find((n) => n.nodeType === 3);
+        const range = document.createRange();
+        range.selectNodeContents(textNode);
+        const cb = chev.getBoundingClientRect(), lb = lbl.getBoundingClientRect(), rb = range.getBoundingClientRect(), wb = rowW.getBoundingClientRect();
+        const sessions = [...ws.querySelectorAll(':scope > .srow > .row.s')].map((r) => {
+          const st = r.querySelector(':scope > .st').getBoundingClientRect(), rbox = r.getBoundingClientRect();
+          return { id: r.dataset.id, cls: r.className, stLeft: st.left, stH: st.height, top: rbox.top, bottom: rbox.bottom };
+        });
+        return {
+          name: lbl.textContent, expanded: fold.getAttribute('aria-expanded'),
+          guide: getComputedStyle(ws, '::before').content,
+          hairline: getComputedStyle(rowW).borderBottomWidth,
+          nameLeft: lb.left,
+          dChevVsLbl: Math.abs(((cb.top + cb.bottom) / 2) - ((lb.top + lb.bottom) / 2)),
+          dChevVsRange: Math.abs(((cb.top + cb.bottom) / 2) - ((rb.top + rb.bottom) / 2)),
+          firstGap: sessions[0] ? sessions[0].top - wb.bottom : null,
+          top: wb.top, lastBottom: sessions.length ? sessions.at(-1).bottom : wb.bottom,
+          sessions,
+        };
+      });
+      return { workspaces };
+    });
+    for (const w of g.workspaces) {
+      assert.equal(w.guide, 'none', label + ': no vertical guide line beside sessions of ' + w.name);
+      assert.equal(w.hairline, '0px', label + ': no hairline under project name ' + w.name);
+      assert.ok(w.dChevVsLbl <= 0.5 && w.dChevVsRange <= 0.5, label + ': chevron vertically centred on project name first line within 0.5 px (' + JSON.stringify(w) + ')');
+      if (w.firstGap !== null) assert.ok(w.firstGap >= 1 && w.firstGap <= 5, label + ': tight gap between project name and first session (' + w.firstGap + ')');
+      for (const sr of w.sessions) {
+        assert.ok(Math.abs(sr.stLeft - w.nameLeft) <= 0.5, label + ': session mark starts at project name left edge (' + JSON.stringify({ project: w.name, nameLeft: w.nameLeft, session: sr }) + ')');
+      }
+    }
+    const withSessions = g.workspaces.findIndex((w) => w.sessions.length > 0);
+    if (withSessions >= 0 && g.workspaces[withSessions + 1]) {
+      const between = g.workspaces[withSessions + 1].top - g.workspaces[withSessions].lastBottom;
+      assert.ok(between >= 14, label + ': inter-project gap is clearly larger than project-to-session gap (' + between + ')');
+    }
+    return g;
+  };
+  await sidebarAlignment('two-line expanded');
+  // Fold the first project briefly to verify folded chevron alignment too, then expand it again.
+  const firstFold = page.locator('.side .ws .row.w .fold').first();
+  await firstFold.click();
+  await page.waitForTimeout(100);
+  await sidebarAlignment('two-line folded');
+  await firstFold.click();
+  await page.waitForTimeout(100);
+
+  // Compact one-line form (Settings › Appearance › Session rows: One line): small 16 px mark at project name x,
+  // one line per session, truncated name, fixed-width right-aligned short state word, no time, hover keeps geometry.
+  await page.evaluate(() => __fake.push({ t: 'change', rev: 590, sets: [{ c: 'prefs', put: [{ id: 'session_rows', rev: 590, value: 'one_line' }] }] }));
+  await page.locator(`.srow[data-id="${A.terminal}"] > .row.compact`).waitFor();
+  await page.waitForTimeout(100);
+  await sidebarAlignment('one-line compact');
+  const compactRows = await page.locator('.side .row.s.compact').evaluateAll((els) => els.map((r) => {
+    const rb = r.getBoundingClientRect(), st = r.querySelector(':scope > .st').getBoundingClientRect();
+    const cs = r.querySelector(':scope > .compact-state'), csb = cs?.getBoundingClientRect();
+    const rs = getComputedStyle(r);
+    return { id: r.dataset.id, h: Math.round(rb.height), stH: Math.round(st.height), hasTime: !!r.querySelector('.told-time'),
+      state: cs?.textContent ?? null, stateW: csb ? Math.round(csb.width) : 0,
+      stateEnd: csb ? Math.abs(csb.right - (rb.right - parseFloat(rs.paddingRight))) : 99 };
+  }));
+  assert.ok(compactRows.length >= 2, 'compact mode renders agent sessions on one line');
+  const widths = new Set(compactRows.map((c) => c.stateW));
+  assert.equal(widths.size, 1, 'compact state sits in a fixed-width column: ' + JSON.stringify(compactRows));
+  for (const cr of compactRows) {
+    assert.ok(cr.h <= 30 && cr.stH === 16 && !cr.hasTime && cr.stateEnd < 1, 'compact row geometry: ' + JSON.stringify(cr));
+    assert.match(cr.state, /^(?:Working|Waits|Ready|Failed|Ended)$/, 'compact short state word: ' + JSON.stringify(cr));
+  }
+  const cBefore = await page.locator(`.srow[data-id="${A.terminal}"] > .row.compact`).boundingBox();
+  await page.mouse.move(cBefore.x + cBefore.width / 3, cBefore.y + cBefore.height / 2);
+  await page.waitForTimeout(100);
+  const cAfter = await page.locator(`.srow[data-id="${A.terminal}"] > .row.compact`).boundingBox();
+  assert.deepEqual(cAfter, cBefore, 'compact row keeps its geometry under the pointer');
+  await page.mouse.move(2, 2);
+  await page.evaluate(() => __fake.push({ t: 'change', rev: 591, sets: [{ c: 'prefs', put: [{ id: 'session_rows', rev: 591, value: 'two_lines' }] }] }));
+  await page.locator(`.srow[data-id="${A.terminal}"] > .row.told`).waitFor();
+  await page.waitForTimeout(100);
+
+  // The task across its column: where it runs to a second line, its first line holds every word that fits before its
+  // column edge; under it, the facts on one line, their words whole or cut after a whole word; the time whole at the
+  // row's trailing edge and vertically centred across the row. At the usual text size and the large one.
   const rowLines = (t) => page.locator(`.srow[data-id="${t}"] > .row.told`).evaluate((r) => {
-    const task = r.querySelector('.task'), facts = r.querySelector('.told-facts'), words = facts.querySelector('.told-words'), time = facts.querySelector('.told-time');
+    const lbl = r.querySelector(':scope > .lbl'), task = r.querySelector('.task'), facts = r.querySelector('.told-facts'), words = facts.querySelector('.told-words'), time = r.querySelector(':scope > .told-time');
     const node = [...task.childNodes].find((n) => n.nodeType === 3), spans = [];
     for (const m of node.textContent.matchAll(/\S+/g)) {
       const rg = document.createRange(); rg.setStart(node, m.index); rg.setEnd(node, m.index + m[0].length);
@@ -208,14 +305,16 @@ async function check(browser, url) {
     const tops = [...new Set(spans.map((s) => s.top))], first = spans.filter((s) => s.top === tops[0]), next = spans.find((s) => s.top !== tops[0]);
     const look = getComputedStyle(task), ruler = document.createElement('canvas').getContext('2d');
     ruler.font = look.fontStyle + ' ' + look.fontWeight + ' ' + look.fontSize + ' ' + look.fontFamily;
-    const rs = getComputedStyle(r), fr = facts.getBoundingClientRect(), fs = getComputedStyle(facts);
+    const rb = r.getBoundingClientRect(), rs = getComputedStyle(r), fr = facts.getBoundingClientRect(), fs = getComputedStyle(facts);
+    const tb = time?.getBoundingClientRect();
+    const rowEdge = rb.right - parseFloat(rs.paddingRight) - parseFloat(rs.borderRightWidth);
     return { lines: tops.length, firstRight: Math.max(...first.map((s) => s.right)), next: next?.width ?? 0, space: ruler.measureText(' ').width,
-      edge: r.getBoundingClientRect().right - parseFloat(rs.paddingRight) - parseFloat(rs.borderRightWidth), taskRight: task.getBoundingClientRect().right,
+      edge: lbl.getBoundingClientRect().right, taskRight: task.getBoundingClientRect().right,
       factsLines: Math.round(fr.height / parseFloat(fs.lineHeight)), words: words.textContent, full: words.dataset.full, wordsCut: words.scrollWidth > words.clientWidth + 0.5,
       time: time?.textContent ?? null, timeWhole: !time || time.scrollWidth <= time.clientWidth + 0.5,
-      timeEnd: time ? Math.abs(time.getBoundingClientRect().right - (fr.right - parseFloat(fs.paddingRight))) : 0 };
+      timeEnd: tb ? Math.abs(tb.right - rowEdge) : 0,
+      timeCenterOff: tb ? Math.abs(((tb.top + tb.bottom) / 2) - ((rb.top + rb.bottom) / 2)) : 0 };
   });
-  const wholeOrCut = (text, full) => text === full || (text.endsWith('…') && full.startsWith(text.slice(0, -1)) && /[\s,;:.]/.test(full.charAt(text.length - 1)));
   const sidebarLines = async (where, terminals) => {
     const seen = [];
     for (const size of ['default', 'large']) {
@@ -223,12 +322,13 @@ async function check(browser, url) {
       await page.waitForTimeout(250);
       for (const t of terminals) {
         const l = await rowLines(t), at = where + ', ' + size + ' text: ' + JSON.stringify(l);
-        assert.ok(Math.abs(l.taskRight - l.edge) < 1, 'the task spans the row to its text edge ' + at);
+        assert.ok(Math.abs(l.taskRight - l.edge) < 1, 'the task spans its column to its text edge ' + at);
         if (l.lines > 1) assert.ok(l.firstRight + l.space + l.next > l.edge - 0.5, 'the task\'s first line holds every word that fits ' + at);
         assert.ok(l.lines <= 2, 'the task stands in two lines at most ' + at);
         assert.equal(l.factsLines, 1, 'the facts stand on one line ' + at);
         assert.ok(wholeOrCut(l.words, l.full) && !l.wordsCut, 'the facts\' words whole or cut after a whole word ' + at);
-        assert.ok(l.timeWhole && l.timeEnd < 1, 'the time whole at the line\'s end ' + at);
+        assert.ok(l.timeWhole && l.timeEnd < 1, 'the time whole at the row\'s trailing edge ' + at);
+        assert.ok(l.timeCenterOff <= 1, 'the time vertically centred across the row ' + at);
         seen.push(l);
       }
     }
@@ -280,7 +380,7 @@ async function check(browser, url) {
   assert.deepEqual([wa.waits, wa.facts[1], wa.working, wa.shimmer, wa.moving], ['Waits on you', await hm(Number.parseInt(asks.id.slice(0, 8) + asks.id.slice(9, 13), 16)), false, null, 0], 'waiting: amber words, the time, nothing moving: ' + JSON.stringify(wa));
   assert.deepEqual([wb.said, wb.working, wb.shimmer === wb.facts[0]], ['Writes in Cue sheet export', true, true], 'writing: where, shimmering: ' + JSON.stringify(wb));
   assert.ok(wb.shimmer === wb.said || (wb.shimmer.endsWith('…') && wb.said.startsWith(wb.shimmer.slice(0, -1).trim() + ' ')), 'whole, or cut after a whole word: ' + JSON.stringify(wb));
-  assert.match(wb.facts[1], /^\d+:\d\d$/);
+  assert.match(wb.facts[1], /^(?:\d+ s|\d+ min|\d+ h(?: \d+ min)?)$/);
   assert.ok(wb.moving > 0, 'the working row\'s sign and words run');
   // (The text size changes the strip's height too: its frames are not counted meanwhile.)
   await page.evaluate(() => { window.__stripPaused = true; });

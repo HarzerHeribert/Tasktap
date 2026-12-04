@@ -44,7 +44,7 @@ export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local
 function draw(project: string | undefined, hooks: Hooks) {
   if (hooks.draw) return hooks.draw(project);
   const { draft, current, agent, local } = cap;
-  const key = 'tasktap.draw.' + uuid7();
+  const key = 'align52.draw.' + uuid7();
   localStorage.setItem(key, JSON.stringify({project, intent: { draft, current, agent, local }}));
   void call('host.show', { surface:'workspace', at:'draw:'+key }).catch(error => { localStorage.removeItem(key); fail(error); });
 }
@@ -127,7 +127,7 @@ async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;pl
     if(to) hooks.started?.();
   }catch(e){
     if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,local});}else cap.draft=text+'\n'+cap.draft;
-    cap.refused = e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : 'Tasktap could not send the task.';
+    cap.refused = e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : 'Align52 could not send the task.';
   }finally{cap.sending--;redraw();}
 }
 

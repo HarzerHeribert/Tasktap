@@ -6,15 +6,15 @@
 //! A window the provider reports as not there is absent, one the service
 //! could not read is unknown; neither is ever zero.
 
-use serde_json::Value;
-use tasktap_proto::{
+use align52_proto::{
     LimitKind, LimitSource, LimitState, ProviderAdvice, ProviderHabit, ProviderHabits,
     ProviderModelShare, ProviderNamed, ProviderReading, ProviderShare, Time, UsageLimit,
 };
+use serde_json::Value;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// The id the control request is sent under.
-const REQUEST_ID: &str = "tasktap-usage";
+const REQUEST_ID: &str = "align52-usage";
 
 /// Claude Code's arguments for a process that takes control requests on
 /// standard input. Without session persistence its answer is empty.
@@ -678,11 +678,11 @@ mod tests {
         assert!(claude_answer(r#"{"type":"system","subtype":"init"}"#).is_none());
         assert!(claude_answer("not json").is_none());
         let ok = claude_answer(
-            r#"{"type":"control_response","response":{"subtype":"success","request_id":"tasktap-usage","response":{"rate_limits":{}}}}"#,
+            r#"{"type":"control_response","response":{"subtype":"success","request_id":"align52-usage","response":{"rate_limits":{}}}}"#,
         );
         assert!(matches!(ok, Some(Ok(v)) if v["rate_limits"].is_object()));
         let refused = claude_answer(
-            r#"{"type":"control_response","response":{"subtype":"error","request_id":"tasktap-usage","error":"Unknown subtype"}}"#,
+            r#"{"type":"control_response","response":{"subtype":"error","request_id":"align52-usage","error":"Unknown subtype"}}"#,
         );
         assert_eq!(refused, Some(Err("Unknown subtype".into())));
         assert!(claude_request().ends_with('\n'));

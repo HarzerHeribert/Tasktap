@@ -2,9 +2,9 @@
 
 Draw opens beside its terminal. On a narrow window it joins the terminal’s tab row. The pad saves unfinished ink, component names and the caption in the project. The agent’s reply returns to the same pad, where you can switch between the two drawings, settle numbered points and agree on the picture.
 
-Pictures and results have workspace tabs. Parts, packages, their editors and the registry open within Project. Home opens a returned package directly in its Result tab. The guide shows the drawing and the reply, and the site’s workspace and notch pictures have been regenerated. [User guide](/Users/eneas/projects/tapped-work/p11/site/docs/index.html#first-package)
+Pictures and results have workspace tabs. Parts, packages, their editors and the registry open within Project. Home opens a returned package directly in its Result tab. The guide shows the drawing and the reply, and the site’s workspace and notch pictures have been regenerated. [User guide](~/projects/align52-work/p11/site/docs/index.html#first-package)
 
-Each name below has a `NAME-before.png` and a `NAME-after.png` at 1200 × 760. The galleries place each pair beside its board. Board 03 also guided how the terminal sits beside Draw on board 10. [Chromium gallery](/Users/eneas/projects/tapped-work/p11/output/rebuild/surface/index.html) and [WebKit gallery](/Users/eneas/projects/tapped-work/p11/output/rebuild/surface/webkit/index.html)
+Each name below has a `NAME-before.png` and a `NAME-after.png` at 1200 × 760. The galleries place each pair beside its board. Board 03 also guided how the terminal sits beside Draw on board 10. [Chromium gallery](~/projects/align52-work/p11/output/rebuild/surface/index.html) and [WebKit gallery](~/projects/align52-work/p11/output/rebuild/surface/webkit/index.html)
 
 Across the picture formats, the tab now carries the filename once. A dashed edge and agent mark identify a proposal. The caption follows the artwork, with Leave before the agreement key.
 
@@ -31,10 +31,10 @@ Across the picture formats, the tab now carries the filename once. A dashed edge
 | `picture-jpeg` | 05 | The wide still takes the available width. Its caption leads into a quiet Leave and the agreement key. |
 | `picture-webp` | 05 | A tall still fits the pane without cropping. The agent mark sits outside the artwork. |
 | `picture-gif` | 05 | The animation plays inside the same proposal frame as the stills. Its filename appears once in the tab. |
-| `picture-video` | 05 | The decoded recording fills the preview above Tasktap’s playback, position, mute and full-screen controls. |
+| `picture-video` | 05 | The decoded recording fills the preview above Align52’s playback, position, mute and full-screen controls. |
 | `picture-audio` | 05 | Slats shows the playing waveform. Playback, position and mute sit below it. |
 | `picture-local` | 05 | The running project stays live in its pane with the caption and review action below it. |
-| `picture-shader` | 05 | The live render leads into playback, frame rate and a parameter row with Tasktap’s slider. |
+| `picture-shader` | 05 | The live render leads into playback, frame rate and a parameter row with Align52’s slider. |
 | `picture-text` | 05 | Terminal output retains its ANSI colours in a code block, followed by its caption. |
 | `picture-pdf` | 05 | The document page occupies the preview. Authorship and agreement stay outside the document. |
 | `picture-thumbnail` | 05 | The Mac Quick Look thumbnail sits on its own backing inside the proposal, with the caption below. |
@@ -58,13 +58,13 @@ Across the picture formats, the tab now carries the filename once. A dashed edge
 ## Turned
 
 - Each project has one editable pad. Draw reuses the workspace’s existing 800 px breakpoint. An embedded pad follows its neighbouring terminal, and a detached pad carries its source and agent choice with it.
-- The project stores the draft in `.tasktap/project/scratch/pad.json`. The pending request and its association with a terminal stay on the device. A revised post of the same SVG from the answering terminal can update the drawing in place. An unnamed part lets the agent choose an existing part or propose a new one for acceptance.
+- The project stores the draft in `.align52/project/scratch/pad.json`. The pending request and its association with a terminal stay on the device. A revised post of the same SVG from the answering terminal can update the drawing in place. An unnamed part lets the agent choose an existing part or propose a new one for acceptance.
 - Parts and packages navigate within Project. A result opened from Home gets a tab with Result and Changes. Settings keeps its sheet.
 - The gallery uses board 06 for notch needs and board 07 for project settings. Those surfaces share the needs list and project model shown on those boards.
 
 ## Waits
 
-Native window stacking, activation on pop-out and physical keyboard focus on return still need observation in an unlocked Tasktap window. This run kept native app windows closed. The host tests and a two-page browser handoff covered the underlying routing and focus behaviour.
+Native window stacking, activation on pop-out and physical keyboard focus on return still need observation in an unlocked Align52 window. This run kept native app windows closed. The host tests and a two-page browser handoff covered the underlying routing and focus behaviour.
 
 The RTF sample has faint lettering baked into the thumbnail produced by macOS Quick Look. Both engines display those same pixels. The drawing tests used fixture replies. Package 9’s separate Claude Code and Codex recordings were not repeated because its local Ollama endpoint was unavailable.
 
@@ -79,7 +79,7 @@ The RTF sample has faint lettering baked into the thumbnail produced by macOS Qu
 The plan’s numbered work packages end at 9. The two package 11 outcomes in the assignment supply the acceptance lines.
 
 1. **Draw and the other work surfaces live in the multiplexer. Holds in both browsers.** `node scripts/project-picture-check.cjs` and its `--webkit` run exercised Draw from the notch and Composer, adjacent-terminal and fallback routing, recovery, narrow tabs, pop-out and return, numbered answers and agreement on the part. The layout tests cover moving the pad. The surface check opened a returned result from Home and switched to its diff in the tab.
-2. **The rebuild screens use Tasktap’s own controls, hierarchy and motion. Holds in the browser comparison.** `scripts/surface-shots.cjs` and `scripts/project-picture-check.cjs --pictures` captured both builds using disposable core data. `node scripts/surface-compare.cjs` verified 38 before-and-after pairs in each engine, 152 full-size captures in total. The Project, packages, registry, models, Home, Composer, settings-row, frame, wording, alignment and typography checks exercised the controls and layout.
+2. **The rebuild screens use Align52’s own controls, hierarchy and motion. Holds in the browser comparison.** `scripts/surface-shots.cjs` and `scripts/project-picture-check.cjs --pictures` captured both builds using disposable core data. `node scripts/surface-compare.cjs` verified 38 before-and-after pairs in each engine, 152 full-size captures in total. The Project, packages, registry, models, Home, Composer, settings-row, frame, wording, alignment and typography checks exercised the controls and layout.
 
 The core passed 518 tests, the host passed 58, and the UI passed its type check, 88 tests and production build. Both Rust workspaces passed formatting and Clippy. The site and guide passed their browser checks at six window sizes, and their source stamp matched this build. All four commits are local on `build/p11`. The working tree is clean and both Rust target directories were removed.
 

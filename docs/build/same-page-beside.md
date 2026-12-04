@@ -1,6 +1,6 @@
 # Same page: the terminal and beside
 
-Package 3 of the round "Same page" (branch `build/sp-3-beside`, from `build/sp-1-service`). Sections 3.1 and 3.2 of `tapped-work/briefs/same-page.md`: the strip under an agent's terminal, Open beside, the pairing of a terminal with the Project pane, and the task field that addresses the paired terminal.
+Package 3 of the round "Same page" (branch `build/sp-3-beside`, from `build/sp-1-service`). Sections 3.1 and 3.2 of `align52-work/briefs/same-page.md`: the strip under an agent's terminal, Open beside, the pairing of a terminal with the Project pane, and the task field that addresses the paired terminal.
 
 ## Built
 

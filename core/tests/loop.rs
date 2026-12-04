@@ -4,9 +4,9 @@
 //! restarts and every record is still there and nothing runs again. Then
 //! the same restart in the middle of each stage.
 //!
-//! From Phase 2 the agent is `tasktap fixture-agent` in the real terminal
+//! From Phase 2 the agent is `align52 fixture-agent` in the real terminal
 //! the real launcher started for its session ([`InTerminal`]): its steps are
-//! typed into that terminal, and it reports through `tasktap hook` with the
+//! typed into that terminal, and it reports through `align52 hook` with the
 //! session's token. The router is still the fixture's. Every assertion
 //! reads records only, so none changed when it replaced Phase 1's client
 //! holding the token. A restart ends the core as a crash does, which ends
@@ -17,12 +17,12 @@
 mod common;
 
 use Status::{Done, NeedsYou, Working};
-use common::*;
-use tasktap_proto::call;
-use tasktap_proto::{
+use align52_proto::call;
+use align52_proto::{
     Answer, AnswerQuestion, Control, Empty, FixtureScript, Frame, QuestionState, Ref, Response,
     SessionId, SessionState, Status, TerminalKind, TerminalState,
 };
+use common::*;
 
 /// The agent of the loop: the fixture agent in the terminal the launch
 /// started, its steps typed as a person types.
@@ -206,8 +206,8 @@ fn what_a_run_left_goes_once_it_is_older_than_the_person_keeps_it() {
     agent.finish("Fixed.");
     s.w.until("the thought is done", |m| m.status(t) == Done);
     // Unread, it is not finished: a year changes nothing.
-    let keep = |days| tasktap_proto::Put {
-        target: tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::KeepDays(days)),
+    let keep = |days| align52_proto::Put {
+        target: align52_proto::PutTarget::Prefs(align52_proto::PrefPatch::KeepDays(days)),
         if_rev: None,
     };
     s.w.ok::<call::Put>(&keep(2));
@@ -234,7 +234,7 @@ fn what_a_run_left_goes_once_it_is_older_than_the_person_keeps_it() {
         .join(terminal.uuid().to_string());
     assert!(history.exists(), "{history:?}");
     // What was shown beside the session's terminal is still shown, now that it has ended.
-    let shown = tasktap_proto::OpenPreview {
+    let shown = align52_proto::OpenPreview {
         terminal: Some(terminal),
         target: "http://localhost:5173/".into(),
         cwd: None,
@@ -244,8 +244,8 @@ fn what_a_run_left_goes_once_it_is_older_than_the_person_keeps_it() {
 
     // For ever, and then two days again: setting the limit removes nothing,
     // though the thought is three days old.
-    let unset = tasktap_proto::Delete::Prefs {
-        id: tasktap_proto::PrefKey::KeepDays,
+    let unset = align52_proto::Delete::Prefs {
+        id: align52_proto::PrefKey::KeepDays,
     };
     s.w.ok::<call::Delete>(&unset);
     s.tick(30 * DAY);
@@ -269,10 +269,10 @@ fn what_a_run_left_goes_once_it_is_older_than_the_person_keeps_it() {
     assert!(!m.terminals.contains_key(&terminal));
     assert!(m.previews.is_empty(), "its previews closed with it");
     assert!(!history.exists(), "its history went with it");
-    let page = tasktap_proto::History {
+    let page = align52_proto::History {
         before: None,
         after: None,
-        limit: tasktap_proto::Limit::MAX,
+        limit: align52_proto::Limit::MAX,
     };
     assert!(s.w.ok::<call::History>(&page).thoughts.is_empty());
     assert_eq!(s.w.model.glance().done, 0);
@@ -284,7 +284,7 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     // An empty project keeps its run receipts on the device until its first entry.
     let data = Folder::new("tw");
     let root = data.0.join("app");
-    let plan = root.join(".tasktap/project");
+    let plan = root.join(".align52/project");
     std::fs::create_dir_all(&plan).unwrap();
     std::fs::write(plan.join("purpose.md"), "# Purpose\n\nKeep a changelog.\n").unwrap();
     let mut s = Scene::in_folder(Core::with_agents(&data), data, &root, "fixture");
@@ -309,7 +309,7 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     let th = s.w.model.thought(t);
     assert_eq!(
         (th.status, th.reason),
-        (Status::Failed, Some(tasktap_proto::Reason::Interrupted))
+        (Status::Failed, Some(align52_proto::Reason::Interrupted))
     );
     assert_eq!(s.w.model.terminals[&terminal].state, TerminalState::Lost);
     nothing_ran_again(&mut s, &before);
@@ -325,7 +325,7 @@ fn a_restart_mid_turn_fails_the_thought_and_starts_nothing() {
     retry.ready_and_begin();
     retry.finish("Updated");
     s.w.until("the retry returned", |m| m.status(t) == Done);
-    let page = s.w.ok::<call::PlanRecord>(&tasktap_proto::ReadRecord {
+    let page = s.w.ok::<call::PlanRecord>(&align52_proto::ReadRecord {
         project_id: Some(s.project),
         before: None,
         decisions: false,
@@ -346,7 +346,7 @@ fn a_launch_that_cannot_be_stored_stops_the_core_and_never_runs_again() {
         agent: None,
     };
     s.w.ok::<call::FixtureScript>(&script);
-    let t = tasktap_proto::ThoughtId::mint();
+    let t = align52_proto::ThoughtId::mint();
     let mut capture = typed(t, "bump the version");
     capture.project_id = Some(s.project);
     s.w.send::<call::ThoughtCapture>(&capture);
@@ -364,7 +364,7 @@ fn a_launch_that_cannot_be_stored_stops_the_core_and_never_runs_again() {
     let th = s.w.model.thought(t);
     assert_eq!(
         (th.status, th.reason),
-        (Status::Failed, Some(tasktap_proto::Reason::Interrupted))
+        (Status::Failed, Some(align52_proto::Reason::Interrupted))
     );
     s.w.ok::<call::ThoughtCapture>(&capture);
     assert!(s.log().launched.is_empty());

@@ -1,13 +1,13 @@
 //! GitHub Copilot's command line agent (design §7), as `copilot` 1.0.114
 //! runs it: its terminal interface, which stays and takes what is typed.
 //!
-//! A run is given a plugin of Tasktap's own with `--plugin-dir`, a folder
-//! below Tasktap's folder for the agent ([`Agent::files`]), whose
+//! A run is given a plugin of Align52's own with `--plugin-dir`, a folder
+//! below Align52's folder for the agent ([`Agent::files`]), whose
 //! `hooks/hooks.json` has the tool run `<exe> hook copilot <event>` through
 //! bash with the payload on standard input. Nothing is written to the
 //! person's `~/.copilot` or to their project. Each command ends in
 //! `|| true`: Copilot denies a tool whose `preToolUse` hook exits with
-//! anything but 0, and Tasktap's hook must never deny the person's tools
+//! anything but 0, and Align52's hook must never deny the person's tools
 //! when it cannot reach the core.
 //!
 //! | Hook | Heard |
@@ -39,10 +39,10 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
-use tasktap_proto::{
+use align52_proto::{
     Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response, SessionEvent,
 };
+use serde_json::{Value, json};
 
 use super::rules::Rules;
 use super::{
@@ -240,9 +240,9 @@ impl Agent for Copilot {
             })
             .collect();
         let manifest = json!({
-            "name": "tasktap",
+            "name": "align52",
             "version": "1.0.0",
-            "description": "Tells Tasktap what a run it started is doing.",
+            "description": "Tells Align52 what a run it started is doing.",
         });
         vec![
             ("plugin/plugin.json", format!("{manifest:#}\n")),
@@ -291,13 +291,13 @@ impl Agent for Copilot {
     /// nor its documentation ("Configuring GitHub Copilot CLI", 2026-11)
     /// names a flag or a variable that trusts a folder for one interactive
     /// run: only the `trustedFolders` list in its own `config.json`, which
-    /// is the person's and which Tasktap does not write, and `COPILOT_HOME`,
+    /// is the person's and which Align52 does not write, and `COPILOT_HOME`,
     /// which would move their sign-in and sessions with it. So its row in
     /// Settings says so.
     fn note(&self) -> Option<&'static str> {
         Some(
             "Copilot asks to trust each copy of the project a task runs in: \
-             Copilot has no way to be told so for one run, and Tasktap leaves its settings as they are.",
+             Copilot has no way to be told so for one run, and Align52 leaves its settings as they are.",
         )
     }
 
@@ -421,7 +421,7 @@ impl Agent for Copilot {
         let deny = |message: &str| json!({ "behavior": "deny", "message": message });
         let decision = match &answer.response {
             Response::Affirm => json!({ "behavior": "allow" }),
-            Response::Deny => deny("The person denied this in Tasktap."),
+            Response::Deny => deny("The person denied this in Align52."),
             // "No, and tell Copilot what to do differently".
             Response::Text { text } => deny(text),
             Response::Choice { .. } | Response::Terminal => return None,

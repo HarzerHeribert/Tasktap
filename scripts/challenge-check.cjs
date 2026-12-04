@@ -30,7 +30,7 @@ async function fixture(args) {
   const event = (...events)=>run('fixture-agent','--hook',exe,...events.map(e=>'event:'+e));
   const cli = (...args)=>run('project',...args);
   event('ready','turn_started');
-  const reading = process.env.TASKTAP_CHALLENGE_READING;
+  const reading = process.env.ALIGN52_CHALLENGE_READING;
   const prompt = args.join('\n');
   const point = /[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}/g;
   if (reading) {
@@ -98,7 +98,7 @@ async function check() {
   const {connectPage}=require('./rebuild-loop.cjs');
   const {serve}=require('./motion-pages.cjs');
   const engine=require('./check-browser.cjs');
-  const temp=fs.realpathSync(temporaryFolder(path.join(os.tmpdir(),'tasktap-challenge-')));
+  const temp=fs.realpathSync(temporaryFolder(path.join(os.tmpdir(),'align52-challenge-')));
   const home=path.join(temp,'home'), bin=path.join(temp,'bin'), folder=path.join(temp,'Tea card');
   for (const dir of [home,bin,folder]) fs.mkdirSync(dir);
   fs.writeFileSync(path.join(folder,'bell.txt'),'ring');
@@ -109,7 +109,7 @@ async function check() {
   let core,server,browser,context,page,observer;
   try {
     core=await planService(temp,bin,env);
-    fs.symlinkSync(core.exe,path.join(bin,'tasktap'));
+    fs.symlinkSync(core.exe,path.join(bin,'align52'));
     const rpc=core.rpc;
     await rpc('project.add',{id:project,folder});
     await rpc('put',{c:'projects',id:project,patch:{isolate:'never'}});
@@ -148,7 +148,7 @@ async function check() {
     assert.deepEqual(drawn.element.author,{kind:'agent',agent:roles.draw});
     const seed = process.argv.indexOf('--seed-part');
     if(seed >= 0) {
-      fs.cpSync(path.join(folder,'.tasktap'),path.join(process.argv[seed+1],'.tasktap'),{recursive:true});
+      fs.cpSync(path.join(folder,'.align52'),path.join(process.argv[seed+1],'.align52'),{recursive:true});
       return;
     }
     await page.locator('[data-part="'+part+'"]').waitFor();

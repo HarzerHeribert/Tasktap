@@ -6,7 +6,7 @@
     "role": "AXTextArea",
     "elements": 88,
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ]
   },
   {
@@ -16,7 +16,7 @@
     "elements": 88,
     "matches": [],
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ]
   },
   {
@@ -24,7 +24,7 @@
     "active": true,
     "role": "AXTextArea",
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window",
+      "AXWindow AXStandardWindow Align52 standard window",
       "AXGroup AXApplicationDialog New task New task   web dialog"
     ],
     "elements": 24,
@@ -33,7 +33,7 @@
   {
     "name": "settings",
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window",
+      "AXWindow AXStandardWindow Align52 standard window",
       "AXGroup AXApplicationDialog Settings Settings   web dialog"
     ],
     "role": "AXTextArea",
@@ -48,7 +48,7 @@
     "active": true,
     "elements": 92,
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ]
   },
   {
@@ -58,7 +58,7 @@
     "elements": 71,
     "matches": [],
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ]
   },
   {
@@ -67,7 +67,7 @@
     "role": "AXTextField",
     "elements": 24,
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window",
+      "AXWindow AXStandardWindow Align52 standard window",
       "AXGroup AXApplicationDialog A question A question   web dialog"
     ],
     "active": true
@@ -83,13 +83,13 @@
     "elements": 53,
     "windows": [
       "AXWindow AXDialog  dialog",
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ]
   },
   {
     "name": "find",
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ],
     "active": true,
     "role": "AXTextField",
@@ -100,7 +100,7 @@
     "name": "earlier",
     "matches": [],
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window"
+      "AXWindow AXStandardWindow Align52 standard window"
     ],
     "role": "AXTextField",
     "elements": 39,
@@ -112,7 +112,7 @@
     "active": true,
     "role": "AXTextField",
     "windows": [
-      "AXWindow AXStandardWindow Tasktap standard window",
+      "AXWindow AXStandardWindow Align52 standard window",
       "AXGroup AXApplicationDialog New task New task   web dialog"
     ],
     "matches": []

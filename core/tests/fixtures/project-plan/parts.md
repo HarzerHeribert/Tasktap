@@ -23,7 +23,7 @@ The person and their agents work out a project's purpose, parts, pictures, decis
 ## Site
 Key: part/site
 
-The public site shows Tasktap at work and carries its installation instructions and user guide.
+The public site shows Align52 at work and carries its installation instructions and user guide.
 
 ## Speech
 Key: part/speech

@@ -1,18 +1,18 @@
 //! “Terminals first”. Attach to the running core only. The project command also
 //! works on an offline checkout, so losing a signal cannot change its result.
 use super::*;
-use tasktap_proto::{LiveFolder, LiveWord, SignalWork};
+use align52_proto::{LiveFolder, LiveWord, SignalWork};
 
 fn running() -> Option<Client> {
     let socket = std::env::var_os(SOCKET);
     let data = if let Some(socket) = socket.as_ref() {
         Path::new(socket).parent()?.to_owned()
-    } else if let Some(dir) = std::env::var_os("TASKTAP_DATA") {
+    } else if let Some(dir) = std::env::var_os("ALIGN52_DATA") {
         dir.into()
     } else if cfg!(target_os = "macos") {
-        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/Tasktap")
+        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/Align52")
     } else {
-        PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Tasktap")
+        PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Align52")
     };
     let auth = if socket.is_some() {
         Some(Auth::Session {
@@ -26,7 +26,7 @@ fn running() -> Option<Client> {
         Hello {
             v: Versions(VERSION, VERSION),
             role: Role::Cli,
-            client: "tasktap project".into(),
+            client: "align52 project".into(),
             auth,
             abilities: vec![],
         },
@@ -47,17 +47,17 @@ fn folder() -> Option<String> {
     .to_str()
     .map(str::to_owned)
 }
-/// “Same page”: the person's words that a quote matches, as the running Tasktap finds them in what the person
+/// “Same page”: the person's words that a quote matches, as the running Align52 finds them in what the person
 /// typed in this folder's project.
-pub(super) fn said(quote: &str) -> Result<tasktap_proto::RuleGround, Fail> {
+pub(super) fn said(quote: &str) -> Result<align52_proto::RuleGround, Fail> {
     let mut client = running().ok_or_else(|| {
         Fail(
             FAILED,
-            "The person's words are checked by the running Tasktap, which this command cannot reach. Run it with Tasktap open, or write an assumption (assume).".into(),
+            "The person's words are checked by the running Align52, which this command cannot reach. Run it with Align52 open, or write an assumption (assume).".into(),
         )
     })?;
     client
-        .call::<call::PlanSaid>(&tasktap_proto::SaidQuote {
+        .call::<call::PlanSaid>(&align52_proto::SaidQuote {
             folder: folder(),
             quote: quote.into(),
         })

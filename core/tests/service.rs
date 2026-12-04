@@ -1,18 +1,18 @@
 //! The service (design §2, §3): each test starts the real binary on its own
 //! folder and speaks the protocol through `client.rs`.
 
+use align52_core::client::{self, Client};
+use align52_proto::call::{self, Access, Call, Code, Name};
+use align52_proto::{
+    AddProject, Auth, CallId, Control, Decoder, DeviceId, Empty, Frame, HEADER, Hello, Identity,
+    KIND_CONTROL, MAX_FRAME, ProjectId, Ref, Refuse, RefuseWhy, Register, Request, Retire, Role,
+    Secret, VERSION, Versions, When, encode_control,
+};
 use serde_json::json;
 use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use tasktap_core::client::{self, Client};
-use tasktap_proto::call::{self, Access, Call, Code, Name};
-use tasktap_proto::{
-    AddProject, Auth, CallId, Control, Decoder, DeviceId, Empty, Frame, HEADER, Hello, Identity,
-    KIND_CONTROL, MAX_FRAME, ProjectId, Ref, Refuse, RefuseWhy, Register, Request, Retire, Role,
-    Secret, VERSION, Versions, When, encode_control,
-};
 
 mod common;
 
@@ -189,7 +189,7 @@ fn a_newer_apps_hello_is_still_welcomed() {
     let core = Core::start(&data);
     for (v, shared) in [(VERSION, VERSION), (VERSION + 1, 0)] {
         let hello = json!({"t": "hello", "v": [v, VERSION + 9], "role": "watch",
-            "client": "Tasktap 9", "auth": {"pubkey": "ed25519:0f", "proof": "9a"},
+            "client": "Align52 9", "auth": {"pubkey": "ed25519:0f", "proof": "9a"},
             "abilities": ["host.hologram"], "added": {"x": 1}});
         let mut stream = client::connect(&core.data).unwrap();
         let mut decoder = Decoder::new();

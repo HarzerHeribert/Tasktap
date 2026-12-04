@@ -6,7 +6,7 @@
 - **The rule books.** `docs/ui-rules.md` gains Never ask, Visible workers, Marked until seen and One rail. Amber marks a terminal that waits at its agent's prompt, NeedsYou and Arrived say so, the countdown is the one behaviour, and the band of light went with Home. `docs/ui-handbook.md` gains rules 12 to 15 (the surface shows and never asks, an agent's write holds at once and is marked, a worker is always visible, one system in one place). "A draft is one thing with one key", the accent as "needs you", the confirmation-or-immediate behaviour choice, "Take draft" as the example key and the Home band are rewritten.
 - **`docs/project-command.md`** is rewritten from `docs/build/z0.md`. It covers every write verb and its output, who is credited (session, the calling tool's environment, `--as`), new until seen, take-back, the free agreed mark, questions that return at once, pictures and draw-back points as annotations, challenges that the drawing agent answers, packages that are kept automatically with Open, the five stage facts, Record with its blocks, the conversion of an old `proposals/` folder, and the refusal table with the contract's new refusals. The help block is today's `HELP` without the `propose`, `ask` and `wait` lines. It matches the text handed to A below, so `core/tests/project_contract.rs` holds once A's help matches.
 - **The guide `site/docs/index.html`.** The guide opens with "How work goes", seven rows: agents work in terminals, the board shows their plan, you change anything, take back any change, agents check each other, workers in plain sight, nothing waits for you. "From a sketch to a kept build" replaces "From a sketch to Keep". "Terminals that wait" replaces "Questions", and "Results and Discard" replaces "Results, Keep and Discard". The workspace, agents, Windows, settings and effects sections lose every sentence that told the person to take, leave, agree, answer, keep or confirm, and everything about Home, Earlier, Back to Home and the asking Behaviour rows. The guide now describes one rail in a part, edits in place, Take back, the new mark, the agreed mark on the stage mark, visible workers, automatic keep with the conflict path, usage in Settings › Agents, For later and its find field, and unattended agents.
-- **The product page `site/index.html`** carries the new title, description and headline "See what your coding agents plan and build." and a new lead. The story chapters "An agent asks in its terminal. The count takes you to the terminal." and "Clean changes are kept. Discard takes the changes back." replace "Answer in Tasktap" and "Keep or discard". The chapter list reads Say, Start, Work, Ask, Result. The facts and the alt texts lose Keep and "agreed". **`README.md`** opens with the same story.
+- **The product page `site/index.html`** carries the new title, description and headline "See what your coding agents plan and build." and a new lead. The story chapters "An agent asks in its terminal. The count takes you to the terminal." and "Clean changes are kept. Discard takes the changes back." replace "Answer in Align52" and "Keep or discard". The chapter list reads Say, Start, Work, Ask, Result. The facts and the alt texts lose Keep and "agreed". **`README.md`** opens with the same story.
 - **Checks.**
   - `scripts/guide-check.cjs` has 16 tests. They cover the 38 gate words of heading 9 across the guide, the product page and the README (Take, Leave, propose, Agree, Needs you, Answer on a plan question, Keep as a step, the asking Settings choices, Earlier, Waits, Home), confirmations that are no discard, the new "How work goes" rows, the manual's verbs, outputs and missing gates, the plan section with its 11 rules, 13 decisions and at least 40 pointers, and the rule books.
   - `scripts/words-check.cjs` fails on Behaviour's choices, a start sentence ending in "Ask.", Droid's "Build without asking", a part without its eleven-tool rail or with word keys, a challenge's "Read answer back" and a package's "Agree to". `--before-join` lists the assertions that need A, B or C as WAIT.
@@ -24,7 +24,7 @@
 
 ## Learned
 
-- `core/tests/project_contract.rs` compares the manual's `text` block line by line with `tasktap project --help` and asserts the footer "Pass the printed picture path to wait." Manual and help therefore change together: the manual now has the new block, and A gets the exact help text below.
+- `core/tests/project_contract.rs` compares the manual's `text` block line by line with `align52 project --help` and asserts the footer "Pass the printed picture path to wait." Manual and help therefore change together: the manual now has the new block, and A gets the exact help text below.
 - The fake core in `scripts/motion-pages.cjs` sends every `plan.*`, `package.*` and `challenge.*` call to the page's project fixture. The new calls outside those prefixes (`agents.usage`, `project.startup`, `settings.sentences`) needed answers of their own, or Settings › Agents and the window's start would hang in every page check.
 - The window before the join reads `PlanPage.proposals.length` (`plan-reader.ts`, `tool-arrivals.ts`). A fixture page without the field breaks it, so the scenes keep `proposals: []` until B is joined.
 - `verify-pages.cjs` counts the guide's sections (now 13). `story-check.cjs` holds the headline and the five chapter heads word for word.
@@ -48,47 +48,47 @@
 
 These are the exact texts for A's files.
 
-1. **`tasktap project --help`** (`core/src/roles/project.rs` `HELP`): today's text without the lines `propose purpose`, `propose vision`, `propose part`, `propose step`, `ask`, `wait` and `propose change`, in today's order. The footer becomes:
+1. **`align52 project --help`** (`core/src/roles/project.rs` `HELP`): today's text without the lines `propose purpose`, `propose vision`, `propose part`, `propose step`, `ask`, `wait` and `propose change`, in today's order. The footer becomes:
    ```text
    Create the picture in your project or worker folder. The show command copies the picture into the plan.
    A step needs a part or a preceding step. An element can be named by its heading or its key.
    ```
    `core/tests/project_contract.rs` then drops its `help.contains("Pass the printed picture path to wait.")`.
-2. **The `AGENTS.md` block** (`core/src/plan.rs`, the lines passed to `files::managed`): the last line `The project plan is in `.tasktap/project/`. Change the plan through the `tasktap project` command.` becomes these three lines:
+2. **The `AGENTS.md` block** (`core/src/plan.rs`, the lines passed to `files::managed`): the last line `The project plan is in `.align52/project/`. Change the plan through the `align52 project` command.` becomes these three lines:
    ```text
-   The project plan is in `.tasktap/project/`. Change the plan through the `tasktap project` command; `tasktap project --help` lists its verbs.
+   The project plan is in `.align52/project/`. Change the plan through the `align52 project` command; `align52 project --help` lists its verbs.
    A write holds at once and shows on the project board with your name. The person watches the board and may change or take back any entry.
    Nothing on the board waits for the person. When you want the person's word, ask in your terminal.
    ```
 3. **`LEVELS`** (`core/src/plan_runs.rs`):
    ```text
-   Do the task. Leave a note for a small turn with tasktap project note --at <element> <sentence>. For a visible change, show a picture with tasktap project show and go on without waiting.
+   Do the task. Leave a note for a small turn with align52 project note --at <element> <sentence>. For a visible change, show a picture with align52 project show and go on without waiting.
    ```
 4. **`COMMAND`** (`core/src/plan_runs.rs`):
    ```text
-   Read the part with tasktap project read --at <part>, or the whole plan with tasktap project read. Change the plan only through tasktap project: purpose, vision, part, step, state, look, change, decide, question and package each write at once and print the entry's key. Write a missing purpose, and a part for code no existing part covers. For a visible change, show the picture with tasktap project show <file> --at <element> --says <sentence>. Your writes carry your name and show as new on the project board; the person watches the board and may change or take back any of them, and you take back your own with tasktap project take-back <record-id>. Nothing on the board waits for the person: when you want the person's word, ask in your terminal, and when the person agreed there, mark the entry with tasktap project agree <element>. When you consider a part drawn, have another agent test it with tasktap project challenge start --at <part>, and answer each point of a challenge on your part with tasktap project challenge answer, aside or try <point>. Put a note or file on the board with tasktap project pin <file-or-words> --at <place> --says <sentence>. Point to your result with tasktap project point <place> --says <sentence>, or point to pad when a sketch answers faster than words. Connect parts with tasktap project join <from> <to> --as <kind> --says <verb>. Send ready work to the worker set in Builds packages with tasktap package build <package-key>; the worker's terminal opens beside the person's pane, and a clean result is kept when its turn ends. See tasktap project --help for keys and kinds.
+   Read the part with align52 project read --at <part>, or the whole plan with align52 project read. Change the plan only through align52 project: purpose, vision, part, step, state, look, change, decide, question and package each write at once and print the entry's key. Write a missing purpose, and a part for code no existing part covers. For a visible change, show the picture with align52 project show <file> --at <element> --says <sentence>. Your writes carry your name and show as new on the project board; the person watches the board and may change or take back any of them, and you take back your own with align52 project take-back <record-id>. Nothing on the board waits for the person: when you want the person's word, ask in your terminal, and when the person agreed there, mark the entry with align52 project agree <element>. When you consider a part drawn, have another agent test it with align52 project challenge start --at <part>, and answer each point of a challenge on your part with align52 project challenge answer, aside or try <point>. Put a note or file on the board with align52 project pin <file-or-words> --at <place> --says <sentence>. Point to your result with align52 project point <place> --says <sentence>, or point to pad when a sketch answers faster than words. Connect parts with align52 project join <from> <to> --as <kind> --says <verb>. Send ready work to the worker set in Builds packages with align52 package build <package-key>; the worker's terminal opens beside the person's pane, and a clean result is kept when its turn ends. See align52 project --help for keys and kinds.
    ```
 5. **`behaviour::instructions`** (`core/src/behaviour.rs`): the three choice lines go and one fixed line stays before the sentences: `If the build leaves its plan, finish and say so in the result.`
 6. **The default start sentence** (`core/src/behaviour.rs` `defaults`, fourth, on): `Do not invent a rule or a fallback. Say in your terminal what is missing, and carry on with what is clear.` The sample `core/proto/samples/reply-settings.behaviour.json` follows, because `words-check.cjs` reads Behaviour from it.
 7. **Departure** (`core/src/plan_runs.rs` `departure`): always `Show the changed result or name the departure in your result.`
 8. **The worker's brief** (`core/src/packages.rs`, launch): `Agreed picture: {file} — {sentence}` becomes `Picture given: {file} — {sentence}`, and the closing line becomes:
    ```text
-   Build in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). When your turn ends with a clean merge, Tasktap keeps the code and the plan edits together. Name what stays unresolved under Open, and bring a disagreement to the agents on the package with tasktap message. Use tasktap message --help for package messages.
+   Build in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with align52 package report (JSON on stdin; see align52 package --help). When your turn ends with a clean merge, Align52 keeps the code and the plan edits together. Name what stays unresolved under Open, and bring a disagreement to the agents on the package with align52 message. Use align52 message --help for package messages.
    ```
 9. **The drawing agent's read-back** (new, decision 5):
    ```text
-   Another agent challenged <part>. Answer each point at its place with tasktap project challenge answer <point> --says <sentence>, set a point aside with tasktap project challenge aside <point> --says <reason>, or send an assumption to a trial with tasktap project challenge try <point>. Correct the plan with the ordinary write verbs. Points:
+   Another agent challenged <part>. Answer each point at its place with align52 project challenge answer <point> --says <sentence>, set a point aside with align52 project challenge aside <point> --says <reason>, or send an assumption to a trial with align52 project challenge try <point>. Correct the plan with the ordinary write verbs. Points:
    <point-id> <kind> at <element>: <words>
    ```
-   `challenge-check.cjs` relies on each point's UUID standing on the line of `tasktap project read --at <part>` that holds its words, or within the two lines after them.
-10. **Refusals:** `A proposed step needs --at <part> or --after <step>.` becomes `A step needs --at <part> or --after <step>.` `Start a challenge with the Challenge tool.` becomes `Start a challenge with tasktap project challenge start --at <part>.` The manual's refusal table carries both.
+   `challenge-check.cjs` relies on each point's UUID standing on the line of `align52 project read --at <part>` that holds its words, or within the two lines after them.
+10. **Refusals:** `A proposed step needs --at <part> or --after <step>.` becomes `A step needs --at <part> or --after <step>.` `Start a challenge with the Challenge tool.` becomes `Start a challenge with align52 project challenge start --at <part>.` The manual's refusal table carries both.
 
 For B (`project-start.tsx`, `draw.tsx`, `drawing-request.ts`, `registry.tsx`), the window's briefs in the same voice:
-- Draft: `Write one purpose with tasktap project purpose --says <sentence>, the vision lines with tasktap project vision <line> --says <sentence>, and the functional parts one by one with tasktap project part <name> --says <sentence>. Each write holds at once.`
-- Draw-back: `If the part is new, write it with tasktap project part before showing the drawing.` and `Show the drawing and go on; the person answers a point on the board if they want to.`
-- Review: `Write the revised text with tasktap project change <element> --says <sentence>; the change holds at once.`
+- Draft: `Write one purpose with align52 project purpose --says <sentence>, the vision lines with align52 project vision <line> --says <sentence>, and the functional parts one by one with align52 project part <name> --says <sentence>. Each write holds at once.`
+- Draw-back: `If the part is new, write it with align52 project part before showing the drawing.` and `Show the drawing and go on; the person answers a point on the board if they want to.`
+- Review: `Write the revised text with align52 project change <element> --says <sentence>; the change holds at once.`
 
-For C (`host/src/tray.rs` and its test at line 428): `Tasktap: 1 terminal waits, 2 tasks running`.
+For C (`host/src/tray.rs` and its test at line 428): `Align52: 1 terminal waits, 2 tasks running`.
 
 ## Waits
 
@@ -102,10 +102,10 @@ For C (`host/src/tray.rs` and its test at line 428): `Tasktap: 1 terminal waits,
 | `words-check.cjs` (`part-word-keys`, `challenge-read-back`, `package-agree`) | No Point, Change, Decide, Try or Agree key on a part; no "Read answer back"; no "Agree to" before Build | B; these hold on today's fixture states and guard the join |
 | `packages-check.cjs` | After pressing Result on a returned package, no key named Keep or Stop and keep | B (`package-result.tsx`) |
 | `plan-control-check.cjs` | Build is the package's one enabled key and no "Agree to" stands | B |
-| `project-surface-check.cjs` | An old proposal converts on open with Codex's author and an unseen pair, and its folder goes; `plan.facts` reads "N of 4 lines written"; no proposal, Take, Leave, Agree or word key stands on a part or the purpose; opening the part clears its unseen pair; `project --as codex decide` prints `Wrote … (decided/…).`, writes `By: codex`, shows in Record › Decisions with Codex's name and a "Take back" key that removes it; the helper's draft holds through `plan.write_draft` with `By: helper`; a terminal's `tasktap project part` stands at once | A and B |
+| `project-surface-check.cjs` | An old proposal converts on open with Codex's author and an unseen pair, and its folder goes; `plan.facts` reads "N of 4 lines written"; no proposal, Take, Leave, Agree or word key stands on a part or the purpose; opening the part clears its unseen pair; `project --as codex decide` prints `Wrote … (decided/…).`, writes `By: codex`, shows in Record › Decisions with Codex's name and a "Take back" key that removes it; the helper's draft holds through `plan.write_draft` with `By: helper`; a terminal's `align52 project part` stands at once | A and B |
 | `challenge-check.cjs` | The drawing agent's `part`, `step` and `challenge start` hold and run; the challenger and the read-back open terminal panes; the drawing agent's `challenge answer`, `aside` and `try` are credited to it; the person's set-aside is credited to the person; Tested after "Challenge changes"; a swapped role is refused; the draw-back stands on the part as a picture | A, B and C |
 | `states-check.cjs` | The saved inventory under `output/rebuild/states/` has no `home` pictures | The join (it makes the inventory again) |
-| `core/tests/project_contract.rs` | The manual's help block equals `tasktap project --help` | A (help text above) |
+| `core/tests/project_contract.rs` | The manual's help block equals `align52 project --help` | A (help text above) |
 
 **Before-join runs on this branch.** `node scripts/words-check.cjs --before-join` passes with 7 WAIT lines (B part-rail; C behaviour-asks and its gate words, twice; A behaviour-sentence, twice). Without the flag the same seven fail (exit status 1, 7 FAIL lines and the summary). `node scripts/packages-check.cjs --before-join` passes with one WAIT line (B). The plain run fails on that line. The core-driven checks (`project-surface-check`, `challenge-check`) need A's handlers and were checked for syntax only (`node --check`).
 
@@ -150,7 +150,7 @@ For C (`host/src/tray.rs` and its test at line 428): `Tasktap: 1 terminal waits,
 | "N of 4 lines taken" | Handed to B (window) and A (core); scenes answer `vision_lines_written`; `project-surface-check.cjs` reads "lines written"; manual says "Vision lines written" |
 | Briefs written by the window | Handed to B with wording above |
 | Command help `propose`, `ask`, `wait` and footer | Manual built; help text handed to A |
-| Outputs `Proposed …`, `Agreed.`, `Tasktap picture proposal`, `The person declined the build.` | Manual documents the new outputs only; A changes the core |
+| Outputs `Proposed …`, `Agreed.`, `Align52 picture proposal`, `The person declined the build.` | Manual documents the new outputs only; A changes the core |
 | Refusals of the gated build | Manual lists the new refusals; wording handed to A |
 | Brief texts `LEVELS`, `COMMAND`, send-off, departure, Waits | Wording handed to A |
 | Stage words in `stages.rs` | Handed to A; manual's stage facts table |

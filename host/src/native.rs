@@ -5,13 +5,13 @@ use objc2_app_kit::{NSApplication, NSEvent, NSModalResponseOK, NSOpenPanel, NSWi
 use objc2_foundation::NSPoint;
 use std::{path::PathBuf, ptr::NonNull};
 
-/// “The workspace”. Keep Tasktap’s printed shortcuts on every keyboard layout.
+/// “The workspace”. Keep Align52’s printed shortcuts on every keyboard layout.
 pub fn keep_shortcut_labels() {
     let Some(bar) = NSApplication::sharedApplication(mtm()).mainMenu() else { return };
     for heading in bar.itemArray().iter() {
         let Some(menu) = heading.submenu() else { continue };
         for item in menu.itemArray().iter() {
-            if tasktap_proto::keys::APP_KEYS
+            if align52_proto::keys::APP_KEYS
                 .iter()
                 .any(|command| command.menu && command.name == item.title().to_string())
             {
@@ -107,7 +107,7 @@ pub fn unwatch_seen(label: &str) {
 fn closing_the_window_unregisters_its_visibility_callback() {
     use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
     let center = NSNotificationCenter::defaultCenter();
-    let name = NSString::from_str("TasktapVisibilityFixture");
+    let name = NSString::from_str("Align52VisibilityFixture");
     let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let seen = count.clone();
     let block = RcBlock::new(move |_: NonNull<NSNotification>| {
@@ -152,9 +152,7 @@ pub fn watch_active(changed: impl Fn(bool) + 'static) {
 pub fn clipboard(text: Option<&str>, private: bool) -> Option<String> {
     // A passive run (the checks) uses a pasteboard of its own, never the person's.
     let board = if private {
-        objc2_app_kit::NSPasteboard::pasteboardWithName(&objc2_foundation::NSString::from_str(
-            "io.github.harzerheribert.tasktap.checks",
-        ))
+        objc2_app_kit::NSPasteboard::pasteboardWithName(&objc2_foundation::NSString::from_str("com.align52.app.checks"))
     } else {
         objc2_app_kit::NSPasteboard::generalPasteboard()
     };
@@ -359,7 +357,7 @@ pub fn confine(webview: *mut std::ffi::c_void, rules: &str, store: &std::path::P
     // SAFETY: public WebKit API, on the main thread; the block is copied by the store.
     unsafe {
         let store: *mut AnyObject = msg_send![objc2::class!(WKContentRuleListStore), storeWithURL: &*at];
-        let _: () = msg_send![store, compileContentRuleListForIdentifier: &*NSString::from_str("tasktap-frames"),
+        let _: () = msg_send![store, compileContentRuleListForIdentifier: &*NSString::from_str("align52-frames"),
             encodedContentRuleList: &*NSString::from_str(rules), completionHandler: &*compiled];
     }
 }

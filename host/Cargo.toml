@@ -1,15 +1,15 @@
 [package]
-name = "tasktap-host"
+name = "align52-host"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [[bin]]
-name = "tasktap-app"
+name = "align52-app"
 path = "src/main.rs"
 
 [features]
-# Tasktap Review: the same app under another name, data folder and core, to try beside Tasktap Next (main.rs, REVIEW).
+# Align52 Review: the same app under another name, data folder and core, to try beside Align52 (main.rs, REVIEW).
 # Set only by scripts/build-review.sh.
 review = []
 
@@ -22,7 +22,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 # The frame types and codec the core speaks; the core's own client blocks and owns
 # its socket, which does not fit a pass-through, so the transport is written here.
-tasktap-proto = { path = "../core/proto" }
+align52-proto = { path = "../core/proto" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The first capture of a day follows the person's local calendar.
@@ -57,7 +57,7 @@ windows-core = "0.62"
 # The system's folder dialog and a file to write a page's picture to (src/windows.rs): interfaces, which
 # windows-sys does not have. In the tree already through Tauri.
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -69,4 +69,4 @@ codegen-units = 1
 opt-level = "s"
 
 [dev-dependencies]
-tasktap-test-folder = { path = "../core/test-folder" }
+align52-test-folder = { path = "../core/test-folder" }

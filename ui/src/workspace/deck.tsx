@@ -36,8 +36,8 @@ import { engine, engines, flushFits, queueFit } from './terminal.ts';
 /** “Agents on a local model”: a local terminal gets a provider for this run only.
  * Ordinary terminals still start the agent through its shell command. */
 export function startAgent(project: string, agent: string, into?: string, local?: ReturnType<typeof localChoice>) {
-  localStorage.setItem('tasktap.lastSessionAgent', agent);
-  localStorage.setItem('tasktap.lastSessionTime', String(Date.now()));
+  localStorage.setItem('align52.lastSessionAgent', agent);
+  localStorage.setItem('align52.lastSessionTime', String(Date.now()));
   const health = records.agents.get(agent);
   const managed = health?.shell_observer === false || health?.own || pref('agent_commands').some(c => c.agent === agent);
   if (!local && (!managed || project === LOOSE)) return newTerminal(project, { into, title: agentName(agent), type: !managed ? agent : health?.program || agent, agent });
@@ -218,13 +218,13 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
       {id === L.PROJECT && <ProjectPage project={project} visible={!!rect} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}
       {id && ui.openErrors.has(id) ? <div class="strip" data-open-error={id}>
-        <Failed>Tasktap could not open a terminal in {projectName(project)}.</Failed>
+        <Failed>Align52 could not open a terminal in {projectName(project)}.</Failed>
         <p class="said">{ui.openErrors.get(id)}</p>
         <button type="button" class="btn" onClick={() => void attach(id, true)}>Open terminal again</button>
       </div> : refused && id ? (
         // What the core would not show beside this terminal: said here, in its words, with the way it can be opened.
         <div class="strip" role="status" data-refused={id}>
-          <p class="meta"><b>Tasktap could not preview {refused.target}.</b></p>
+          <p class="meta"><b>Align52 could not preview {refused.target}.</b></p>
           <p class="said">{refused.said}</p>
           <div class="qa">
             <button type="button" class="btn" onClick={() => (ui.refused.delete(id), redraw(), void call('host.open', { target: refused.target, cwd: refused.cwd }).catch(fail))}>Open {refused.target}</button>
@@ -374,9 +374,10 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const shows = records.previews.get(id);
   const plan = id === L.PROJECT;
   const result = id.startsWith('result:');
+  const terminal = !shows && !plan && !result && id !== L.DRAW;
   const c = result ? {s:'ready' as const,words:'Result'} : id === L.DRAW ? {s:'shell' as const,words:'Draw'} : plan ? { s: 'shell' as const, words: tip('Switch between Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
   // “Craft”: an agent's tab names the agent and the part it works in or last wrote to, never a cut sentence; where no
-  // part is known, the first words of its task. A worker's tab keeps the name Tasktap gave its work. The plan tab
+  // part is known, the first words of its task. A worker's tab keeps the name Align52 gave its work. The plan tab
   // always keeps its own name (“Project”); where inside the plan one is belongs to the path inside the tab.
   const agent = !plan && !result && !shows && id !== L.DRAW && c.s !== 'shell' && !records.terminals.get(id)?.worker ? sessionOf(id) : undefined;
   const at = agent ? partOf(project, id) : undefined;
@@ -385,7 +386,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const name = plan ? label(id) : shows?.title ?? (agent && where ? agentName(agent.agent) + ' ' + where : label(id));
   const words = agent && where ? <>{agentName(agent.agent)} <span class="where">{where}</span></> : task ? firstWords(task) : name;
   return (
-    <div class={`tabw${active ? ' on' : ''}${result ? ' result-tab' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows && id !== L.DRAW ? ' shl' : ''}`}>
+    <div class={`tabw${active ? ' on' : ''}${result ? ' result-tab' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows && id !== L.DRAW ? ' shl' : ''}`} data-surface={terminal ? 'terminal' : 'page'}>
       <button type="button" role="tab" class="tab" aria-label={plan ? name : undefined} data-id={id} aria-selected={active} tabIndex={active ? 0 : -1} data-reveal
         title={[name, c.words].filter(Boolean).join('\n')} aria-description="Drag onto a terminal to share its space, onto tabs to join them. Right-click for its commands"
         onPointerDown={(e) => grab(e, project, pane.id, id)}

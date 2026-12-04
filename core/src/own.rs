@@ -6,11 +6,11 @@ use std::sync::Arc;
 use std::sync::mpsc::{self};
 use std::time::Duration;
 
-use serde_json::{Value, json};
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     Control, Empty, ListModels, Models, OwnModel, PrefKey, PrefValue, SetOwnModel,
 };
+use serde_json::{Value, json};
 
 use crate::calls::Cx;
 use crate::http::{self, Body, Request};
@@ -73,10 +73,10 @@ pub fn keepers(tx: &Tx, address: &str) -> store::Result<Keepers> {
 
 /// What a placing costs the person: nothing more where the model is on this
 /// machine or a private network, what the provider bills where it is not.
-pub fn pays(address: &str) -> tasktap_proto::Pays {
+pub fn pays(address: &str) -> align52_proto::Pays {
     match speech::server(address) {
-        Ok(reach) if reach.here || reach.near => tasktap_proto::Pays::Plan,
-        _ => tasktap_proto::Pays::Billed,
+        Ok(reach) if reach.here || reach.near => align52_proto::Pays::Plan,
+        _ => align52_proto::Pays::Billed,
     }
 }
 

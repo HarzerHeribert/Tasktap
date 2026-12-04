@@ -102,7 +102,10 @@
 .part-list .plan-row.selected>.craft-head .sentence{color:var(--lit-ice)}
 .part-list .outline-button:focus-visible,.project-page .part-list .plan-row:not(.selected) .plan-line:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--lit-ice)}
 .project-page .part-list .plan-row.selected:has(> .plan-line:focus-visible, > .point-subject-row > .plan-line:focus-visible){outline:1.5px solid var(--accent);outline-offset:-1px;box-shadow:none;border-radius:var(--craft-radius-in)}
-.project-page .part-list .plan-row.selected :is(> .plan-line, > .point-subject-row > .plan-line){background:transparent;border:0;border-radius:0;box-shadow:none;outline:0}
+.project-page .part-list .plan-row.selected > .plan-line,
+.project-page .part-list .plan-row.selected > .point-subject-row > .plan-line,
+.project-page .part-list .plan-row.selected > .plan-line:hover,
+.project-page .part-list .plan-row.selected > .point-subject-row > .plan-line:hover{background:transparent;border:0;border-radius:0;box-shadow:none;outline:0}
 .point-subject-row{display:grid;grid-template-columns:minmax(0,1fr) var(--list-side);align-items:center;padding-inline:var(--sp2);gap:var(--entry-key-gap)}
 .point-subject-row .point-part{justify-self:start;text-align:start}
 .project-page .part-list .outline-points .backlog-line{

@@ -1,7 +1,7 @@
 //! “Terminals first”. Settings stores the editable sentences added to a run's brief.
 use crate::calls::Cx;
+use align52_proto::{BriefSentence, Code, Error, SetSentences, SettingsValues};
 use std::{fs, io, path::Path};
-use tasktap_proto::{BriefSentence, Code, Error, SetSentences, SettingsValues};
 pub fn defaults() -> Vec<BriefSentence> {
     let sentences = [
         "When you leave the plan, say so in your result, not in a comment or a new document.",

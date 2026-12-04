@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks that a Tasktap.app is sealed as sign-mac.sh seals it. Lists every program in the bundle (every Mach-O file and
+# Checks that a Align52.app is sealed as sign-mac.sh seals it. Lists every program in the bundle (every Mach-O file and
 # every file marked executable) and fails if one is unsigned, lacks the hardened runtime, carries entitlements other
 # than its own, or is one this script does not know (a new program needs its entitlements decided in sign-mac.sh and
 # here); then verifies the whole bundle as Gatekeeper does, deeply and strictly.
@@ -28,7 +28,7 @@ main="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist" 2>/dev/n
 expected() {
   case "$1" in
     "Contents/MacOS/$main") echo "com.apple.security.automation.apple-events com.apple.security.device.audio-input" ;;
-    Contents/MacOS/tasktap | Contents/MacOS/tasktap-speech) echo "" ;;
+    Contents/MacOS/align52 | Contents/MacOS/align52-speech) echo "" ;;
     *) echo "unknown" ;;
   esac
 }

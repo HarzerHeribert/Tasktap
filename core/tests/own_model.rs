@@ -19,7 +19,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tasktap_proto::{
+use align52_proto::{
     AddProject, Code, Empty, FixtureClock, ListModels, OwnModel, PrefKey, PrefValue, ProjectId,
     SetOwnModel, ThoughtId, call,
 };
@@ -415,17 +415,17 @@ fn the_models_a_server_lists_are_listed_for_the_chooser_with_no_key() {
 fn a_key_kept_for_speech_at_the_address_stays_when_the_own_model_is_set_up_or_removed() {
     let mut p = Placing::new("own-shared-key");
     let address = p.server.address();
-    let key = tasktap_proto::SetKey {
+    let key = align52_proto::SetKey {
         server: address.clone(),
         key: KEY.into(),
     };
     p.w.ok::<call::KeySet>(&key);
-    let by = tasktap_proto::SpeechBy {
+    let by = align52_proto::SpeechBy {
         server: address.clone(),
         model: "whisper".into(),
     };
-    let target = tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::SpeechBy(Some(by)));
-    p.w.ok::<call::Put>(&tasktap_proto::Put {
+    let target = align52_proto::PutTarget::Prefs(align52_proto::PrefPatch::SpeechBy(Some(by)));
+    p.w.ok::<call::Put>(&align52_proto::Put {
         target,
         if_rev: None,
     });
@@ -488,8 +488,8 @@ fn five_helper_jobs_use_local_chat_and_off_makes_no_request() {
 fn installed_ollama_answers_each_helper_job() {
     let mut p = Placing::new("helper-ollama");
     p.set_up(
-        &std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
-        &std::env::var("TASKTAP_TEST_MODEL").unwrap(),
+        &std::env::var("ALIGN52_TEST_OLLAMA").unwrap(),
+        &std::env::var("ALIGN52_TEST_MODEL").unwrap(),
         None,
     );
     #[cfg(unix)]
@@ -521,7 +521,7 @@ fn helper_credentials_stay_at_the_configured_address_on_a_redirect() {
         .says(Reply::After(1, Box::new(Reply::Redirect(other.address()))));
     assert!(!matches!(
         p.w.raw("helper.draft", json!({"id":p.app})),
-        tasktap_proto::Outcome::Ok(_)
+        align52_proto::Outcome::Ok(_)
     ));
     assert!(other.asked().is_empty());
 }
@@ -534,7 +534,7 @@ fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
     std::fs::write(p.data.0.join("app/clock.png"), [137, 80, 78, 71]).unwrap();
     let args = json!({"project_id":p.app,"at":"part/clock","picture":{"file":"clock.png","sentence":"The clock is blue."}});
     assert!(
-        matches!(p.w.raw("helper.picture",args.clone()),tasktap_proto::Outcome::Ok(v) if v.is_null())
+        matches!(p.w.raw("helper.picture",args.clone()),align52_proto::Outcome::Ok(v) if v.is_null())
     );
     assert!(
         !p.server
@@ -547,7 +547,7 @@ fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
         json!({"answer":{"at":"part/clock","text":"The clock is red."}}).to_string(),
     ));
     assert!(
-        matches!(p.w.raw("helper.picture",args),tasktap_proto::Outcome::Ok(v) if v["text"]=="The clock is red.")
+        matches!(p.w.raw("helper.picture",args),align52_proto::Outcome::Ok(v) if v["text"]=="The clock is red.")
     );
     let asks = p.server.asked();
     let job = asks
@@ -563,15 +563,15 @@ fn a_raster_picture_only_reaches_a_model_that_accepts_images() {
 
 #[test]
 fn the_next_prompt_prints_the_helpers_likely_part_beside_its_file() {
+    use align52_proto::{FixtureScript, Route};
     use std::io::Write;
     use std::process::{Command, Stdio};
-    use tasktap_proto::{FixtureScript, Route};
     let mut p = Placing::new("tt-registry-hint");
     p.set_up(&p.server.address(), "tiny", None);
     let root = p.data.0.join("app");
-    std::fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+    std::fs::create_dir_all(root.join(".align52/project")).unwrap();
     std::fs::write(
-        root.join(".tasktap/project/parts.md"),
+        root.join(".align52/project/parts.md"),
         include_str!("fixtures/project-plan/parts.md"),
     )
     .unwrap();
@@ -598,9 +598,9 @@ fn the_next_prompt_prints_the_helpers_likely_part_beside_its_file() {
             .current_dir(&root)
             .env("HOME", &p.data.0)
             .env("USERPROFILE", &p.data.0)
-            .env("TASKTAP_SOCKET", p.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", p.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(token).unwrap().as_str().unwrap(),
             )
             .stdin(Stdio::piped())
@@ -640,10 +640,10 @@ fn the_next_prompt_prints_the_helpers_likely_part_beside_its_file() {
 
 /// A transition on the Project page starts independent readers. Its two
 /// prompts have no terminal or builder history, including after a build.
-fn ready_clock(p: &mut Placing) -> tasktap_proto::PackageCheck {
-    use tasktap_proto::*;
+fn ready_clock(p: &mut Placing) -> align52_proto::PackageCheck {
+    use align52_proto::*;
     let root = p.data.0.join("app");
-    let folder = root.join(".tasktap/project");
+    let folder = root.join(".align52/project");
     std::fs::create_dir_all(folder.join("packages")).unwrap();
     std::fs::write(
         folder.join("parts.md"),
@@ -726,8 +726,8 @@ fn marking_a_package_ready_uses_two_fresh_readers_and_no_worker() {
 fn marking_ready_on_installed_ollama_returns_marks() {
     let mut p = Placing::new("helper-ollama");
     p.set_up(
-        &std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
-        &std::env::var("TASKTAP_TEST_MODEL").unwrap(),
+        &std::env::var("ALIGN52_TEST_OLLAMA").unwrap(),
+        &std::env::var("ALIGN52_TEST_MODEL").unwrap(),
         None,
     );
     let check = ready_clock(&mut p);

@@ -1,8 +1,8 @@
 # Placing on the person's own ChatGPT plan: a trial
 
-**Tasktap has it now (2026-11-21).** The app signs in with ChatGPT and places a task by one direct call as this trial does, as one more row of "Finding the project for a task": `core/src/chatgpt.rs`, and `docs/core-design.md` §8 ("ChatGPT, on the person's own plan"). This folder stays as the trial that decided it.
+**Align52 has it now (2026-11-21).** The app signs in with ChatGPT and places a task by one direct call as this trial does, as one more row of "Finding the project for a task": `core/src/chatgpt.rs`, and `docs/core-design.md` §8 ("ChatGPT, on the person's own plan"). This folder stays as the trial that decided it.
 
-The question: can Tasktap's placing call (the thought and up to 8 likely projects in; a destination, or "unsure", and a brief out) be one direct call on the person's own ChatGPT plan, through OpenAI's "Sign in with ChatGPT", instead of starting their coding tool headless? This folder answers it on the 14 made-up thoughts the app's placing was proved on. Nothing in the app changes.
+The question: can Align52's placing call (the thought and up to 8 likely projects in; a destination, or "unsure", and a brief out) be one direct call on the person's own ChatGPT plan, through OpenAI's "Sign in with ChatGPT", instead of starting their coding tool headless? This folder answers it on the 14 made-up thoughts the app's placing was proved on. Nothing in the app changes.
 
 ## The two commands
 
@@ -15,13 +15,13 @@ node trials/siwc/measure.mjs
 
 ### 1. `signin.mjs`, once
 
-**What you see.** Your browser opens on OpenAI's sign-in page (auth.openai.com). You sign in, choose the workspace, and approve an app called "Tasktap trial" (you may rename it there) and its use of your ChatGPT plan. The browser then lands on a page this command serves on your own computer (127.0.0.1), saying you can close the tab. The terminal says whether plan use was granted. If no browser opens, the terminal shows the address to open; after 5 minutes without an answer it gives up.
+**What you see.** Your browser opens on OpenAI's sign-in page (auth.openai.com). You sign in, choose the workspace, and approve an app called "Align52 trial" (you may rename it there) and its use of your ChatGPT plan. The browser then lands on a page this command serves on your own computer (127.0.0.1), saying you can close the tab. The terminal says whether plan use was granted. If no browser opens, the terminal shows the address to open; after 5 minutes without an answer it gives up.
 
-**What it sends to OpenAI.** The app's name, "Tasktap trial". A random number made once that stands for this computer (the "host id", `urn:uuid:…`; nothing in it comes from you or the machine). The permissions it asks for: who you are (`openid profile email`), staying signed in (`offline_access`), using your plan (`resource.invoke chatgpt.tokens.use.direct`). One-time check values. After you approve, the one-time code goes back to OpenAI for the sign-in, and OpenAI's public signing keys are fetched to check that the answer really comes from OpenAI and from this attempt.
+**What it sends to OpenAI.** The app's name, "Align52 trial". A random number made once that stands for this computer (the "host id", `urn:uuid:…`; nothing in it comes from you or the machine). The permissions it asks for: who you are (`openid profile email`), staying signed in (`offline_access`), using your plan (`resource.invoke chatgpt.tokens.use.direct`). One-time check values. After you approve, the one-time code goes back to OpenAI for the sign-in, and OpenAI's public signing keys are fetched to check that the answer really comes from OpenAI and from this attempt.
 
-**What it stores, and where.** One file, `~/.config/tasktap-test/siwc.json`, outside the repository, readable by your user only (mode 600), written whole or not at all. It holds the sign-in (an access token good for an hour, a refresh token good for 30 days, the ID token), the client id OpenAI issued to the app, the host id, OpenAI's opaque id for your account, and when it was saved. Not your email (only inside the ID token, as OpenAI sends it). Nothing of it is ever printed.
+**What it stores, and where.** One file, `~/.config/align52-test/siwc.json`, outside the repository, readable by your user only (mode 600), written whole or not at all. It holds the sign-in (an access token good for an hour, a refresh token good for 30 days, the ID token), the client id OpenAI issued to the app, the host id, OpenAI's opaque id for your account, and when it was saved. Not your email (only inside the ID token, as OpenAI sends it). Nothing of it is ever printed.
 
-If the folder `~/.config/tasktap-test` is open to others (mode 755 rather than 700), other users of the computer can see which files are in it, though not read the record; the command then says so, and `chmod 700 ~/.config/tasktap-test` closes it.
+If the folder `~/.config/align52-test` is open to others (mode 755 rather than 700), other users of the computer can see which files are in it, though not read the record; the command then says so, and `chmod 700 ~/.config/align52-test` closes it.
 
 `--dry-run` shows the address it would open, part by part; it opens, sends and stores nothing.
 
@@ -29,7 +29,7 @@ If the folder `~/.config/tasktap-test` is open to others (mode 755 rather than 7
 
 **What happens.** It renews the sign-in if it has less than 10 minutes left, and writes the renewed one back into the same file (OpenAI replaces the refresh token at every renewal). It asks OpenAI which models your account is offered and prints what the list says of each. It takes the two or three whose names say small or cheap, and asks each to place the 14 thoughts of `core/scripts/route-eval.json`, one call at a time, as the app asks Claude Code or Codex today. A minute or two.
 
-**What it sends.** Per thought: the app's instructions (`core/src/route/instructions.md`, as committed), and the evaluation's made-up state: the thought, five made-up projects (tasktap, folio, ledgerly, dotfiles, kiln), four sessions and three recent exchanges. Nothing of your own projects, files or settings. The question is exactly the app's (the tests compare all 14 with what the app sends); only where the instructions go differs, since this endpoint takes them in a field of their own instead of a system message.
+**What it sends.** Per thought: the app's instructions (`core/src/route/instructions.md`, as committed), and the evaluation's made-up state: the thought, five made-up projects (align52, folio, ledgerly, dotfiles, kiln), four sessions and three recent exchanges. Nothing of your own projects, files or settings. The question is exactly the app's (the tests compare all 14 with what the app sends); only where the instructions go differs, since this endpoint takes them in a field of their own instead of a system message.
 
 **How much.** At most 60 requests in all; about 45 in a normal run (the model list, 14 per model, a retry or two while it learns what the endpoint accepts). It counts against your plan like any use of it; on Plus the five-hour limit is shared with every app that uses your plan (Pro has none). It stops at the first "limit reached" (429) or "not allowed" (403), and at a refused sign-in (401) or OpenAI being down (5xx), and says which.
 
@@ -46,14 +46,14 @@ If the folder `~/.config/tasktap-test` is open to others (mode 755 rather than 7
 
 ## Ending it
 
-1. `node trials/siwc/signin.mjs --forget` asks OpenAI to end the sign-in and deletes `~/.config/tasktap-test/siwc.json`. (Deleting the file yourself also works: `rm ~/.config/tasktap-test/siwc.json`.)
-2. The app stays registered in your ChatGPT account until you remove it there: ChatGPT, Settings, Usage (https://chatgpt.com/settings/usage), which OpenAI names as the place where each app's access to your plan is managed. Remove "Tasktap trial". OpenAI's pages do not name the button.
+1. `node trials/siwc/signin.mjs --forget` asks OpenAI to end the sign-in and deletes `~/.config/align52-test/siwc.json`. (Deleting the file yourself also works: `rm ~/.config/align52-test/siwc.json`.)
+2. The app stays registered in your ChatGPT account until you remove it there: ChatGPT, Settings, Usage (https://chatgpt.com/settings/usage), which OpenAI names as the place where each app's access to your plan is managed. Remove "Align52 trial". OpenAI's pages do not name the button.
 
 If the file ever leaked, disconnecting the app there is what makes it useless (OpenAI's advice).
 
 ## If it became real in the app
 
-- **Who may.** OpenAI offers plan use to open-source and locally run apps without an application; paid or hosted apps fill in an interest form. Tasktap is both open source and local. OpenAI's cookbook names Plus and Pro as the plans that can use it.
+- **Who may.** OpenAI offers plan use to open-source and locally run apps without an application; paid or hosted apps fill in an interest form. Align52 is both open source and local. OpenAI's cookbook names Plus and Pro as the plans that can use it.
 - **Where the sign-in lives.** In the system's secret store, where the core already keeps keys (Keychain on the Mac, Credential Manager on Windows), not in a file; one per ChatGPT account the person connects; with a host id made once per installation and kept for good, even through signing out. Only the core touches it. It renews the access token near its hourly end, one renewal at a time, and stores the replacement refresh token at once (an old one is refused if used again). After 30 days unused, the person signs in again.
 - **Consent.** The consent screen would name OpenAI, with the person's ChatGPT sign-in, as where the thought goes. What is sent stays what it is today.
 - **Model.** Chosen from the account's list when it is asked, never written into the app (names age: the app already has `gpt-6-luna` written in for Codex).

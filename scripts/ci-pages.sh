@@ -15,6 +15,7 @@ lane() {
   case "$1" in
     flat)
       check media-range-check
+      check media-canary-check
       check flat-check
       ;;
     alignment)
@@ -110,8 +111,8 @@ alone() {
 
 case "${1:-}" in
   integration)
-    TASKTAP_FIXTURE_CORE=$(node scripts/fixture-core.cjs)
-    export TASKTAP_FIXTURE_CORE
+    ALIGN52_FIXTURE_CORE=$(node scripts/fixture-core.cjs)
+    export ALIGN52_FIXTURE_CORE
     pair flat board
     alone countdown
     ;;

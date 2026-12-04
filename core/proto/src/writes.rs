@@ -21,7 +21,7 @@ pub struct WriteReceipt {
 pub struct SeenWrite {
     pub at: String,
     pub record: String,
-    /// “Same page”: the session whose write this is, when it wrote from a Tasktap terminal. The window sends
+    /// “Same page”: the session whose write this is, when it wrote from a Align52 terminal. The window sends
     /// back what it was given; the service compares only `at` and `record`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

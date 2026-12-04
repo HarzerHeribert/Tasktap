@@ -16,7 +16,7 @@ async function agent(argv) {
   const cli=(...args)=>run('project',...args);
   event('ready','turn_started');
   await sleep(650);
-  if(process.env.TASKTAP_CHALLENGE_READING) {
+  if(process.env.ALIGN52_CHALLENGE_READING) {
     console.log('Checking the tide clock.');
     cli('challenge','gap','--at',part,'--says','What does the clock show at noon?');
     cli('challenge','unclear','--at',part,'--says','Which time zone does the clock use?');
@@ -56,7 +56,7 @@ async function native() {
     const args={project_id:project};
     const roles={draw:'fixture-probed',challenge:'fixture',build:'fixture',check:'claude'};
     await app.rpc('put',{c:'prefs',id:'agent_roles',patch:roles});
-    const cli=(...args)=>execFileSync(path.resolve(__dirname,'../host/binaries/fixtures/tasktap'),['project','--as','fixture-probed',...args],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),PATH:'/usr/bin:/bin'},encoding:'utf8'});
+    const cli=(...args)=>execFileSync(path.resolve(__dirname,'../host/binaries/fixtures/align52'),['project','--as','fixture-probed',...args],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),PATH:'/usr/bin:/bin'},encoding:'utf8'});
     const git=(...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@invalid','-c','commit.gpgsign=false',...args],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),PATH:'/usr/bin:/bin',GIT_CONFIG_NOSYSTEM:'1'},encoding:'utf8'});
     const activity=()=>app.rpc('package.activity',project);
     const expectPane=async (kind,thought=null)=>{
@@ -89,7 +89,7 @@ async function native() {
         cli('package',name,'--at',part,'--says','Build '+name+'.',...(name==='Chime'?['--depends','package/dial']:[]));
         cli('ready','package/'+name.toLowerCase());
       }
-      git('add','.tasktap');git('commit','-qm','Draw the tide clock packages.');
+      git('add','.align52');git('commit','-qm','Draw the tide clock packages.');
       const build=async name=>{
         const thought=await app.rpc('package.launch',{...args,package:'package/'+name,attempt:await ask('__ws.uuid7()')});
         await expectPane('package',thought);

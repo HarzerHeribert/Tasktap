@@ -1,4 +1,4 @@
-//! `tasktap fixture-terminal <step>…`: a program to run in a terminal under
+//! `align52 fixture-terminal <step>…`: a program to run in a terminal under
 //! test, the same on every platform, so the terminal tests need no shell
 //! tools (design §13). Only a build with the test fixtures has it.
 //!

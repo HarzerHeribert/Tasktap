@@ -4,14 +4,14 @@
 
 Run on 2026-11-17 on a MacBook Pro (M4 Pro, built-in display 1800×1169 pt with a camera cutout), Darwin 27.0. Tauri 2.12.6 (wry 0.57.2, tao 0.37.2), objc2 0.6.5 and objc2-app-kit 0.3.2.
 
-The first run had the screen locked. The owner then ran `check.sh` unlocked, and a follow-up the same day measured the two failed focus checks against Tasktap Dev 1.2 (see [Keyboard focus against 1.2](#keyboard-focus-against-12)). Both are folded in below.
+The first run had the screen locked. The owner then ran `check.sh` unlocked, and a follow-up the same day measured the two failed focus checks against Align52 Dev 1.2 (see [Keyboard focus against 1.2](#keyboard-focus-against-12)). Both are folded in below.
 
 ## The six items
 
 | # | Item | What Tauri needed | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | Placement at the cutout, above the menu bar, on all Spaces | Tauri has no API for window level 26, full-screen auxiliary, AppKit-point frames or the camera-housing rectangles. Those come from objc2. `NotchGeometry.swift` is ported line for line to Rust (52 lines). | PASS (API checks). NEEDS-EYES: other Spaces and full-screen apps | The Rust port prints the same tab and frames as `NotchGeometry.swift` for the 14 synthetic displays of `verify-notch-geometry.swift` and for the live display (the diff is empty). Panel level 26, window server layer 26, collection behavior 257 (all Spaces + full-screen auxiliary), frame 777,1115,246,54, which is 1.2's collapsed frame. |
-| 2 | Reveal without stealing focus | A Tauri window cannot be a non-activating panel. objc2 creates a real `NSPanel` (borderless, non-activating from the start, plus a subclass that can become key) and moves Tauri's WKWebView into it. Tauri's own window stays hidden. Hover uses the same 80 ms pointer poll and `ignoresMouseEvents` rule as `main.swift`, through objc2. | PASS, unlocked, against 1.2 | Hover: the notch opened, the trial stayed inactive and TextEdit's focused element was unchanged. Drag: the pointer crossed the tab 5 times with a button held and the notch stayed closed. Click into the field and the shortcut path: text reached the field; TextEdit stayed frontmost, kept the menu bar and its active title bar; the trial never became the active application. Tasktap Dev 1.2 measured the same way gives identical values. After the notch closes, typing returns to TextEdit in the trial but goes into the closed notch in 1.2 (fixed in the trial, 5 lines). |
+| 2 | Reveal without stealing focus | A Tauri window cannot be a non-activating panel. objc2 creates a real `NSPanel` (borderless, non-activating from the start, plus a subclass that can become key) and moves Tauri's WKWebView into it. Tauri's own window stays hidden. Hover uses the same 80 ms pointer poll and `ignoresMouseEvents` rule as `main.swift`, through objc2. | PASS, unlocked, against 1.2 | Hover: the notch opened, the trial stayed inactive and TextEdit's focused element was unchanged. Drag: the pointer crossed the tab 5 times with a button held and the notch stayed closed. Click into the field and the shortcut path: text reached the field; TextEdit stayed frontmost, kept the menu bar and its active title bar; the trial never became the active application. Align52 Dev 1.2 measured the same way gives identical values. After the notch closes, typing returns to TextEdit in the trial but goes into the closed notch in 1.2 (fixed in the trial, 5 lines). |
 | 3 | Decision glow | No native code. An SVG in the page redraws the CoreAnimation layers with the values from `WorkspaceDecisionRim.swift`: metal gradient stroke at 0.1, halo, bloom, the 0.62 to 0.9 pulse (600 ms, twice) and Reduce Motion. | NEEDS-EYES | Captures from the unlocked run: `captures/trial-rim-*.png` against `captures/native-rim-*.png` (the native ones drawn by the real 1.2 class). The steady captures look the same to me; the owner decides. |
 | 4 | Translucent backdrop | No native code: Tauri `windowEffects` (`underWindowBackground`, `followsWindowActiveState`) plus the CSS tint #0d1117 at 0.93. WebKit supports `prefers-reduced-transparency`, so the tint can follow Reduce Transparency. | NEEDS-EYES | `captures/backdrop-compare.png`: Tauri on the left, the real `WorkspaceBackdrop` on the right. Both show the same tint. Over the dark terminal behind them the blur can't be compared; look over a bright background. |
 | 5 | Content | A custom protocol serves the page and the prototype styles from the repository. This is for the trial only; the app would bundle them. The page links `../../../prototype/style.css` and `decision.css` unchanged. | NEEDS-EYES | `captures/trial-open.png` shows the card and field on the same black sheet, type and rounding as 1.2's notch in `captures/dev-open.png`. The content differs on purpose: a test card against 1.2's home. |
@@ -43,7 +43,7 @@ Lines below are non-blank and non-comment.
 | Moves to the core under either option: sessions, routing, router connection, handoff, inbox, terminals, folders, cloud speech, model server, names, Ghostty colors, result documents, the logic of the UI message router, in-app verification | ~2,870 | not host code |
 | Host abilities Tauri covers: windows and web view hosting, app menu and status item, global shortcuts (press and release), updater, launch at login, single instance, file panels, link policy, the preview scheme, the menu mark | ~900 | Tauri APIs and official plugins; the preview scheme becomes about 100 lines of Rust |
 | Notch panel, geometry, glow, backdrop | ~335 | about 235 Rust lines (60 objc2) plus page SVG and CSS (this trial) |
-| Local speech: `Dictation`, `SpeechService`, `SpeechPreferences`, `Narration`, the `tasktap-speech` helper | 685 | kept in Swift, because WhisperKit is Swift-only. It already runs partly as a separate helper. |
+| Local speech: `Dictation`, `SpeechService`, `SpeechPreferences`, `Narration`, the `align52-speech` helper | 685 | kept in Swift, because WhisperKit is Swift-only. It already runs partly as a separate helper. |
 | Screen context (Accessibility, Apple Events) | 209 | kept: a Swift helper, or about 200 lines of objc2 |
 | Notification action buttons | ~40 | probably kept native: as far as I can tell the official notification plugin offers actions only on mobile (not tested) |
 
@@ -53,7 +53,7 @@ So one host replaces about 1,200 lines of today's host Swift and keeps about 930
 
 Measured unlocked, 20 s after launch with nothing touched. Both apps have two web views: the trial's notch plus its backdrop window, and 1.2's notch plus its workspace.
 
-| | Tauri trial | Tasktap Dev 1.2 |
+| | Tauri trial | Align52 Dev 1.2 |
 | --- | --- | --- |
 | Executable | 4.4 MB (release, LTO, stripped; Tauri, wry, tao and objc2 included) | 1.9 MB Swift host + 2.9 MB Sparkle framework. The whole bundle is 26 MB, mostly the 15 MB prototype folder and the 5.2 MB speech helper. |
 | Host process, footprint | 27 MB | 31 MB |
@@ -197,7 +197,7 @@ Still unverified:
 
 ## What is left for the owner
 
-1. If the release Tasktap is running, quit it. Its notch sits in the same place.
+1. If the release Align52 is running, quit it. Its notch sits in the same place.
 2. Run `trials/tauri-notch/check.sh` if you want fresh captures. It takes about 5 minutes and asks for one Enter press. It drives the mouse and keyboard for about 2 minutes, so keep your hands off until it prints "Hands free again". Captures from the follow-up run are already in `captures/`; they stay local and are not committed.
 3. Look at:
    - `captures/trial-rim-pulse.png` against `native-rim-pulse.png`, and the two `-steady` files

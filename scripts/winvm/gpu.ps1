@@ -1,4 +1,4 @@
-# What Tasktap costs the graphics processor, measured as a person runs it: in the test account's signed-in desktop,
+# What Align52 costs the graphics processor, measured as a person runs it: in the test account's signed-in desktop,
 # the app's window on the screen and not covered, about a minute in each state (README.md, "What the graphics
 # processor costs"). gpu.sh builds the app, starts this there through the tower's desktop helper and fetches what it
 # wrote:
@@ -24,7 +24,8 @@
 # unlocked, whether the card and the counters answer, and what the round would measure. -Rehearse runs every state
 # for a few seconds with no desktop and no card (the VM, over SSH): it proves the round's mechanics, never its figures.
 param(
-    [string]$Out = "C:\tasktap\gpu-rounds\$(Get-Date -Format 'yyyyMMdd-HHmmss')",
+    [string]$Out = '',
+    [string]$Root = $(if ($env:ALIGN52_WIN_ROOT) { $env:ALIGN52_WIN_ROOT } else { 'C:\align52' }),
     [string]$Target = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x86_64' }),
     # `window`: the window at the size it opens at; `full`: over the whole display, as `fullscreen on` puts it.
     [ValidateSet('window', 'full')] [string]$Size = 'window',
@@ -41,18 +42,19 @@ param(
     [switch]$Rehearse
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Out) { $Out = "$Root\gpu-rounds\$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
 $checkout = if ($Checkout) { $Checkout } else { Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
 $triple = "$Target-pc-windows-msvc"
-$app = "$checkout\host\target\$triple\release\Tasktap"
-$exe = "$app\tasktap-app.exe"
-$core = "$checkout\host\binaries\fixtures\tasktap.exe"
+$app = "$checkout\host\target\$triple\release\Align52"
+$exe = "$app\align52-app.exe"
+$core = "$checkout\host\binaries\fixtures\align52.exe"
 . (Join-Path $PSScriptRoot '../test-folder.ps1')
-$tmp = Get-FixtureFolder 'tasktap-gpu'
+$tmp = Get-FixtureFolder 'align52-gpu'
 if ($Rehearse) { $Seconds = [Math]::Min($Seconds, 5) }
 . "$checkout\host\scripts\app.ps1"
 . "$PSScriptRoot\sounds.ps1"
 
-Add-Type -Namespace Tasktap -Name Meter -UsingNamespace System.Text, System.Collections.Generic, System.Text.RegularExpressions -MemberDefinition @'
+Add-Type -Namespace Align52 -Name Meter -UsingNamespace System.Text, System.Collections.Generic, System.Text.RegularExpressions -MemberDefinition @'
 [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhOpenQueryW(string source, IntPtr user, out IntPtr query);
 [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhAddEnglishCounterW(IntPtr query, string path, IntPtr user, out IntPtr counter);
 [DllImport("pdh.dll")] static extern uint PdhCollectQueryData(IntPtr query);
@@ -344,23 +346,23 @@ function Who($id) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if (
 
 # Whose desktop the screen shows, and whether it is locked: the round needs this account's, unlocked.
 function Screen {
-    $user = [Tasktap.Meter]::ScreenUser()
-    $unlocked = [Tasktap.Meter]::ScreenUnlocked()
+    $user = [Align52.Meter]::ScreenUser()
+    $unlocked = [Align52.Meter]::ScreenUnlocked()
     $whose = if ($null -eq $user) { 'a session whose account cannot be asked' } elseif (-not $user) { 'the sign-in screen' } elseif ($user -eq $env:USERNAME) { "this account's desktop" } else { "another account's desktop" }
     $lock = switch ($unlocked) { 1 { 'unlocked' } 0 { 'locked' } default { 'whether locked cannot be told' } }
-    @{ ready = ($user -eq $env:USERNAME -and $unlocked -ne 0); said = "the screen shows $whose (session $([Tasktap.Meter]::WTSGetActiveConsoleSessionId())), $lock" }
+    @{ ready = ($user -eq $env:USERNAME -and $unlocked -ne 0); said = "the screen shows $whose (session $([Align52.Meter]::WTSGetActiveConsoleSessionId())), $lock" }
 }
 
 # The card: the driver's library, or nvidia-smi asked each time; neither, and nothing is measured on it. Card-Open
 # says how it is read, or nothing when it is not.
 $cardWhy = ''
 function Card-Open {
-    $why = [Tasktap.Meter]::CardOpen()
-    if (-not $why) { return "the driver's library (NVML): $([Tasktap.Meter]::CardName)" }
+    $why = [Align52.Meter]::CardOpen()
+    if (-not $why) { return "the driver's library (NVML): $([Align52.Meter]::CardName)" }
     $path = @((Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source, "$env:ProgramFiles\NVIDIA Corporation\NVSMI\nvidia-smi.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
     if ($path) {
-        [Tasktap.Meter]::UseSmi($path)
-        $v = [Tasktap.Meter]::CardRead()
+        [Align52.Meter]::UseSmi($path)
+        $v = [Align52.Meter]::CardRead()
         if ($v -and -not [double]::IsNaN($v[2])) { return "nvidia-smi, asked once a second (the library: $why)" }
     }
     $script:cardWhy = "the library: $why; nvidia-smi: $(if ($path) { 'no temperature from it' } else { 'not found' })"
@@ -369,7 +371,7 @@ function Card-Open {
 # Utilisation %, power W, temperature °C, fan %, graphics and memory clock MHz, performance state (NaN for what the
 # card does not say), as the watch
 # read them in the last two seconds; nothing when it did not.
-function Card-Read { $v = [Tasktap.Meter]::Last; if ($v -and [Tasktap.Meter]::Age() -lt 2) { , $v } }
+function Card-Read { $v = [Align52.Meter]::Last; if ($v -and [Align52.Meter]::Age() -lt 2) { , $v } }
 
 # ——— The states, in the round's order. `window`: the app's window in front and seen (else it is minimised and the
 # tab is what shows); `settle`: seconds before the measure (focus entering the
@@ -378,7 +380,7 @@ function Card-Read { $v = [Tasktap.Meter]::Last; if ($v -and [Tasktap.Meter]::Ag
 $catalogue = [ordered]@{
     'rest'         = @{ what = 'at rest on Home, nothing running'; window = $true; settle = 10; enter = { Up; Show 'home' } }
     'rest-unfocused' = @{ what = 'at rest on Home, nothing running, the caret taken out of its field'; window = $true; settle = 10; enter = { Up; Show 'home'; $null = Js '(document.activeElement?.blur(), 1)' } }
-    # Tasktap not in front: the round's own Notepad, small in the display's corner beside the app's window, is. Settled
+    # Align52 not in front: the round's own Notepad, small in the display's corner beside the app's window, is. Settled
     # as `rest` is: bringing the window in front first sends the pulse of focus, which runs on behind for 7.2 s.
     'rest-behind'  = @{ what = 'at rest on Home, the caret in its field, another program in front beside the window'; window = $true; settle = 10; enter = { Up; Show 'home'; Behind }; leave = { Unbehind } }
     # Opened as the capture key opens it: told `hover in`, the tab of an app that is not passive folds again at once,
@@ -415,9 +417,9 @@ function Show($view) { $null = Js "(__ws.show('$view'), 1)" }
 function Up {
     Send 'where system'
     if ($Rehearse) { return }
-    if ([Tasktap.Meter]::IsIconic($workspace)) { $null = [Tasktap.Meter]::ShowWindow($workspace, 9); Start-Sleep -Milliseconds 500 }
-    if ([Tasktap.Meter]::GetForegroundWindow() -ne $workspace) { [Tasktap.Meter]::Alt(); $null = [Tasktap.Meter]::SetForegroundWindow($workspace); Start-Sleep -Milliseconds 500 }
-    if ([Tasktap.Meter]::GetForegroundWindow() -ne $workspace) { throw 'the app''s window cannot be brought in front' }
+    if ([Align52.Meter]::IsIconic($workspace)) { $null = [Align52.Meter]::ShowWindow($workspace, 9); Start-Sleep -Milliseconds 500 }
+    if ([Align52.Meter]::GetForegroundWindow() -ne $workspace) { [Align52.Meter]::Alt(); $null = [Align52.Meter]::SetForegroundWindow($workspace); Start-Sleep -Milliseconds 500 }
+    if ([Align52.Meter]::GetForegroundWindow() -ne $workspace) { throw 'the app''s window cannot be brought in front' }
 }
 # Minimised, the window is not in front, and the host must know it by itself: in the test account's empty desktop no
 # other window takes the front, and a host that heard of the window in front only when another came there went on
@@ -425,9 +427,9 @@ function Up {
 # 2026-11-19: a question waiting, 80 frames a second, 9.9 % of the 3D engine; edge.rs now hears of minimising). Where
 # it does not know, the round says so and tells it, so that the states after are measured as a person would see them.
 function Down {
-    $null = [Tasktap.Meter]::ShowWindow($workspace, 6)
+    $null = [Align52.Meter]::ShowWindow($workspace, 6)
     Start-Sleep -Milliseconds 500
-    if (-not $Rehearse -and -not [Tasktap.Meter]::IsIconic($workspace)) { throw 'the app''s window does not minimise' }
+    if (-not $Rehearse -and -not [Align52.Meter]::IsIconic($workspace)) { throw 'the app''s window does not minimise' }
     Send 'state'
     $said = Until '"event":"state"' 5
     if ($said -and -not (ConvertFrom-Json $said).where.front) { return }
@@ -440,18 +442,18 @@ function Down {
 $notepad = [IntPtr]::Zero
 function Behind {
     if ($Rehearse) { return }
-    $marker = "tasktap-gpu-behind-$PID"
+    $marker = "align52-gpu-behind-$PID"
     Set-Content "$Out\$marker.txt" ''
     Start-Process notepad.exe -ArgumentList "$Out\$marker.txt"
-    for ($i = 0; $i -lt 50 -and $notepad -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $script:notepad = [Tasktap.Meter]::Titled($marker) }
+    for ($i = 0; $i -lt 50 -and $notepad -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $script:notepad = [Align52.Meter]::Titled($marker) }
     if ($notepad -eq [IntPtr]::Zero) { throw 'the round''s Notepad does not show' }
-    $null = [Tasktap.Meter]::SetWindowPos($notepad, [IntPtr]::Zero, 16, 900, 480, 300, 0x0014)
-    [Tasktap.Meter]::Alt(); $null = [Tasktap.Meter]::SetForegroundWindow($notepad); Start-Sleep -Milliseconds 500
-    if ([Tasktap.Meter]::GetForegroundWindow() -ne $notepad) { throw 'the round''s Notepad cannot be brought in front' }
+    $null = [Align52.Meter]::SetWindowPos($notepad, [IntPtr]::Zero, 16, 900, 480, 300, 0x0014)
+    [Align52.Meter]::Alt(); $null = [Align52.Meter]::SetForegroundWindow($notepad); Start-Sleep -Milliseconds 500
+    if ([Align52.Meter]::GetForegroundWindow() -ne $notepad) { throw 'the round''s Notepad cannot be brought in front' }
 }
 function Unbehind {
-    if ($notepad -ne [IntPtr]::Zero) { [Tasktap.Meter]::Close($notepad); $script:notepad = [IntPtr]::Zero; Start-Sleep -Milliseconds 500 }
-    Remove-Item "$Out\tasktap-gpu-behind-$PID.txt" -ErrorAction SilentlyContinue
+    if ($notepad -ne [IntPtr]::Zero) { [Align52.Meter]::Close($notepad); $script:notepad = [IntPtr]::Zero; Start-Sleep -Milliseconds 500 }
+    Remove-Item "$Out\align52-gpu-behind-$PID.txt" -ErrorAction SilentlyContinue
 }
 # The level the checks' tone gives a recording (a 220 Hz tone swelling three times a second: record.ts), reported ten
 # times a second as the core reports a recording's level. It goes where the core's report goes (the page's records), so
@@ -550,7 +552,7 @@ function Second {
     $left = [int](([Math]::Floor($clock.Elapsed.TotalSeconds) + 1) * 1000 - $clock.ElapsedMilliseconds)
     if ($left -gt 0) { Start-Sleep -Milliseconds $left }
     if ($clock.Elapsed.TotalSeconds - $idsAt -ge 5) { Refresh-Ids }
-    $t = [Tasktap.Meter]::Sample($ids, $dwm)
+    $t = [Align52.Meter]::Sample($ids, $dwm)
     $c = Card-Read
     $cpu = 0.0
     foreach ($p in @($tracked.Values)) {
@@ -559,8 +561,8 @@ function Second {
         $cpuWas[$p.Id] = $ms
     }
     $app3d = Kind $t.App '3D'; $all = Total $t.App; $most = Most $t.App; $comp = Kind $t.Compositor '3D'
-    # The card's own rules are the watch's (Tasktap.Meter.Beat), which has ended the app already when one tripped.
-    if ([Tasktap.Meter]::Tripped) { Stop ([Tasktap.Meter]::Tripped) }
+    # The card's own rules are the watch's (Align52.Meter.Beat), which has ended the app already when one tripped.
+    if ([Align52.Meter]::Tripped) { Stop ([Align52.Meter]::Tripped) }
     if ($most -gt 40) { $script:over++ } else { $script:over = 0 }
     if ($over -ge 10) { Stop "for ten seconds the app used more than 40 % of an engine of the card (now $(F $most) % of its busiest)" }
     if ($t.TopUse -gt 25) { $script:busy++ } else { $script:busy = 0 }
@@ -598,14 +600,14 @@ function Measure-State($state, $effects, $settle, $length = $Seconds) {
     $script:name = "$state $effects"
     Wait $settle $spec.tick
     $window = $spec.window -and -not $Rehearse
-    $visible = if ($window) { [Tasktap.Meter]::Seen($workspace) } else { 9 }
+    $visible = if ($window) { [Align52.Meter]::Seen($workspace) } else { 9 }
     $before = Page-Now; $count = if ($spec.read) { & $spec.read }
     $script:cell = @{ n = 0; app3d = 0.0; max3d = 0.0; other = 0.0; maxall = 0.0; nonzero = 0; memory = 0.0; comp = 0.0; cpu = 0.0; cards = 0; util = 0.0; utilsq = 0.0; power = 0.0; powersq = 0.0; temp = [double]::NaN; fan = [double]::NaN; memclock = [double]::NaN; pstate = [double]::NaN; others = 0.0 }
     Wait $length $spec.tick
     $c = $cell; $script:cell = $null
     $after = Page-Now
     $counted = if ($spec.read) { & $spec.read }
-    $visibleAfter = if ($window) { [Tasktap.Meter]::Seen($workspace) } else { 9 }
+    $visibleAfter = if ($window) { [Align52.Meter]::Seen($workspace) } else { 9 }
     $n = [Math]::Max(1, $c.n)
     $util = if ($c.cards) { $c.util / $c.cards } else { [double]::NaN }
     $power = if ($c.cards) { $c.power / $c.cards } else { [double]::NaN }
@@ -633,11 +635,11 @@ function Measure-State($state, $effects, $settle, $length = $Seconds) {
     }
     $row
 }
-# Item 35 of the trial checklist, by its meaning: at rest, with Tasktap not in front or with no caret, the app draws
+# Item 35 of the trial checklist, by its meaning: at rest, with Align52 not in front or with no caret, the app draws
 # nothing: the page draws no frame in any second, and the app's processes use at most 0.01 % of the graphics processor
 # in every second (what is left, a second or two a minute with no frame of the page and no processor time of the app,
 # is the compositor's own accounting, and was there before any change: README.md). With the caret in Home's field and
-# Tasktap in front, its blink costs at most 0.01 % of the 3D engine, and the page draws no frame of its light either.
+# Align52 in front, its blink costs at most 0.01 % of the 3D engine, and the page draws no frame of its light either.
 function Check-Rest($row, $state, $what) {
     $caret = $state -eq 'rest'
     $drawn = [Math]::Round($row.frames * $row.s)
@@ -663,7 +665,7 @@ function Table {
     }
     $text += ''
     $text += "app 3D% and max 3D%: the share of each second in which the card's 3D engine ran the app's work (its processes summed: the app, its web views, its core), mean and busiest second; other%: every other engine (copy, video, compute) summed; app MB: the app's memory on the card; dwm 3D%: the compositor's, which draws every window; card %: the card busy at all, with (+fl) above the floor; card W: its power, with (+fl) over the floor; page f/s: frames the page's light drew; P/mem: the card's fastest performance state and highest memory clock (MHz) in the minute (P8 is its idle one); CPU %: the app's processes, of one core."
-    $text += "Highest during the round: the card at $(F ([Tasktap.Meter]::PeakTemp) 0) °C, $(F ([Tasktap.Meter]::PeakPower)) W, fan $(F ([Tasktap.Meter]::PeakFan) 0) %, $(F ([Tasktap.Meter]::PeakUtil) 0) % busy$(if ($idle) { "; at the floor $(F $idle.temp 0) °C, $(F $idle.power) W, fan $(F $idle.fan 0) %, $(F $idle.util) % busy" })."
+    $text += "Highest during the round: the card at $(F ([Align52.Meter]::PeakTemp) 0) °C, $(F ([Align52.Meter]::PeakPower)) W, fan $(F ([Align52.Meter]::PeakFan) 0) %, $(F ([Align52.Meter]::PeakUtil) 0) % busy$(if ($idle) { "; at the floor $(F $idle.temp 0) °C, $(F $idle.power) W, fan $(F $idle.fan 0) %, $(F $idle.util) % busy" })."
     if ($stopped) { $text += "The round was stopped: $stopped" }
     $text | Set-Content "$Out\table.txt"
     $text | ForEach-Object { Write-Host $_ }
@@ -690,8 +692,8 @@ $estimate = $Seconds + 20 + ($plan | ForEach-Object { $Seconds + $_.settle + 1 }
 $needs = [ordered]@{ 'the built app' = $exe; 'the fixture core' = $core; 'its build stamp' = "$(Split-Path $core -Parent)\build.txt" }
 $missing = @($needs.Keys | Where-Object { -not (Test-Path $needs[$_]) })
 $session = (Get-Process -Id $PID).SessionId
-$dwm = [int](@(Get-Process dwm -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq [Tasktap.Meter]::WTSGetActiveConsoleSessionId() })[0].Id)
-$counters = [Tasktap.Meter]::Open()
+$dwm = [int](@(Get-Process dwm -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq [Align52.Meter]::WTSGetActiveConsoleSessionId() })[0].Id)
+$counters = [Align52.Meter]::Open()
 
 if ($DryRun) {
     New-Item -ItemType Directory -Force $Out | Out-Null
@@ -700,7 +702,7 @@ if ($DryRun) {
     Tell "Dry run in session ${session}: nothing is started. $($screen.said): $(if ($screen.ready) { 'a round can start' } else { 'a round cannot start until the owner signs in to this account and leaves its desktop showing' })."
     $source = Card-Open
     if ($source) {
-        $now = [Tasktap.Meter]::CardRead()
+        $now = [Align52.Meter]::CardRead()
         Tell "The card answers through $source; now: $(F $now[0] 0) % busy, $(F $now[1]) W, $(F $now[2] 0) °C, fan $(F $now[3] 0) %, $(F $now[4] 0) MHz, memory $(F $now[5] 0) MHz, P$(F $now[6] 0)."
     } else { Tell "The card does not answer ($cardWhy): a round would refuse to start." }
     # A standard account signed in over SSH may not read the counters' names (they are the interactive account's:
@@ -709,7 +711,7 @@ if ($DryRun) {
     if ($remote) { Tell "Windows' counters for the graphics processor are not readable over SSH (${counters}: their names are read only by an account signed in at the screen); the round reads them at the desktop." }
     elseif ($counters) { Tell "Windows' counters for the graphics processor cannot be read: $counters." } else {
         Start-Sleep -Seconds 1
-        $t = [Tasktap.Meter]::Sample($ids, $dwm)
+        $t = [Align52.Meter]::Sample($ids, $dwm)
         Tell "Windows' counters answer: $($t.Instances) engines of processes; the busiest process now: $(if ($t.TopUse -gt 0) { "$(Who $t.TopPid), $(F $t.TopUse 2) % of its $($t.TopKind) engine" } else { 'none' }); the compositor $(F (Kind $t.Compositor '3D') 2) % of its 3D engine."
     }
     foreach ($need in $needs.Keys) { Tell ('{0,-7} {1}: {2}' -f $(if ($need -in $missing) { 'MISSING' } else { 'there' }), $need, $needs[$need]) }
@@ -725,25 +727,25 @@ if (-not $plan.Count) { throw 'Nothing to measure.' }
 if ($estimate -gt 900 -and -not $Rehearse) { throw "This round would take about $([Math]::Ceiling($estimate / 60)) minutes, over a quarter of an hour: measure fewer states, levels or seconds in one round." }
 if (-not $Rehearse) {
     $screen = Screen
-    if ($session -eq 0 -or $session -ne [Tasktap.Meter]::WTSGetActiveConsoleSessionId() -or -not $screen.ready) { throw "This account's desktop is not the one on the screen ($($screen.said)). The owner signs in to it and leaves it showing." }
-    $desktop = [Tasktap.Meter]::OpenInputDesktop(0, $false, 0x0001)
+    if ($session -eq 0 -or $session -ne [Align52.Meter]::WTSGetActiveConsoleSessionId() -or -not $screen.ready) { throw "This account's desktop is not the one on the screen ($($screen.said)). The owner signs in to it and leaves it showing." }
+    $desktop = [Align52.Meter]::OpenInputDesktop(0, $false, 0x0001)
     if ($desktop -eq [IntPtr]::Zero) { throw 'The desktop is locked. Unlock it first.' }
-    $null = [Tasktap.Meter]::CloseDesktop($desktop)
+    $null = [Align52.Meter]::CloseDesktop($desktop)
 }
 $source = Card-Open
 if (-not $source -and -not $Rehearse) { throw "The card does not answer ($cardWhy): its temperature and power cannot be watched, so nothing is measured." }
-# The watch over the card starts now and runs to the end, on a thread of its own (Tasktap.Meter.Watch).
-if ($source) { [Tasktap.Meter]::Watch() }
-$null = [Tasktap.Meter]::SetProcessDPIAware()
+# The watch over the card starts now and runs to the end, on a thread of its own (Align52.Meter.Watch).
+if ($source) { [Align52.Meter]::Watch() }
+$null = [Align52.Meter]::SetProcessDPIAware()
 try {
 New-Item -ItemType Directory -Force $Out, "$tmp\data", "$tmp\project", "$tmp\agents" | Out-Null
 # What an earlier round that was cut short left running.
-$left = @(Get-Process | Where-Object { $_.Path -and $_.Path -like "$([IO.Path]::GetTempPath())tasktap-gpu-*" -and -not $_.Path.StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase) })
+$left = @(Get-Process | Where-Object { $_.Path -and $_.Path -like "$([IO.Path]::GetTempPath())align52-gpu-*" -and -not $_.Path.StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase) })
 if ($left) { $left | Stop-Process -Force -ErrorAction SilentlyContinue }
 # No other job may change the checkout meanwhile, unless the job that built the app holds it for this round.
 $lock = $null
 for ($tries = 0; -not $lock -and -not $Locked; $tries++) {
-    try { $lock = [IO.File]::Open('C:\tasktap\checkout.lock', 'OpenOrCreate', 'ReadWrite', 'None') } catch {
+    try { $lock = [IO.File]::Open("$Root\checkout.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch {
         if ($tries -ge 60) { throw 'Another job has held the checkout for five minutes.' }
         Start-Sleep -Seconds 5
     }
@@ -755,24 +757,24 @@ try {
     Say 'INFO' "commit $at, $triple, $([Environment]::OSVersion.VersionString), session $session$(if ($Rehearse) { ', a REHEARSAL: no desktop and no card, every figure meaningless' })"
     Say 'INFO' "no sound for as long as the round runs: $(Sounds-Off) sounds of this account's for the system's events are off, and its warning beep; both are put back at the end"
     $screen = [Windows.Forms.Screen]::PrimaryScreen
-    Say 'INFO' "the main display: $($screen.Bounds.Width) x $($screen.Bounds.Height) at $([Tasktap.Meter]::Refresh()) Hz; the card read through $(if ($source) { $source } else { 'nothing' }); the compositor is process $dwm; about $([Math]::Ceiling($estimate / 60)) minutes"
+    Say 'INFO' "the main display: $($screen.Bounds.Width) x $($screen.Bounds.Height) at $([Align52.Meter]::Refresh()) Hz; the card read through $(if ($source) { $source } else { 'nothing' }); the compositor is process $dwm; about $([Math]::Ceiling($estimate / 60)) minutes"
     foreach ($s in $skipped) { Say 'SKIP' "$s at full size: the window is minimised for it, so its size changes nothing" }
 
     # The floor: the card with no app, and whether another program uses it already (a game): then nothing is measured.
     $name = 'floor'
     Wait 5
-    $first = [Tasktap.Meter]::Sample($ids, $dwm)
+    $first = [Align52.Meter]::Sample($ids, $dwm)
     $now = Card-Read
     if ($first.TopUse -gt 15 -or ($now -and $now[0] -gt 25)) {
         Stop "the card is in use already ($(if ($now) { F $now[0] 0 } else { '-' }) % busy; the busiest program $(Who $first.TopPid), $(F $first.TopUse) % of its $($first.TopKind) engine): nothing is measured while another program uses it"
     }
     # Until the floor is known, the first seconds stand in for it in the watch's rules.
-    if ($now) { [Tasktap.Meter]::IdleUtil = $now[0]; [Tasktap.Meter]::IdlePower = $now[1] }
+    if ($now) { [Align52.Meter]::IdleUtil = $now[0]; [Align52.Meter]::IdlePower = $now[1] }
     $null = Measure-State 'floor' '' 0
     $floor = $rows[0]
     if ($floor.s -and -not [double]::IsNaN($floor.power)) {
         $idle = @{ util = $floor.util; power = $floor.power; temp = $floor.temp; fan = $floor.fan }
-        [Tasktap.Meter]::IdleUtil = $idle.util; [Tasktap.Meter]::IdlePower = $idle.power
+        [Align52.Meter]::IdleUtil = $idle.util; [Align52.Meter]::IdlePower = $idle.power
     }
     Say 'INFO' "the floor, with no app: the card $(F $floor.util) ± $(F $floor.utilsd) % busy, $(F $floor.power) ± $(F $floor.powersd) W, $(F $floor.temp 0) °C, fan $(F $floor.fan 0) %; P$(F $floor.pstate 0), memory clock up to $(F $floor.memclock 0) MHz; the compositor $(F $floor.comp 3) % of its 3D engine. A process that gives the card no work reads 0.000 % in Windows' counters, which count its engines' time to the tenth of a microsecond."
 
@@ -783,11 +785,11 @@ try {
     Set-Content "$tmp\opener.cmd" "@echo %* >> `"$tmp\opened`""
     $name = 'start'
     Start-App $exe @{
-        TASKTAP_DATA = "$tmp\data"; TASKTAP_OPEN = "$tmp\opener.cmd"
-        TASKTAP_CORE_EXE = $core; TASKTAP_CORE_BUILD = (Get-Content "$(Split-Path $core -Parent)\build.txt" -Raw).Trim()
+        ALIGN52_DATA = "$tmp\data"; ALIGN52_OPEN = "$tmp\opener.cmd"
+        ALIGN52_CORE_EXE = $core; ALIGN52_CORE_BUILD = (Get-Content "$(Split-Path $core -Parent)\build.txt" -Raw).Trim()
         PATH = "$tmp\agents;$env:PATH"
     } 1500
-    [Tasktap.Meter]::App = $proc.Id
+    [Align52.Meter]::App = $proc.Id
     if (-not (Until '"event":"ready"' 45)) { throw 'the app did not start' }
     if (-not (Has 'typeof __ws' 'object' 20)) { throw 'the workspace page does not run' }
     # No microphone, whatever happens: in both pages asking for one fails before the system is asked, and the recorder's
@@ -807,7 +809,7 @@ try {
     Refresh-Ids
     Up
     if ($Size -eq 'full') { Send 'fullscreen on'; Start-Sleep -Seconds 2 }
-    $frame = [Tasktap.Meter]::Frame($workspace)
+    $frame = [Align52.Meter]::Frame($workspace)
     $page = Js "JSON.stringify({ dpr: devicePixelRatio, inner: [innerWidth, innerHeight] })" 3
     Say 'INFO' "the app's window: $($frame.Right - $frame.Left) x $($frame.Bottom - $frame.Top) at $($frame.Left),$($frame.Top) ($Size); the page: $page; $($ids.Count) processes"
 
@@ -839,10 +841,10 @@ try {
     }
 } catch {
     # A rule of the watch's that tripped meanwhile (it has ended the app) is why whatever was waiting for it failed.
-    if (-not $stopped -and [Tasktap.Meter]::Tripped) { $stopped = [Tasktap.Meter]::Tripped; Say 'STOP' $stopped }
+    if (-not $stopped -and [Align52.Meter]::Tripped) { $stopped = [Align52.Meter]::Tripped; Say 'STOP' $stopped }
     if (-not $stopped) { Say 'FAIL' "the round stopped on an error, in $name" "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))" }
 } finally {
-    [Tasktap.Meter]::Unwatch()
+    [Align52.Meter]::Unwatch()
     if ($proc -and -not $proc.HasExited) {
         Send 'call core.retire {"when":"now"}'
         $null = Until '"event":"reply"' 3

@@ -1,5 +1,5 @@
-// “Same page”, the service groundwork. Starts a real Tasktap service on a throwaway data folder, as the project
-// surface check does, runs every new verb of `tasktap project` once as an agent in a Tasktap terminal and once as
+// “Same page”, the service groundwork. Starts a real Align52 service on a throwaway data folder, as the project
+// surface check does, runs every new verb of `align52 project` once as an agent in a Align52 terminal and once as
 // the person through the window's calls, and asserts what `read` and the plan page return: scoped board items,
 // each part's canvas with its drawn boards, rules with their grounds, assumptions, and what each live session put
 // where. Prints one line per step and exits 1 on the first difference.
@@ -21,7 +21,7 @@ const uuid7 = () => {
 };
 
 async function service(temp) {
-  const exe = process.env.TASKTAP_FIXTURE_CORE || buildFixtureCore();
+  const exe = process.env.ALIGN52_FIXTURE_CORE || buildFixtureCore();
   const data = path.join(temp, 'data'), home = path.join(temp, 'home');
   fs.mkdirSync(home, { recursive: true });
   const child = spawn(exe, ['serve', '--data', data, '--idle-ms', '600000'], {
@@ -33,7 +33,7 @@ async function service(temp) {
   const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
   assert.equal(String(ready[0]).trim(), 'ready');
   const address = process.platform === 'win32'
-    ? '\\\\.\\pipe\\tasktap-' + createHash('sha256').update(path.toNamespacedPath(fs.realpathSync.native(data))).digest('hex').slice(0, 32)
+    ? '\\\\.\\pipe\\align52-' + createHash('sha256').update(path.toNamespacedPath(fs.realpathSync.native(data))).digest('hex').slice(0, 32)
     : path.join(data, 'core.sock');
   const sockets = [];
   async function connect(auth) {
@@ -83,7 +83,7 @@ function step(words) {
 
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'sp-'));
-  const root = path.join(temp, 'app'), plan = path.join(root, '.tasktap/project');
+  const root = path.join(temp, 'app'), plan = path.join(root, '.align52/project');
   fs.mkdirSync(plan, { recursive: true });
   fs.writeFileSync(path.join(plan, 'parts.md'), '# Parts\n\n## Clock\nKey: part/clock\n\nShows the hours.\n\n## Alarm\nKey: part/alarm\n\nRings in the morning.\n');
   fs.writeFileSync(path.join(plan, 'decided.md'), '# Decided\n\n## Ring twice\nKey: decided/ring-twice\nBy: codex\nAt: part/alarm\n\nRing twice.\n');
@@ -106,7 +106,7 @@ async function main() {
     await agent('session.event', { id: 'same-page-2', kind: 'turn_started' });
     step('a session works on the task');
 
-    const env = { ...process.env, TASKTAP_SOCKET: core.address, TASKTAP_TOKEN: launched.token, TASKTAP_DATA: core.data, HOME: path.join(temp, 'home') };
+    const env = { ...process.env, ALIGN52_SOCKET: core.address, ALIGN52_TOKEN: launched.token, ALIGN52_DATA: core.data, HOME: path.join(temp, 'home') };
     const run = (...args) => spawnSync(core.exe, ['project', ...args], { cwd: root, env, encoding: 'utf8' });
     const ok = (...args) => {
       const out = run(...args);
@@ -116,10 +116,10 @@ async function main() {
     const refused = (...args) => {
       const out = run(...args);
       assert.notEqual(out.status, 0, args.join(' ') + ' was not refused: ' + out.stdout);
-      return out.stderr.trim().replace(/^tasktap: /, '');
+      return out.stderr.trim().replace(/^align52: /, '');
     };
 
-    // Every new verb once, as an agent in its Tasktap terminal.
+    // Every new verb once, as an agent in its Align52 terminal.
     assert.equal(ok('component', 'Dial', '--at', 'Clock', '--says', 'Shows the hours.', '--in', 'Face'), 'Wrote Dial (components/clock/dial).\n');
     ok('component', 'Hand', '--at', 'Clock');
     assert.equal(ok('join', 'Dial', 'Hand', '--as', 'joins', '--says', 'moves'), 'components/clock/dial\n');
@@ -133,7 +133,7 @@ async function main() {
     assert.equal(ok('proof', 'Ticks', '--at', 'Clock', '--run', 'cargo test ticks', '--says', 'The clock ticks once a second.', '--in', 'Checks'), 'Wrote Ticks (proofs/clock/ticks).\n');
     assert.equal(ok('group', 'Later', '--at', 'Clock'), 'Wrote Later (groups/clock/later).\n');
     assert.equal(ok('assume', '--at', 'Dial', 'The dial is round.'), 'Wrote The dial is round. (assumed/the-dial-is-round).\n');
-    assert.match(ok('show', 'dial.svg', '--at', 'Dial', '--says', 'The round dial.', '--in', 'Faces'), /^Placed \.tasktap\/project\/scratch\/[0-9a-f]+\/dial\.svg on components\/clock\/dial\.\n$/);
+    assert.match(ok('show', 'dial.svg', '--at', 'Dial', '--says', 'The round dial.', '--in', 'Faces'), /^Placed \.align52\/project\/scratch\/[0-9a-f]+\/dial\.svg on components\/clock\/dial\.\n$/);
     const docked = ok('pin', '--text', 'Oil the hand every year.', '--at', 'flow/clock', '--says', 'Care').trim();
     const free = ok('pin', '--text', 'Ask a clockmaker.', '--at', 'Clock', '--says', 'Help', '--in', 'Notes').trim();
     assert.equal(ok('change', 'assumed/the-dial-is-round', '--as', 'title'), 'Placed assumed/the-dial-is-round as a title.\n');
@@ -203,7 +203,7 @@ async function main() {
     assert.deepEqual(canvas.boards.map((b) => [b.key.replace(/scratch\/[0-9a-f]+/, 'scratch/…'), b.kind, b.group]), [
       ['flow/clock', 'flow', 'Flow'], ['flow/clock/errors', 'flow', 'Flow'], ['states/clock', 'states', 'Moments'],
       ['architecture/clock', 'architecture', 'Architecture'], ['proofs/clock/ticks', 'proof', 'Checks'],
-      ['picture/.tasktap/project/scratch/…/dial.svg', 'mock', 'Faces'], [free, 'text', 'Notes'],
+      ['picture/.align52/project/scratch/…/dial.svg', 'mock', 'Faces'], [free, 'text', 'Notes'],
     ]);
     const drawing = (key) => canvas.boards.find((b) => b.key === key).drawing;
     assert.deepEqual(drawing('flow/clock/errors').edges, [{ from: 'flow/clock/ring', to: 'flow/clock/snooze', kind: 'next', says: '' }]);

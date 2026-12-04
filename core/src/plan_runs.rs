@@ -7,21 +7,21 @@ use std::path::{Component, Path, PathBuf};
 use crate::calls::{Caller, Cx};
 use crate::plan::{brief_elements, file_digest};
 use crate::{behaviour, effects, questions, serve::Core};
-use tasktap_proto::{
+use align52_proto::{
     Code, ElementBody, Empty, Error, FOLLOW_PLAN, PlanChanges, PlanHook, PlanHookAnswer, ProjectId,
     ProjectKind, Rev, Session, SessionId, SessionState,
 };
 
 pub const DIRECT_WRITE: &str =
-    "Change the project plan through tasktap project. Run tasktap project --help for its commands.";
+    "Change the project plan through align52 project. Run align52 project --help for its commands.";
 /// “Same page”: how an agent talks with the person. The AGENTS.md block and every start brief say it.
 pub(crate) const TALK_INSTRUCTION: &str = "Ask in your terminal, in plain words, and only what only the person can answer. Never name a thing by a code you invented. When you put something into the plan, say in one sentence where.";
 /// What an agent shows, and how.
-pub(crate) const PICTURE_INSTRUCTION: &str = "Show the plan where a picture says it faster. What the person will see gets a mockup: `tasktap project show <file> --at <element> --says <sentence>`. A backend gets states, components or a proof, not a rendered picture: `tasktap project state`, `component` or `proof … --at <part>`, tied with `tasktap project join`. A diagram holds at most about eight things. When more than one actor is involved and the order matters, draw who does what: `tasktap project step <name> --by <who takes it> --in <flow> --at <part>` for each step in order. When something was decided once for a reason, draw how the choice was made: `tasktap project choice <question> --at <part>`, then `tasktap project option <words> --of <question>` for each option weighed, and `--took` with its ground on the one taken. Keep every entry to one sentence. A finding that needs work is a point with its evidence: `tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> --detail <text>`. A point says what would go wrong if it were ignored. A pin is a picture, a mock, a recording, a file or a link the part needs: `tasktap project pin --file <path> --at <part> --says <sentence>`.";
+pub(crate) const PICTURE_INSTRUCTION: &str = "Show the plan where a picture says it faster. What the person will see gets a mockup: `align52 project show <file> --at <element> --says <sentence>`. A backend gets states, components or a proof, not a rendered picture: `align52 project state`, `component` or `proof … --at <part>`, tied with `align52 project join`. A diagram holds at most about eight things. When more than one actor is involved and the order matters, draw who does what: `align52 project step <name> --by <who takes it> --in <flow> --at <part>` for each step in order. When something was decided once for a reason, draw how the choice was made: `align52 project choice <question> --at <part>`, then `align52 project option <words> --of <question>` for each option weighed, and `--took` with its ground on the one taken. Keep every entry to one sentence. A finding that needs work is a point with its evidence: `align52 project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> --detail <text>`. A point says what would go wrong if it were ignored. A pin is a picture, a mock, a recording, a file or a link the part needs: `align52 project pin --file <path> --at <part> --says <sentence>`.";
 /// Rules and assumptions.
-pub(crate) const RULES_INSTRUCTION: &str = "A rule needs a ground: the person's words (`tasktap project decide --at <element> <sentence> --said \"<their words>\"`) or a proof (`--because <proof, record or path:line>`). A rule states what the project is after, not an arbitrary number. Your own choice is an assumption: `tasktap project assume --at <element> <sentence>`; it binds no one, and when the person's request replaces one, say so in one sentence. When the person asks for what contradicts a rule, name the rule and its ground in your terminal and ask which holds.";
+pub(crate) const RULES_INSTRUCTION: &str = "A rule needs a ground: the person's words (`align52 project decide --at <element> <sentence> --said \"<their words>\"`) or a proof (`--because <proof, record or path:line>`). A rule states what the project is after, not an arbitrary number. Your own choice is an assumption: `align52 project assume --at <element> <sentence>`; it binds no one, and when the person's request replaces one, say so in one sentence. When the person asks for what contradicts a rule, name the rule and its ground in your terminal and ask which holds.";
 const LEVELS: &str = "Do the task.";
-const COMMAND: &str = "Read the plan with tasktap project read or one part with tasktap project read --at <part>. Use tasktap project where to read the person’s current stage, part and selected entries. Change the plan through tasktap project. Each write holds at once on the board with your name. The person may change or take it back. Use tasktap project take-back <record-id> to reverse a write. Write a missing purpose or part. Pin a note or file with tasktap project pin. Point to the result with tasktap project point <place> --says <sentence>. Connect parts with tasktap project join. Have another agent test your drawing with tasktap project challenge start --at <part>. Read and answer points on the part you drew with tasktap project challenge answer <point> --says <sentence>. Build a ready package with tasktap package build <package-key>. Run a proof with tasktap project prove <proof>: it runs in a terminal beside the plan and its outcome shows on its board. See tasktap project --help.";
+const COMMAND: &str = "Read the plan with align52 project read or one part with align52 project read --at <part>. Use align52 project where to read the person’s current stage, part and selected entries. Change the plan through align52 project. Each write holds at once on the board with your name. The person may change or take it back. Use align52 project take-back <record-id> to reverse a write. Write a missing purpose or part. Pin a note or file with align52 project pin. Point to the result with align52 project point <place> --says <sentence>. Connect parts with align52 project join. Have another agent test your drawing with align52 project challenge start --at <part>. Read and answer points on the part you drew with align52 project challenge answer <point> --says <sentence>. Build a ready package with align52 package build <package-key>. Run a proof with align52 project prove <proof>: it runs in a terminal beside the plan and its outcome shows on its board. See align52 project --help.";
 
 #[derive(Default)]
 pub struct Runs {
@@ -96,7 +96,7 @@ impl Runs {
     pub fn unread(
         &self,
         project: ProjectId,
-    ) -> BTreeMap<String, Vec<tasktap_proto::DeliveryAgent>> {
+    ) -> BTreeMap<String, Vec<align52_proto::DeliveryAgent>> {
         let mut result = BTreeMap::<_, Vec<_>>::new();
         for (id, batch) in self.pending.iter().chain(
             self.in_flight
@@ -111,7 +111,7 @@ impl Runs {
                     result
                         .entry(c.at.clone())
                         .or_default()
-                        .push(tasktap_proto::DeliveryAgent {
+                        .push(align52_proto::DeliveryAgent {
                             session: *id,
                             agent: agent.clone(),
                         });
@@ -239,7 +239,7 @@ pub fn brief(
         .ok_or_else(|| Error::new(Code::Gone, "The project has closed."))?;
     let failed = |e: io::Error| {
         Error::diagnostic(
-            "Tasktap could not read the start brief. Start the session again.",
+            "Align52 could not read the start brief. Start the session again.",
             e,
         )
     };
@@ -247,7 +247,7 @@ pub fn brief(
     let mut sections = Vec::new();
     if challenge {
         sections.push(
-            "Work only on the supplied part and return through tasktap project challenge. Use tasktap project where to read the person’s selection.".into(),
+            "Work only on the supplied part and return through align52 project challenge. Use align52 project where to read the person’s selection.".into(),
         );
     } else {
         if project.kind != ProjectKind::Scratch {
@@ -262,7 +262,7 @@ pub fn brief(
         ]);
     }
     if let Ok(exe) = std::env::current_exe() {
-        sections.push(format!("If tasktap is missing from your shell path, use this executable for the same commands: {}", crate::agents::quoted(&exe)));
+        sections.push(format!("If align52 is missing from your shell path, use this executable for the same commands: {}", crate::agents::quoted(&exe)));
     }
     sections.push(behaviour::instructions(&settings));
     Ok(sections
@@ -490,7 +490,7 @@ pub(crate) fn track_line(
 
 fn summary(parts: &BTreeSet<String>) -> String {
     format!(
-        "Changed: {}. `tasktap project read` shows the plan.",
+        "Changed: {}. `align52 project read` shows the plan.",
         parts
             .iter()
             .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
@@ -573,7 +573,7 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
 }
 
 fn in_plan(path: &Path, root: &Path) -> bool {
-    let plan = root.join(".tasktap/project");
+    let plan = root.join(".align52/project");
     let plan = resolved(&plan);
     // Editing through a link into the plan changes the target. Renaming a link
     // inside the plan changes its directory entry even if its target is elsewhere.
@@ -645,7 +645,7 @@ pub fn shown(
     core: &mut Core,
     project: ProjectId,
     id: SessionId,
-    placed: Option<&tasktap_proto::PlacedPicture>,
+    placed: Option<&align52_proto::PlacedPicture>,
     source: &Path,
     fingerprint: String,
 ) -> Result<(), Error> {

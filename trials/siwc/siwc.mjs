@@ -20,7 +20,7 @@ export const RESOURCE = 'https://api.openai.com/v1';
 /** The first-registration entry point; never saved, never used to exchange a code. */
 export const FIRST_CLIENT = 'dynamic_agent_client';
 /** What the person sees the app called while approving it, and in ChatGPT's settings after. */
-export const AGENT_NAME = 'Tasktap trial';
+export const AGENT_NAME = 'Align52 trial';
 export const CALLBACK = '/auth/callback';
 export const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 
@@ -28,7 +28,7 @@ export const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 export function settings(env = process.env) {
   const auth = base(env.SIWC_AUTH_BASE ?? 'https://auth.openai.com');
   const api = base(env.SIWC_API_BASE ?? 'https://api.openai.com/v1');
-  const record = path.resolve(env.SIWC_RECORD ?? path.join(os.homedir(), '.config', 'tasktap-test', 'siwc.json'));
+  const record = path.resolve(env.SIWC_RECORD ?? path.join(os.homedir(), '.config', 'align52-test', 'siwc.json'));
   if (record === REPO || record.startsWith(REPO + path.sep)) {
     throw new Error(`the sign-in must be stored outside the repository, not at ${record}`);
   }
@@ -111,7 +111,7 @@ export function listen({ state, timeoutMs = 5 * 60_000 }) {
       }
       const said = q.error
         ? `Not signed in (${q.error}). You can close this tab.`
-        : 'Signed in to the Tasktap trial. You can close this tab and go back to the terminal.';
+        : 'Signed in to the Align52 trial. You can close this tab and go back to the terminal.';
       res.on('finish', close);
       page(res, 200, said);
       settle.resolve(q);
@@ -136,7 +136,7 @@ export function listen({ state, timeoutMs = 5 * 60_000 }) {
 function page(res, status, text) {
   const safe = text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(`<!doctype html><meta charset="utf-8"><title>Tasktap trial</title><p style="font:16px system-ui">${safe}</p>`);
+  res.end(`<!doctype html><meta charset="utf-8"><title>Align52 trial</title><p style="font:16px system-ui">${safe}</p>`);
 }
 
 // ---- The token endpoint and the ID token ----

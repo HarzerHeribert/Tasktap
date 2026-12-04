@@ -1,4 +1,4 @@
-// “Depth by rank” (tapped-work/briefs/sp-style.md, B and D). Every key and surface of the Project views and the task
+// “Depth by rank” (align52-work/briefs/sp-style.md, B and D). Every key and surface of the Project views and the task
 // field is held to its rank, read from computed styles (scripts/depth.cjs): the one main key of a surface wears the
 // whole recipe (ring, top highlight, bottom shade, contact and soft shadow, a halo in its colour, a sheen), an ordinary
 // key its ring, top highlight and contact shadow, rows, quiet keys and chips stay flat with a wash under the pointer,
@@ -78,7 +78,7 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
   };
   const tab = await open(browser, {
     label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: call, dpr: 1,
-    fixed: new Date(now), viewport, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')',
+    fixed: new Date(now), viewport, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(scene.id) + ')',
   });
   tab.setDefaultTimeout(15000);
   await tab.locator('.project-board').waitFor();

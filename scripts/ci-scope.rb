@@ -1,4 +1,4 @@
-# Tasktap checks compares each worker's result with this plan.
+# Align52 checks compares each worker's result with this plan.
 require 'json'
 require 'open3'
 

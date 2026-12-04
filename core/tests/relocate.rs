@@ -1,14 +1,14 @@
-//! Moving a data folder whole (`tasktap move-data`, `relocate`): on a
+//! Moving a data folder whole (`align52 move-data`, `relocate`): on a
 //! fixture folder made by the store, never a person's.
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use align52_core::relocate::{self, Refused};
+use align52_core::store::Store;
+use align52_proto::Time;
 use rusqlite::Connection;
-use tasktap_core::relocate::{self, Refused};
-use tasktap_core::store::Store;
-use tasktap_proto::Time;
 
 /// A fresh folder under the system's temporary folder, removed afterwards.
 struct Dir(PathBuf);
@@ -16,7 +16,7 @@ struct Dir(PathBuf);
 impl Dir {
     fn new(name: &str) -> Dir {
         let path =
-            tasktap_test_folder::root().join(format!("tasktap-move-{name}-{}", std::process::id()));
+            align52_test_folder::root().join(format!("align52-move-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         // Canonical, as the core names the copies of projects; on Windows as a person writes it, without `\\?\`.
@@ -41,7 +41,7 @@ fn fixture(data: &Path) {
     let db = Connection::open(data.join("core.db")).unwrap();
     let inside = data.join("worktrees").join("0123456789abcdef");
     let doc = serde_json::json!({
-        "workdir": { "path": inside.to_str().unwrap(), "branch": "tasktap/0123456789abcdef" },
+        "workdir": { "path": inside.to_str().unwrap(), "branch": "align52/0123456789abcdef" },
         "phase": "done", "read": true,
         "text": data.to_str().unwrap(),
         "brief": inside.to_str().unwrap(),
@@ -68,7 +68,7 @@ fn read(data: &Path) -> serde_json::Value {
 #[test]
 fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_kept() {
     let dir = Dir::new("whole");
-    let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
     fixture(&from);
     fs::write(from.join("host-device.json"), "{}").unwrap();
     {
@@ -139,7 +139,7 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
             r.get(0)
         })
         .unwrap();
-    assert!(text.contains("Tasktap Next"), "{text}");
+    assert!(text.contains("Old"), "{text}");
     // The store opens what was moved.
     Store::open(&to.join("core.db"), Time::new(1).unwrap()).unwrap();
 }
@@ -151,7 +151,7 @@ fn a_folder_moves_whole_with_its_records_rewritten_and_a_copy_of_its_database_ke
 #[test]
 fn a_folder_named_in_another_case_moves_with_its_records_rewritten() {
     let dir = Dir::new("case");
-    let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
     fixture(&from);
     let named = PathBuf::from(from.to_str().unwrap().to_uppercase());
     let moved = relocate::run(&named, &to).unwrap();
@@ -176,7 +176,7 @@ fn a_folder_named_in_another_case_moves_with_its_records_rewritten() {
 #[test]
 fn nothing_moves_while_a_core_holds_the_folder_or_is_starting_there() {
     let dir = Dir::new("held");
-    let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
     fixture(&from);
     for lock in ["core.lock", "start.lock"] {
         let held = File::options()
@@ -216,7 +216,7 @@ fn nothing_moves_while_a_core_holds_the_folder_or_is_starting_there() {
 #[test]
 fn nothing_moves_onto_a_folder_that_exists_or_from_one_that_does_not() {
     let dir = Dir::new("there");
-    let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
     fixture(&from);
     fs::create_dir_all(&to).unwrap();
     assert!(matches!(relocate::run(&from, &to), Err(Refused::Failed(_))));
@@ -232,7 +232,7 @@ fn nothing_moves_onto_a_folder_that_exists_or_from_one_that_does_not() {
 #[test]
 fn a_folder_without_a_database_moves_too() {
     let dir = Dir::new("empty");
-    let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
     fs::create_dir_all(from.join("models")).unwrap();
     // An older backup moves as a regular file. This move took no database copy.
     fs::write(from.join("core.before-move.db"), "old backup").unwrap();
@@ -262,7 +262,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 #[test]
 fn the_copies_of_projects_are_found_by_their_projects_at_their_new_place() {
     let dir = Dir::new("worktrees");
-    let (from, to) = (dir.0.join("Tasktap Next"), dir.0.join("Tasktap"));
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
     fixture(&from);
     let repo = dir.0.join("project");
     fs::create_dir_all(&repo).unwrap();
@@ -290,7 +290,7 @@ fn the_copies_of_projects_are_found_by_their_projects_at_their_new_place() {
             "add",
             "-q",
             "-b",
-            "tasktap/0123456789abcdef",
+            "align52/0123456789abcdef",
             copy.to_str().unwrap(),
         ],
     );
@@ -342,15 +342,15 @@ fn neither_endpoint_opens_during_a_move_and_a_killed_move_can_be_finished() {
         let gate = dir.0.join("gate");
         let hold = File::create(&gate).unwrap();
         hold.lock().unwrap();
-        let tasktap = || Command::new(env!("CARGO_BIN_EXE_tasktap"));
-        let mut cmd = tasktap();
+        let align52 = || Command::new(env!("CARGO_BIN_EXE_align52"));
+        let mut cmd = align52();
         cmd.arg("move-data")
             .arg("--from")
             .arg(&from)
             .arg("--data")
             .arg(&to)
-            .env("TASKTAP_FIXTURE_MOVE_PHASE", phase)
-            .env("TASKTAP_FIXTURE_MOVE_GATE", &gate);
+            .env("ALIGN52_FIXTURE_MOVE_PHASE", phase)
+            .env("ALIGN52_FIXTURE_MOVE_GATE", &gate);
         let mut mover = Running(cmd.spawn().unwrap());
         let deadline = Instant::now() + Duration::from_secs(15);
         while !gate.with_extension("ready").exists() {
@@ -361,7 +361,7 @@ fn neither_endpoint_opens_during_a_move_and_a_killed_move_can_be_finished() {
             std::thread::sleep(Duration::from_millis(10));
         }
         let serve = |path: &Path| {
-            let mut c = tasktap();
+            let mut c = align52();
             c.arg("serve")
                 .arg("--data")
                 .arg(path)
@@ -423,7 +423,7 @@ fn a_move_into_its_own_folder_leaves_the_database_and_backup_alone() {
         Err(Refused::Failed(_))
     ));
     assert!(!from.join("core.before-move.db").exists());
-    assert!(!from.join(".New.tasktap-moving").exists());
+    assert!(!from.join(".New.align52-moving").exists());
 }
 
 #[cfg(unix)]
@@ -435,7 +435,30 @@ fn replacing_a_partial_move_journal_preserves_the_file_a_link_points_to() {
     fixture(&from);
     let personal = dir.0.join("notes");
     fs::write(&personal, "keep").unwrap();
-    std::os::unix::fs::symlink(&personal, dir.0.join(".new.tasktap-moving.partial")).unwrap();
+    std::os::unix::fs::symlink(&personal, dir.0.join(".new.align52-moving.partial")).unwrap();
     relocate::run(&from, &to).unwrap();
     assert_eq!(fs::read_to_string(personal).unwrap(), "keep");
+}
+
+#[test]
+fn move_clears_generated_runtime_files_and_keeps_user_data() {
+    let dir = Dir::new("generated");
+    let (from, to) = (dir.0.join("Old"), dir.0.join("New"));
+    fixture(&from);
+    for folder in ["bin", "shims", "shell", "agents"] {
+        fs::create_dir_all(from.join(folder)).unwrap();
+        fs::write(from.join(folder).join("stale"), "old").unwrap();
+    }
+    fs::write(from.join("core.sock"), "").unwrap();
+    fs::create_dir_all(from.join("models")).unwrap();
+    fs::write(from.join("models/ggml.bin"), "weights").unwrap();
+    relocate::run(&from, &to).unwrap();
+    for folder in ["bin", "shims", "shell", "agents"] {
+        assert!(!to.join(folder).exists(), "{folder} should be cleared");
+    }
+    assert!(!to.join("core.sock").exists());
+    assert_eq!(
+        fs::read_to_string(to.join("models/ggml.bin")).unwrap(),
+        "weights"
+    );
 }

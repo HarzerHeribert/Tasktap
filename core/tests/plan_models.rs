@@ -1,7 +1,7 @@
 //! “Routing” and “Settings › Models”, through the same calls as the Composer.
 mod common;
+use align52_proto::*;
 use common::*;
-use tasktap_proto::*;
 
 #[test]
 fn open_projects_start_once_unassigned_words_wait_and_only_sidebar_names_switch() {

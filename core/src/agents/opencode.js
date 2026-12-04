@@ -1,17 +1,17 @@
-// Tasktap's part in OpenCode's terminal interface. Tasktap writes this file
+// Align52's part in OpenCode's terminal interface. Align52 writes this file
 // before each run and names its folder in OPENCODE_CLI_CONFIG_CONTENT, for
 // that run alone; a change made here is overwritten.
 //
-// It tells Tasktap what the session on screen does: each event that counts is
-// given to `tasktap hook opencode` on standard input, as OpenCode's server
+// It tells Align52 what the session on screen does: each event that counts is
+// given to `align52 hook opencode` on standard input, as OpenCode's server
 // sent it, with what the event leaves out (the tool's name, the last text
 // said). For an approval or a question that program waits for the
-// person's answer in Tasktap and prints it, and the answer is given to
+// person's answer in Align52 and prints it, and the answer is given to
 // OpenCode here, as its own dialog would; answered in the dialog first, it
 // prints nothing.
 import { spawn } from "node:child_process";
 
-const TASKTAP = "@TASKTAP@";
+const ALIGN52 = "@ALIGN52@";
 
 const HEARD = new Set([
   "session.inbox.enqueued",
@@ -34,7 +34,7 @@ function hook(payload) {
   return new Promise((resolve) => {
     let printed = "";
     try {
-      const child = spawn(TASKTAP, ["hook", "opencode"], { stdio: ["pipe", "pipe", "ignore"] });
+      const child = spawn(ALIGN52, ["hook", "opencode"], { stdio: ["pipe", "pipe", "ignore"] });
       child.stdout.on("data", (chunk) => (printed += chunk));
       child.on("error", () => resolve(""));
       child.on("close", () => resolve(printed));
@@ -47,7 +47,7 @@ function hook(payload) {
 }
 
 export default {
-  id: "tasktap",
+  id: "align52",
   setup(context) {
     const tools = new Map(); // a tool call's name, by the call's id
     const texts = new Map(); // what a session last said in its turn

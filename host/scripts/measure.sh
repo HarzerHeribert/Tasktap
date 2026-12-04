@@ -1,5 +1,5 @@
 #!/bin/bash
-# host/scripts/measure.sh [runs]: the cost of Tasktap, measured as the rebuild plan measured
+# host/scripts/measure.sh [runs]: the cost of Align52, measured as the rebuild plan measured
 # 1.2's baseline: the workspace open on one idle shell terminal. Per run:
 # launch to the window on screen; top over 60 s (processor use, context switches; wakeups a second)
 # and physical footprint for the host, its WebKit processes and its core. In the first run, after
@@ -17,14 +17,14 @@
 # covered screen; DISPLAY_HZ=144 puts the window on the display of that rate.
 set -u
 host="$(cd "$(dirname "$0")/.." && pwd)"
-exe="$host/target/bundles.noindex/release/tasktap-app"
+exe="$host/target/bundles.noindex/release/align52-app"
 [ -x "$exe" ] || { echo "Build the app first: host/scripts/build.sh"; exit 1; }
 root="$(cd "$host/.." && pwd)"
 on=${DISPLAY_HZ:+--display $DISPLAY_HZ}
 [ -n "${MOTION:-}" ] && exec node "$root/scripts/cost-check.cjs" $on
 webkit() { pgrep -f 'com.apple.WebKit' | sort; }
 . "$root/scripts/test-folder.sh"
-fixture_folder tasktap-measure
+fixture_folder align52-measure
 export TMPDIR="$fixture_tmp" HOME="$fixture_tmp/home"
 mkdir -p "$HOME"
 fixture_stop() { [ -z "${app:-}" ] || kill "$app" 2>/dev/null; pkill -f "$fixture_tmp/" 2>/dev/null || :; }
@@ -33,7 +33,7 @@ for run in $(seq 1 "${1:-3}"); do
   mkdir -p "$tmp/project"
   mkfifo "$tmp/in"
   before="$(webkit)"
-  TASKTAP_DEBUG=1 TASKTAP_PASSIVE=1 TASKTAP_DATA="$tmp/data" TASKTAP_PICK="$tmp/project" "$exe" < "$tmp/in" > "$tmp/log" 2>&1 &
+  ALIGN52_DEBUG=1 ALIGN52_PASSIVE=1 ALIGN52_DATA="$tmp/data" ALIGN52_PICK="$tmp/project" "$exe" < "$tmp/in" > "$tmp/log" 2>&1 &
   app=$!
   exec 3>"$tmp/in"
   # The value of a page expression in the workspace, awaited.
@@ -89,7 +89,7 @@ for run in $(seq 1 "${1:-3}"); do
   pkill -f "$tmp/data/bin/" 2>/dev/null
   exec 3>&-
   sleep 2
-  TASKTAP_PASSIVE=1 TASKTAP_DATA="$tmp/data" "$exe" > "$tmp/log2" 2>&1 &
+  ALIGN52_PASSIVE=1 ALIGN52_DATA="$tmp/data" "$exe" > "$tmp/log2" 2>&1 &
   app=$!
   for _ in $(seq 1 100); do grep -q '"event":"window"' "$tmp/log2" && break; sleep 0.1; done
   echo "launch to window after a full quit: $(grep '"event":"window"' "$tmp/log2" | sed 's/.*"ms":\([0-9]*\).*/\1/') ms"

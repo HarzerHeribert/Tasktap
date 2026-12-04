@@ -10,11 +10,11 @@ const {serve,open,scene} = require('./motion-pages.cjs');
 const engine = require('./check-browser.cjs');
 
 (async () => {
-  const temp = temporaryFolder(path.join(os.tmpdir(),'tasktap-newer-plan-'));
+  const temp = temporaryFolder(path.join(os.tmpdir(),'align52-newer-plan-'));
   let core,server,browser;
   try {
     const project = path.join(temp,'Orbit');
-    const documents = path.join(project,'.tasktap/project');
+    const documents = path.join(project,'.align52/project');
     const files = new Map([
       ['purpose.md','# Purpose\n\nDescribe the moon.\n'],
       ['parts.md','# Parts\n\n## Orbit clock\nKey: part/orbit-clock\n\nShow the next orbit.\n'],

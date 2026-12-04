@@ -41,8 +41,8 @@ export function facesFor(part: PlanElement, page: PlanPage, all = false) {
 export async function askForDrawing(part: PlanElement, page: PlanPage) {
   const brief = [
     'Draw ' + part.name,
-    'Read the part, steps, states, decisions and pinned drawings with tasktap project read --at ' + part.key + '.',
-    'If .tasktap/project/code.json exists, read the bindings for this part and inspect their source files. Choose the drawing kind that best explains the part.',
+    'Read the part, steps, states, decisions and pinned drawings with align52 project read --at ' + part.key + '.',
+    'If .align52/project/code.json exists, read the bindings for this part and inspect their source files. Choose the drawing kind that best explains the part.',
     drawingInstructions(part.key, {kind:'Misread', x:50, y:50, question:'Does this relationship match the part?', answers:[]}),
   ].join('\n');
   openPad(page.project_id, {...cap, face: {part: part.key, brief}});

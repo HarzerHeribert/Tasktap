@@ -1,6 +1,6 @@
 ## Built
 
-New project opens the Mac folder picker directly. The project header shows Vision, Plan and Build with a fact from the core under each name. A part takes over the Project tab’s name, and its path keeps the way back visible. Find searches the terminal beneath it. Pressing the notch count opens the waiting item in Tasktap. [Project](../../output/rebuild/states/board/one-1280.png) and [terminal Find](../../output/rebuild/states/find/many-768.png).
+New project opens the Mac folder picker directly. The project header shows Vision, Plan and Build with a fact from the core under each name. A part takes over the Project tab’s name, and its path keeps the way back visible. Find searches the terminal beneath it. Pressing the notch count opens the waiting item in Align52. [Project](../../output/rebuild/states/board/one-1280.png) and [terminal Find](../../output/rebuild/states/find/many-768.png).
 
 Popups grow from their centre in 240 ms and shrink back in 180 ms. Dismissing one immediately releases its keyboard handlers, timers and microphone. Reduce Motion shows the final frame immediately. [Opening and closing New task](../../output/rebuild/motion/popup.webm).
 
@@ -48,6 +48,6 @@ The Mac window checks used the repository’s disposable picker selection. The v
 
 `scripts/ui-check.sh` passed with 2,004 row measurements and zero named exceptions. The alignment check passed, and the flat-surface suite passed 464 checks. The typography check measured 892 keys across small, default and large text. Over 150 seconds, the working Home kept 190 elements, one canvas and an 8.3 ms median frame time. The core passed 526 tests with 25 conditional tests skipped. The host passed 58 tests and the UI passed 88. Rust formatting, Clippy, TypeScript and the production window build passed.
 
-`node scripts/project-surface-check.cjs --native` verified the folder picker and detached Project tab. `host/scripts/smoke.sh --only 'A thought saved,Capture in a project,The run,Where Tasktap shows itself'` passed with the fixture agent in a temporary home. [Frame checks](../../scripts/frames-check.cjs), [real-core and native window checks](../../scripts/project-surface-check.cjs) and [all state pictures](../../output/rebuild/states).
+`node scripts/project-surface-check.cjs --native` verified the folder picker and detached Project tab. `host/scripts/smoke.sh --only 'A thought saved,Capture in a project,The run,Where Align52 shows itself'` passed with the fixture agent in a temporary home. [Frame checks](../../scripts/frames-check.cjs), [real-core and native window checks](../../scripts/project-surface-check.cjs) and [all state pictures](../../output/rebuild/states).
 
 Package 23 is committed locally on `build/p23`. Both Cargo target directories were removed.

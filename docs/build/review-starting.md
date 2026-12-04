@@ -4,7 +4,7 @@
 
 ## Proven cause (Codex end to end)
 
-1. **Shim adoption (`core/src/roles/shim.rs`, `core/src/shim.rs`, `core/src/state.rs`):** When a person types `codex` in a Tasktap shell or starts Codex via “New session” without a custom `agent_commands` entry or local model (`ui/src/workspace/deck.tsx:startAgent`), the shim calls `session.adopt` before running the agent probe and spawning the child process. `Machine::adopt` (`core/src/state.rs`) inserts the session with `state: SessionState::Starting`, `thought_id: None`, `turn: 0`. Once `sys::Tree::attached(&mut run)` spawned `codex`, the shim sent nothing else to the core until exit.
+1. **Shim adoption (`core/src/roles/shim.rs`, `core/src/shim.rs`, `core/src/state.rs`):** When a person types `codex` in a Align52 shell or starts Codex via “New session” without a custom `agent_commands` entry or local model (`ui/src/workspace/deck.tsx:startAgent`), the shim calls `session.adopt` before running the agent probe and spawning the child process. `Machine::adopt` (`core/src/state.rs`) inserts the session with `state: SessionState::Starting`, `thought_id: None`, `turn: 0`. Once `sys::Tree::attached(&mut run)` spawned `codex`, the shim sent nothing else to the core until exit.
 2. **Direct launch without a task text (`core/src/state.rs`, `core/src/launch.rs`, `core/src/effects.rs`):** When “New session” starts an agent with a configured `agent_commands` entry, a local model, or no shell observer, `startAgent` calls `thought.capture` with `text: ""`. `Machine::launch` created the session with `state: SessionState::Starting` and an empty `Thought` in `Phase::Working`. When `launch::start` spawned the process and reported `Event::Launched`, `Machine::launched` recorded only `terminal_id` and left `state: SessionState::Starting` and the empty thought in `Phase::Working`.
 3. **Codex hook timing (`core/src/agents/codex.rs`, `docs/core-design.md`):** Although `Codex` attaches `SessionStart` (mapped to `Event::Ready`) and trusts all seven hooks through `codex app-server` (`hooks/list`), Codex itself does **not** fire `SessionStart` on startup—it fires `SessionStart` together with `UserPromptSubmit` (`Event::TurnStarted`) only when the first prompt is submitted (verified against `docs/core-design.md` and an isolated unsigned-in probe of `codex-cli 0.173.0`).
 4. **What the window drew (`ui/src/workspace/model.ts`, `ui/src/ui.tsx`, `ui/src/parts.css`):** `cue(id)` maps both `s.state === 'working'` and `s.state === 'starting'` to `{ s: 'working', words: s.state === 'starting' ? 'Starting' : 'Working' }`. `Seat` passes `working={s === 'working'}` to `Glyph`, which renders `<Turning>` (`svg.amark.craft-sign[data-working]`). Until a first prompt arrived (`UserPromptSubmit` → `Working`, then `Stop` → `Idle`), Codex stayed in `Starting` and its mark spun continuously.
@@ -56,7 +56,7 @@
 
 ## Photographs
 
-Captured at device scale 2 in both Chromium and WebKit against the built UI and real fixture service (`core/target/debug/tasktap`) with a stand-in `codex` binary (passing `codex app-server` `hooks/list` and staying silent until the first prompt) on a disposable copy of the review plan, in `../shots/review-1203/built/starting/`:
+Captured at device scale 2 in both Chromium and WebKit against the built UI and real fixture service (`core/target/debug/align52`) with a stand-in `codex` binary (passing `codex app-server` `hooks/list` and staying silent until the first prompt) on a disposable copy of the review plan, in `../shots/review-1203/built/starting/`:
 
 - `after-start-chromium.png`, `after-start-webkit.png`, `pane-after-start-chromium.png`, `pane-after-start-webkit.png`: Codex adopted and waiting at its prompt — still Codex mark on tab and sidebar, quiet `Waiting for a prompt`, `Nothing running` in rail.
 - `details-after-start-chromium.png`, `details-after-start-webkit.png`: Session details right after start — still quiet mark, `Waiting for a prompt`, `0 turns`.
@@ -74,7 +74,7 @@ Both engines match in sizing, alignment, spacing, and colours.
 | `cargo test --offline --manifest-path core/Cargo.toml --features fixtures --test roles --test typed_agy --test terminals -j 4` | 62 passed, 0 failed, 1 ignored (`event_start_to_exit`) | 0 |
 | `cargo test --offline --manifest-path core/Cargo.toml --features fixtures --test state -j 4` | 56 passed, 0 failed (including exhaustive state sweep and new `empty_task_launch_becomes_idle_when_launched_and_works_on_first_turn`) | 0 |
 | `cargo test --offline --manifest-path core/Cargo.toml --features fixtures --test launch -j 4` | 21 passed (including new `silent_at_start_agent_leaves_starting_when_running_and_works_on_first_prompt`), 1 pre-existing failure (see below) | 101 |
-| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 4` | built | 0 |
+| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 4` | built | 0 |
 | `cd ui && npm run check && npm test && npm run build` | clean; 141 UI tests passed; built `ui/dist` | 0 |
 | `node --check scripts/popup-check.cjs` | clean | 0 |
 | `ruby scripts/workflows-test.rb` | 13 runs, 409 assertions, 0 failures | 0 |

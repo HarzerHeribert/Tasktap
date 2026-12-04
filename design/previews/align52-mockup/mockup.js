@@ -23,9 +23,9 @@
 
   // 3. Install Command Modes (Hero & Download section stay in sync)
   const commands = {
-    quick: "curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh && bash tasktap-install.sh",
-    inspect: "curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh\nless tasktap-install.sh\nbash tasktap-install.sh",
-    pin: "curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh && bash tasktap-install.sh 1.0.0",
+    quick: "curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh && bash align52-install.sh",
+    inspect: "curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh\nless align52-install.sh\nbash align52-install.sh",
+    pin: "curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh && bash align52-install.sh 1.0.0",
   };
   const heroCmd = document.getElementById('hero-cmd-text');
   const dlCmd = document.getElementById('dl-cmd-text');

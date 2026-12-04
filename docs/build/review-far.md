@@ -38,7 +38,7 @@ The UI edits are confined to the existing board, camera, part card and connectio
 | In `ui/`, `npm run check`, `npm test`, `npm run build` | 0 each. TypeScript passed and each unit invocation passed 139 tests. |
 | `node --check` on all three changed scripts | 0 each |
 | `ruby scripts/workflows-test.rb` | 0, 13 runs and 409 assertions |
-| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 3` | 0, one local fixture-service build |
+| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 3` | 0, one local fixture-service build |
 | `node scripts/part-canvas-check.cjs`, then `node scripts/part-canvas-check.cjs --webkit` | 0 each, 25 s and 27 s |
 | `node scripts/same-page-check.cjs --webkit` | 0, 8 s |
 | `scripts/same-page-look.cjs --board-only` through the local measurement driver, separately with `--engines chromium` and `--engines webkit` | 0 each, 27 s and 32 s on independent temporary copies of the same plan |

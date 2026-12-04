@@ -40,7 +40,7 @@ Joined `build/rv-rows` (`f4bdd3b7`, `23e06746`), `build/rv-path` (`ffd43c0a`), a
 ## Verification
 
 - `cd ui && npm run check && npm test && npm run build`: exit 0 (141/141 tests, Vite build clean).
-- `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 4`: exit 0.
+- `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 4`: exit 0.
 - Static & workflow checks: `value-check.cjs` (0), `motion-check.cjs` (0), `type-check.cjs` (0), `workflows-test.rb` (0), `git diff --check` (0).
 - All 23 page checks passed (exit 0) in both Chromium and WebKit: `outline-check`, `part-canvas-check`, `tools-check`, `two-drawings-check`, `part-view-check`, `rows-check`, `rules-check`, `record-check`, `document-check`, `depth-check`, `one-entry-check`, `proof-check`, `statistics-check`, `same-page-check`, `arrivals-check`, `project-surface-check`, `unknown-kinds-check`, `look-project-check`, `frames-check`, `window-join-check`, `keys-check`, `board-check`, `terminal-controls-check`.
 - Site checks: `render-site.cjs` (0), `verify-pages.cjs --fresh --stamp` (0, PASS), `build-site.py` (0), `guide-check.cjs` (0, 17/17), `verify-pages.cjs` (0, PASS in Chromium and WebKit), `story-check.cjs` (0, PASS in Chromium and WebKit); inspected `site/app/planes/board-medium.png` and `site/app/planes/part-medium.png`.

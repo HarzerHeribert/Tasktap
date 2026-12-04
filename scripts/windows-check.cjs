@@ -139,7 +139,7 @@ async function main() {
   const { chooseView } = require('./part-list.cjs');
   const planScene = documentScene();
   const mainPlan = await open(browser, { label: 'workspace', records: structuredClone(planScene.records), url: server.url, dpr: 2, projectFixture: planScene.fixtureCall,
-    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(planScene.id) + ')' });
+    init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(planScene.id) + ')' });
   await mainPlan.evaluate(() => { window.__ws.menu.dry = true; });
   await mainPlan.locator('.tabw.plan-tab .tab').click({ button: 'right' });
   const chose = await mainPlan.evaluate(() => window.__ws.choose('Open Project tab in new window'));

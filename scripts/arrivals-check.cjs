@@ -1,6 +1,6 @@
-// “Same page”, a whiteboard that reacts: what an agent writes shows as it happens, against a real service. A Tasktap
+// “Same page”, a whiteboard that reacts: what an agent writes shows as it happens, against a real service. A Align52
 // service runs on a throwaway data folder; the person's task launches a fixture Claude Code session, and that session
-// writes with the real `tasktap project` command while the built window shows the part's canvas. For each kind of
+// writes with the real `align52 project` command while the built window shows the part's canvas. For each kind of
 // arrival the element passes through its arriving state and ends at rest: a new board settles in while its neighbours
 // make room, a drawing builds itself (nodes, then lines drawn from their start), a tie draws from its giving end, a
 // badge appears and its count ticks, a title writes itself in, a changed sentence shows its old words struck and then
@@ -67,7 +67,7 @@ async function sessionCall(address, token, sockets) {
 
 const svg = (fill) => '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120"><rect width="240" height="120" rx="10" fill="#17181b"/><rect x="40" y="40" width="160" height="40" rx="8" fill="' + fill + '"/></svg>';
 function folder(root) {
-  const plan = path.join(root, '.tasktap/project');
+  const plan = path.join(root, '.align52/project');
   fs.mkdirSync(plan, { recursive: true });
   const part = (n, key, text) => '## ' + n + '\nKey: part/' + key + '\n\n' + text + '\n';
   fs.writeFileSync(path.join(plan, 'parts.md'), '# Parts\n\n' + [
@@ -96,7 +96,7 @@ const RECORD = `(() => {
 
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'arr-'));
-  const root = path.join(temp, 'tapped');
+  const root = path.join(temp, 'align52');
   folder(root);
   const records = scene('beside'), project = records.ids.projects.cuegrid;
   const core = await planService(temp);
@@ -118,7 +118,7 @@ async function main() {
     const own = await sessionCall(core.address, launched.token, sockets);
     await own('session.event', { id: 'ar-1', kind: 'ready' });
     await own('session.event', { id: 'ar-2', kind: 'turn_started' });
-    const env = { PATH: process.env.PATH, TASKTAP_SOCKET: core.address, TASKTAP_TOKEN: launched.token, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
+    const env = { PATH: process.env.PATH, ALIGN52_SOCKET: core.address, ALIGN52_TOKEN: launched.token, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
     const A = (...args) => {
       const out = spawnSync(core.exe, ['project', ...args], { cwd: root, env, encoding: 'utf8' });
       assert.equal(out.status, 0, args.join(' ') + ': ' + out.stderr);
@@ -136,7 +136,7 @@ async function main() {
     const rule = keyOf(A('decide', '--at', 'Running', 'The Core keeps running while a terminal runs.', '--because', 'proofs/core/reconnect'));
 
     const shown = structuredClone(records);
-    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'align52', folder: root });
     shown.pictureFiles = true;
     shown.liveFromService = true;
     delete shown.projectPlan;
@@ -147,7 +147,7 @@ async function main() {
       return { kind: a.path.endsWith('.svg') ? 'svg' : 'text', text: fs.readFileSync(a.path, 'utf8') };
     };
     const page = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: frames ? 2 : 1, projectFixture: call,
-      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ');' + RECORD });
+      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ');' + RECORD });
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

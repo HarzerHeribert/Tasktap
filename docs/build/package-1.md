@@ -2,9 +2,9 @@
 
 ## Built
 
-Tasktap reads, writes and watches the plain files in `.tasktap/project/`. A window can wait for a change, page through a revision, edit an element, take or leave a proposal, and record agreement. A stale edit leaves the newer file intact.
+Align52 reads, writes and watches the plain files in `.align52/project/`. A window can wait for a change, page through a revision, edit an element, take or leave a proposal, and record agreement. A stale edit leaves the newer file intact.
 
-`tasktap project` can read the plan, propose a part or step, pin a question and wait for its answer, or show a picture. A worker uses its main project’s plan. A separate clone owns its own plan. The project switches control git tracking for new plan files and Tasktap’s block in `AGENTS.md`. The user guide and command reference cover these behaviours.
+`align52 project` can read the plan, propose a part or step, pin a question and wait for its answer, or show a picture. A worker uses its main project’s plan. A separate clone owns its own plan. The project switches control git tracking for new plan files and Align52’s block in `AGENTS.md`. The user guide and command reference cover these behaviours.
 
 ## Learned
 
@@ -20,7 +20,7 @@ The tools’ published instructions establish the following defaults. These find
 
 - Added one call, `plan.folder {}`, so an authenticated terminal can find its main folder and print the original Markdown.
 - A revision identifies file content. An element’s agreement covers its Markdown and referenced picture bytes. Within an element, the filename identifies the picture and its SHA-256 digest identifies the version. A proposal keeps the agreed bytes available until Take.
-- A pin stores its answer in its body. Removing a waiting pin withdraws the question. Both project switches live in the local store. Tasktap writes its git rule in `.tasktap/.gitignore`. A new empty folder gets plan files on first use so Undo still works on an untouched folder.
+- A pin stores its answer in its body. Removing a waiting pin withdraws the question. Both project switches live in the local store. Align52 writes its git rule in `.align52/.gitignore`. A new empty folder gets plan files on first use so Undo still works on an untouched folder.
 
 ## Waits
 
@@ -35,7 +35,7 @@ Package 1 is complete at the window connection. After joining package 2, open th
 
 All six checks hold. Run `cd core && cargo test --test project_plan --locked` to repeat them.
 
-1. **Read from main and worker — holds.** Both printed identical copies of Tasktap’s plan, including a part added only in the main folder. An independent clone printed its own revision.
+1. **Read from main and worker — holds.** Both printed identical copies of Align52’s plan, including a part added only in the main folder. An independent clone printed its own revision.
 2. **A part added in a file reaches the window — holds.** Saving `parts.md` by rename woke an already waiting window client and delivered the new part’s key and text.
 3. **Show names what a picture lacks — holds.** The CLI named the missing place, sentence, or both. Changing the bytes while keeping the sentence produced the separate revision refusal.
 4. **An editor change ends agreement — holds.** Editing an agreed part changed its state to `Changed`. Replacing an agreed picture’s bytes did the same.

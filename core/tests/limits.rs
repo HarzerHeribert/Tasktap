@@ -5,17 +5,17 @@
 
 mod common;
 
-use common::*;
-use serde_json::Value;
-use std::collections::BTreeMap;
-use tasktap_core::client::Client;
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_core::client::Client;
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     AnswerQuestion, Ask, Capture, Change, Control, DeviceId, Empty, Event as Said, FixtureRecords,
     Frame, HEADER, Identity, Layout, LayoutPatch, MAX_FRAME, MAX_LINE, MAX_POINTS, MAX_TEXT, Place,
     Project, ProjectId, ProjectKind, ProjectPatch, Put, PutTarget, QuestionKind, Response,
     ResultId, Route, Rows, Set, Stroke, Subscribe, Thought, ThoughtId, encode_control, json_len,
 };
+use common::*;
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// Most bytes of JSON in one snapshot chunk (design §1).
 const CHUNK: usize = 256 << 10;
@@ -109,13 +109,13 @@ fn no_write_stores_a_row_larger_than_a_chunk_as_it_would_be_sent() {
     // stored one byte over it.
     let mut next = 0;
     while next < 10 {
-        let hold = PutTarget::Prefs(tasktap_proto::PrefPatch::Hold(next as u32));
+        let hold = PutTarget::Prefs(align52_proto::PrefPatch::Hold(next as u32));
         next = put(&mut s, hold).unwrap().rev.get() + 1;
     }
     let id = s.project;
     let row = |n: usize| Layout {
         id,
-        rev: tasktap_proto::Rev::new(next).unwrap(),
+        rev: align52_proto::Rev::new(next).unwrap(),
         tree: Value::String(text(n)),
     };
     let n = MAX_ROW + 1 - (json_len(&row(2)) - 2);
@@ -248,7 +248,7 @@ fn subscribe(c: &mut Client) -> Seen {
     let sub = Subscribe {
         collections: ALL.to_vec(),
     };
-    c.send(&call::Sub::request(tasktap_proto::CallId(1), &sub))
+    c.send(&call::Sub::request(align52_proto::CallId(1), &sub))
         .unwrap();
     let mut rows = Seen::new();
     take(c, &mut rows, 1);
@@ -258,14 +258,14 @@ fn subscribe(c: &mut Client) -> Seen {
 /// Takes what was sent so far: the core answers a call after it.
 fn drain(c: &mut Client, rows: &mut Seen) {
     c.send(&call::CoreStatus::request(
-        tasktap_proto::CallId(2),
+        align52_proto::CallId(2),
         &Empty {},
     ))
     .unwrap();
     take(c, rows, 2);
 }
 
-fn put(s: &mut Scene, target: PutTarget) -> Result<tasktap_proto::Revision, Code> {
+fn put(s: &mut Scene, target: PutTarget) -> Result<align52_proto::Revision, Code> {
     let put = Put {
         target,
         if_rev: None,
@@ -280,14 +280,14 @@ fn the_largest_row_of_every_collection_goes_out_in_a_snapshot_and_a_change() {
     let p = ProjectId::mint();
     let project = Project {
         id: p,
-        rev: tasktap_proto::Rev::ZERO,
+        rev: align52_proto::Rev::ZERO,
         name: "p".into(),
         folder: escaped(MAX_LINE),
         kind: ProjectKind::Folder,
         color: String::new(),
         aliases: Vec::new(),
         git: false,
-        isolate: tasktap_proto::Isolate::Never,
+        isolate: align52_proto::Isolate::Never,
         open: true,
         available: true,
     };
@@ -438,7 +438,7 @@ fn the_largest_row_of_every_collection_goes_out_in_a_snapshot_and_a_change() {
     assert_eq!(s_row.activity.len(), 40);
     // The second turn's start is its last line.
     let (started, lines) = s_row.activity.split_last().unwrap();
-    assert_eq!(started, tasktap_core::state::TURN_STARTED);
+    assert_eq!(started, align52_core::state::TURN_STARTED);
     assert!(lines.iter().all(|l| l.chars().count() == 200));
     assert_eq!(s_row.error.as_deref(), Some(escaped(MAX_LINE).as_str()));
     assert_eq!(m.results_of(a)[0].summary, "\u{1}".repeat(200));

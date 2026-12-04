@@ -14,7 +14,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const root = path.join(__dirname, '..');
-/** A proposal as an older Tasktap left it in `proposals/` (decision 12 converts it when the project opens). */
+/** A proposal as an older Align52 left it in `proposals/` (decision 12 converts it when the project opens). */
 const legacy = {
   id: '01930000-0000-7000-8000-0000000000aa', author: { kind: 'agent', agent: 'codex' },
   edit: { kind: 'write', after: 'flow/project-surface/point', element: { key: 'flow/project-surface/arrive', name: 'Arrive',
@@ -30,7 +30,7 @@ async function planService(temp, programs, environment = process.env, executable
   const net = require('node:net');
   const data = path.join(temp, 'data'), home = path.join(temp, 'home');
   fs.mkdirSync(home, { recursive: true });
-  const exe = executable || process.env.TASKTAP_FIXTURE_CORE || buildFixtureCore();
+  const exe = executable || process.env.ALIGN52_FIXTURE_CORE || buildFixtureCore();
   // “Working in parallel”. A fixture core may discover a reviewer even when
   // the test only launches a builder. Resolve agents from the fixture programs.
   let agentPath = environment.PATH;
@@ -50,7 +50,7 @@ async function planService(temp, programs, environment = process.env, executable
   const ready = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
   assert.equal(String(ready[0]).trim(), 'ready');
   const address = process.platform === 'win32'
-    ? '\\\\.\\pipe\\tasktap-' + createHash('sha256').update(path.toNamespacedPath(fs.realpathSync.native(data))).digest('hex').slice(0, 32)
+    ? '\\\\.\\pipe\\align52-' + createHash('sha256').update(path.toNamespacedPath(fs.realpathSync.native(data))).digest('hex').slice(0, 32)
     : path.join(data, 'core.sock');
   const calls = [], clients = [];
   const hello = structuredClone(require('../core/proto/samples/hello.json'));
@@ -115,9 +115,9 @@ async function until(holds, what) {
 }
 
 async function main() {
-  const temp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-project-surface-'));
+  const temp = temporaryFolder(path.join(os.tmpdir(), 'align52-project-surface-'));
   const projectRoot = path.join(temp, 'Tea card');
-  const folder = path.join(projectRoot, '.tasktap/project');
+  const folder = path.join(projectRoot, '.align52/project');
   fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), folder, { recursive: true });
   const records = scene('busy'), id = records.ids.projects.cuegrid;
   records.projects.find(p=>p.kind==='scratch').name = 'Loose sessions';
@@ -281,13 +281,13 @@ async function main() {
     for (const word of ['Point', 'Decide', 'Try', 'Agree', 'Change']) assert.equal(await button(word).count(), 0, word + ' stands at the purpose');
     await page.keyboard.press('Escape');
 
-    // Package 28 and lead's decisions 2 and 11. An agent outside a Tasktap terminal writes a decision: the decision
+    // Package 28 and lead's decisions 2 and 11. An agent outside a Align52 terminal writes a decision: the decision
     // holds at once, is credited to the named agent, stands under Record's Rules, and its line takes it back.
     const { execFileSync } = require('node:child_process');
     const outside = { HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home'), PATH: process.env.PATH };
-    for (const name of ['TASKTAP_SOCKET', 'TASKTAP_TOKEN', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE']) delete outside[name];
+    for (const name of ['ALIGN52_SOCKET', 'ALIGN52_TOKEN', 'CODEX_THREAD_ID', 'CLAUDECODE', 'CURSOR_AGENT', 'GEMINI_CLI', 'OPENCODE']) delete outside[name];
     // “Same page”: an agent's rule stands on a ground; a line of the plan's parts is evidence enough here.
-    const said = execFileSync(core.exe, ['project', '--as', 'codex', 'decide', '--at', 'Purpose', 'Decide from an agent.', '--because', '.tasktap/project/parts.md:1'], { cwd: projectRoot, env: outside, encoding: 'utf8' });
+    const said = execFileSync(core.exe, ['project', '--as', 'codex', 'decide', '--at', 'Purpose', 'Decide from an agent.', '--because', '.align52/project/parts.md:1'], { cwd: projectRoot, env: outside, encoding: 'utf8' });
     assert.match(said, /^Wrote .+ \(decided\/[^)]+\)\.\n$/);
     const decided = said.match(/\((decided\/[^)]+)\)/)[1];
     assert.match(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /By: codex/);
@@ -299,7 +299,7 @@ async function main() {
     const recorded = page.locator('.record-row').filter({hasText:'Decide from an agent.'});
     await recorded.waitFor();
     assert.match(await recorded.innerText(), /codex|Codex/);
-    if (process.env.TASKTAP_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
+    if (process.env.ALIGN52_FLAT_LOG) await require('./flat-check.cjs').checkpoint(page,'record-decisions');
     await recorded.focus();
     // The line added the rule, so its key removes the rule; the way back stands under the Record.
     // “Craft” (package V): a single line's key stands in its run's head, beside the line's words, not in their parent.
@@ -348,9 +348,9 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('.project-settings')?.getAttribute('aria-busy') === 'false');
     assert.deepEqual(await core.rpc('settings.project', { project_id: id }), { agents_md: false, plan_in_git: false });
     await page.keyboard.press('Escape');
-    const live = process.env.TASKTAP_TEST_OLLAMA;
+    const live = process.env.ALIGN52_TEST_OLLAMA;
     await core.rpc('own_model.set', { address: live ?? 'http://127.0.0.1:' + provider.address().port + '/v1',
-      model: process.env.TASKTAP_TEST_MODEL ?? 'fixture', key: null });
+      model: process.env.ALIGN52_TEST_MODEL ?? 'fixture', key: null });
     for (const create of [false,true]) {
       if (create) {
         const fresh = path.join(temp, 'Fresh');
@@ -371,7 +371,7 @@ async function main() {
         assert.ok(first.args.draft.purpose && first.args.draft.parts.length);
         await page.locator('[data-part]').first().waitFor();
         assert.equal(await page.locator('.plan-proposal, [data-proposal]').count(), 0);
-        assert.match(fs.readFileSync(path.join(records.pick, '.tasktap/project/purpose.md'), 'utf8'), /By: helper/);
+        assert.match(fs.readFileSync(path.join(records.pick, '.align52/project/purpose.md'), 'utf8'), /By: helper/);
         await core.rpc('own_model.remove', {});
       }
     }
@@ -388,9 +388,9 @@ async function main() {
 // of the browser shell above.
 async function nativeWindows() {
   const { launch } = require('./app-driver.cjs');
-  const app = await launch({ exe: path.join(root, 'host/target/debug/tasktap-app'), fixture: true });
+  const app = await launch({ exe: path.join(root, 'host/target/debug/align52-app'), fixture: true });
   try {
-    const folder = path.join(app.project, '.tasktap/project');
+    const folder = path.join(app.project, '.align52/project');
     fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), folder, { recursive: true });
     const ask = (expr) => app.ask('workspace', expr);
     const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true'), expr);
@@ -416,7 +416,7 @@ async function nativeWindows() {
     assert.ok(returned, JSON.stringify(await ask(`({expected:'${last}', current:__ws.current(), field:document.activeElement?.className, focused:[...__ws.engines].filter(([,e])=>e.term.textarea===document.activeElement).map(([id])=>id)})`)));
     // A part written from the terminal holds at once: its card stands on the detached board, and the keyboard stays in
     // the terminal.
-    await ask(`(__ws.type('tasktap project part Delivery --says "Delivery publishes the result."'), true)`);
+    await ask(`(__ws.type('align52 project part Delivery --says "Delivery publishes the result."'), true)`);
     assert.ok(await app.until(label, `!!document.querySelector('[data-part="part/delivery"]')`, 'true'), await ask('__ws.text()'));
     assert.ok(await ask(`document.activeElement === __ws.engines.get('${last}').term.textarea`));
     assert.equal(await app.ask(label, `document.querySelectorAll('.plan-proposal, [data-proposal]').length`), 0);

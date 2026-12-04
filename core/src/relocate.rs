@@ -1,6 +1,5 @@
-//! Moving a data folder whole to another place (`tasktap move-data --from
-//! <folder> --data <folder>`): what the app does once, when Tasktap takes
-//! over the folder of the build that came before it under another name.
+//! Moving a data folder whole to another place (`align52 move-data --from
+//! <folder> --data <folder>`).
 //!
 //! Design §3, moving the data folder. Startup shares an external lock and a
 //! move takes it exclusively. Before copying the database, the mover checks
@@ -184,7 +183,7 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     let bytes = serde_json::to_vec(&pairs).map_err(|e| failed("cannot record the move", &e))?;
     for journal in &journals {
         if !journal.exists() {
-            let partial = journal.with_extension("tasktap-moving.partial");
+            let partial = journal.with_extension("align52-moving.partial");
             // A crash can leave a partial journal. Unlink it before creating
             // the new file so a sibling symlink can never redirect this write.
             match fs::remove_file(&partial) {
@@ -245,6 +244,7 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
     #[cfg(feature = "fixtures")]
     pause_move("after-rewrite");
     repair(&to.join(crate::isolate::FOLDER), &mut moved);
+    clean_generated(to);
     clear().map_err(|e| failed("cannot clear the move journal", &e))?;
     Ok(moved)
 }
@@ -252,13 +252,22 @@ pub fn run(from: &Path, to: &Path) -> Result<Moved, Refused> {
 /// The regression can stop the mover before or after rename, or after SQL commits.
 #[cfg(feature = "fixtures")]
 fn pause_move(phase: &str) {
-    if std::env::var("TASKTAP_FIXTURE_MOVE_PHASE").as_deref() == Ok(phase)
-        && let Some(gate) = std::env::var_os("TASKTAP_FIXTURE_MOVE_GATE")
+    if std::env::var("ALIGN52_FIXTURE_MOVE_PHASE").as_deref() == Ok(phase)
+        && let Some(gate) = std::env::var_os("ALIGN52_FIXTURE_MOVE_GATE")
     {
         let gate = PathBuf::from(gate);
         fs::write(gate.with_extension("ready"), []).unwrap();
         File::open(gate).unwrap().lock().unwrap();
     }
+}
+
+/// Removes generated runtime files that embed the old folder path and are
+/// recreated on next start.
+fn clean_generated(to: &Path) {
+    for dir in ["bin", "shims", "shell", "agents"] {
+        let _ = fs::remove_dir_all(to.join(dir));
+    }
+    let _ = fs::remove_file(to.join("core.sock"));
 }
 
 /// Move the locations the core uses to find things, including the ones kept

@@ -145,7 +145,7 @@ test('a path is shown without the prefix of a canonical one', () => {
   assert.equal(shownPath('\\\\?\\C:\\Users\\someone\\project'), 'C:\\Users\\someone\\project');
 });
 
-test('the table of Tasktap\'s own keys says what this file says, on both systems', () => {
+test('the table of Align52\'s own keys says what this file says, on both systems', () => {
   // The core spells and places each command's key by its own port of `local` and `spell`: the two agree.
   for (const c of APP_KEYS) {
     for (const onMac of [true, false]) {

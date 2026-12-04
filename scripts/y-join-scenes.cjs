@@ -85,14 +85,14 @@ exports.moves = async ({ app, ask, until, h, frames, record, project }) => {
     'Core stayed where the pointer released it'
   );
   await stop();
-  const board = path.join(app.project, '.tasktap/project/board');
+  const board = path.join(app.project, '.align52/project/board');
   const mode = fs.statSync(board).mode & 0o777;
   const end = record('refusal');
   fs.chmodSync(board, 0o555);
   try {
     await move();
     await until(
-      "document.querySelector('.board-refusal [role=alert]')?.textContent === 'Tasktap could not save the board change. Try again.'",
+      "document.querySelector('.board-refusal [role=alert]')?.textContent === 'Align52 could not save the board change. Try again.'",
       5,
       'Card reason'
     );

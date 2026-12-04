@@ -1,4 +1,4 @@
-// Draws Tasktap's mark (ui/src/motion/mark.ts) into the pictures that show it, with the app's own motion engine in
+// Draws Align52's mark (ui/src/motion/mark.ts) into the pictures that show it, with the app's own motion engine in
 // headless Chromium: the same metal, studio and palette as the chrome the window draws, drawn once here so that nothing
 // draws it where it is shown. Each picture is drawn at sixteen times its size and halved four times, so its edges and
 // its reflections are the average of what lies under each pixel; at 20 pixels and under the halved picture is then
@@ -38,7 +38,7 @@ function pictures() {
 
 async function bundle() {
   const { build } = require(path.join(root, 'ui/node_modules/rolldown'));
-  const dir = temporaryFolder(path.join(os.tmpdir(), 'tasktap-mark-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'align52-mark-'));
   const entry = path.join(dir, 'entry.ts');
   fs.writeFileSync(entry, `import { still } from ${JSON.stringify(path.join(root, 'ui/src/motion/engine.ts'))};\n(window as any).still = still;\n`);
   await build({ input: entry, logLevel: 'warn', output: { file: path.join(dir, 'mark.js'), format: 'iife' } });

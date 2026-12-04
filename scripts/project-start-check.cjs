@@ -18,7 +18,7 @@ const dest = option('--pictures');
 function snapshot(root) {
   return fs
     .readdirSync(root, { recursive: true })
-    .filter(name => name.split(path.sep)[0] !== '.tasktap' && name !== 'AGENTS.md')
+    .filter(name => name.split(path.sep)[0] !== '.align52' && name !== 'AGENTS.md')
     .sort()
     .map((name) => {
       const file = path.join(root, name);
@@ -33,7 +33,7 @@ function worker() {
   const prompt = process.argv.at(-1);
   if (prompt.startsWith('print:')) return console.log(prompt.slice(6));
   const instructions = process.argv[process.argv.indexOf('--instructions') + 1];
-  if (prompt.includes('Just do it') || !instructions.includes('tasktap project read')) throw Error('Wrong instruction channel');
+  if (prompt.includes('Just do it') || !instructions.includes('align52 project read')) throw Error('Wrong instruction channel');
   console.log(prompt);
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   execFileSync(cli, ['hook', 'fixture'], {
@@ -95,7 +95,7 @@ function worker() {
   finish('Proposed both parts.');
 }
 async function main() {
-  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-first-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'align52-first-')));
   const bin = path.join(temp, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'fixture-agent'), '#!' + process.execPath + '\n(' + worker.toString() + ')();', {
@@ -267,17 +267,17 @@ async function main() {
     const draftRun = line => line.tool === 'Run' && line.thing === 'Draft from folder';
     assert.equal((await history()).lines.filter(draftRun).length, 1);
     await taskName('Draft from folder');
-    // Read the actual rendered time, once the draft worker has finished: under its task, in the row's facts (“Craft”).
+    // Read the actual rendered time, once the draft worker has finished: in the row's trailing time column.
     const time = page.locator('.srow').filter({has:page.getByText('Draft from folder',{exact:true})})
-      .locator('.craft-facts > span').filter({hasText:'12:59 PM'}).first();
+      .locator('.told-time').filter({hasText:'12:59 PM'}).first();
     await time.waitFor();
     assert.ok(await time.evaluate(el => el.scrollWidth <= el.clientWidth), 'Two-digit hour fits in full');
     await page.locator('.project-board').focus();
     await page.keyboard.press('f');
     await page.locator('[data-part="part/tide-clock"]').dblclick();
     await require('./part-list.cjs')(page);
-    const receipts = fs.readdirSync(path.join(code,'.tasktap/project/record'))
-      .map(file => JSON.parse(fs.readFileSync(path.join(code,'.tasktap/project/record',file),'utf8')));
+    const receipts = fs.readdirSync(path.join(code,'.align52/project/record'))
+      .map(file => JSON.parse(fs.readFileSync(path.join(code,'.align52/project/record',file),'utf8')));
     assert.equal(receipts.filter(draftRun).length, 1);
     assert.equal(await page.locator('.part-section').count(),0);
     await shot('part-bare-after');
@@ -310,7 +310,7 @@ async function main() {
     assert.deepEqual(snapshot(helper), original);
     assert.ok((await rpc('plan.read',{project_id:planned})).items.some(i=>i.element.key==='purpose'));
     await page.locator('[data-element="purpose"]').waitFor();
-    assert.ok(fs.existsSync(path.join(helper, '.tasktap/project/purpose.md')));
+    assert.ok(fs.existsSync(path.join(helper, '.align52/project/purpose.md')));
     const boardVision = page.locator('[data-element="purpose"]');
     await boardVision.locator('.board-card').click();
     const changedVision = [
@@ -326,7 +326,7 @@ async function main() {
       await input.press('Enter');
       await boardVision.getByRole('button',{name:'Edit '+label}).filter({hasText:value}).waitFor();
     }
-    assert.match(fs.readFileSync(path.join(helper,'.tasktap/project/vision.md'),'utf8'),/Harbour pilots/);
+    assert.match(fs.readFileSync(path.join(helper,'.align52/project/vision.md'),'utf8'),/Harbour pilots/);
     const read = execFileSync(core.exe,['project','read'],{cwd:helper,encoding:'utf8',
       env:{HOME:path.join(temp,'home'),PATH:process.env.PATH}});
     for (const line of [...changedVision.map(([,value])=>value),'4 of 4 lines written'])
@@ -365,7 +365,7 @@ async function main() {
     await page.getByRole('alert').filter({ hasText: 'Could not draft' }).waitFor();
     await draft.waitFor();
     await field.waitFor();
-    assert.equal(fs.existsSync(path.join(failed, '.tasktap')), false);
+    assert.equal(fs.existsSync(path.join(failed, '.align52')), false);
     await field.fill('Decline this draft and let me write the parts.');
     await click('Draft vision and parts');
     await page.getByRole('alert').filter({ hasText: 'without writing parts' }).waitFor();
@@ -393,7 +393,7 @@ async function main() {
     await cards.nth(1).waitFor();
     await taskName('Draft from sketch');
     const imported = folder('Cloned plan');
-    fs.cpSync(path.join(helper, '.tasktap'), path.join(imported, '.tasktap'), { recursive: true });
+    fs.cpSync(path.join(helper, '.align52'), path.join(imported, '.align52'), { recursive: true });
     const saved = snapshot(imported);
     await open(imported);
     await part.waitFor();
@@ -459,7 +459,7 @@ async function main() {
     assert.ok(fs.existsSync(path.join(work,'reader.js')));
     const firstPlan = await rpc('plan.read',{project_id:workId});
     assert.deepEqual(firstPlan.items.filter(i=>i.element.author?.agent==='fixture').map(i=>i.element.body.kind).sort(),['part','part','purpose']);
-    const portableRun = path.join(work, '.tasktap/project/record', running[0].id + '.jsonl');
+    const portableRun = path.join(work, '.align52/project/record', running[0].id + '.jsonl');
     assert.deepEqual(JSON.parse(fs.readFileSync(portableRun, 'utf8')), running[0]);
     const projectArgs = {project_id:workId};
     const packageKey = 'package/reader';
@@ -497,7 +497,7 @@ async function main() {
     await enable();
     refuse = false;
     const partial = codeFolder('Empty plan directory');
-    fs.mkdirSync(path.join(partial, '.tasktap/project'), { recursive: true });
+    fs.mkdirSync(path.join(partial, '.align52/project'), { recursive: true });
     const partialBefore = snapshot(partial);
     const partialId = await open(partial);
     await page.locator('.tab[data-id=project]').click();

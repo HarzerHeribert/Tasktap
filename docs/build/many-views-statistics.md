@@ -1,13 +1,13 @@
 # Many views: the two Statistics windows
 
-Package V of the work order `tapped-work/briefs/views-build.md` (branch `build/mv-statview`, from `build/same-page`): windows 3 and 4 of the proposal the owner approved, drawn from what `usage.read` now gives (`docs/build/many-views-statistics-service.md`, `docs/build/usage-service.md`). No service code changed.
+Package V of the work order `align52-work/briefs/views-build.md` (branch `build/mv-statview`, from `build/same-page`): windows 3 and 4 of the proposal the owner approved, drawn from what `usage.read` now gives (`docs/build/many-views-statistics-service.md`, `docs/build/usage-service.md`). No service code changed.
 
 ## Statistics across projects
 
 `ui/src/workspace/statistics.tsx` (`Statistics`), `statistics.css`, `statistics-read.ts` (with `statistics-read.test.ts`).
 
 - **Its own place at the top of the sidebar.** The window's places are `ui.view`: `'empty'`, `'later'` (For later, a row at the foot of the sidebar), a project, or the loose sessions. Home once stood first in the sidebar; today the sidebar opens on the section label "Projects". Statistics is a fourth place, `'statistics'`, a row before "Projects" drawn like "For later" (`row stat-place`, lit while shown; For later stays the one `row saved` the checks find), with the window's title "Statistics" and New task in the bar like For later. It replaced nothing: the slot was empty since Home went. It shows only where the service answers `usage.read`.
-- **Now.** One row per live session of Tasktap's (`now[]`): the agent's own mark and product name, the project, what it does in words where its live marks say (`writes in Workspace window`, `builds the package Board order`), since when, and its tokens as of its last turn. A session that waits on the person comes first and is said in the amber, its mark amber and still; a working agent's mark pulses (`Glyph working`, the app's own working sign). What the service did not see (`since`, `tokens` before a first turn) is "unknown", never a time or a zero.
+- **Now.** One row per live session of Align52's (`now[]`): the agent's own mark and product name, the project, what it does in words where its live marks say (`writes in Workspace window`, `builds the package Board order`), since when, and its tokens as of its last turn. A session that waits on the person comes first and is said in the amber, its mark amber and still; a working agent's mark pulses (`Glyph working`, the app's own working sign). What the service did not see (`since`, `tokens` before a first turn) is "unknown", never a time or a zero.
 - **Limits.** One column per agent that has limits or used tokens this week, in the service's order of its sources, with its plan ("Max plan") and when the figures were read. Every window is a meter filled to its share with the limit as a dashed end, the reset ("resets Mon 7 Dec, 2:40 PM", measured) and, for the five-hour and weekly windows, a mark at the share of the window's time gone ("28.6 % of the week gone", estimated, since the window's length is taken as its kind says). A window the account does not have is a dashed empty track with "none" and "absent" (spend: "switched off"); an unknown window draws no track at all, only its reason and "unknown". An agent with tokens in the week and no limits read says "No limits read", unknown. Before the service's first reading of the agents' files the token bands say the files are being read, never zeros.
 - **Tokens per day,** the seven days of the service's period, one stack per day by agent, today in full and the other days a step back, a scale rounded above the largest day; under it each agent's mark, name, total and how it is known ("measured", Antigravity "measured, can be short" with the service's note as its title).
 - **Which project took what:** each project's share and tokens, the largest first, "in no project" last and quiet.
@@ -16,7 +16,7 @@ Package V of the work order `tapped-work/briefs/views-build.md` (branch `build/m
 
 ## Statistics inside one project
 
-`ProjectStatistics` in the same file. "Statistics" stands in the Project view switch after Record, behind a hairline divider, with the same chart icon as the sidebar's place; it opens like the Document, as its own page with the path "tapped › Statistics" and Esc back to the Board.
+`ProjectStatistics` in the same file. "Statistics" stands in the Project view switch after Record, behind a hairline divider, with the same chart icon as the sidebar's place; it opens like the Document, as its own page with the path "align52 › Statistics" and Esc back to the Board.
 
 - **This week in the project:** its tokens and share of all projects, its sessions and how many ran in a worker pane, the sub-agents' share of its tokens (unknown where none of its agents report sub-agents), and its agents' plan writes with how many were tied to their session, by time, or to none. The mock's money figure is left out.
 - **Tokens by part** (`project.parts`): the parts that took any, the largest first, at most eight and the rest as one row ("N more parts"), the turns that wrote to no part last ("no part written"). The estimated share of each bar is hatched at its end, and the heading says "estimated, N % of them" where any is, with why in its title.
@@ -81,7 +81,7 @@ A service built from this branch (its debug build with the test fixtures, which 
 - His project has more parts with tokens than fit, most under one percent: the eight largest stand, the rest as one row.
 - Over a day's span the hour names crowded "now": an hour is named only where its words have room, and now's time stands to the left of its line.
 - A narrow flame block cut its words mid-letter: a block too narrow shows none.
-- As expected: lines per part are all outside the parts (no code registry, said as such by the service), said in the one statement; every plan write is tied by time, since no session of a throwaway service is a Tasktap session, so the stretches carry hollow ticks and the week says "0 tied to their session"; Now says no session runs.
+- As expected: lines per part are all outside the parts (no code registry, said as such by the service), said in the one statement; every plan write is tied by time, since no session of a throwaway service is a Align52 session, so the stretches carry hollow ticks and the week says "0 tied to their session"; Now says no session runs.
 
 No figure of his is written here.
 
@@ -92,7 +92,7 @@ No figure of his is written here.
 
 ## Photographs
 
-His figures, in `tapped-work/shots/statistics/` beside the worktrees (outside the repository): `<engine>-overview-<width>-<n>.png` and `<engine>-tapped-<width>-<n>.png` for Chromium and WebKit at 1440 and 390. The fixture's photographs come from `node scripts/statistics-check.cjs [--webkit] --pictures <dir>`; none is committed.
+His figures, in `align52-work/shots/statistics/` beside the worktrees (outside the repository): `<engine>-overview-<width>-<n>.png` and `<engine>-align52-<width>-<n>.png` for Chromium and WebKit at 1440 and 390. The fixture's photographs come from `node scripts/statistics-check.cjs [--webkit] --pictures <dir>`; none is committed.
 
 ## Verification
 

@@ -44,7 +44,7 @@ async function sketch(browser,url,empty) {
     if (name==='picture.pad') return pad;
     if (name==='plan.board_upload') {
       assert.equal(args.offset,chunks.reduce((n,b)=>n+b.length,0));
-      chunks.push(Buffer.from(args.bytes)); return args.last ? '.tasktap/project/board/files/tide.svg':'';
+      chunks.push(Buffer.from(args.bytes)); return args.last ? '.align52/project/board/files/tide.svg':'';
     }
   },'draw');
   try {
@@ -54,7 +54,7 @@ async function sketch(browser,url,empty) {
     const bytes=Buffer.concat(chunks);
     assert(bytes.length>65536 && chunks.length>1,'the saved sketch spans upload frames');
     assert(bytes.toString().includes(caption));
-    assert(text.includes(caption) && text.includes(scene.project.folder+'/.tasktap/project/board/files/tide.svg'));
+    assert(text.includes(caption) && text.includes(scene.project.folder+'/.align52/project/board/files/tide.svg'));
     assert(!text.includes('<svg') && Buffer.byteLength(text)<65536);
   } finally { await page.context().close(); }
 }
@@ -87,7 +87,7 @@ async function drawnAnswer(browser,url) {
   point.at='pin/tide';
   const pad={...scene.fixtureCall('picture.pad'),part:point.part,caption:'Draw the new tide scale.'};
   const route={intent:{draft:'',face:{part:point.part},question:point.words,challengePoint:point.id}};
-  const init='localStorage.setItem('+JSON.stringify('tasktap.draw-route.'+scene.id)+','+JSON.stringify(JSON.stringify(route))+')';
+  const init='localStorage.setItem('+JSON.stringify('align52.draw-route.'+scene.id)+','+JSON.stringify(JSON.stringify(route))+')';
   scene.records.pictureFiles ??= {};
   const sent=[];
   let answered=0, drawings=0;
@@ -109,15 +109,15 @@ async function drawnAnswer(browser,url) {
     await page.getByText('Waiting for the draw-back',{exact:true}).waitFor();
     assert.deepEqual([drawings,answered,sent.length],[1,1,2]);
     assert.equal(sent[0].id,sent[1].id);
-    assert(sent[1].text.includes('tasktap project read --at pin/tide'));
+    assert(sent[1].text.includes('align52 project read --at pin/tide'));
   } finally {await page.context().close();}
 }
 
 // The real socket supplies the welcome, revision watches, action results and
 // message cursors. Only the project files and past messages are seeded.
 async function joined(browser,url) {
-  const tmp=temporaryFolder(path.join(os.tmpdir(),'tasktap-joined-'));
-  const folder=path.join(tmp,'Tide clock'), plan=path.join(folder,'.tasktap/project');
+  const tmp=temporaryFolder(path.join(os.tmpdir(),'align52-joined-'));
+  const folder=path.join(tmp,'Tide clock'), plan=path.join(folder,'.align52/project');
   const id=fixture('many','board').id, key='package/the-contract', part='part/core';
   const uuid=n=>'01930000-0000-7000-8000-'+String(n).padStart(12,'0');
   const aside=reason=>({state:'aside',reason});

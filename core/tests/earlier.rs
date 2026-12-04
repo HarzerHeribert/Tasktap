@@ -1,27 +1,27 @@
-//! This build's client against a core of Tasktap 2.0.0 that an update leaves
-//! running while its terminals last. `TASKTAP_EARLIER_CORE` names a 2.0.0
+//! This build's client against a core of Align52 2.0.0 that an update leaves
+//! running while its terminals last. `ALIGN52_EARLIER_CORE` names a 2.0.0
 //! core built with the fixtures (its agents and `fixture.*` calls are what
 //! this harness expects); without it every test skips. Made-up names and
-//! temporary folders only. With `TASKTAP_EARLIER_RECORDS` naming a file, the
+//! temporary folders only. With `ALIGN52_EARLIER_RECORDS` naming a file, the
 //! scenario writes there the rows of every collection as the 2.0.0 core sent
 //! them on the wire.
 
 mod common;
 
+use align52_core::client;
+use align52_proto::call::{self, Call, Code};
+use align52_proto::{
+    AddProject, AnswerQuestion, Auth, CallId, Capture, Changes, Control, DetectAgents, DeviceId,
+    Empty, Hello, Hint, Isolate, Place, PrefPatch, ProjectId, ProjectPatch, Put, PutTarget,
+    QuestionSource, QuestionState, Ref, Register, Response, Role, Route, Secret, SessionId,
+    StartTerminal, Status, Subscribe, TerminalId, ThoughtId, VERSION, Versions,
+};
 use common::*;
 use serde_json::{Map, Value, json};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
-use tasktap_core::client;
-use tasktap_proto::call::{self, Call, Code};
-use tasktap_proto::{
-    AddProject, AnswerQuestion, Auth, CallId, Capture, Changes, Control, DetectAgents, DeviceId,
-    Empty, Hello, Hint, Isolate, Place, PrefPatch, ProjectId, ProjectPatch, Put, PutTarget,
-    QuestionSource, QuestionState, Ref, Register, Response, Role, Route, Secret, SessionId,
-    StartTerminal, Status, Subscribe, TerminalId, ThoughtId, VERSION, Versions,
-};
 
 /// The calls only this build has.
 const NEWER: [&str; 9] = [
@@ -145,8 +145,8 @@ fn on_the_wire(core: &Core) -> Value {
 
 #[test]
 fn an_earlier_core_lacks_the_newer_calls_and_refuses_them_as_unknown() {
-    let Some(exe) = std::env::var_os("TASKTAP_EARLIER_CORE") else {
-        return eprintln!("skipped: TASKTAP_EARLIER_CORE names no 2.0.0 core");
+    let Some(exe) = std::env::var_os("ALIGN52_EARLIER_CORE") else {
+        return eprintln!("skipped: ALIGN52_EARLIER_CORE names no 2.0.0 core");
     };
     let data = Folder::new("ea");
     let core = Core::start_exe(Path::new(&exe), &data.0, &[], &[], patience());
@@ -175,8 +175,8 @@ fn an_earlier_core_lacks_the_newer_calls_and_refuses_them_as_unknown() {
 
 #[test]
 fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
-    let Some(exe) = std::env::var_os("TASKTAP_EARLIER_CORE") else {
-        return eprintln!("skipped: TASKTAP_EARLIER_CORE names no 2.0.0 core");
+    let Some(exe) = std::env::var_os("ALIGN52_EARLIER_CORE") else {
+        return eprintln!("skipped: ALIGN52_EARLIER_CORE names no 2.0.0 core");
     };
     let mut s = scene(Path::new(&exe), "eb", None, "fixture");
     let tide = s.project("tide-notes");
@@ -294,7 +294,7 @@ fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
     for (collection, rows) in wire.as_object().unwrap() {
         eprintln!("{collection}: {} rows", rows.as_array().unwrap().len());
     }
-    if let Some(file) = std::env::var_os("TASKTAP_EARLIER_RECORDS") {
+    if let Some(file) = std::env::var_os("ALIGN52_EARLIER_RECORDS") {
         std::fs::write(file, serde_json::to_vec_pretty(&wire).unwrap()).unwrap();
     }
     let fresh = s.core.watch();
@@ -311,7 +311,7 @@ fn git(dir: &Path, args: &[&str]) {
             "-c",
             "commit.gpgSign=false",
         ])
-        .args(["-c", "core.hooksPath=tasktap-tests-no-hooks"])
+        .args(["-c", "core.hooksPath=align52-tests-no-hooks"])
         .args(args)
         .env("GIT_CONFIG_GLOBAL", dir.parent().unwrap().join("gitconfig"))
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -327,8 +327,8 @@ fn git(dir: &Path, args: &[&str]) {
 
 #[test]
 fn keep_and_discard_on_an_earlier_core_change_the_project_as_they_say() {
-    let Some(exe) = std::env::var_os("TASKTAP_EARLIER_CORE") else {
-        return eprintln!("skipped: TASKTAP_EARLIER_CORE names no 2.0.0 core");
+    let Some(exe) = std::env::var_os("ALIGN52_EARLIER_CORE") else {
+        return eprintln!("skipped: ALIGN52_EARLIER_CORE names no 2.0.0 core");
     };
     if Command::new("git").arg("--version").output().is_err() {
         return eprintln!("skipped: git is not installed");

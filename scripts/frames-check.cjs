@@ -131,7 +131,7 @@ async function check(browser, url, record) {
       await background.reload();
       await workspaceReady(background);
       await background.evaluate(project => {
-        localStorage.setItem('tasktap.lastProject', project);
+        localStorage.setItem('align52.lastProject', project);
         __fake.emit({do:'capture-down'});
       }, id);
       await background.waitForFunction(() => __speech.live(), null, {timeout:5000});

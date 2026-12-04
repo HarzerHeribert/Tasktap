@@ -152,7 +152,7 @@ const teaArrangement = ['Tea card dependencies', teaPlaces, teaPairs, teaKeys, t
 scenarios.push(teaArrangement);
 const recorded = require('../output/rebuild/connection-check/agent-take-8.json');
 const joins = recorded.commands.flatMap((command) => [
-  ...command.matchAll(/tasktap project join (part\/[\w-]+) (part\/[\w-]+) --as ([\w-]+) --says (\w+)/g),
+  ...command.matchAll(/align52 project join (part\/[\w-]+) (part\/[\w-]+) --as ([\w-]+) --says (\w+)/g),
 ]);
 require('node:assert/strict').equal(joins.length, recorded.joined);
 const agentBoard = [
@@ -442,7 +442,7 @@ function assertSpacing(before, withNeighbours) {
     }
   }
 }
-// Use the same camera and saved edits in each browser and in Tasktap Review.
+// Use the same camera and saved edits in each browser and in Align52 Review.
 async function checkArrangements({ original, edit, ask, picture, stage = 'after', save }) {
   const assert = require('node:assert/strict');
   const invoke = (fn, arg) =>

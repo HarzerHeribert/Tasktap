@@ -200,7 +200,7 @@ test('a board refusal keeps the action on the board and the OS diagnosis in Deta
   const { client, sent, push } = fake();
   const read = client.call('plan.read', {});
   await settle();
-  const message = 'Tasktap could not read the project plan. Read the plan again.';
+  const message = 'Align52 could not read the project plan. Read the plan again.';
   const details = 'Too many open files (os error 24)';
   push({t:'reply', id:lastCall(sent).id, err:{code:'failed', message, details}});
   await assert.rejects(read, (e: unknown) => e instanceof CallError && String(e) === message && e.details === details);
@@ -213,5 +213,5 @@ test('a window connected to the previous core moves its OS message into Details'
   const old = 'Cannot read the plan: Too many open files (os error 24)';
   push({t:'reply', id:lastCall(sent).id, err:{code:'failed', message:old}});
   await assert.rejects(read, (e: unknown) => e instanceof CallError &&
-    String(e) === 'Tasktap could not read the project plan. Try again.' && e.details === old);
+    String(e) === 'Align52 could not read the project plan. Try again.' && e.details === old);
 });

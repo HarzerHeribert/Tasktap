@@ -7,8 +7,8 @@ const inventory = require('./surface-inventory.cjs');
 const sample = require('../core/proto/samples/reply-plan.read.json').ok;
 
 async function main() {
-  const legacy = !!process.env.TASKTAP_SURFACE_DIST;
-  const server = await serve(process.env.TASKTAP_SURFACE_DIST || path.join(__dirname,'../ui/dist'));
+  const legacy = !!process.env.ALIGN52_SURFACE_DIST;
+  const server = await serve(process.env.ALIGN52_SURFACE_DIST || path.join(__dirname,'../ui/dist'));
   const browser = await require('./check-browser.cjs').launch();
   try {
     for (const state of ['empty','draft','full']) {

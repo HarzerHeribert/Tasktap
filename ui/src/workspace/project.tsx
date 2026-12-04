@@ -784,7 +784,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {onBoard && !listVisible && <ProjectBoard key={project} page={page} followCount={followCount} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
-        status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':undefined}>
+        status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Align52':undefined}>
         {purpose && !parts.length && <ProjectStart page={page} purpose={purpose.text}/>}
       </ProjectBoard>}
       {details && <>{path('Project details')}

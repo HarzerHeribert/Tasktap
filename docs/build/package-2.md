@@ -6,7 +6,7 @@ The Project tab can share a tab row, sit beside a terminal or open in its own wi
 
 ## Learned
 
-Tasktap’s own folder supplied seven parts and five open questions. A paged read followed by a revision wait was enough to update a visible page and mark an unread tab. On macOS, showing a normal window can give it the keyboard even without an explicit focus request. The detached Project window uses native window ordering to preserve the terminal’s keyboard.
+Align52’s own folder supplied seven parts and five open questions. A paged read followed by a revision wait was enough to update a visible page and mark an unread tab. On macOS, showing a normal window can give it the keyboard even without an explicit focus request. The detached Project window uses native window ordering to preserve the terminal’s keyboard.
 
 ## Turned
 
@@ -17,7 +17,7 @@ Tasktap’s own folder supplied seven parts and five open questions. A paged rea
 
 ## Waits
 
-The production file round trip needs package 1’s service, including handlers for the two added calls. On the joined build, open a disposable copy of Tasktap, edit `.tasktap/project/parts.md` beside a focused terminal, change Purpose on the page and inspect `purpose.md`. From that project’s Tasktap terminal run `tasktap project propose part Delivery --says "Delivery publishes the result."`, reword it, take it, then reopen the folder and check its agreement.
+The production file round trip needs package 1’s service, including handlers for the two added calls. On the joined build, open a disposable copy of Align52, edit `.align52/project/parts.md` beside a focused terminal, change Purpose on the page and inspect `purpose.md`. From that project’s Align52 terminal run `align52 project propose part Delivery --says "Delivery publishes the result."`, reword it, take it, then reopen the folder and check its agreement.
 
 The live first draft needs package 4’s helper. Open a new folder containing a README with the helper enabled and check that its purpose and parts arrive as proposals. On Windows, repeat the native keyboard check by typing in the terminal, popping Project out and closing its window. The native run here used macOS. Package 9 owns the published app picture refresh flagged by the guide check.
 
@@ -32,7 +32,7 @@ The browser command is `node scripts/project-surface-check.cjs`. Adding `--nativ
 
 | Acceptance condition | Verdict and evidence |
 | --- | --- |
-| Tasktap opens on its purpose, parts and open questions. | Holds with the file fixture. The browser found the purpose, seven parts, five open questions and zero terminals in the idle project. |
+| Align52 opens on its purpose, parts and open questions. | Holds with the file fixture. The browser found the purpose, seven parts, five open questions and zero terminals in the idle project. |
 | A part added in the files appears on the page. | Holds with the file fixture. Appending Delivery to `parts.md` made its card appear and shimmer in a background window. |
 | A change made on the page is in its file. | Holds with the file fixture. After Save, the browser check read the new sentence from `purpose.md`. |
 | An agent’s proposal shows dashed and holds after Take. | Holds with the contract fixture. The check measured the dashed border, found the Codex mark, reworded the proposal, took it and found the agreed step. |

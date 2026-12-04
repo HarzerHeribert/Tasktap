@@ -13,7 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..'), model = process.argv[2];
-const helper = fs.readdirSync(path.join(root, 'host/binaries')).filter((n) => n.startsWith('tasktap-speech-')).map((n) => path.join(root, 'host/binaries', n))[0];
+const helper = fs.readdirSync(path.join(root, 'host/binaries')).filter((n) => n.startsWith('align52-speech-')).map((n) => path.join(root, 'host/binaries', n))[0];
 if (!model || !fs.existsSync(model) || !helper) {
   console.log('FAIL  the language of speech on this Mac: it needs the model\'s file as its argument and the helper built (host/scripts/build-speech.sh)');
   process.exit(1);
@@ -33,7 +33,7 @@ const heard = (pcm, languages) => new Promise((ok, no) => {
 });
 
 (async () => {
-  const rec = temporaryFolder(path.join(os.tmpdir(), 'tasktap-speech-lang-'));
+  const rec = temporaryFolder(path.join(os.tmpdir(), 'align52-speech-lang-'));
   const failures = [];
   try {
     execFileSync('python3', [path.join(root, 'trials/speech/recordings.py'), rec, 'de-3', 'de-4', 'de-5', 'en-3', 'en-4', 'en-5', 'mixs-4', 'mixs-7'], { stdio: 'ignore' });

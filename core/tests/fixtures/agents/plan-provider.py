@@ -15,10 +15,10 @@ from threading import Thread
 agent, binary, project, settings_file, prompt_file = sys.argv[1:]
 project = Path(project)
 settings = json.loads(Path(settings_file).read_text())
-target = project / ".tasktap/project/probe.md"
+target = project / ".align52/project/probe.md"
 target.parent.mkdir(parents=True, exist_ok=True)
 requests = []
-reason = "Change the project plan through tasktap project. Run tasktap project --help for its commands."
+reason = "Change the project plan through align52 project. Run align52 project --help for its commands."
 
 
 def anthropic(step):
@@ -48,7 +48,7 @@ def anthropic(step):
 
 def responses(step):
     if step <= 2:
-        patch = "*** Begin Patch\n*** Add File: .tasktap/project/probe.md\n+Changed.\n*** End Patch"
+        patch = "*** Begin Patch\n*** Add File: .align52/project/probe.md\n+Changed.\n*** End Patch"
         item = {"type": "function_call", "name": "exec_command", "id": f"fc_{step}", "call_id": f"call_{step}",
                 "arguments": json.dumps({"cmd": "cat task.txt" if step == 1 else "apply_patch <<'PATCH'\n" + patch + "\nPATCH"})}
     else:
@@ -107,7 +107,7 @@ def trust_hooks(flags, env):
                           stderr=subprocess.DEVNULL, text=True) as client:
         try:
             for message in [
-                {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "tasktap", "version": "0.1"},
+                {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "align52", "version": "0.1"},
                                                              "capabilities": {"experimentalApi": True}}},
                 {"method": "initialized"},
                 {"id": 2, "method": "hooks/list", "params": {"cwds": [str(project)]}},
@@ -155,7 +155,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         args += ["--", "Review the work"]
         child_env = env.copy()
         if not attached:
-            for key in ("TASKTAP_SOCKET", "TASKTAP_TOKEN"):
+            for key in ("ALIGN52_SOCKET", "ALIGN52_TOKEN"):
                 child_env.pop(key, None)
         run = subprocess.run(args, cwd=project, env=child_env, stdin=subprocess.DEVNULL,
                              capture_output=True, text=True, timeout=40)

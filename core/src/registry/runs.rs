@@ -306,7 +306,7 @@ pub(crate) fn observe(
             .collect::<Vec<_>>()
             .join("\n");
         Ok(Some(format!(
-            "Changed code has no part yet:\n{names}\nPlace each file with tasktap project map <path> --at <element>."
+            "Changed code has no part yet:\n{names}\nPlace each file with align52 project map <path> --at <element>."
         )))
     })();
     if !state.before.is_empty() || !state.changed.is_empty() {

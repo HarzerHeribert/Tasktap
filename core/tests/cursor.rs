@@ -11,9 +11,9 @@
 
 use std::path::{Path, PathBuf};
 
+use align52_core::agents::{self, Agent, Heard, Run};
+use align52_proto::{AgentHealth, Answer, Event, Response, SessionEvent, SessionId, Time, Uuid};
 use serde_json::{Value, json};
-use tasktap_core::agents::{self, Agent, Heard, Run};
-use tasktap_proto::{AgentHealth, Answer, Event, Response, SessionEvent, SessionId, Time, Uuid};
 
 const ID: &str = "cursor-agent";
 const CHAT: &str = "5d0c7c1e-1c64-4c7b-9f0a-6f2a3b1d9e01";
@@ -68,7 +68,7 @@ fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> 
         words: None,
         model,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/cursor-agent"),
         allowed: &[],
         args: &[],
@@ -85,7 +85,7 @@ fn its_hooks_map_to_the_one_vocabulary() {
     let started = event(&payload("prompt"));
     assert_eq!(started.id, format!("beforeSubmitPrompt:{TURN}"));
     assert_eq!(started.resume.as_deref(), Some(CHAT));
-    let prompt = Some("Tasktap test: run git status and say what it shows.".into());
+    let prompt = Some("Align52 test: run git status and say what it shows.".into());
     assert_eq!(started.event, Event::TurnStarted { prompt });
 
     // A tool: what it does, and no handle, since a sub-agent's tool may run
@@ -224,7 +224,7 @@ fn what_it_does_not_report_maps_to_nothing() {
 }
 
 #[test]
-fn it_runs_with_tasktaps_plugin_and_the_persons_own_policy() {
+fn it_runs_with_align52s_plugin_and_the_persons_own_policy() {
     let argv = cursor().launch(&run("Fix the bug", Some("auto"), None));
     #[rustfmt::skip]
     assert_eq!(argv, ["cursor-agent", "--model", "auto", "--plugin-dir",
@@ -235,7 +235,7 @@ fn it_runs_with_tasktaps_plugin_and_the_persons_own_policy() {
     assert_eq!(argv[5..], ["--resume", CHAT, "--", "Go on then"]);
     let argv = cursor().launch(&run("Go on then", None, Some(CHAT)));
     assert_eq!(argv[1], "--plugin-dir");
-    // No approval policy of Tasktap's, and no trust written down for good.
+    // No approval policy of Align52's, and no trust written down for good.
     for flag in [
         "--force",
         "-f",
@@ -267,14 +267,14 @@ fn it_runs_with_tasktaps_plugin_and_the_persons_own_policy() {
     assert!(told.starts_with("The brief.\n\n---\n") && told.ends_with("\n\nwhat they said"));
 
     let home = Path::new("/data/agents/cursor-agent");
-    let attached = cursor().attach(Path::new("/opt/tasktap/tasktap"), home);
+    let attached = cursor().attach(Path::new("/opt/align52/align52"), home);
     assert_eq!(
         attached,
         ["--plugin-dir".into(), home.join("plugin").into_os_string()]
     );
     assert!(
         cursor()
-            .environment(Path::new("/opt/tasktap/tasktap"), home)
+            .environment(Path::new("/opt/align52/align52"), home)
             .is_empty()
     );
     assert_eq!(
@@ -284,8 +284,8 @@ fn it_runs_with_tasktaps_plugin_and_the_persons_own_policy() {
 }
 
 #[test]
-fn its_plugin_is_kept_in_tasktaps_folder_and_names_the_hook() {
-    let files = cursor().files(Path::new("/opt/tasktap/tasktap"));
+fn its_plugin_is_kept_in_align52s_folder_and_names_the_hook() {
+    let files = cursor().files(Path::new("/opt/align52/align52"));
     let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         names,
@@ -295,13 +295,13 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_names_the_hook() {
         ]
     );
     let manifest: Value = serde_json::from_str(&files[0].1).unwrap();
-    assert_eq!(manifest["name"], "tasktap");
+    assert_eq!(manifest["name"], "align52");
     let hooks: Value = serde_json::from_str(&files[1].1).unwrap();
     assert_eq!(hooks["version"], 1);
     let command = if cfg!(windows) {
-        "\"/opt/tasktap/tasktap\" hook cursor-agent"
+        "\"/opt/align52/align52\" hook cursor-agent"
     } else {
-        "'/opt/tasktap/tasktap' hook cursor-agent"
+        "'/opt/align52/align52' hook cursor-agent"
     };
     let named: Vec<&String> = hooks["hooks"].as_object().unwrap().keys().collect();
     assert_eq!(
@@ -325,7 +325,7 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_names_the_hook() {
     // Written below its folder in the data folder, where `--plugin-dir`
     // points, and written again only when it differs.
     let home =
-        tasktap_test_folder::root().join(format!("tasktap-cursor-test-{}", std::process::id()));
+        align52_test_folder::root().join(format!("align52-cursor-test-{}", std::process::id()));
     agents::checks::keep(&home, &files).unwrap();
     let plugin = PathBuf::from(&cursor().attach(Path::new("/x"), &home)[1]);
     for (name, content) in &files {

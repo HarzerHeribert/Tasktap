@@ -1,7 +1,7 @@
 //! Shapes in words. An agent reads `a diamond "Signed in?" with an arrow to
 //! the box "Home"`, never a list of points. An end of a line or arrow touches
 //! a thing when it lies inside that thing's box grown by `REACH` on every side.
-use tasktap_proto::ShapeKind;
+use align52_proto::ShapeKind;
 
 const REACH: i64 = 24;
 
@@ -181,7 +181,7 @@ pub(super) fn sentence(p: &Piece, pieces: &[Piece], things: &[Thing], links: &[L
 mod tests {
     use super::is_stroke;
     use crate::plan::*;
-    use tasktap_proto::*;
+    use align52_proto::*;
 
     fn pin(key: &str, x: i32, y: i32, says: &str, body: PinBody) -> BoardItem {
         BoardItem {
@@ -281,7 +281,7 @@ mod tests {
             assert_eq!(plan.board.items[&item.key], item);
         }
         let raw =
-            std::fs::read_to_string(root.0.join(".tasktap/project/board/pins/s0.json")).unwrap();
+            std::fs::read_to_string(root.0.join(".align52/project/board/pins/s0.json")).unwrap();
         let raw: String = raw.split_whitespace().collect();
         assert!(raw.contains("\"kind\":\"shape\"") && raw.contains("\"shape\":\"line\""));
     }
@@ -353,7 +353,7 @@ mod tests {
         let plan = put(&root.0, flow());
         let diamond = line(&plan, "pin/diamond");
         assert!(
-            diamond.contains("pin/diamond — a diamond \"Signed in?\" with an arrow to the box \"Home\" (.tasktap/project/board/pins/diamond.json)"),
+            diamond.contains("pin/diamond — a diamond \"Signed in?\" with an arrow to the box \"Home\" (.align52/project/board/pins/diamond.json)"),
             "{diamond}"
         );
         let arrow = line(&plan, "pin/arrow");

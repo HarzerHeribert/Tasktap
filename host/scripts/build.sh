@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the app: the pages, the core and the speech helper it bundles, and the host. With --open it then launches it.
-# The app lives in host/target/bundles.noindex/release/bundle/macos/. TASKTAP_VERSION=2.0.1 builds it as that version (the release
+# The app lives in host/target/bundles.noindex/release/bundle/macos/. ALIGN52_VERSION=2.0.1 builds it as that version (the release
 # workflow takes it from the tag); otherwise it is tauri.conf.json's. Nothing is signed here beyond the linker's
 # ad-hoc signature: sealing is sign-mac.sh's (release-mac.sh's in a release).
 set -euo pipefail
@@ -13,7 +13,7 @@ npm run --silent build
 "$host/scripts/build-speech.sh"
 cd "$host"
 config=()
-if [ -n "${TASKTAP_VERSION:-}" ]; then config=(--config "{\"version\":\"$TASKTAP_VERSION\"}"); fi
+if [ -n "${ALIGN52_VERSION:-}" ]; then config=(--config "{\"version\":\"$ALIGN52_VERSION\"}"); fi
 CARGO_TARGET_DIR="$host/target/bundles.noindex" "$root/ui/node_modules/.bin/tauri" build --bundles app --no-sign ${config[@]+"${config[@]}"}
 app="$host/target/bundles.noindex/release/bundle/macos/$(node -p "require('$host/tauri.conf.json').productName").app"
 echo "Built $app"

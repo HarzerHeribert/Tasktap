@@ -7,26 +7,26 @@ mod common;
 
 use std::path::Path;
 
-use common::*;
-use tasktap_core::agents::plain::{self, AIDER};
-use tasktap_core::agents::{self, Run};
-use tasktap_proto::call::{self, Code};
-use tasktap_proto::{
+use align52_core::agents::plain::{self, AIDER};
+use align52_core::agents::{self, Run};
+use align52_proto::call::{self, Code};
+use align52_proto::{
     Capture, OwnAgent, Place, PrefPatch, Put, PutTarget, Ref, Route, SessionId, SessionState,
     Status, ThoughtId,
 };
+use common::*;
 
 const RUN: &str = "01930000-0000-7000-8000-0000000000aa";
 
 fn run<'a>(prompt: &'a str, model: Option<&'a str>) -> Run<'a> {
     Run {
-        session: SessionId::try_from(RUN.parse::<tasktap_proto::Uuid>().unwrap()).unwrap(),
+        session: SessionId::try_from(RUN.parse::<align52_proto::Uuid>().unwrap()).unwrap(),
         cwd: Path::new("/tmp/project"),
         prompt,
         words: None,
         model,
         resume: None,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/aider"),
         allowed: &[],
         args: &[],
@@ -46,7 +46,7 @@ fn own(id: &str, name: &str, command: &str) -> OwnAgent {
 fn aider_is_started_for_one_task_and_says_only_that_it_ended() {
     let aider = agents::find("aider").unwrap();
     assert_eq!((aider.name(), aider.program()), ("Aider", "aider"));
-    // No hooks: its end is all Tasktap hears, and nothing continues it.
+    // No hooks: its end is all Align52 hears, and nothing continues it.
     let caps = aider.caps();
     assert!(!caps.events && !caps.resume);
     assert_eq!((caps.permissions, caps.questions), (None, None));
@@ -152,11 +152,11 @@ fn an_agent_of_the_persons_own_needs_a_name_a_program_and_a_place_for_the_though
         refused(own("own-a1", "Goose", "goose\n{prompt}")),
         "The command of Goose is too long, or not one line"
     );
-    // Its id is Tasktap's own, so it is never one of the agents it brings.
+    // Its id is Align52's own, so it is never one of the agents it brings.
     for id in ["claude", "own-", "own-A1", "own-12345678901234567"] {
         assert_eq!(
             refused(own(id, "Goose", "goose {prompt}")),
-            "An agent of your own has an id Tasktap did not give it"
+            "An agent of your own has an id Align52 did not give it"
         );
     }
     let twice = [
@@ -172,7 +172,7 @@ fn an_agent_of_the_persons_own_needs_a_name_a_program_and_a_place_for_the_though
         .collect();
     assert_eq!(
         plain::own(&many).err().unwrap(),
-        "Tasktap keeps at most 16 agents of your own"
+        "Align52 keeps at most 16 agents of your own"
     );
 }
 
@@ -212,7 +212,7 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
     let lost = own(
         "own-lost",
         "Lost",
-        "no-such-program-of-tasktap --do {prompt}",
+        "no-such-program-of-align52 --do {prompt}",
     );
     let all = vec![tidy.clone(), fails.clone(), lost.clone()];
     put(&mut s.w, PrefPatch::OwnAgents(all)).unwrap();
@@ -259,7 +259,7 @@ fn an_agent_the_person_added_is_listed_runs_its_command_and_goes_when_removed() 
         let argv = &s.w.model.terminals[&terminal].argv;
         // A custom command gets the person's words first in its one prompt.
         assert_eq!(argv.len(), 3, "{argv:?}");
-        assert!(argv[1].starts_with("print:tidy up\n\nTasktap instructions\n"));
+        assert!(argv[1].starts_with("print:tidy up\n\nAlign52 instructions\n"));
         assert_eq!(argv[2], exit);
         s.w.until("the session ends", |m| {
             m.session(session).state == SessionState::Ended

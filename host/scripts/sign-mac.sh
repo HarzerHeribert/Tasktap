@@ -1,5 +1,5 @@
 #!/bin/bash
-# Seals a built Tasktap.app: every program in it signed with the hardened runtime, from the inside out, each with the
+# Seals a built Align52.app: every program in it signed with the hardened runtime, from the inside out, each with the
 # entitlements it needs and no more, then the whole checked by check-signed.sh.
 #   host/scripts/sign-mac.sh <app> [identity]
 # identity: "-" (the default) signs ad hoc, which proves the bundle's structure and runs on this Mac only; the release
@@ -19,7 +19,7 @@ xattr -cr "$app"
 # The programs inside first. The core runs the terminals and the agents' hooks and asks macOS for nothing protected
 # itself (what runs in its terminals is counted as the app's); the speech helper is handed the samples by the app and
 # never opens the microphone. Neither gets entitlements.
-for helper in tasktap tasktap-speech; do
+for helper in align52 align52-speech; do
   if [ -e "$app/Contents/MacOS/$helper" ]; then sign "$app/Contents/MacOS/$helper"; fi
 done
 # Then the app: its main program and the seal over the bundle, with the app's entitlements (host/entitlements/app.plist).

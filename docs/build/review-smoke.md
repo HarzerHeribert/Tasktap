@@ -1,6 +1,6 @@
 # Review of 4 December 2026 — smoke
 
-Brought `host/scripts/smoke.sh` (and `host/scripts/smoke.ps1` by reading) in line with Tasktap on `build/same-page` (`242d79f1`), and repaired a real shell-observer mismatch for the fixture agent in `core/src/agents/checks.rs` and `ui/src/workspace/deck.tsx`.
+Brought `host/scripts/smoke.sh` (and `host/scripts/smoke.ps1` by reading) in line with Align52 on `build/same-page` (`242d79f1`), and repaired a real shell-observer mismatch for the fixture agent in `core/src/agents/checks.rs` and `ui/src/workspace/deck.tsx`.
 
 ## Product files changed
 

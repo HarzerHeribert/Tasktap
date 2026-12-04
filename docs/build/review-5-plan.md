@@ -43,7 +43,7 @@ Read in full, including the tests inside the source files.
 
 - **Registry.** `core/src/registry.rs:424` loads the bindings, then line 429 rereads the bytes used as the write precondition. Save a different binding between those two reads and Agree can replace it with the first copy. Parse and compare the same bytes.
 - **Protocol.** `core/proto/src/project.rs:164` represents board Undo using an inverse supplied by the caller. There is no Redo or general action identifier. At line 1106 an answered challenge has no reopen operation or expected prior answer. Carry the action identity for history and the observed resolution for corrections.
-- **Command guide.** `docs/project-command.md:130` shows a required agent argument. Document `tasktap package build <package-key>` and the Builds packages role. Keep the existing JSON field names for older reports.
+- **Command guide.** `docs/project-command.md:130` shows a required agent argument. Document `align52 package build <package-key>` and the Builds packages role. Keep the existing JSON field names for older reports.
 
 ## Owner's call
 

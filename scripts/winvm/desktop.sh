@@ -24,21 +24,24 @@ while (($#)); do
   esac
   shift
 done
-script='C:\tasktap\checkout\scripts\winvm\desktop.ps1'
+tower_host=${ALIGN52_TOWER_HOST:-align52-tower}
+win_root=${ALIGN52_WIN_ROOT:-'C:\align52'}
+win_root_posix=${win_root//\\//}
+script="${win_root}\checkout\scripts\winvm\desktop.ps1"
 stamp=$(date +%Y%m%d-%H%M%S)
-out=${out:-${TMPDIR:-/tmp}/tasktap-desktop-round}
-run="pwsh -NoProfile -File $script -Out C:\\tasktap\\desktop-rounds\\$stamp${rows:+ -Only ${rows//,/:}}"
+out=${out:-${TMPDIR:-/tmp}/align52-desktop-round}
+run="pwsh -NoProfile -File $script -Root $win_root -Out ${win_root}\desktop-rounds\$stamp${rows:+ -Only ${rows//,/:}}"
 status=0
 if ((dry)); then
   # The checkout's copy, as the round would run it: of the commit last built or tested there.
-  ssh -T -o BatchMode=yes tasktap-tower "$run -DryRun" || status=$?
+  ssh -T -o BatchMode=yes "$tower_host" "$run -DryRun" || status=$?
 elif ((build)); then
   # One job builds and then runs the round, holding the checkout throughout: other worktrees send jobs there too.
   "$here/host.sh" ${ref:+"$ref"} --tower --desktop "$stamp" ${rows:+--rows "$rows"} || status=$?
 else
-  ssh -T -o BatchMode=yes tasktap-tower "C:\\tasktap\\desk.ps1 -TimeoutSeconds 2400 -CommandLine '$run'" || status=$?
+  ssh -T -o BatchMode=yes "$tower_host" "${win_root}\desk.ps1 -TimeoutSeconds 2400 -CommandLine '$run'" || status=$?
 fi
 mkdir -p "$out"
-scp -q -r "tasktap-tower:C:/tasktap/desktop-rounds/$stamp" "$out/" || echo "Nothing to fetch from the tower's desktop-rounds\\$stamp" >&2
+scp -q -r "${tower_host}:${win_root_posix}/desktop-rounds/$stamp" "$out/" || echo "Nothing to fetch from the tower's desktop-rounds\\$stamp" >&2
 echo "Results and pictures: $out/$stamp"
 exit $status

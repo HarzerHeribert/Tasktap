@@ -7,7 +7,7 @@
 # -Fixtures also builds the core with its test fixtures (the fixture agent) for smoke.ps1.
 # -Installer builds the host through Tauri, which also makes the installer from it (NSIS, for the
 # person alone, no administrator needed) in host\target\<target>-pc-windows-msvc\release\bundle\nsis\;
-# Tauri downloads NSIS the first time. TASKTAP_VERSION=2.0.1 builds that version (the release
+# Tauri downloads NSIS the first time. ALIGN52_VERSION=2.0.1 builds that version (the release
 # workflow takes it from the tag).
 param(
     [ValidateSet('x86_64', 'aarch64')]
@@ -32,34 +32,34 @@ try {
 $build = node "$PSScriptRoot/core-build.cjs"
 if ($LASTEXITCODE -ne 0) { throw "Cannot identify the bundled core" }
 New-Item -ItemType Directory -Force "$hostDir\binaries" | Out-Null
-$env:TASKTAP_BUILD = $build
+$env:ALIGN52_BUILD = $build
 try {
     cargo build --release --quiet --manifest-path "$root\core\Cargo.toml" --target $triple --target-dir "$hostDir\target\core"
     if ($Fixtures) {
-        $env:TASKTAP_BUILD = "$build.fixtures"
+        $env:ALIGN52_BUILD = "$build.fixtures"
         cargo build --release --quiet --manifest-path "$root\core\Cargo.toml" --features fixtures --target $triple --target-dir "$hostDir\target\core-fixtures"
         New-Item -ItemType Directory -Force "$hostDir\binaries\fixtures" | Out-Null
-        Copy-Item "$hostDir\target\core-fixtures\$triple\release\tasktap.exe" "$hostDir\binaries\fixtures\tasktap.exe" -Force
+        Copy-Item "$hostDir\target\core-fixtures\$triple\release\align52.exe" "$hostDir\binaries\fixtures\align52.exe" -Force
         Set-Content -Path "$hostDir\binaries\fixtures\build.txt" -Value "$build.fixtures" -NoNewline
         # smoke.ps1's stand-in for a core slow to start, built here where rustc is: the account a desktop round runs the
         # smoke script in may have none (on the VM it is a standard account of its own).
         rustc -O -o "$hostDir\binaries\fixtures\slow-core.exe" "$root\host\scripts\slow-core.rs"
         if ($LASTEXITCODE -ne 0) { throw 'host\scripts\slow-core.rs did not build' }
     }
-} finally { Remove-Item Env:TASKTAP_BUILD }
-Copy-Item "$hostDir\target\core\$triple\release\tasktap.exe" "$hostDir\binaries\tasktap-$triple.exe" -Force
+} finally { Remove-Item Env:ALIGN52_BUILD }
+Copy-Item "$hostDir\target\core\$triple\release\align52.exe" "$hostDir\binaries\align52-$triple.exe" -Force
 Set-Content -Path "$hostDir\binaries\build.txt" -Value $build -NoNewline
 Write-Host "core $build"
 
 # Microsoft's console beside the core (the core's terminals run in it, design §9) and the licences
-# of what is not Tasktap's own, gathered once for the folder and the installer alike
+# of what is not Align52's own, gathered once for the folder and the installer alike
 # (tauri.windows.conf.json puts them into the installer).
 $stage = "$hostDir\binaries\windows"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$stage\licenses" | Out-Null
 & "$root\core\scripts\conpty.ps1" -Target $Target -Into $stage
 Copy-Item "$root\core\scripts\conpty-LICENSE.txt" "$stage\licenses\Microsoft-Terminal-ConPTY-LICENSE.txt"
-Copy-Item "$root\LICENSE" "$stage\licenses\Tasktap-LICENSE.txt"
+Copy-Item "$root\LICENSE" "$stage\licenses\Align52-LICENSE.txt"
 Copy-Item "$root\ui\dist\licenses\*" "$stage\licenses\" -ErrorAction SilentlyContinue
 
 # The host. Its pages are embedded (the `custom-protocol` feature is always on), so cargo alone
@@ -70,9 +70,9 @@ $product = $conf.productName
 $bin = $conf.mainBinaryName
 if ($Installer) {
     $extra = @()
-    if ($env:TASKTAP_VERSION) {
+    if ($env:ALIGN52_VERSION) {
         New-Item -ItemType Directory -Force "$hostDir\target" | Out-Null
-        Set-Content -Path "$hostDir\target\version.conf.json" -Value "{`"version`":`"$env:TASKTAP_VERSION`"}" -NoNewline
+        Set-Content -Path "$hostDir\target\version.conf.json" -Value "{`"version`":`"$env:ALIGN52_VERSION`"}" -NoNewline
         $extra = @('--config', "$hostDir\target\version.conf.json")
     }
     $env:CARGO_TARGET_DIR = "$hostDir\target"
@@ -88,14 +88,14 @@ if ($Installer) {
 }
 
 # The folder: the app, the core beside it, Microsoft's console beside the core, and the licences.
-# The app's program is not named after the product alone: Windows does not tell "Tasktap.exe"
-# from the core's "tasktap.exe".
+# The app's program is not named after the product alone: Windows does not tell "Align52.exe"
+# from the core's "align52.exe".
 $out = "$hostDir\target\$triple\release"
 $app = "$out\$product"
 Remove-Item $app -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item "$out\$bin.exe" "$app\$bin.exe"
-Copy-Item "$hostDir\binaries\tasktap-$triple.exe" "$app\tasktap.exe"
+Copy-Item "$hostDir\binaries\align52-$triple.exe" "$app\align52.exe"
 Copy-Item "$stage\*" $app -Recurse
 $zip = "$out\$($product -replace ' ', '-')-$Target.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue

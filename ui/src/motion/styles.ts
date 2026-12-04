@@ -10,6 +10,6 @@ import { slats } from './slats.ts';
 export type Size = 'hero' | 'icon' | 'box' | 'strip';
 export type Style = { id: string; n: Record<Size, number>; p: number[][]; frag: string };
 
-/** The recorded voice in a picture and Tasktap's own product mark. */
+/** The recorded voice in a picture and Align52's own product mark. */
 export const STYLES = { slats, mark };
 export type StyleId = keyof typeof STYLES;

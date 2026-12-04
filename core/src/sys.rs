@@ -574,11 +574,11 @@ mod unix {
         Some(pids.into_iter().filter(|&pid| pid > 0).any(works))
     }
 
-    /// In a build with the test fixtures, what `TASKTAP_FIXTURE_BLIND` says
+    /// In a build with the test fixtures, what `ALIGN52_FIXTURE_BLIND` says
     /// the system does not show: `processes`, or their working `folders`.
     fn blind(what: &str) -> bool {
         cfg!(feature = "fixtures")
-            && std::env::var("TASKTAP_FIXTURE_BLIND").is_ok_and(|b| b == what)
+            && std::env::var("ALIGN52_FIXTURE_BLIND").is_ok_and(|b| b == what)
     }
 
     #[cfg(target_os = "linux")]
@@ -916,13 +916,13 @@ mod windows {
     /// The client's end; blocking.
     pub type ClientStream = fs::File;
 
-    /// `\\.\pipe\tasktap-<digest of the data folder>`: one name per folder,
+    /// `\\.\pipe\align52-<digest of the data folder>`: one name per folder,
     /// as the socket file is on Unix.
     fn pipe(data: &Path) -> io::Result<String> {
         let folder = fs::canonicalize(data)?;
         let digest = Sha256::digest(folder.as_os_str().as_encoded_bytes());
         let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-        Ok(format!(r"\\.\pipe\tasktap-{hex}"))
+        Ok(format!(r"\\.\pipe\align52-{hex}"))
     }
 
     /// Whether a process works in `folder` or below it, or holds a file of
@@ -2006,7 +2006,7 @@ mod windows {
 
         /// Stores `secret` under `target`, in place of any before.
         pub fn write(target: &str, secret: &[u8]) -> io::Result<()> {
-            let (mut name, mut user) = (wide(target), wide("Tasktap"));
+            let (mut name, mut user) = (wide(target), wide("Align52"));
             let mut secret = secret.to_vec();
             // SAFETY: a CREDENTIALW of zeros is a valid one with nothing set.
             let mut credential: CREDENTIALW = unsafe { std::mem::zeroed() };

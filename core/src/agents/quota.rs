@@ -14,7 +14,7 @@
 //! in an hour; so is one whose time has passed or lies more than eight
 //! days ahead, which no plan's window does.
 
-use tasktap_proto::Time;
+use align52_proto::Time;
 
 /// When a tool said it can be asked again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

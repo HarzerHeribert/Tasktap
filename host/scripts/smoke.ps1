@@ -25,14 +25,14 @@
 # scripts\winvm\README.md, "The smoke script".
 param(
     [string]$Target = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x86_64' }),
-    [string]$App = (Join-Path (Split-Path $PSScriptRoot -Parent) "target\$Target-pc-windows-msvc\release\Tasktap"),
-    [string]$Core = (Join-Path (Split-Path $PSScriptRoot -Parent) 'binaries\fixtures\tasktap.exe'),
+    [string]$App = (Join-Path (Split-Path $PSScriptRoot -Parent) "target\$Target-pc-windows-msvc\release\Align52"),
+    [string]$Core = (Join-Path (Split-Path $PSScriptRoot -Parent) 'binaries\fixtures\align52.exe'),
     [int]$Seconds = 420,
     [string]$Shots = ''
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../scripts/test-folder.ps1')
-$tmp = Get-FixtureFolder 'tasktap-smoke'
+$tmp = Get-FixtureFolder 'align52-smoke'
 try {
 New-Item -ItemType Directory -Force "$tmp\data", "$tmp\project", "$tmp\agents" | Out-Null
 $failed = 0
@@ -79,19 +79,19 @@ elseif (Get-Command rustc -ErrorAction SilentlyContinue) {
 }
 if ($slow) {
     New-Item -ItemType Directory -Force "$tmp\fixture-core" | Out-Null
-    Copy-Item $Core "$tmp\fixture-core\tasktap.exe"
+    Copy-Item $Core "$tmp\fixture-core\align52.exe"
     # Told to quit at the second second of a launch of its own, its core ten seconds slow: the app ends, and 12 s after
     # the launch nothing runs from its folder (the stand-in, ended before it ran the core, is the only thing that would
     # start one).
     New-Item -ItemType Directory -Force "$tmp\early" | Out-Null
     $launched = Get-Date
-    Start-App (Join-Path $App 'tasktap-app.exe') @{
-        TASKTAP_PASSIVE = '1'
-        TASKTAP_DATA = "$tmp\early"
-        TASKTAP_CORE_EXE = $slow
-        TASKTAP_CORE_BUILD = $build
+    Start-App (Join-Path $App 'align52-app.exe') @{
+        ALIGN52_PASSIVE = '1'
+        ALIGN52_DATA = "$tmp\early"
+        ALIGN52_CORE_EXE = $slow
+        ALIGN52_CORE_BUILD = $build
         SMOKE_CORE_DELAY = '10'
-        SMOKE_CORE = "$tmp\fixture-core\tasktap.exe"
+        SMOKE_CORE = "$tmp\fixture-core\align52.exe"
         CLAUDE_CONFIG_DIR = "$tmp\no-history\claude"
         CODEX_HOME = "$tmp\no-history\codex"
     } 60
@@ -110,15 +110,15 @@ if ($slow) {
 } else { Note 'no rustc here to build the slow core''s stand-in: the app starts with the fixture core as it is, and a core slow to start is not tried' }
 
 # Its first start's core is slow too, through the stand-in: ten seconds pass before it listens.
-Start-App (Join-Path $App 'tasktap-app.exe') @{
-    TASKTAP_PASSIVE = '1'
-    TASKTAP_DATA = "$tmp\data"
-    TASKTAP_PICK = "$tmp\project"
-    TASKTAP_OPEN = "$tmp\opener.cmd"
-    TASKTAP_CORE_EXE = $(if ($slow) { $slow } else { $Core })
-    TASKTAP_CORE_BUILD = $build
+Start-App (Join-Path $App 'align52-app.exe') @{
+    ALIGN52_PASSIVE = '1'
+    ALIGN52_DATA = "$tmp\data"
+    ALIGN52_PICK = "$tmp\project"
+    ALIGN52_OPEN = "$tmp\opener.cmd"
+    ALIGN52_CORE_EXE = $(if ($slow) { $slow } else { $Core })
+    ALIGN52_CORE_BUILD = $build
     SMOKE_CORE_DELAY = $(if ($slow) { '10' } else { '0' })
-    SMOKE_CORE = "$tmp\fixture-core\tasktap.exe"
+    SMOKE_CORE = "$tmp\fixture-core\align52.exe"
     PATH = "$tmp\agents;$env:PATH"
     GIT_CONFIG_GLOBAL = "$tmp\gitconfig"
     GIT_CONFIG_NOSYSTEM = '1'
@@ -145,8 +145,8 @@ function Line($line) { $null = Js "(__ws.type('$line'), 1)"; Start-Sleep -Millis
 # the end of the brief, then ask the fixture for a reply that differs from its echoed input.
 function FixtureReady($task) {
     if (-not (Has '__ws.text()' $task 10)) { return $false }
-    Line 'env:TASKTAP_PASSIVE'
-    Has '__ws.text()' 'TASKTAP_PASSIVE=' 10
+    Line 'env:ALIGN52_PASSIVE'
+    Has '__ws.text()' 'ALIGN52_PASSIVE=' 10
 }
 function Press($selector, $key, $control = 'false', $shift = 'false') { $null = Js "(t => (t?.focus(), t?.dispatchEvent(new KeyboardEvent('keydown', { key: '$key', bubbles: true, cancelable: true, ctrlKey: $control, shiftKey: $shift })), !!t))(document.querySelector('$selector'))" }
 function Thought($words, $field) { "String([...__ws.records.thoughts.values()].find(t => t.text === '$words')?.$field)" }
@@ -172,15 +172,15 @@ if ($Shots) {
         try {
             Add-Type -AssemblyName System.Drawing
             Add-Type -AssemblyName System.Windows.Forms
-            if (-not ('TasktapSmoke.ShotWin32' -as [type])) {
-                Add-Type -Namespace TasktapSmoke -Name ShotWin32 -MemberDefinition @'
+            if (-not ('Align52Smoke.ShotWin32' -as [type])) {
+                Add-Type -Namespace Align52Smoke -Name ShotWin32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
 [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out Rect rect, int size);
 public struct Rect { public int Left, Top, Right, Bottom; }
 '@
             }
-            $null = [TasktapSmoke.ShotWin32]::SetProcessDPIAware()
+            $null = [Align52Smoke.ShotWin32]::SetProcessDPIAware()
             $shotDesk = $true
         } catch {
             $shotDesk = $false
@@ -205,9 +205,9 @@ function Shot([string]$name, [string]$page = 'workspace') {
                 $st = ConvertFrom-Json $stLine
                 if ($st.workspace) {
                     $hwnd = [IntPtr][long]$st.workspace
-                    $r = New-Object TasktapSmoke.ShotWin32+Rect
-                    $hr = [TasktapSmoke.ShotWin32]::DwmGetWindowAttribute($hwnd, 9, [ref]$r, 16)
-                    if ($hr -ne 0) { $null = [TasktapSmoke.ShotWin32]::GetWindowRect($hwnd, [ref]$r) }
+                    $r = New-Object Align52Smoke.ShotWin32+Rect
+                    $hr = [Align52Smoke.ShotWin32]::DwmGetWindowAttribute($hwnd, 9, [ref]$r, 16)
+                    if ($hr -ne 0) { $null = [Align52Smoke.ShotWin32]::GetWindowRect($hwnd, [ref]$r) }
                     $w = $r.Right - $r.Left; $h = $r.Bottom - $r.Top
                     if ($w -gt 50 -and $h -gt 50) {
                         $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -680,7 +680,7 @@ try {
                 } else { Fail 'restore from sidebar' $last }
             } else { Fail 'Move to sidebar' $last }
 
-            # Markdown preview & tasktap preview from terminal + Ctrl+P / Ctrl+W
+            # Markdown preview & align52 preview from terminal + Ctrl+P / Ctrl+W
             Set-Content "$tmp\project\notes.md" "# Smoke notes`n`nWritten by **the agent**.`n`n<script>document.title = `"ran`"</script>`n`n- [x] one`n- [ ] two`n"
             $cwdMd = Js-Path "$tmp\project"
             $null = Js "(__ws.follow('$wsShell', { kind: 'path', target: 'notes.md' }, '$cwdMd', {}), 1)"
@@ -699,11 +699,11 @@ try {
 
             Set-Content "$tmp\project\made.md" "# Made by the agent`n"
             $null = Js "(__ws.focusSession('$wsShell'), 1)"
-            Line 'tasktap preview made.md'
+            Line 'align52 preview made.md'
             if ((Has "[...__ws.records.previews.values()].filter(p => p.terminal_id === '$wsShell').map(p => p.title + ':' + p.by).join(' ')" 'made.md:agent' 10) -and (Has "[...document.querySelectorAll('.pv .pv-by')].map(b => b.textContent).join()" 'Opened from its terminal' 5)) {
-                Pass 'tasktap preview run inside a terminal opens the preview marked as opened from its terminal'
+                Pass 'align52 preview run inside a terminal opens the preview marked as opened from its terminal'
                 Shot 'preview-agent'
-            } else { Fail 'tasktap preview from terminal' $last }
+            } else { Fail 'align52 preview from terminal' $last }
             $null = Js "(__ws.call('terminal.stop', { id: '$wsShell' }), 1)"
         }
 
@@ -724,7 +724,7 @@ try {
             } else { Fail 'Ctrl+Shift+K destination list' $last }
             $null = Js "(__speech.cap.agent = 'nobody', document.querySelector('.project-composer #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, 'Nobody can run this'), 1)"
             Send 'key workspace Enter'
-            if ((Has (Text '.project-composer .capture [role=alert]') 'Tasktap has no agent nobody' 6) -and "$(Js "document.querySelector('.project-composer #capture-input').value" 2)" -eq 'Nobody can run this') {
+            if ((Has (Text '.project-composer .capture [role=alert]') 'Align52 has no agent nobody' 6) -and "$(Js "document.querySelector('.project-composer #capture-input').value" 2)" -eq 'Nobody can run this') {
                 Pass 'a refused agent says why under the Composer and keeps the typed words'
             } else { Fail 'refused agent in Composer' $last }
             $null = Js "(__speech.cap.agent = undefined, document.querySelector('.project-composer #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)"
@@ -750,7 +750,7 @@ try {
             } else { Fail 'Settings arrow navigation' $last }
         } else { Fail 'Settings Ctrl+2 navigation' $last }
         $null = Js "(__ws.open({ kind: 'settings', at: 'thoughts' }), 1)"
-        if ((Has "([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Open Tasktap when the computer starts')?.querySelector('.v')?.textContent ?? '')" 'Unavailable in a test build' 5) -and "$(Js "__ws.call('host.login', { on: true }).then(() => 'took it', e => e.message)" 3)" -eq "A check's run never opens by itself") {
+        if ((Has "([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Open Align52 when the computer starts')?.querySelector('.v')?.textContent ?? '')" 'Unavailable in a test build' 5) -and "$(Js "__ws.call('host.login', { on: true }).then(() => 'took it', e => e.message)" 3)" -eq "A check's run never opens by itself") {
             Pass 'opening at login refuses in a test build and shows no switch'
         } else { Fail 'opening at login in a test build' $last }
         $null = Js "(__ws.open({ kind: 'settings', at: 'models' }), 1)"
@@ -799,7 +799,7 @@ try {
     }
     Send 'state'
     $status = ConvertFrom-Json (Until '"event":"state"' 5)
-    if ($status.status.description -eq 'Tasktap' -and ($status.windows -join ' ') -eq 'workspace') {
+    if ($status.status.description -eq 'Align52' -and ($status.windows -join ' ') -eq 'workspace') {
         Pass 'the workspace and resting tray icon are available'
     } else { Fail 'the workspace and resting tray icon' }
     Send 'capture'

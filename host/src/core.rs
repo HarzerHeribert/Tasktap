@@ -1,6 +1,11 @@
 //! The host's side of the core (design §2, §3, §12): its data folder and copy of the core, the
 //! device key, start on demand, one connection per page passed through untouched, and the
 //! host's own connection, which watches `glance` and makes the calls the shortcuts stand for.
+use align52_proto::{
+    encode_control, Auth, CallId, Control, Decoder, DeviceId, Frame, Glance, Hello, Outcome, PrefKey, PrefValue,
+    QuestionId, QuestionKind, QuestionState, Register, ReplyVia, Request, Role, Secret, Set, Shortcut, Versions,
+    Welcome, VERSION,
+};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::{self, File, TryLockError};
@@ -13,14 +18,9 @@ use std::os::unix::{
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use tasktap_proto::{
-    encode_control, Auth, CallId, Control, Decoder, DeviceId, Frame, Glance, Hello, Outcome, PrefKey, PrefValue,
-    QuestionId, QuestionKind, QuestionState, Register, ReplyVia, Request, Role, Secret, Set, Shortcut, Versions,
-    Welcome, VERSION,
-};
 
 /// What the host's own connection watches: `glance`, the folders, the preferences the host acts on (`Prefs`), and the
-/// open questions, which the answer keys and the rule of where Tasktap shows itself need to know (presence.rs).
+/// open questions, which the answer keys and the rule of where Align52 shows itself need to know (presence.rs).
 const WATCHED: [&str; 8] =
     ["glance", "projects", "prefs", "questions", "sessions", "terminals", "agents", "dictations"];
 
@@ -34,7 +34,7 @@ pub struct Prefs {
     pub checks: bool,
     /// `question_key`, `yes_key`, `no_key`, in the order of `AnswerKey::ALL`: none for this system's own.
     pub answers: [Option<Shortcut>; 3],
-    /// The talk key belongs to the focused field inside Tasktap and to global capture outside it.
+    /// The talk key belongs to the focused field inside Align52 and to global capture outside it.
     pub talk: Option<Shortcut>,
 }
 
@@ -179,7 +179,7 @@ struct DeviceFile {
 }
 
 impl Core {
-    /// Makes the data folder (0700), copies the core to `<data>/bin/<build>/tasktap`, where it runs
+    /// Makes the data folder (0700), copies the core to `<data>/bin/<build>/align52`, where it runs
     /// from so a later app can replace its own copy while this one runs, and loads or mints the
     /// device key.
     pub fn prepare(data: PathBuf, bundled: &Path, build: String) -> io::Result<Core> {
@@ -198,7 +198,7 @@ impl Core {
         // Two hosts opening the same folder share its core copy and device identity.
         let gate = File::options().create(true).truncate(false).write(true).open(data.join("start.lock"))?;
         gate.lock()?;
-        let exe = data.join("bin").join(&build).join(format!("tasktap{}", std::env::consts::EXE_SUFFIX));
+        let exe = data.join("bin").join(&build).join(format!("align52{}", std::env::consts::EXE_SUFFIX));
         if !exe.exists() {
             fs::create_dir_all(exe.parent().unwrap())?;
             let partial = exe.with_extension("partial");
@@ -265,7 +265,7 @@ impl Core {
         Ok((dial(&self.data)?, gate))
     }
 
-    /// Starts `tasktap serve` detached and waits for the one line it writes once it listens.
+    /// Starts `align52 serve` detached and waits for the one line it writes once it listens.
     fn start(&self) -> io::Result<()> {
         let (reader, writer) = io::pipe()?;
         let mut serve = Command::new(&self.exe);
@@ -326,7 +326,7 @@ fn first_frame(stream: &mut impl Read) -> io::Result<Vec<u8>> {
     let mut header = [0; 4];
     stream.read_exact(&mut header)?;
     let size = u32::from_le_bytes(header) as usize;
-    if !(1..=tasktap_proto::MAX_FRAME).contains(&size) {
+    if !(1..=align52_proto::MAX_FRAME).contains(&size) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "The core sent an invalid welcome length."));
     }
     let mut frame = vec![0; 4 + size];
@@ -355,7 +355,7 @@ type Waiter = Box<dyn FnOnce(Outcome) + Send>;
 /// The host's own connection: `glance`, the folders the person opened, the preferences it acts on, and calls.
 pub struct Link {
     /// Every project's folder, as the core has them: what `host.open` may open is inside one.
-    pub folders: Mutex<Vec<(tasktap_proto::ProjectId, PathBuf)>>,
+    pub folders: Mutex<Vec<(align52_proto::ProjectId, PathBuf)>>,
     /// The preferences the host acts on, as stored.
     prefs: Mutex<Prefs>,
     /// The open questions, as the rule needs them.
@@ -392,13 +392,13 @@ impl Link {
             heard(Heard::Status(crate::tray::Status::default()));
             me.writer.lock().unwrap().take();
             for (_, waiter) in me.waiting.lock().unwrap().drain() {
-                waiter(Outcome::Err(tasktap_proto::Error::new(tasktap_proto::Code::Gone, "the core went away")));
+                waiter(Outcome::Err(align52_proto::Error::new(align52_proto::Code::Gone, "the core went away")));
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
             decoder = Decoder::new();
             match Self::open(&core, &me, &mut decoder) {
                 Ok(s) => stream = s,
-                Err(e) => eprintln!("tasktap-app: cannot reach the core: {e}"),
+                Err(e) => eprintln!("align52-app: cannot reach the core: {e}"),
             }
         });
         Ok(link)
@@ -411,7 +411,7 @@ impl Link {
             // unanswered, so for a second after retiring a failed hello is tried again.
             let mut attempts = 0;
             let (stream, first) = loop {
-                match core.connect(Role::Host, "tasktap-app host") {
+                match core.connect(Role::Host, "align52-app host") {
                     Ok(connected) => break connected,
                     Err(_) if retired && attempts < 20 => {
                         attempts += 1;
@@ -488,7 +488,7 @@ impl Link {
             if let Ok(outcome) = rx.try_recv() {
                 return match outcome {
                     Outcome::Ok(v) => Ok(v),
-                    Outcome::Err(e) if e.code == tasktap_proto::Code::Gone => {
+                    Outcome::Err(e) if e.code == align52_proto::Code::Gone => {
                         Err(io::Error::new(io::ErrorKind::NotConnected, e.message))
                     }
                     Outcome::Err(e) => Err(io::Error::other(e.message)),
@@ -560,7 +560,7 @@ impl Link {
                                         running.remove(&id);
                                     }
                                     for row in rows.put {
-                                        if row.state == tasktap_proto::TerminalState::Running {
+                                        if row.state == align52_proto::TerminalState::Running {
                                             running.insert(row.id);
                                         } else {
                                             running.remove(&row.id);
@@ -593,7 +593,7 @@ impl Link {
                                         levels.remove(&id);
                                     }
                                     for row in rows.put {
-                                        if row.phase == tasktap_proto::DictationPhase::Recording {
+                                        if row.phase == align52_proto::DictationPhase::Recording {
                                             levels.insert(row.id, row.level);
                                         } else {
                                             levels.remove(&row.id);
@@ -696,7 +696,7 @@ impl Link {
         let sent = encode_control(&request, &mut bytes).is_ok()
             && self.writer.lock().unwrap().as_mut().is_some_and(|w| w.write_all(&bytes).is_ok());
         if let Some(then) = (!sent).then(|| self.waiting.lock().unwrap().remove(&id)).flatten() {
-            then(Outcome::Err(tasktap_proto::Error::new(tasktap_proto::Code::Gone, "no core connection")))
+            then(Outcome::Err(align52_proto::Error::new(align52_proto::Code::Gone, "no core connection")))
         }
     }
 }
@@ -708,7 +708,7 @@ mod tests {
 
     #[test]
     fn host_preparation_and_reconnect_both_refuse_an_interrupted_move() {
-        let root = tasktap_test_folder::root().join(format!("tt-unfinished-{}", DeviceId::mint().uuid()));
+        let root = align52_test_folder::root().join(format!("tt-unfinished-{}", DeviceId::mint().uuid()));
         fs::create_dir(&root).unwrap();
         let from = root.join("from");
         let to = root.join("to");
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn two_hosts_preparing_the_same_folder_share_one_complete_identity_and_core() {
-        let root = tasktap_test_folder::root().join(format!("tt-prepare-{}", DeviceId::mint().uuid()));
+        let root = align52_test_folder::root().join(format!("tt-prepare-{}", DeviceId::mint().uuid()));
         fs::create_dir(&root).unwrap();
         let bundled = root.join("bundle");
         let bytes = vec![b'x'; 1 << 20];
@@ -753,7 +753,7 @@ mod tests {
 
     #[test]
     fn bootstrap_rejects_impossible_lengths_and_leaves_following_bytes_in_the_stream() {
-        for size in [0, tasktap_proto::MAX_FRAME as u32 + 1, u32::MAX] {
+        for size in [0, align52_proto::MAX_FRAME as u32 + 1, u32::MAX] {
             assert_eq!(first_frame(&mut size.to_le_bytes().as_slice()).unwrap_err().kind(), io::ErrorKind::InvalidData);
         }
         let bytes = [1, 0, 0, 0, 42, 1, 0, 0, 0, 43];
@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn a_build_name_cannot_copy_a_core_outside_its_folder() {
-        let root = tasktap_test_folder::root().join(format!("tt-bad-build-{}", DeviceId::mint().uuid()));
+        let root = align52_test_folder::root().join(format!("tt-bad-build-{}", DeviceId::mint().uuid()));
         for name in ["", "..", "../other", "/absolute", "./nested"] {
             let e = Core::prepare(root.join("data"), &root, name.into()).err().unwrap();
             assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{name}");
@@ -790,7 +790,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_older_window_subscribes_to_a_newer_core_without_requesting_retirement() {
-        let root = tasktap_test_folder::root().join(format!("tt-b-{}", std::process::id()));
+        let root = align52_test_folder::root().join(format!("tt-b-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let bundled = root.join("bundle");
         fs::write(&bundled, "unused").unwrap();
@@ -807,9 +807,9 @@ mod tests {
                 assert!(matches!(frame(&mut stream).unwrap(), Some(Frame::Control(Control::Hello(_)))));
                 let welcome = Welcome {
                     v: version,
-                    core: tasktap_proto::CoreId::mint(),
+                    core: align52_proto::CoreId::mint(),
                     build: "2.10.0+bbb".into(),
-                    identity: tasktap_proto::Identity::Device,
+                    identity: align52_proto::Identity::Device,
                     calls: vec![],
                 };
                 let mut out = Vec::new();
@@ -875,7 +875,7 @@ mod tests {
                     };
                     let mut out = Vec::new();
                     encode_control(
-                        &Control::Reply(tasktap_proto::Reply { id: call.id, outcome: Outcome::Ok(answer) }),
+                        &Control::Reply(align52_proto::Reply { id: call.id, outcome: Outcome::Ok(answer) }),
                         &mut out,
                     )
                     .unwrap();
@@ -923,7 +923,7 @@ mod tests {
 
     /// The bundled core, where scripts/build-core.sh puts it.
     fn bundled() -> Option<PathBuf> {
-        let name = format!("tasktap-{}{}", env!("TAURI_ENV_TARGET_TRIPLE"), std::env::consts::EXE_SUFFIX);
+        let name = format!("align52-{}{}", env!("TAURI_ENV_TARGET_TRIPLE"), std::env::consts::EXE_SUFFIX);
         let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries").join(name);
         core.exists().then_some(core)
     }
@@ -945,7 +945,7 @@ mod tests {
     #[test]
     fn a_core_of_another_build_keeps_its_terminals_and_retires_once_they_have_ended() {
         let bundled = bundled().expect("Build the bundled core before testing the host (host/scripts/build-core.sh).");
-        let data = tasktap_test_folder::root().join(format!("tasktap-host-update-{}", std::process::id()));
+        let data = align52_test_folder::root().join(format!("align52-host-update-{}", std::process::id()));
         let _ = fs::remove_dir_all(&data);
         let core = Arc::new(Core::prepare(data.clone(), &bundled, "99999.0.0+fixture".into()).unwrap());
         let mut serve = Command::new(&bundled);
@@ -954,7 +954,7 @@ mod tests {
         let mut ready = String::new();
         BufReader::new(earlier.0.stdout.take().unwrap()).read_line(&mut ready).unwrap();
         assert_eq!(ready.trim_end(), "ready");
-        let terminal = tasktap_proto::TerminalId::mint();
+        let terminal = align52_proto::TerminalId::mint();
         let lasting = if cfg!(windows) { json!(["ping", "-n", "60", "127.0.0.1"]) } else { json!(["sleep", "60"]) };
         let open = json!({"id": terminal, "start": {"argv": lasting}, "cols": 80, "rows": 24, "credit": 65536});
         ask(&core, "terminal.open", open).unwrap();
@@ -968,7 +968,7 @@ mod tests {
         assert!(earlier.0.try_wait().unwrap().is_none(), "the earlier core runs on with its terminal");
 
         // A project that vanished while disconnected is absent from the new snapshot.
-        let missing = tasktap_proto::ProjectId::mint();
+        let missing = align52_proto::ProjectId::mint();
         link.folders.lock().unwrap().push((missing, data.join("old-project")));
 
         // Once its last terminal has ended the earlier core goes, and the host has this app's.

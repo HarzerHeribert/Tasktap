@@ -1,14 +1,14 @@
 //! “Two drawings”: who does what, in order, and how a choice was made, written with the real command and read back
 //! as the canvas the service gives the window.
 mod common;
+use align52_core::client::Client;
+use align52_proto::*;
 use common::{Core, EXE, Folder};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
 };
-use tasktap_core::client::Client;
-use tasktap_proto::*;
 
 fn cli(cwd: &Path, args: &[&str]) -> Output {
     Command::new(EXE)
@@ -20,8 +20,8 @@ fn cli(cwd: &Path, args: &[&str]) -> Output {
         .env_remove("OPENCODE")
         .args(args)
         .current_dir(cwd)
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .output()
         .unwrap()
 }
@@ -40,7 +40,7 @@ fn refusal(out: Output) -> String {
         String::from_utf8_lossy(&out.stdout)
     );
     let err = String::from_utf8(out.stderr).unwrap();
-    err.trim_end().trim_start_matches("tasktap: ").to_owned()
+    err.trim_end().trim_start_matches("align52: ").to_owned()
 }
 fn ok<C: Call>(client: &mut Client, args: &C::Args) -> C::Result {
     client.call::<C>(args).unwrap().unwrap()
@@ -58,10 +58,10 @@ impl Bench {
     fn new(prefix: &str) -> Self {
         let data = Folder::new(prefix);
         let root = data.0.join("app");
-        fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+        fs::create_dir_all(root.join(".align52/project")).unwrap();
         fs::create_dir_all(root.join("core/src")).unwrap();
         fs::write(
-            root.join(".tasktap/project/parts.md"),
+            root.join(".align52/project/parts.md"),
             "# Parts\n\n## Build\nKey: part/build\n\nBuilds a part.\n\n## Core\nKey: part/core\n\nRuns the agents.\n",
         )
         .unwrap();
@@ -121,7 +121,7 @@ fn who_does_what(b: &Bench) {
         ("Raises points", "Codex", "on the part"),
         ("Answers", "You", "in the terminal"),
         ("Builds it", "Codex", "a package"),
-        ("Shows changes", "Tasktap", "on the part"),
+        ("Shows changes", "Align52", "on the part"),
     ] {
         b.run(&[
             "step", step, "--by", by, "--in", FLOW, "--at", "Build", "--says", says,
@@ -163,7 +163,7 @@ fn a_flow_whose_steps_name_who_takes_them_is_drawn_as_who_does_what() {
             ("You", ActorKind::Person, None),
             ("Claude Code", ActorKind::Agent, Some("claude")),
             ("Codex", ActorKind::Agent, Some("codex")),
-            ("Tasktap", ActorKind::App, None),
+            ("Align52", ActorKind::App, None),
         ]
     );
     let placed: Vec<_> = drawing
@@ -281,10 +281,10 @@ fn steps_that_happen_together_share_a_column_and_what_cannot_be_drawn_is_refused
         ),
         (
             vec![
-                "step", "Also", "--by", "Tasktap", "--with", "Watches", "--in", FLOW, "--at",
+                "step", "Also", "--by", "Align52", "--with", "Watches", "--in", FLOW, "--at",
                 "Build",
             ],
-            "“Shows changes” and “Also” are both taken by Tasktap at the same time: one lane holds one step at a time.",
+            "“Shows changes” and “Also” are both taken by Align52 at the same time: one lane holds one step at a time.",
         ),
         (
             vec!["step", "Beside", "--with", "Watches", "--at", "Build"],
@@ -459,7 +459,7 @@ fn a_choice_shows_its_options_and_the_one_taken_with_its_ground() {
     );
     assert_eq!(drawing.edges.len(), 4);
     // The rule stands at its choice, so the rule hangs on the drawing and the drawing on the rule.
-    let rules = fs::read_to_string(b.root.join(".tasktap/project/decided.md")).unwrap();
+    let rules = fs::read_to_string(b.root.join(".align52/project/decided.md")).unwrap();
     assert!(
         rules.contains(&format!(
             "Key: {rule}\nBy: codex\nAt: {CHOICE}\nBecause: core/src/serve.rs:20\n"
@@ -501,7 +501,7 @@ fn a_choice_shows_its_options_and_the_one_taken_with_its_ground() {
             })
         )
     );
-    let file = fs::read_to_string(b.root.join(".tasktap/project/choices/core.md")).unwrap();
+    let file = fs::read_to_string(b.root.join(".align52/project/choices/core.md")).unwrap();
     assert!(file.contains(
         "Option: Never, it starts at login\nSays: A service would run while nothing needs it.\nBecame: assumed/never-it-starts-at-login\n"
     ), "{file}");
@@ -565,7 +565,7 @@ fn a_choice_drawn_after_the_fact_names_the_rule_the_plan_already_holds() {
         )
     );
     // The rule keeps its place and its own ground; no second rule was written.
-    let rules = fs::read_to_string(b.root.join(".tasktap/project/decided.md")).unwrap();
+    let rules = fs::read_to_string(b.root.join(".align52/project/decided.md")).unwrap();
     assert_eq!(rules.matches("## ").count(), 1, "{rules}");
     assert!(
         rules.contains("At: part/core\nBecause: core/src/serve.rs:20\n"),

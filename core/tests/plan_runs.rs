@@ -1,7 +1,7 @@
 //! “Runs that know the plan” exercises the device and session boundaries on a temporary core.
 mod common;
+use align52_proto::{BriefSentence, SetSentences, SettingsValues, call};
 use common::{Core, Folder};
-use tasktap_proto::{BriefSentence, SetSentences, SettingsValues, call};
 
 #[test]
 fn behaviour_round_trips_and_survives_restarting_the_core() {
@@ -43,17 +43,17 @@ fn behaviour_round_trips_and_survives_restarting_the_core() {
     );
 }
 
+use align52_proto::{
+    EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, RuleGround, SessionState,
+};
 use common::returns::{hook, queued_return};
 use common::{EXE, HOLD_MS, Scene};
 use serde_json::{Value, json};
 #[cfg(unix)]
 use std::process::Stdio;
 use std::{fs, path::Path, process::Command};
-use tasktap_proto::{
-    EditPlan, ElementBody, FOLLOW_PLAN, PlanEdit, PlanElement, RuleGround, SessionState,
-};
 
-fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
+fn edit(project: align52_proto::ProjectId, sentence: &str) -> EditPlan {
     EditPlan {
         project_id: Some(project),
         if_rev: None,
@@ -74,7 +74,7 @@ fn edit(project: tasktap_proto::ProjectId, sentence: &str) -> EditPlan {
 #[test]
 fn three_sessions_receive_only_their_part_and_never_their_own_change() {
     let mut s = Scene::new("tt-p3-hooks");
-    let plan = s.data.0.join("app/.tasktap/project");
+    let plan = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&plan).unwrap();
     fs::write(plan.join("purpose.md"), "# Purpose\n\nAn agreed purpose.\n").unwrap();
     let (_, first, mut a) = s.launch("Change the window");
@@ -86,31 +86,31 @@ fn three_sessions_receive_only_their_part_and_never_their_own_change() {
     s.w.ok::<call::PlanWrite>(&edit(outside, "Other project."));
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let input = if agent == "claude" {
-            json!({"file_path":".tasktap/project/purpose.md"})
+            json!({"file_path":".align52/project/purpose.md"})
         } else {
-            json!({"command":"*** Begin Patch\n*** Update File: src.txt\n*** Move to: .tasktap/project/purpose.md\n*** End Patch"})
+            json!({"command":"*** Begin Patch\n*** Update File: src.txt\n*** Move to: .align52/project/purpose.md\n*** End Patch"})
         };
         let pre = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":if agent=="claude"{"Edit"}else{"apply_patch"},"tool_input":input});
         let denied = hook(&s.data.0, token(id), agent, pre);
         assert_eq!(denied["hookSpecificOutput"]["permissionDecision"], "deny");
         assert_eq!(
             denied["hookSpecificOutput"]["permissionDecisionReason"],
-            tasktap_core::plan_runs::DIRECT_WRITE
+            align52_core::plan_runs::DIRECT_WRITE
         );
-        let command = "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: .tasktap/project/new.md\n+Text\n*** End Patch\nPATCH";
+        let command = "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: .align52/project/new.md\n+Text\n*** End Patch\nPATCH";
         let bash = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":command}});
         assert_eq!(
             hook(&s.data.0, token(id), agent, bash)["hookSpecificOutput"]["permissionDecisionReason"],
-            tasktap_core::plan_runs::DIRECT_WRITE
+            align52_core::plan_runs::DIRECT_WRITE
         );
         for (command, denied) in [
-            ("printf words >> '.tasktap/project/parts.md'", true),
-            ("cd .tasktap/project && tee purpose.md < /dev/null", true),
-            ("cp fresh.md .tasktap/project/purpose.md", true),
-            ("cat < .tasktap/project/purpose.md", false),
-            ("echo 'example > .tasktap/project/purpose.md'", false),
+            ("printf words >> '.align52/project/parts.md'", true),
+            ("cd .align52/project && tee purpose.md < /dev/null", true),
+            ("cp fresh.md .align52/project/purpose.md", true),
+            ("cat < .align52/project/purpose.md", false),
+            ("echo 'example > .align52/project/purpose.md'", false),
             (
-                "cat <<'EXAMPLE'\napply_patch <<'PATCH'\n*** Add File: .tasktap/project/x\nEXAMPLE",
+                "cat <<'EXAMPLE'\napply_patch <<'PATCH'\n*** Add File: .align52/project/x\nEXAMPLE",
                 false,
             ),
         ] {
@@ -124,8 +124,8 @@ fn three_sessions_receive_only_their_part_and_never_their_own_change() {
         }
         for path in [
             "src/new.rs",
-            ".tasktap/project-old/ok.md",
-            ".tasktap/project/../../ok.md",
+            ".align52/project-old/ok.md",
+            ".align52/project/../../ok.md",
         ] {
             let pre = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":path}});
             assert_eq!(
@@ -134,36 +134,36 @@ fn three_sessions_receive_only_their_part_and_never_their_own_change() {
                 "{path}"
             );
         }
-        let read = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":".tasktap/project/purpose.md"}});
+        let read = json!({"cwd":root,"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":".align52/project/purpose.md"}});
         assert_eq!(hook(&s.data.0, token(id), agent, read), Value::Null);
     }
     a.c.call::<call::PlanWrite>(&edit(s.project, "Original workspace."))
         .unwrap()
         .unwrap();
     assert!(
-        a.c.call::<call::SessionPlanHook>(&tasktap_proto::PlanHook::Prompt)
+        a.c.call::<call::SessionPlanHook>(&align52_proto::PlanHook::Prompt)
             .unwrap()
             .unwrap()
             .context
             .is_none()
     );
     fs::write(root.join("keys.rs"), "fn keys() {}").unwrap();
-    b.c.call::<call::RegistryMap>(&tasktap_proto::MapCode {
+    b.c.call::<call::RegistryMap>(&align52_proto::MapCode {
         project_id: None,
         at: "Workspace".into(),
-        code: tasktap_proto::CodePiece::File {
+        code: align52_proto::CodePiece::File {
             path: "keys.rs".into(),
         },
     })
     .unwrap()
     .unwrap();
-    b.c.call::<call::SessionPlanChanges>(&tasktap_proto::Empty {})
+    b.c.call::<call::SessionPlanChanges>(&align52_proto::Empty {})
         .unwrap()
         .unwrap();
     let (_, _, mut other) = s.launch("Handle audio");
     s.w.ok::<call::PlanWrite>(&edit(s.project, "The key switches tabs."));
     s.w.ok::<call::PlanWrite>(&edit(s.project, "The key opens the picture."));
-    let read = tasktap_proto::ReadPlan {
+    let read = align52_proto::ReadPlan {
         project_id: Some(s.project),
         since: None,
         since_record: None,
@@ -184,7 +184,7 @@ fn three_sessions_receive_only_their_part_and_never_their_own_change() {
     assert_eq!(
         context(
             &mut other,
-            tasktap_proto::PlanHook::Tool {
+            align52_proto::PlanHook::Tool {
                 cwd: None,
                 writes: vec![]
             }
@@ -192,10 +192,10 @@ fn three_sessions_receive_only_their_part_and_never_their_own_change() {
         None
     );
     assert_eq!(
-        context(&mut other, tasktap_proto::PlanHook::Prompt).as_deref(),
-        Some("Changed: Workspace. `tasktap project read` shows the plan.")
+        context(&mut other, align52_proto::PlanHook::Prompt).as_deref(),
+        Some("Changed: Workspace. `align52 project read` shows the plan.")
     );
-    assert_eq!(context(&mut other, tasktap_proto::PlanHook::Prompt), None);
+    assert_eq!(context(&mut other, align52_proto::PlanHook::Prompt), None);
     for (id, agent) in [(first, "claude"), (second, "codex")] {
         let event = json!({"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"readme"}});
         let told = hook(&s.data.0, token(id), agent, event.clone());
@@ -240,14 +240,14 @@ fn a_changed_picture_is_reported_without_blocking_the_result() {
     fs::write(&file, "<svg/>").unwrap();
     let outcome = agent.raw("preview.open", json!({"target":"example.svg","cwd":cwd}));
     assert!(
-        matches!(outcome, tasktap_proto::Outcome::Ok(_)),
+        matches!(outcome, align52_proto::Outcome::Ok(_)),
         "{outcome:?}"
     );
     let placed = cwd.join("placed.svg");
     fs::write(&placed, "<svg/>").unwrap();
     let outcome = agent.raw("picture.write", json!({"at":"part/workspace","file":"placed.svg","cwd":cwd,"sentence":"Show the workspace."}));
     assert!(
-        matches!(outcome, tasktap_proto::Outcome::Ok(_)),
+        matches!(outcome, align52_proto::Outcome::Ok(_)),
         "{outcome:?}"
     );
     fs::write(&placed, "<svg><rect/></svg>").unwrap();
@@ -256,7 +256,7 @@ fn a_changed_picture_is_reported_without_blocking_the_result() {
     let _ = hook(&s.data.0, &token, "codex", stop);
     s.w.sync();
     assert_eq!(s.w.model.session(session).state, SessionState::Idle);
-    let plan = tasktap_proto::ReadPlan {
+    let plan = align52_proto::ReadPlan {
         project_id: Some(s.project),
         since: None,
         since_record: None,
@@ -265,7 +265,7 @@ fn a_changed_picture_is_reported_without_blocking_the_result() {
     let different = s.w.ok::<call::PlanRead>(&plan).activity.unwrap().different;
     assert_eq!(different.len(), 1);
     assert!(different[0].ends_with("/placed.svg"));
-    let prompt = tasktap_proto::PlanHook::Prompt;
+    let prompt = align52_proto::PlanHook::Prompt;
     let note = agent
         .c
         .call::<call::SessionPlanHook>(&prompt)
@@ -310,7 +310,7 @@ fn a_changed_picture_is_reported_without_blocking_the_result() {
 #[test]
 fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
     let mut s = Scene::real("tt-brief", "fixture");
-    let plan = s.data.0.join("app/.tasktap/project");
+    let plan = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&plan).unwrap();
     for (file, body) in [
         (
@@ -366,11 +366,11 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         "The project lasts",
         "The notch brings questions",
         "Do the task.",
-        "tasktap project read",
-        "tasktap project pin",
-        "tasktap project join",
-        "tasktap project point",
-        "tasktap project show",
+        "align52 project read",
+        "align52 project pin",
+        "align52 project join",
+        "align52 project point",
+        "align52 project show",
         "Record frame time.",
         // “Same page”: how an agent talks with the person, what it shows, and rules on a ground.
         "Ask in your terminal, in plain words, and only what only the person can answer.",
@@ -381,7 +381,7 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
         // “Two drawings”: when to choose who does what and how a choice was made.
         "When more than one actor is involved and the order matters, draw who does what",
         "When something was decided once for a reason, draw how the choice was made",
-        "tasktap project option <words> --of <question>",
+        "align52 project option <words> --of <question>",
         "A point says what would go wrong if it were ignored.",
         "A rule needs a ground",
         "A rule states what the project is after, not an arbitrary number.",
@@ -409,11 +409,11 @@ fn the_launched_terminal_gets_its_project_and_only_the_enabled_rules() {
 
 #[test]
 fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
-    use tasktap_proto::{
+    use align52_proto::{
         AgentRoles, BoardId, ChallengePart, ChangeChallenge, PointAction, PrefPatch, Put, PutTarget,
     };
     let mut s = Scene::real("tt-challenge-brief", "fixture");
-    let plan = s.data.0.join("app/.tasktap/project");
+    let plan = s.data.0.join("app/.align52/project");
     fs::create_dir_all(plan.join("board/pins")).unwrap();
     fs::write(
         plan.join("purpose.md"),
@@ -491,14 +491,14 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
     assert!(!brief.contains("Other project context."));
     let cwd = Path::new(&session.cwd);
     let reading = fs::read_to_string(cwd.join("reading.txt")).unwrap();
-    let file = ".tasktap/project/board/pins/dial.json";
+    let file = ".align52/project/board/pins/dial.json";
     for words in [
         part,
         "Les aiguilles",
         "The hands",
         "Hour",
         file,
-        "tasktap project challenge finish",
+        "align52 project challenge finish",
     ] {
         assert!(reading.contains(words), "{words} absent from reading");
     }
@@ -512,12 +512,12 @@ fn a_challenger_gets_its_rules_and_a_readable_snapshot_of_the_drawing() {
 
 #[test]
 fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
-    use tasktap_proto::{
+    use align52_proto::{
         AgentRoles, ChallengePart, ChangeChallenge, PointAction, PrefPatch, Put, PutTarget,
     };
     let mut s = Scene::new("challenge-return");
     let part = "part/clock";
-    let folder = s.data.0.join("app/.tasktap/project");
+    let folder = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("parts.md"),
@@ -568,7 +568,7 @@ fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
         ],
         &[],
     );
-    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+    let page = s.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
         project_id: Some(s.project),
         since: None,
         since_record: None,
@@ -584,7 +584,7 @@ fn a_sandboxed_challenger_returns_its_point_to_the_assigned_reading() {
 #[test]
 fn an_ordinary_session_raises_a_point_with_its_evidence_and_no_reading_finishes() {
     let mut s = Scene::new("tt-session-point");
-    let folder = s.data.0.join("app/.tasktap/project");
+    let folder = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("parts.md"),
@@ -601,9 +601,9 @@ fn an_ordinary_session_raises_a_point_with_its_evidence_and_no_reading_finishes(
         .token;
     let run = |args: &[&str]| {
         Command::new(EXE)
-            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&token).unwrap().as_str().unwrap(),
             )
             .args(args)
@@ -628,7 +628,7 @@ fn an_ordinary_session_raises_a_point_with_its_evidence_and_no_reading_finishes(
     );
     let finish = run(&["project", "challenge", "finish"]);
     assert!(!finish.status.success());
-    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+    let page = s.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
         project_id: Some(s.project),
         since: None,
         since_record: None,
@@ -646,7 +646,7 @@ fn an_ordinary_session_raises_a_point_with_its_evidence_and_no_reading_finishes(
 #[test]
 fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
     let mut s = Scene::new("tt-puts");
-    let folder = s.data.0.join("app/.tasktap/project");
+    let folder = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("parts.md"),
@@ -663,9 +663,9 @@ fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
         .token;
     let run = |args: &[&str]| {
         let out = Command::new(EXE)
-            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&token).unwrap().as_str().unwrap(),
             )
             .arg("project")
@@ -682,14 +682,14 @@ fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
     run(&["step", "Wind", "--at", "Clock", "--says", "Wind it."]);
     run(&["state", "Ticking", "--at", "Clock", "--says", "It ticks."]);
     let terminal = s.w.model.session(session).terminal_id;
-    let lines: Vec<tasktap_proto::ProjectRecord> = run(&["record"])
+    let lines: Vec<align52_proto::ProjectRecord> = run(&["record"])
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     let newest = &lines[0];
     assert_eq!(newest.thing, "Ticking");
     assert_eq!((newest.session, newest.terminal), (Some(session), terminal));
-    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+    let page = s.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
         project_id: Some(s.project),
         since: None,
         since_record: None,
@@ -710,7 +710,7 @@ fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
     assert_eq!((puts.session, puts.terminal), (session, terminal));
     assert_eq!(
         puts.parts,
-        [tasktap_proto::PartPuts {
+        [align52_proto::PartPuts {
             part: Some("part/clock".into()),
             things: 2,
             rules: 0,
@@ -731,7 +731,7 @@ fn a_terminal_write_names_its_session_and_the_page_says_what_it_put_where() {
 fn a_picture_shown_on_a_part_counts_once_in_the_strip() {
     let mut s = Scene::new("tt-shown");
     let app = s.data.0.join("app");
-    let folder = app.join(".tasktap/project");
+    let folder = app.join(".align52/project");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("parts.md"),
@@ -754,9 +754,9 @@ fn a_picture_shown_on_a_part_counts_once_in_the_strip() {
     let run = |args: &[&str]| {
         let out = Command::new(EXE)
             .current_dir(&app)
-            .env("TASKTAP_SOCKET", &socket)
+            .env("ALIGN52_SOCKET", &socket)
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&token).unwrap().as_str().unwrap(),
             )
             .arg("project")
@@ -770,7 +770,7 @@ fn a_picture_shown_on_a_part_counts_once_in_the_strip() {
         );
     };
     let read = |s: &mut Scene| {
-        s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+        s.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
             project_id: Some(s.project),
             since: None,
             since_record: None,
@@ -818,7 +818,7 @@ fn a_picture_shown_on_a_part_counts_once_in_the_strip() {
 #[test]
 fn an_agents_rule_needs_the_persons_words_or_a_proof_and_the_read_says_which() {
     let mut s = Scene::new("tt-rules");
-    let folder = s.data.0.join("app/.tasktap/project");
+    let folder = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("parts.md"),
@@ -842,9 +842,9 @@ fn an_agents_rule_needs_the_persons_words_or_a_proof_and_the_read_says_which() {
         .token;
     let run = |args: &[&str]| {
         Command::new(EXE)
-            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&token).unwrap().as_str().unwrap(),
             )
             .arg("project")
@@ -871,7 +871,7 @@ fn an_agents_rule_needs_the_persons_words_or_a_proof_and_the_read_says_which() {
         String::from_utf8(out.stderr)
             .unwrap()
             .trim_end()
-            .trim_start_matches("tasktap: ")
+            .trim_start_matches("align52: ")
             .to_owned()
     };
     let quiet = ok(&[
@@ -944,10 +944,10 @@ fn an_agents_rule_needs_the_persons_words_or_a_proof_and_the_read_says_which() {
         "decide",
         "The notes stay in the project.",
         "--because",
-        ".tasktap/project/notes.txt:3",
+        ".align52/project/notes.txt:3",
     ]);
     let record = ok(&["record"]);
-    let newest: tasktap_proto::ProjectRecord =
+    let newest: align52_proto::ProjectRecord =
         serde_json::from_str(record.lines().next().unwrap()).unwrap();
     ok(&[
         "decide",
@@ -974,7 +974,7 @@ fn an_agents_rule_needs_the_persons_words_or_a_proof_and_the_read_says_which() {
     ));
     assert!(read[loose..assumed].contains("## Ring twice"));
     assert!(read[assumed..].contains("The house sleeps from ten."));
-    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+    let page = s.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
         project_id: Some(s.project),
         since: None,
         since_record: None,
@@ -1021,7 +1021,7 @@ fn adapter_start_prompt(agent: &str) -> String {
     fs::create_dir_all(&bin).unwrap();
     let program = bin.join(agent);
     // Replay the app-server trust probe. All regular invocations just wait for stdin.
-    let hooks = include_str!("fixtures/agents/codex/hooks-list.json").replace("/tmp/tasktap", EXE);
+    let hooks = include_str!("fixtures/agents/codex/hooks-list.json").replace("/tmp/align52", EXE);
     fs::write(bin.join("hooks.json"), hooks).unwrap();
     let script = format!(
         r#"#!/bin/sh
@@ -1048,7 +1048,7 @@ esac
     fs::write(&own, "Existing settings").unwrap();
     let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
     let mut s = Scene::on(core, data).running(agent);
-    let plan = s.data.0.join("app/.tasktap/project");
+    let plan = s.data.0.join("app/.align52/project");
     fs::create_dir_all(&plan).unwrap();
     fs::write(
         plan.join("purpose.md"),
@@ -1073,7 +1073,7 @@ esac
     assert_eq!(Path::new(&args[0]), program);
     let last = args.last().unwrap();
     if agent == "agy" {
-        assert!(last.starts_with("Review the work\n\nTasktap instructions\n"));
+        assert!(last.starts_with("Review the work\n\nAlign52 instructions\n"));
     } else {
         assert_eq!(last, "Review the work");
     }
@@ -1109,10 +1109,10 @@ esac
     assert!(instructions.contains("Make the work visible."));
     assert!(instructions.contains("Keep each worker in its own terminal."));
     for command in ["read", "pin", "join", "point", "show"] {
-        assert!(instructions.contains(&format!("tasktap project {command}")));
+        assert!(instructions.contains(&format!("align52 project {command}")));
     }
     assert!(
-        instructions.contains("Build a ready package with tasktap package build <package-key>")
+        instructions.contains("Build a ready package with align52 package build <package-key>")
     );
     assert!(
         args.iter()
@@ -1124,7 +1124,7 @@ esac
 
 #[cfg(unix)]
 #[test]
-fn all_three_agent_commands_receive_the_plan_only_inside_tasktap() {
+fn all_three_agent_commands_receive_the_plan_only_inside_align52() {
     for agent in ["claude", "codex", "agy"] {
         adapter_start_prompt(agent);
     }
@@ -1135,8 +1135,8 @@ fn the_other_answering_hooks_refuse_in_their_native_format() {
     let mut s = Scene::new("tt-plugins");
     let (_, _, _agent) = s.launch("Read the plan");
     let token = s.log().launched[0].token.clone();
-    let expected = tasktap_core::plan_runs::DIRECT_WRITE;
-    let file = ".tasktap/project/parts.md";
+    let expected = align52_core::plan_runs::DIRECT_WRITE;
+    let file = ".align52/project/parts.md";
     for (agent, input) in [
         ("opencode", json!({"type":"plan.write","paths":[file]})),
         (
@@ -1175,24 +1175,24 @@ fn the_reporting_only_agent_receives_one_terminal_paste_while_working() {
     let data = Folder::new("p3line");
     let bin = data.0.join("home/.local/bin");
     fs::create_dir_all(&bin).unwrap();
-    symlink(EXE, bin.join("tasktap")).unwrap();
+    symlink(EXE, bin.join("align52")).unwrap();
     let program = bin.join("agy");
     // Replay Antigravity's status command, then show what crosses the real terminal.
     fs::write(
         &program,
         r#"#!/bin/sh
 stty -echo
-echo '{"agent_state":"idle"}' | tasktap hook agy
-echo '{"agent_state":"working","conversation_id":"temporary"}' | tasktap hook agy
+echo '{"agent_state":"idle"}' | align52 hook agy
+echo '{"agent_state":"working","conversation_id":"temporary"}' | align52 hook agy
 echo status-reported
 while IFS= read -r line; do
     printf 'received:%s\n' "$line"
     printf '%s\n' "$line" >>received.log
     case "$line" in
         *'Follow the plan as changed.'*)
-            echo '{"agent_state":"idle","conversation_id":"temporary","context_window":{"total_output_tokens":1}}' | tasktap hook agy ;;
+            echo '{"agent_state":"idle","conversation_id":"temporary","context_window":{"total_output_tokens":1}}' | align52 hook agy ;;
         'Carry on')
-            echo '{"agent_state":"working","conversation_id":"temporary","context_window":{"total_output_tokens":2}}' | tasktap hook agy ;;
+            echo '{"agent_state":"working","conversation_id":"temporary","context_window":{"total_output_tokens":2}}' | align52 hook agy ;;
     esac
 done
 "#,
@@ -1201,12 +1201,12 @@ done
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let core = Core::start_env(&data.0, &[], &[("PATH", &common::path_with(&bin))]);
     let mut s = Scene::on(core, data).running("agy");
-    let thought = tasktap_proto::ThoughtId::mint();
+    let thought = align52_proto::ThoughtId::mint();
     let mut capture = common::typed(thought, "Build the workspace");
     capture.project_id = Some(s.project);
-    capture.work_at = Some(tasktap_proto::WorkAt {
+    capture.work_at = Some(align52_proto::WorkAt {
         at: "part/workspace".into(),
-        word: tasktap_proto::LiveWord::Building,
+        word: align52_proto::LiveWord::Building,
     });
     s.w.ok::<call::ThoughtCapture>(&capture);
     s.tick(HOLD_MS);
@@ -1263,13 +1263,13 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
     let root = s.data.0.canonicalize().unwrap();
     let project = root.join("app");
     for (agent, key) in [
-        ("claude", "TASKTAP_TEST_CLAUDE"),
-        ("codex", "TASKTAP_TEST_CODEX"),
+        ("claude", "ALIGN52_TEST_CLAUDE"),
+        ("codex", "ALIGN52_TEST_CODEX"),
     ] {
         let binary =
             std::env::var_os(key).expect("set absolute paths to the two agent executables");
-        s.w.ok::<call::Put>(&tasktap_proto::Put {
-            target: tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::Agent(Some(
+        s.w.ok::<call::Put>(&align52_proto::Put {
+            target: align52_proto::PutTarget::Prefs(align52_proto::PrefPatch::Agent(Some(
                 agent.into(),
             ))),
             if_rev: None,
@@ -1298,7 +1298,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         if agent == "codex" {
             s.w.ok::<call::PlanWrite>(&edit(s.project, "Use the starting key."));
         }
-        let flags = tasktap_core::agents::find(agent)
+        let flags = align52_core::agents::find(agent)
             .unwrap()
             .attach(Path::new(EXE), &home);
         let flags: Vec<_> = flags
@@ -1306,7 +1306,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             .map(|s| s.into_string().unwrap())
             .collect();
         fs::write(&settings, serde_json::to_vec(&flags).unwrap()).unwrap();
-        fs::remove_file(project.join(".tasktap/project/probe.md")).ok();
+        fs::remove_file(project.join(".align52/project/probe.md")).ok();
         let mut child = Command::new("python3")
             .arg(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1324,9 +1324,9 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("XDG_DATA_HOME", home.join("data"))
             .env("XDG_CACHE_HOME", home.join("cache"))
-            .env("TASKTAP_SOCKET", root.join("core.sock"))
+            .env("ALIGN52_SOCKET", root.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(token).unwrap().as_str().unwrap(),
             )
             .stdout(Stdio::piped())
@@ -1351,7 +1351,7 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
         );
         // “Home”: the real clients received counted model responses and wrote
         // their own transcripts under the temporary home.
-        let figures = s.w.ok::<call::AgentsUsage>(&tasktap_proto::Empty {});
+        let figures = s.w.ok::<call::AgentsUsage>(&align52_proto::Empty {});
         assert!(
             figures
                 .iter()
@@ -1374,9 +1374,9 @@ fn native_clients_enforce_the_project_hook_and_an_outside_session_has_none() {
 
 #[test]
 fn task_points_to_project_places_without_adding_a_need() {
-    use tasktap_proto::{FollowPointer, ProjectPointer};
+    use align52_proto::{FollowPointer, ProjectPointer};
     let mut s = Scene::new("tt-point");
-    let root = s.data.0.join("app/.tasktap/project");
+    let root = s.data.0.join("app/.align52/project");
     fs::create_dir_all(root.join("packages")).unwrap();
     fs::write(root.join("purpose.md"), "# Purpose\n\nRead the tide.\n").unwrap();
     s.w.ok::<call::PlanWrite>(&edit(s.project, "Read from the harbour."));
@@ -1406,13 +1406,13 @@ fn task_points_to_project_places_without_adding_a_need() {
         },
     });
     fs::write(root.join("dial.svg"), "<svg/>").unwrap();
-    let picture = ".tasktap/project/dial.svg";
+    let picture = ".align52/project/dial.svg";
     s.w.ok::<call::PlanWrite>(&EditPlan {
         project_id: Some(s.project),
         if_rev: None,
         edit: PlanEdit::Picture {
             at: "part/workspace".into(),
-            picture: tasktap_proto::PlanPicture {
+            picture: align52_proto::PlanPicture {
                 view: None,
                 file: picture.into(),
                 sentence: "A tide dial.".into(),
@@ -1420,7 +1420,7 @@ fn task_points_to_project_places_without_adding_a_need() {
         },
     });
     let (_, session, mut agent) = s.launch("Show the tide");
-    let page = s.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+    let page = s.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
         since_record: None,
         project_id: Some(s.project),
         cursor: None,
@@ -1428,7 +1428,7 @@ fn task_points_to_project_places_without_adding_a_need() {
     });
     let pin = agent
         .c
-        .call::<call::BoardPinAt>(&tasktap_proto::PinAt {
+        .call::<call::BoardPinAt>(&align52_proto::PinAt {
             at: "part/workspace".into(),
             if_rev: page.rev,
             words: "Keep the harbour visible".into(),
@@ -1446,9 +1446,9 @@ fn task_points_to_project_places_without_adding_a_need() {
         .unwrap()
         .token;
     let output = Command::new(EXE)
-        .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+        .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(&token).unwrap().as_str().unwrap(),
         )
         .args([
@@ -1534,7 +1534,7 @@ fn task_points_to_project_places_without_adding_a_need() {
         let mut cmd = Command::new(EXE);
         cmd.env_clear().env("CODEX_THREAD_ID", "test-session");
         if let Some(route) = route {
-            cmd.env("TASKTAP_RETURN_ROUTE", route);
+            cmd.env("ALIGN52_RETURN_ROUTE", route);
         }
         cmd.args([
             "project",
@@ -1575,7 +1575,7 @@ fn task_points_to_project_places_without_adding_a_need() {
 
 #[test]
 fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
-    use tasktap_proto::ProjectRecord;
+    use align52_proto::ProjectRecord;
     let mut scene = Scene::new("record-cli");
     scene
         .w
@@ -1591,9 +1591,9 @@ fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
         let output = Command::new(EXE)
             .current_dir(&scene.data.0)
             .env("HOME", scene.data.0.join("home"))
-            .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", scene.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&launched.token)
                     .unwrap()
                     .as_str()
@@ -1640,9 +1640,9 @@ fn an_agent_can_propose_a_decision_and_read_its_projects_record() {
 #[test]
 fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
     let mut scene = Scene::new("first-run");
-    let plan = scene.data.0.join("app/.tasktap/project");
+    let plan = scene.data.0.join("app/.align52/project");
     let (_, _, mut agent) = scene.launch("Check the clock");
-    let args = tasktap_proto::ReadRecord {
+    let args = align52_proto::ReadRecord {
         project_id: Some(scene.project),
         before: None,
         decisions: false,
@@ -1681,9 +1681,9 @@ fn an_ordinary_run_in_an_empty_folder_waits_for_the_first_plan_entry() {
 #[test]
 fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
     let mut scene = Scene::new("first-run-outside");
-    let plan = scene.data.0.join("app/.tasktap/project");
+    let plan = scene.data.0.join("app/.align52/project");
     let (_, _, mut agent) = scene.launch("Check the clock");
-    let args = tasktap_proto::ReadRecord {
+    let args = align52_proto::ReadRecord {
         project_id: Some(scene.project),
         before: None,
         decisions: false,
@@ -1706,7 +1706,7 @@ fn a_plan_created_outside_during_a_run_replaces_its_private_started_line() {
         .path();
     assert!(
         !drafts
-            .join(".tasktap/project/record")
+            .join(".align52/project/record")
             .join(format!("{started}.jsonl"))
             .exists()
     );
@@ -1730,7 +1730,7 @@ fn settings_windows_merge_independent_behaviour_edits() {
         })
         .unwrap()
         .unwrap_err();
-    assert_eq!(stale.code, tasktap_proto::Code::Conflict);
+    assert_eq!(stale.code, align52_proto::Code::Conflict);
     assert_eq!(
         left.call::<call::SettingsSentences>(&SettingsValues { set: None })
             .unwrap()

@@ -12,7 +12,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, CORE, CUES, FLOW, P } = require('./part-canvas-fixture.cjs');
-const GONE_SAYS = 'The cue sheet in the dark theme.', GONE_FILE = '.tasktap/project/scratch/5f0c'.padEnd(89, '7e3a') + '/cue-sheet-dark.png';
+const GONE_SAYS = 'The cue sheet in the dark theme.', GONE_FILE = '.align52/project/scratch/5f0c'.padEnd(89, '7e3a') + '/cue-sheet-dark.png';
 
 const name = engine.name();
 // Photographs only when asked: --pictures <dir> (scripts/same-page-shots.cjs), so a lane leaves the tree as it was.
@@ -50,7 +50,7 @@ async function start(browser, url, viewport = { width: 1440, height: 900 }, prep
   };
   const page = await open(browser, {
     label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: call, dpr: 2,
-    fixed: new Date(now), viewport, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')',
+    fixed: new Date(now), viewport, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(scene.id) + ')',
   });
   page.setDefaultTimeout(15000);
   return { page, scene, calls };

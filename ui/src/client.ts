@@ -48,7 +48,7 @@ export type HostCalls = HostUpdateCalls & {
       | { do: 'front'; project: string; tab?: 'project' | 'draw'; at?: string; focus?: false };
     result: string[] | null;
   };
-  /** Where Tasktap shows itself (host presence rules), as the host decides it for both
+  /** Where Align52 shows itself (host presence rules), as the host decides it for both
    *  pages at once; the host says it again whenever it changes (the `ui` event `where`). With `shows`, the workspace
    *  says what its window shows: the New task sheet, a workspace's visible terminals,
    *  or anything else. */
@@ -78,7 +78,7 @@ export type HostCalls = HostUpdateCalls & {
   'host.frame': { args: { listens?: string }; result: { base: string; listens?: boolean } };
   'host.login': { args: { on?: boolean; open?: boolean }; result: HostLogin };
 };
-/** Whether Tasktap opens when the computer starts, as the system says (host/src/login.rs); or why this copy cannot. */
+/** Whether Align52 opens when the computer starts, as the system says (host/src/login.rs); or why this copy cannot. */
 export type HostLogin = { state: 'off' | 'on' | 'approve' } | { state: 'unavailable'; why: 'review' | 'check' | 'unsigned' | 'uninstalled' | 'unsupported' };
 export type { HostUpdate } from '../../core/proto/protocol.ts';
 type AllCalls = { [K in keyof Calls]: { args: Calls[K]['args']; result: Calls[K]['result'] } } & HostCalls;
@@ -105,7 +105,7 @@ export class CallError extends Error {
     const action = name === 'plan.board_write' || name === 'plan.board_history' ? 'save the board change'
       : name === 'plan.read' ? 'read the project plan' : name === 'registry.read' ? 'read Map code'
       : name === 'terminal.open' ? 'open the terminal' : `complete the ${name.replace(/[._]/g, ' ')}`;
-    return new CallError(code, `Tasktap could not ${action}. Try again.`, diagnosis);
+    return new CallError(code, `Align52 could not ${action}. Try again.`, diagnosis);
   }
 
   // Workspace controls that render a refusal as text use its action sentence.
@@ -126,7 +126,7 @@ export class Records {
   devices = new Map<string, Device>();
   /** What is shown beside a terminal (design §9, "Previews"). */
   previews = new Map<string, Preview>();
-  /** What Tasktap knows of the person's projects (docs/projects-design.md): one row per folder, and where it looks. */
+  /** What Align52 knows of the person's projects (docs/projects-design.md): one row per folder, and where it looks. */
   cards = new Map<string, Card>();
   looks = new Map<string, Look>();
   /** In the order the core lists its agents. */

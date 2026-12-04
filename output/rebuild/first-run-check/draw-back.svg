@@ -25,7 +25,7 @@
   <!-- Return arrow from the Needs another drawing box -->
   <path d="M600 300 L562 290" stroke="#f08db4" marker-end="url(#arrow-pink)"/>
 
-  <metadata id="tasktap-points">[
+  <metadata id="align52-points">[
     {"kind":"Misread","x":23,"y":71,"question":"The check mark in Ready to build: I read it as approved and wrote it in words only. Is that right?","answers":["Yes","No"]},
     {"kind":"Misread","x":94,"y":75,"question":"The return arrow points into Needs another drawing, not back to Review. Should it loop back to Review (draw again)?","answers":["Back to Review","Stay on the box"]},
     {"kind":"Misread","x":50,"y":25,"question":"The squiggle on Review: I read it as a question mark and kept only the word Review. Keep it?","answers":["Yes","No"]}

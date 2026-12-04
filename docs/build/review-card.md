@@ -26,7 +26,7 @@ The service build, UI checks and individual page checks ran in this worktree. Th
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `cargo build --offline --locked --features fixtures --bin tasktap --manifest-path core/Cargo.toml -j 3` | 0 | One service build, 28 seconds |
+| `cargo build --offline --locked --features fixtures --bin align52 --manifest-path core/Cargo.toml -j 3` | 0 | One service build, 28 seconds |
 | `cd ui && npm run check && npm test && npm run build` | 0, 0, 0 | Type checking passed. All 139 unit tests passed in both invocations, about 7 seconds per invocation. Vite built the window in under a second. |
 | `node --check scripts/<name>.cjs` for each of the seven scripts below | 0 each | Syntax passed for every changed script. |
 | `ruby scripts/workflows-test.rb` | 0 | 13 runs, 409 assertions, about 2 seconds |

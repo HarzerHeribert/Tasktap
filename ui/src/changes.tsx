@@ -50,7 +50,7 @@ export function Told({t}: {t:Changed}) {
   return <>
     {!!t.workdir.conflict_files?.length && <Failed class="told">Merge conflict in {t.workdir.conflict_files.map((file,i) =>
       <span key={file}>{i ? ', ' : ''}<code>{file}</code></span>)}.</Failed>}
-    {state?.step === 'said' && <Failed class="told">Tasktap could not discard the changes. {state.why}</Failed>}
+    {state?.step === 'said' && <Failed class="told">Align52 could not discard the changes. {state.why}</Failed>}
   </>;
 }
 

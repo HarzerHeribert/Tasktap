@@ -1,4 +1,4 @@
-// “Usage”, checked against this machine's own agent files; not a CI check. Starts a Tasktap service built with its
+// “Usage”, checked against this machine's own agent files; not a CI check. Starts a Align52 service built with its
 // test fixtures on a throwaway data folder with the person's home, waits for its 30-day pass, and compares the tokens
 // each agent used on the last seven whole days, as the service's `usage.read` gives them, with ccusage's independent
 // sums of the same days. A second service reads a home that holds only the files of the last seven days, to time
@@ -21,12 +21,12 @@ function build(fixtures) {
   const manifest = path.resolve(__dirname, '../core/Cargo.toml');
   const features = fixtures ? ['--features', 'fixtures'] : [];
   const out = execFileSync('cargo', [
-    'build', '--locked', '--release', ...features, '--bin', 'tasktap',
+    'build', '--locked', '--release', ...features, '--bin', 'align52',
     '--manifest-path', manifest, '--message-format=json-render-diagnostics',
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
   const binary = out.trim().split('\n').map((l) => JSON.parse(l))
-    .find((e) => e.target?.name === 'tasktap' && e.executable);
-  if (!binary) throw Error('Cargo did not produce the tasktap binary');
+    .find((e) => e.target?.name === 'align52' && e.executable);
+  if (!binary) throw Error('Cargo did not produce the align52 binary');
   return binary.executable;
 }
 
@@ -160,17 +160,17 @@ async function realData(temp) {
     o.total += d.tokens.total; o.input += d.tokens.input ?? 0; o.output += d.tokens.output ?? 0;
     o.cacheRead += d.tokens.cache_read ?? 0; o.cacheWrite += d.tokens.cache_write ?? 0; o.sub += d.sub_agents.total;
   }
-  const rows = [['Agent', 'Tasktap', 'ccusage', 'Difference']];
+  const rows = [['Agent', 'Align52', 'ccusage', 'Difference']];
   for (const [agent, theirs] of [['claude', 'claude'], ['codex', 'codex'], ['agy', 'antigravity']]) {
     const o = ours[agent] ?? { total: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, sub: 0, days: {} };
     const c = ccusage(theirs, since, until);
     for (const day of [...new Set([...Object.keys(o.days), ...Object.keys(c.days)])].sort()) {
       const a = o.days[day] ?? 0, b = c.days[day] ?? 0;
-      console.log(`${agent} ${day}: Tasktap ${a}, ccusage ${b}, difference ${a - b}`);
+      console.log(`${agent} ${day}: Align52 ${a}, ccusage ${b}, difference ${a - b}`);
     }
     const diff = c.total ? ((o.total - c.total) / c.total) * 100 : 0;
     rows.push([agent, String(o.total), String(c.total), `${diff >= 0 ? '+' : ''}${diff.toFixed(3)} %`]);
-    console.log(`${agent} counters, Tasktap: input ${o.input}, output ${o.output}, cache read ${o.cacheRead}, cache write ${o.cacheWrite}, sub-agents ${o.sub}`);
+    console.log(`${agent} counters, Align52: input ${o.input}, output ${o.output}, cache read ${o.cacheRead}, cache write ${o.cacheWrite}, sub-agents ${o.sub}`);
     console.log(`${agent} counters, ccusage: input ${c.input}, output ${c.output}, cache read ${c.cacheRead}, cache write ${c.cacheWrite} (${c.seconds.toFixed(1)} s)`);
   }
   // Copilot ran on none of these days here; its 29 whole days before today are compared instead.

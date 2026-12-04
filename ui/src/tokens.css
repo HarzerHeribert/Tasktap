@@ -2,7 +2,8 @@
    a radius or a duration, unless it is truly local to one component. Dark only. */
 :root{
   /* surfaces */
-  --bg:#0a0a0b;        /* window, sidebar, tab bar, rail: one black */
+  --bg:#0a0a0b;        /* window, sidebar, surface, rail: one black */
+  --tab-bar:#000;      /* recessed tab bar behind inactive tabs */
   --raised:#111113;    /* nothing floats in the window; kept for host-drawn panels */
   --sheet:#000;        /* sheets */
   --hover:#141416;     /* a row or control under the pointer */

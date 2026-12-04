@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# A speech helper of the checks' own, in place of tasktap-speech (host/speech/engine.cpp), speaking its protocol: the
+# A speech helper of the checks' own, in place of align52-speech (host/speech/engine.cpp), speaking its protocol: the
 # model's path and the languages as arguments, the recording on standard input, one JSON object a line out. It says it
 # is ready, says the first words of $SPEECH_FIXTURE_SAYS's file once it has heard a second, and when the recording ends
 # all of them; and it notes in $SPEECH_FIXTURE_LOG what it was given: the languages, the recording's length in

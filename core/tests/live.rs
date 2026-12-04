@@ -6,7 +6,7 @@
 //! Each test captures thoughts through the protocol, lets the real launcher
 //! start the agent in a real terminal, and follows the records to the
 //! result. Each test owns one throwaway repository, optionally under the existing
-//! directory named by TASKTAP_LIVE_PROJECT. The data folder is temporary too. A
+//! directory named by ALIGN52_LIVE_PROJECT. The data folder is temporary too. A
 //! terminal client stands in for the workspace page: it answers the
 //! terminal's queries as a terminal does, and types what a test tells it to
 //! when the screen shows something.
@@ -18,13 +18,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::*;
-use tasktap_proto::call;
-use tasktap_proto::{
+use align52_proto::call;
+use align52_proto::{
     AnswerQuestion, Capture, Control, Frame, Mode, OpenTerminal, PrefPatch, Put, PutTarget,
     QuestionId, QuestionKind, QuestionState, Ref, ReplyVia, Response, SessionId, SessionState,
     Status, TerminalId, ThoughtId,
 };
+use common::*;
 
 /// Longest a live test may hold its core.
 const PATIENCE: Duration = Duration::from_secs(15 * 60);
@@ -33,8 +33,8 @@ const PATIENCE: Duration = Duration::from_secs(15 * 60);
 fn project() -> PathBuf {
     thread_local! {
         static PROJECT: PathBuf = {
-            let parent = std::env::var_os("TASKTAP_LIVE_PROJECT").map(PathBuf::from);
-            let root = parent.as_deref().map_or_else(tasktap_test_folder::root, tasktap_test_folder::under);
+            let parent = std::env::var_os("ALIGN52_LIVE_PROJECT").map(PathBuf::from);
+            let root = parent.as_deref().map_or_else(align52_test_folder::root, align52_test_folder::under);
             repository(root.join("project"))
         };
     }
@@ -214,7 +214,7 @@ fn tail(bytes: &[u8]) -> String {
 struct Live {
     core: Core,
     w: Watch,
-    project: tasktap_proto::ProjectId,
+    project: align52_proto::ProjectId,
     _data: Folder,
 }
 
@@ -235,8 +235,8 @@ impl Live {
     fn on(core: Core, data: Folder, folder: PathBuf) -> Live {
         let mut w = core.watch();
         patient(&mut w.c);
-        let add = tasktap_proto::AddProject {
-            id: tasktap_proto::ProjectId::mint(),
+        let add = align52_proto::AddProject {
+            id: align52_proto::ProjectId::mint(),
             folder: folder.to_str().unwrap().into(),
             name: None,
             create: false,
@@ -365,7 +365,7 @@ impl Live {
 
 /// A client that waits as long as a turn takes: the tests' connections
 /// give up after 20 s without a frame.
-fn patient(c: &mut tasktap_core::client::Client) {
+fn patient(c: &mut align52_core::client::Client) {
     #[cfg(unix)]
     c.stream().set_read_timeout(None).unwrap();
     #[cfg(not(unix))]
@@ -515,7 +515,7 @@ fn codex_runs_follows_up_and_resumes() {
 fn antigravity_runs_asks_follows_up_and_resumes() {
     let mut s = Live::new("live-agy");
     let t = ThoughtId::mint();
-    let text = "Tasktap test: use your ask_question tool to ask me which of two colors I prefer, \
+    let text = "Align52 test: use your ask_question tool to ask me which of two colors I prefer, \
                 red or blue. Then reply with only the color I picked.";
     let capture = Capture {
         project_id: Some(s.project),
@@ -546,7 +546,7 @@ fn antigravity_runs_asks_follows_up_and_resumes() {
 
     let f = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: followed",
+        "Align52 test: now say only this word and nothing else: followed",
     );
     let result = s.done(f, &tty);
     assert!(result.to_lowercase().contains("followed"), "{result}");
@@ -554,7 +554,7 @@ fn antigravity_runs_asks_follows_up_and_resumes() {
     s.end(session, &tty);
     let r = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: resumed",
+        "Align52 test: now say only this word and nothing else: resumed",
     );
     let (again, tty) = s.started(r);
     assert_ne!(again, session, "a resume is a new session");
@@ -588,7 +588,7 @@ export default function (pi) {
 "#;
 
 /// Pi runs on whichever provider the person signed it in with, so the run
-/// names its model (`TASKTAP_LIVE_PI_MODEL`, as `provider/model`) and is
+/// names its model (`ALIGN52_LIVE_PI_MODEL`, as `provider/model`) and is
 /// signed in by that provider's key in this test's environment, which the
 /// core passes on. Its core has a home of its own: Pi keeps its sessions
 /// and settings there, and reads none of the person's settings, extensions
@@ -596,8 +596,8 @@ export default function (pi) {
 #[test]
 #[ignore = "runs Pi for three turns on a key of this test's environment"]
 fn pi_runs_asks_follows_up_and_resumes() {
-    let model = std::env::var("TASKTAP_LIVE_PI_MODEL")
-        .expect("TASKTAP_LIVE_PI_MODEL names the model, as provider/model");
+    let model = std::env::var("ALIGN52_LIVE_PI_MODEL")
+        .expect("ALIGN52_LIVE_PI_MODEL names the model, as provider/model");
     let home = Folder::new("live-pi-home");
     let extensions = home.0.join(".pi/agent/extensions");
     std::fs::create_dir_all(&extensions).unwrap();
@@ -609,7 +609,7 @@ fn pi_runs_asks_follows_up_and_resumes() {
     let mut s = Live::on(core, data, folder.clone());
 
     let t = ThoughtId::mint();
-    let text = "Tasktap test: use the ask_person tool to ask me 'Tea or coffee?' with the options \
+    let text = "Align52 test: use the ask_person tool to ask me 'Tea or coffee?' with the options \
                 Tea and Coffee. Then reply with only my choice.";
     let capture = Capture {
         project_id: Some(s.project),
@@ -638,15 +638,15 @@ fn pi_runs_asks_follows_up_and_resumes() {
     let handle = s.w.model.session(session).resume.clone();
     say(&format!("resume handle (Pi's session id): {handle:?}"));
     assert!(handle.is_some());
-    // The extension is in Tasktap's folder, and the project got no file.
-    assert!(s._data.0.join("agents/pi/tasktap.mjs").is_file());
+    // The extension is in Align52's folder, and the project got no file.
+    assert!(s._data.0.join("agents/pi/align52.mjs").is_file());
     let made: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().collect();
     let names: Vec<_> = made.iter().map(|entry| entry.file_name()).collect();
     assert_eq!(names, [".git"], "nothing is written to the project");
 
     let f = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: followed",
+        "Align52 test: now say only this word and nothing else: followed",
     );
     let result = s.done(f, &tty);
     assert!(result.to_lowercase().contains("followed"), "{result}");
@@ -654,7 +654,7 @@ fn pi_runs_asks_follows_up_and_resumes() {
     s.end(session, &tty);
     let r = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: resumed",
+        "Align52 test: now say only this word and nothing else: resumed",
     );
     let (again, tty) = s.started(r);
     assert_ne!(again, session, "a resume is a new session");
@@ -713,7 +713,7 @@ fn one_task_and_another(agent: &str, home: &Folder, env: &[(&str, &str)], model:
     let mut s = Live::on(core, data, folder.clone());
 
     let text = format!(
-        "Tasktap test: use your shell tool to run the command `echo tasktap-{agent}`, \
+        "Align52 test: use your shell tool to run the command `echo align52-{agent}`, \
          then reply with only this word and nothing else: started"
     );
     let t = ask_on(&mut s, agent, model, &text);
@@ -742,7 +742,7 @@ fn one_task_and_another(agent: &str, home: &Folder, env: &[(&str, &str)], model:
     );
     say(&format!("exit: {:?}", s.w.model.session(session).exit));
     assert_eq!(s.w.model.session(session).exit, Some(0));
-    // Its hooks are in Tasktap's folder, and the project got no file.
+    // Its hooks are in Align52's folder, and the project got no file.
     let made: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().collect();
     let names: Vec<_> = made.iter().map(|entry| entry.file_name()).collect();
     assert_eq!(names, [".git"], "nothing is written to the project");
@@ -750,7 +750,7 @@ fn one_task_and_another(agent: &str, home: &Folder, env: &[(&str, &str)], model:
 
     let r = s.nudge(
         session,
-        "Tasktap test: what was the word I asked you to reply with before? \
+        "Align52 test: what was the word I asked you to reply with before? \
          Reply with only that word and then the word again, as in: word again",
     );
     let (again, tty) = s.started(r);
@@ -768,12 +768,12 @@ fn one_task_and_another(agent: &str, home: &Folder, env: &[(&str, &str)], model:
     s.core.stop();
 }
 
-/// Goose, in a root of Tasktap's: `live-agents.sh` says where its program
-/// is (TASKTAP_LIVE_GOOSE) and gives it a provider's key in the environment.
+/// Goose, in a root of Align52's: `live-agents.sh` says where its program
+/// is (ALIGN52_LIVE_GOOSE) and gives it a provider's key in the environment.
 #[test]
 #[ignore = "runs Goose for two turns on a key in the environment"]
 fn goose_runs_one_task_and_goes_on_in_a_new_run() {
-    let home = own_home("live-goose-home", "TASKTAP_LIVE_GOOSE", "goose");
+    let home = own_home("live-goose-home", "ALIGN52_LIVE_GOOSE", "goose");
     let provider = std::env::var("GOOSE_PROVIDER").expect("GOOSE_PROVIDER names its provider");
     let model = std::env::var("GOOSE_MODEL").expect("GOOSE_MODEL names its model");
     let env = [
@@ -783,26 +783,26 @@ fn goose_runs_one_task_and_goes_on_in_a_new_run() {
         ("GOOSE_DISABLE_KEYRING", "1"),
     ];
     one_task_and_another("goose", &home, &env, None);
-    // Its own folders are Tasktap's root: the home got none of them.
+    // Its own folders are Align52's root: the home got none of them.
     assert!(!home.0.join(".config/goose").exists());
     assert!(!home.0.join(".local/share/goose").exists());
 }
 
-/// Crush, with a data folder of Tasktap's (TASKTAP_LIVE_CRUSH names its
-/// program, TASKTAP_LIVE_CRUSH_MODEL its model as provider/model).
+/// Crush, with a data folder of Align52's (ALIGN52_LIVE_CRUSH names its
+/// program, ALIGN52_LIVE_CRUSH_MODEL its model as provider/model).
 #[test]
 #[ignore = "runs Crush for two turns on a key in the environment"]
 fn crush_runs_one_task_and_goes_on_in_a_new_run() {
-    let home = own_home("live-crush-home", "TASKTAP_LIVE_CRUSH", "crush");
-    let model = std::env::var("TASKTAP_LIVE_CRUSH_MODEL")
-        .expect("TASKTAP_LIVE_CRUSH_MODEL names the model, as provider/model");
+    let home = own_home("live-crush-home", "ALIGN52_LIVE_CRUSH", "crush");
+    let model = std::env::var("ALIGN52_LIVE_CRUSH_MODEL")
+        .expect("ALIGN52_LIVE_CRUSH_MODEL names the model, as provider/model");
     // The stand-in person's own configuration: no metrics to its maker.
     let config = home.0.join(".config/crush");
     std::fs::create_dir_all(&config).unwrap();
     let own = r#"{"options":{"disable_metrics":true}}"#;
     std::fs::write(config.join("crush.json"), own).unwrap();
     one_task_and_another("crush", &home, &[], Some(&model));
-    // The one thing it writes outside Tasktap's folder: its list of projects.
+    // The one thing it writes outside Align52's folder: its list of projects.
     let projects = home.0.join(".local/share/crush/projects.json");
     say(&format!(
         "its list of projects is there: {}",
@@ -815,20 +815,20 @@ fn folder_has(folder: &std::path::Path, name: &str) -> bool {
     folder.join(name).exists()
 }
 
-/// Droid, in its form for one task, with a settings file of Tasktap's
+/// Droid, in its form for one task, with a settings file of Align52's
 /// merged for the run: the end of its turn is read from its transcript.
-/// TASKTAP_LIVE_DROID names its program, TASKTAP_LIVE_DROID_SETTINGS a
+/// ALIGN52_LIVE_DROID names its program, ALIGN52_LIVE_DROID_SETTINGS a
 /// settings file for the stand-in person's home (a model of their own at
-/// the service whose key is in the environment) and TASKTAP_LIVE_DROID_MODEL
+/// the service whose key is in the environment) and ALIGN52_LIVE_DROID_MODEL
 /// that model's id.
 #[test]
 #[ignore = "runs Droid for two turns on a key in the environment"]
 fn droid_runs_one_task_and_goes_on_in_a_new_run() {
-    let home = own_home("live-droid-home", "TASKTAP_LIVE_DROID", "droid");
-    let settings = std::env::var("TASKTAP_LIVE_DROID_SETTINGS")
-        .expect("TASKTAP_LIVE_DROID_SETTINGS names a settings file with a model");
-    let model = std::env::var("TASKTAP_LIVE_DROID_MODEL")
-        .expect("TASKTAP_LIVE_DROID_MODEL names the model's id");
+    let home = own_home("live-droid-home", "ALIGN52_LIVE_DROID", "droid");
+    let settings = std::env::var("ALIGN52_LIVE_DROID_SETTINGS")
+        .expect("ALIGN52_LIVE_DROID_SETTINGS names a settings file with a model");
+    let model = std::env::var("ALIGN52_LIVE_DROID_MODEL")
+        .expect("ALIGN52_LIVE_DROID_MODEL names the model's id");
     std::fs::create_dir_all(home.0.join(".factory")).unwrap();
     std::fs::copy(&settings, home.0.join(".factory/settings.json")).unwrap();
     let own = std::fs::read(home.0.join(".factory/settings.json")).unwrap();
@@ -849,18 +849,18 @@ fn droid_runs_one_task_and_goes_on_in_a_new_run() {
     );
 }
 
-/// Qwen Code, with the settings file of Tasktap's that a variable names: it
+/// Qwen Code, with the settings file of Align52's that a variable names: it
 /// asks to be let run a command, which is shown and answered in its
 /// terminal; a follow-up is typed there; a resume goes on with the same
-/// conversation. TASKTAP_LIVE_QWEN names its program, TASKTAP_LIVE_QWEN_MODEL
+/// conversation. ALIGN52_LIVE_QWEN names its program, ALIGN52_LIVE_QWEN_MODEL
 /// its model; the key and the address of an OpenAI-compatible service are in
 /// the environment.
 #[test]
 #[ignore = "runs Qwen Code for three turns on a key in the environment"]
 fn qwen_runs_asks_follows_up_and_resumes() {
-    let home = own_home("live-qwen-home", "TASKTAP_LIVE_QWEN", "qwen");
+    let home = own_home("live-qwen-home", "ALIGN52_LIVE_QWEN", "qwen");
     let model =
-        std::env::var("TASKTAP_LIVE_QWEN_MODEL").expect("TASKTAP_LIVE_QWEN_MODEL names the model");
+        std::env::var("ALIGN52_LIVE_QWEN_MODEL").expect("ALIGN52_LIVE_QWEN_MODEL names the model");
     // The stand-in person's own settings: the service of the key in the
     // environment, asked before a command, and nothing sent to its maker.
     let own = r#"{"$version":4,"security":{"auth":{"selectedType":"openai"}},"tools":{"approvalMode":"default"},"general":{"enableAutoUpdate":false},"privacy":{"usageStatisticsEnabled":false},"telemetry":{"enabled":false},"model":{"catalogRefresh":false},"ui":{"autoModeAcknowledged":true,"enableFollowupSuggestions":false},"memory":{"enableManagedAutoMemory":false,"enableManagedAutoDream":false}}"#;
@@ -872,7 +872,7 @@ fn qwen_runs_asks_follows_up_and_resumes() {
     let folder = project();
     let mut s = Live::on(core, data, folder.clone());
 
-    let text = "Tasktap test: use your shell tool to run the command `touch tasktap-live.txt`, \
+    let text = "Align52 test: use your shell tool to run the command `touch align52-live.txt`, \
                 then reply with only this word and nothing else: started";
     let t = ask_on(&mut s, "qwen", Some(&model), text);
     let (session, tty) = s.started(t);
@@ -895,11 +895,11 @@ fn qwen_runs_asks_follows_up_and_resumes() {
     say(&format!("the question ended {:?}", q.state));
     assert_ne!(q.state, QuestionState::Open);
     assert!(result.to_lowercase().contains("started"), "{result}");
-    assert!(folder.join("tasktap-live.txt").is_file(), "the command ran");
+    assert!(folder.join("align52-live.txt").is_file(), "the command ran");
     let handle = s.w.model.session(session).resume.clone();
     say(&format!("resume handle (its session id): {handle:?}"));
     assert!(handle.is_some());
-    // Its hooks are a file of Tasktap's, as Tasktap wrote it; its own
+    // Its hooks are a file of Align52's, as Align52 wrote it; its own
     // settings are as they were.
     let settings = s._data.0.join("agents/qwen/system-defaults.json");
     let kept = std::fs::read_to_string(&settings).unwrap();
@@ -911,7 +911,7 @@ fn qwen_runs_asks_follows_up_and_resumes() {
 
     let f = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: followed",
+        "Align52 test: now say only this word and nothing else: followed",
     );
     let result = s.done(f, &tty);
     assert!(result.to_lowercase().contains("followed"), "{result}");
@@ -919,7 +919,7 @@ fn qwen_runs_asks_follows_up_and_resumes() {
     s.end(session, &tty);
     let r = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: resumed",
+        "Align52 test: now say only this word and nothing else: resumed",
     );
     let (again, tty) = s.started(r);
     assert_ne!(again, session, "a resume is a new session");
@@ -962,11 +962,11 @@ fn asked_via(s: &mut Live, tty: &Tty, via: ReplyVia) -> QuestionId {
     s.w.model.glance().question.unwrap()
 }
 
-/// Copilot, with the plugin of Tasktap's in its terminal interface: its
+/// Copilot, with the plugin of Align52's in its terminal interface: its
 /// request to run a command is answered from the core, a follow-up typed
 /// into its terminal asks with its question tool and is answered there, and
 /// a resume goes on with the same session. It runs in a home of its own,
-/// its state there too (`COPILOT_HOME`): TASKTAP_LIVE_COPILOT names its
+/// its state there too (`COPILOT_HOME`): ALIGN52_LIVE_COPILOT names its
 /// program, and the test's environment either a person's own endpoint
 /// (`COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_API_KEY`, `COPILOT_MODEL`,
 /// `COPILOT_OFFLINE=true`) or nothing, for the GitHub sign-in its home has.
@@ -975,7 +975,7 @@ fn asked_via(s: &mut Live, tty: &Tty, via: ReplyVia) -> QuestionId {
 #[test]
 #[ignore = "runs Copilot for three turns on its endpoint in the environment"]
 fn copilot_runs_asks_follows_up_and_resumes() {
-    let home = own_home("live-copilot-home", "TASKTAP_LIVE_COPILOT", "copilot");
+    let home = own_home("live-copilot-home", "ALIGN52_LIVE_COPILOT", "copilot");
     let state = home.0.join(".copilot");
     let mut env = vec![
         ("HOME", home.0.to_str().unwrap().to_owned()),
@@ -991,7 +991,7 @@ fn copilot_runs_asks_follows_up_and_resumes() {
     let mut s = Live::on(core, data, folder.clone());
     let trust = "Do you trust the files in this folder?";
 
-    let text = "Tasktap test: use your shell tool to run the command `touch tasktap-live.txt`, \
+    let text = "Align52 test: use your shell tool to run the command `touch align52-live.txt`, \
                 then reply with only this word and nothing else: started";
     let t = ask_on(&mut s, "copilot", None, text);
     let (session, tty) = s.started(t);
@@ -1014,13 +1014,13 @@ fn copilot_runs_asks_follows_up_and_resumes() {
     s.w.ok::<call::QuestionAnswer>(&answer);
     let result = s.done(t, &tty);
     assert!(result.to_lowercase().contains("started"), "{result}");
-    assert!(folder.join("tasktap-live.txt").is_file(), "the command ran");
+    assert!(folder.join("align52-live.txt").is_file(), "the command ran");
     let receipt = s.w.model.question(q).answer.clone().unwrap();
     assert!(receipt.delivered.is_some(), "the hook confirmed the answer");
     let handle = s.w.model.session(session).resume.clone();
     say(&format!("resume handle (its session id): {handle:?}"));
     assert!(handle.is_some());
-    // Its hooks are a plugin in Tasktap's folder; the project got only what
+    // Its hooks are a plugin in Align52's folder; the project got only what
     // the command made.
     assert!(
         (s._data.0)
@@ -1030,7 +1030,7 @@ fn copilot_runs_asks_follows_up_and_resumes() {
     let made: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().collect();
     let mut names: Vec<_> = made.iter().map(|entry| entry.file_name()).collect();
     names.sort();
-    assert_eq!(names, [".git", "tasktap-live.txt"]);
+    assert_eq!(names, [".git", "align52-live.txt"]);
 
     // A follow-up typed into the live session; its question is answered in
     // the terminal, as a person there would: its form's foot, then Return
@@ -1038,7 +1038,7 @@ fn copilot_runs_asks_follows_up_and_resumes() {
     tty.when("enter accept", b"\r");
     let f = s.nudge(
         session,
-        "Tasktap test: use the ask_user tool to ask me 'Tea or coffee?' with the choices Tea \
+        "Align52 test: use the ask_user tool to ask me 'Tea or coffee?' with the choices Tea \
          and Coffee. Then reply with only my choice.",
     );
     let q2 = asked_via(&mut s, &tty, ReplyVia::Terminal);
@@ -1056,7 +1056,7 @@ fn copilot_runs_asks_follows_up_and_resumes() {
     s.end(session, &tty);
     let r = s.nudge(
         session,
-        "Tasktap test: now say only this word and nothing else: resumed",
+        "Align52 test: now say only this word and nothing else: resumed",
     );
     let (again, tty) = s.started(r);
     tty.when_shown(trust, b"\r");
@@ -1072,7 +1072,7 @@ fn copilot_runs_asks_follows_up_and_resumes() {
     s.core.stop();
 }
 
-/// OpenCode, with the plugin of Tasktap's in its terminal interface: its
+/// OpenCode, with the plugin of Align52's in its terminal interface: its
 /// question and its approval are answered from the core, and an approval in
 /// its terminal settles the one the core shows. The run's own server must
 /// ask before a shell command, which `live-agents.sh` tells it for these
@@ -1084,7 +1084,7 @@ fn opencode_runs_asks_follows_up_and_resumes() {
     // A new run; its question is answered from the core.
     let t = s.ask(
         "opencode",
-        "Tasktap test: use your question tool to ask me which of two colors I prefer, \
+        "Align52 test: use your question tool to ask me which of two colors I prefer, \
          Red or Blue. Then reply with only the color I picked.",
     );
     let (session, tty) = s.started(t);
@@ -1120,7 +1120,7 @@ fn opencode_runs_asks_follows_up_and_resumes() {
     // the core.
     let f = s.nudge(
         session,
-        "Tasktap test: run the shell command `echo followed` and reply with only its output.",
+        "Align52 test: run the shell command `echo followed` and reply with only its output.",
     );
     let q2 = s.question(&tty);
     let asked = s.w.model.question(q2).clone();
@@ -1145,7 +1145,7 @@ fn opencode_runs_asks_follows_up_and_resumes() {
     s.end(session, &tty);
     let r = s.nudge(
         session,
-        "Tasktap test: run the shell command `echo resumed` and reply with only its output.",
+        "Align52 test: run the shell command `echo resumed` and reply with only its output.",
     );
     let (again, tty) = s.started(r);
     assert_ne!(again, session, "a resume is a new session");
@@ -1177,8 +1177,8 @@ fn opencode_runs_asks_follows_up_and_resumes() {
 #[test]
 #[ignore = "starts Claude Code in a folder it has not seen; uses no turn"]
 fn claude_in_a_new_folder_asks_to_be_trusted_there() {
-    let unique = format!("tasktap-live-trust/{}", ThoughtId::mint().uuid());
-    let folder = repository(tasktap_test_folder::root().join(unique));
+    let unique = format!("align52-live-trust/{}", ThoughtId::mint().uuid());
+    let folder = repository(align52_test_folder::root().join(unique));
     let mut s = Live::in_folder("live-claude-trust", folder.clone());
     let t = s.ask("claude", "Reply with the single word trusted.");
     until(
@@ -1270,9 +1270,9 @@ fn the_loop_on_claude() {
     let brief = "Use the AskUserQuestion tool to ask me whether to deploy to staging, with the \
                  options Yes and No. Then reply with exactly: Deployed to staging. \
                  Do not use any other tool.";
-    let route = tasktap_proto::Route::Clear {
+    let route = align52_proto::Route::Clear {
         said: None,
-        to: tasktap_proto::Place::Project(s.project),
+        to: align52_proto::Place::Project(s.project),
         brief: brief.into(),
     };
     s.script(route, None);
@@ -1390,7 +1390,7 @@ fn the_loop_on_claude() {
             .values()
             .all(|s| s.state == SessionState::Ended)
     );
-    let status = s.w.ok::<call::CoreStatus>(&tasktap_proto::Empty {});
+    let status = s.w.ok::<call::CoreStatus>(&align52_proto::Empty {});
     assert_eq!(status.terminals, 0, "no terminal runs");
     say("restarted: every record kept, nothing ran again");
     s.core.stop();
@@ -1401,16 +1401,16 @@ fn the_loop_on_claude() {
 #[test]
 #[ignore = "requires the selected installed CLI and a loopback Ollama model"]
 fn picker_local_agent_finishes_in_its_own_temporary_home() {
-    let agent = std::env::var("TASKTAP_TEST_AGENT").unwrap();
+    let agent = std::env::var("ALIGN52_TEST_AGENT").unwrap();
     assert!(matches!(
         agent.as_str(),
         "codex" | "claude" | "pi" | "aider"
     ));
-    let address = std::env::var("TASKTAP_TEST_OLLAMA").unwrap();
-    let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
+    let address = std::env::var("ALIGN52_TEST_OLLAMA").unwrap();
+    let model = std::env::var("ALIGN52_TEST_MODEL").unwrap();
     let data = Folder::new("picker-local");
     let project = repository(data.0.join("clock"));
-    let plan = project.join(".tasktap/project");
+    let plan = project.join(".align52/project");
     std::fs::create_dir_all(&plan).unwrap();
     std::fs::write(
         plan.join("purpose.md"),
@@ -1449,16 +1449,16 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
     ];
     let core = Core::start_patient(&data.0, &[], &env, Duration::from_secs(240));
     let mut s = Live::on(core, data, project);
-    s.w.ok::<call::OwnModelSet>(&tasktap_proto::SetOwnModel {
+    s.w.ok::<call::OwnModelSet>(&align52_proto::SetOwnModel {
         address: address.clone(),
         model: model.clone(),
         key: None,
     });
     assert!(
-        s.w.ok::<call::LocalAgents>(&tasktap_proto::Empty {})
+        s.w.ok::<call::LocalAgents>(&align52_proto::Empty {})
             .contains(&agent)
     );
-    let mut capture = if let Ok(path) = std::env::var("TASKTAP_TEST_PICKER_SAMPLE") {
+    let mut capture = if let Ok(path) = std::env::var("ALIGN52_TEST_PICKER_SAMPLE") {
         let samples: serde_json::Value =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         serde_json::from_value::<Capture>(samples[&agent].clone()).unwrap()
@@ -1532,13 +1532,13 @@ fn picker_local_agent_finishes_in_its_own_temporary_home() {
 #[test]
 #[ignore = "requires installed Codex and an explicitly selected loopback Ollama model"]
 fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
-    use tasktap_proto::{AttemptId, LaunchPackage, PackageState, SetOwnModel};
-    let address = std::env::var("TASKTAP_TEST_OLLAMA").unwrap();
+    use align52_proto::{AttemptId, LaunchPackage, PackageState, SetOwnModel};
+    let address = std::env::var("ALIGN52_TEST_OLLAMA").unwrap();
     assert!(address.starts_with("http://127.0.0.1:"));
-    let model = std::env::var("TASKTAP_TEST_MODEL").unwrap();
+    let model = std::env::var("ALIGN52_TEST_MODEL").unwrap();
     let data = Folder::new("package-local");
     let project = repository(data.0.join("labels"));
-    let folder = project.join(".tasktap/project");
+    let folder = project.join(".align52/project");
     std::fs::create_dir_all(folder.join("packages")).unwrap();
     std::fs::write(
         folder.join("parts.md"),
@@ -1591,7 +1591,7 @@ fn codex_builds_a_ready_package_on_ollama_in_a_temporary_home() {
         key: None,
     });
     s.w.ok::<call::Put>(&Put {
-        target: PutTarget::Prefs(PrefPatch::AgentRoles(tasktap_proto::AgentRoles {
+        target: PutTarget::Prefs(PrefPatch::AgentRoles(align52_proto::AgentRoles {
             build: "codex/local".into(),
             ..Default::default()
         })),

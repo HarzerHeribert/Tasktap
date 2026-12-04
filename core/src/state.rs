@@ -25,7 +25,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 // Short names keep each row of the table on one line: E an event, A what an
 // agent said, P a thought's phase, S a session's state, Q a question's state.
-use tasktap_proto::{
+use align52_proto::{
     Answer, AttemptId, Capture, CardId, Changes, Code, DeviceId, Event as A, Evidence, Isolate,
     MAX_OPEN_QUESTIONS, MAX_PREVIEWS, MAX_SESSION_QUESTIONS, Mode, Offset, Outcome, Phase as P,
     Placed, Preview, PreviewBy, PreviewId, PreviewKind, Project, ProjectId, ProjectKind, Question,
@@ -94,7 +94,7 @@ pub enum Event {
     Settled {
         kept: bool,
         attempt: AttemptId,
-        error: Option<tasktap_proto::Error>,
+        error: Option<align52_proto::Error>,
     },
     /// A launch's worktree was made, or found again, before its run
     /// starts: `owner`'s record, which the run's session works in.
@@ -172,13 +172,13 @@ pub enum Destination {
     New(ProjectId),
     /// A follow-up to a session.
     Session(SessionId),
-    /// A new run in a project Tasktap knows that is not open: it becomes a
+    /// A new run in a project Align52 knows that is not open: it becomes a
     /// workspace when the thought starts there, and not before, so Undo
     /// during the hold leaves no project and no right behind.
     Card(CardId),
 }
 
-impl From<Destination> for tasktap_proto::Place {
+impl From<Destination> for align52_proto::Place {
     fn from(to: Destination) -> Self {
         match to {
             Destination::New(project) => Self::Project(project),
@@ -275,7 +275,7 @@ pub struct Launch {
 /// The worktree a launch runs in (design §7, "Isolation").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Worktree {
-    /// A new one, `tasktap/<name>` in `<data>/worktrees/<name>`, from the
+    /// A new one, `align52/<name>` in `<data>/worktrees/<name>`, from the
     /// project folder's HEAD, which the launch's thought owns.
     New { name: String },
     /// `owner`'s, made again where it is gone.
@@ -788,7 +788,7 @@ impl Machine<'_, '_> {
                 };
                 let reply = match event {
                     Event::LaunchFailed { error, .. } => {
-                        Outcome::Err(tasktap_proto::Error::new(Code::Failed, error.clone()))
+                        Outcome::Err(align52_proto::Error::new(Code::Failed, error.clone()))
                     }
                     Event::Settled {
                         error: Some(error), ..
@@ -921,7 +921,7 @@ impl Machine<'_, '_> {
                             open.iter().any(|p| {
                                 p.id == *id
                                     && p.open
-                                    && p.kind == tasktap_proto::ProjectKind::Folder
+                                    && p.kind == align52_proto::ProjectKind::Folder
                             })
                         })
                     })
@@ -935,7 +935,7 @@ impl Machine<'_, '_> {
         let brief = match (c.session_id, c.board_context) {
             (Some(_), Some(about)) => Some(format!("{}\n\n{about}", c.text)),
             (None, Some(details)) => Some(format!(
-                "{}\n\nSelected on the board\n{details}\n\nRead selected pin files first, then after building run tasktap project map <built-file> --at <part>, tasktap project pin <built-file> --at <part> --says <caption> and tasktap project point <returned-pin-key> --says <sentence>.",
+                "{}\n\nSelected on the board\n{details}\n\nRead selected pin files first, then after building run align52 project map <built-file> --at <part>, align52 project pin <built-file> --at <part> --says <caption> and align52 project point <returned-pin-key> --says <sentence>.",
                 c.text
             )),
             (_, None) => None,
@@ -975,7 +975,7 @@ impl Machine<'_, '_> {
         }
     }
 
-    /// The project a destination is in, or the project Tasktap knows that
+    /// The project a destination is in, or the project Align52 knows that
     /// opens when the thought starts; and its session for a follow-up. A
     /// known project whose workspace is open is that workspace.
     fn target(
@@ -995,14 +995,14 @@ impl Machine<'_, '_> {
         }
     }
 
-    /// A project Tasktap knows becomes a workspace as a thought starts
+    /// A project Align52 knows becomes a workspace as a thought starts
     /// there: its folder is opened as `project.add` opens one, an older row
     /// of it reopened, and its card names the workspace. Only now does its
-    /// folder become one Tasktap may read, show and open (`rules::inside`).
+    /// folder become one Align52 may read, show and open (`rules::inside`).
     fn open_card(&mut self, id: CardId) -> Result<ProjectId> {
         let mut card = self.tx.card(id)?.ok_or(Error::Gone)?;
         // Never a folder the person said is no project, or one not there
-        // when Tasktap last looked.
+        // when Align52 last looked.
         if card.hidden {
             return Err(Error::Invalid("the person said that folder is no project"));
         }
@@ -1111,7 +1111,7 @@ impl Machine<'_, '_> {
                 words,
             })
         } else {
-            // A project Tasktap knows opens now, as the thought starts there.
+            // A project Align52 knows opens now, as the thought starts there.
             let project = match (t.project_id, t.card_id) {
                 (Some(project), _) => project,
                 (None, Some(card)) => {
@@ -1503,7 +1503,7 @@ impl Machine<'_, '_> {
     /// What its agent waits on in its terminal before it is ready, as a
     /// question answered there; shown again it is the same question.
     fn shown(&mut self, s: Session, prompt: String) -> Result<()> {
-        let ask = tasktap_proto::Ask {
+        let ask = align52_proto::Ask {
             request: format!("shown {prompt}"),
             kind: QuestionKind::Confirm,
             prompt,
@@ -1519,12 +1519,12 @@ impl Machine<'_, '_> {
 
     /// A terminal-only question (design §6), keyed by the session, its turn
     /// and the agent's own id for the call.
-    fn hook(&mut self, s: Session, ask: tasktap_proto::Ask) -> Result<()> {
+    fn hook(&mut self, s: Session, ask: align52_proto::Ask) -> Result<()> {
         let (question, key) = self.in_terminal(&s, ask)?;
         self.apply(E::Ask { question, key })
     }
 
-    fn in_terminal(&mut self, s: &Session, ask: tasktap_proto::Ask) -> Result<(Question, String)> {
+    fn in_terminal(&mut self, s: &Session, ask: align52_proto::Ask) -> Result<(Question, String)> {
         let key = format!("hook {} {} {}", s.id.uuid(), s.turn, ask.request);
         let id = match self.tx.question_by_request(&key)? {
             Some(q) => q.id,
@@ -1836,7 +1836,7 @@ impl Machine<'_, '_> {
     /// work in it. Found again unchanged, what was looked at still holds.
     fn prepared(&mut self, mut t: Thought, session: Option<Session>, w: Workdir) -> Result<()> {
         if !made(&w) {
-            return Err(Error::Invalid("that is no copy Tasktap makes"));
+            return Err(Error::Invalid("that is no copy Align52 makes"));
         }
         match &t.workdir {
             Some(old) if open(old) && old.branch != w.branch => {
@@ -2057,7 +2057,7 @@ impl Machine<'_, '_> {
         line.id = format!(
             "{:016}-{}",
             self.now.get(),
-            tasktap_proto::BoardId::mint().uuid()
+            align52_proto::BoardId::mint().uuid()
         );
         self.tx
             .queue_run(s.project_id, &run, &line, action != "started")?;
@@ -2429,7 +2429,7 @@ fn tidy_hash(thought: ThoughtId) -> Hash {
     digest(&[b"tidy", thought.uuid().as_bytes()])
 }
 
-/// Whether a worktree's record names one the core makes: `tasktap/<name>`
+/// Whether a worktree's record names one the core makes: `align52/<name>`
 /// in a folder `<name>` of a folder `worktrees`, `<name>` its twelve
 /// lowercase hex digits, the path reached through no `..`. `isolate.rs`
 /// proves the rest on disk before it touches one.
@@ -2482,7 +2482,7 @@ fn summary(answer: &str) -> String {
 // rules take no transaction: one function over the rows, with no I/O and no
 // clock, as `apply` is for the stored records.
 
-use tasktap_proto::{Dictation, DictationId, DictationPhase, DictationTarget};
+use align52_proto::{Dictation, DictationId, DictationPhase, DictationTarget};
 
 /// Seconds a recording lasts at most; at 16 kHz, one channel and 16 bits
 /// that is the most audio the core holds for one dictation.
@@ -2577,7 +2577,7 @@ pub enum Heard {
     /// came of it returns as [`Spoken::Delivered`].
     Deliver {
         id: DictationId,
-        capture: Box<tasktap_proto::Capture>,
+        capture: Box<align52_proto::Capture>,
         text: String,
     },
 }
@@ -2635,7 +2635,7 @@ pub fn dictate(all: &mut Vec<Dictating>, event: Spoken) -> Result<Vec<Heard>> {
             let d = &mut all[i];
             match (d.row.phase, text) {
                 _ if d.stream => {
-                    return Err(Error::Conflict("Tasktap transcribes this dictation"));
+                    return Err(Error::Conflict("Align52 transcribes this dictation"));
                 }
                 (Recording, text) => {
                     let before = (d.row.text.clone(), d.row.level);

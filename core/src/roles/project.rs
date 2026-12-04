@@ -6,63 +6,63 @@ use crate::{
     client::Client,
     plan::{self},
 };
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
-use tasktap_proto::{
+use align52_proto::{
     self as proto, Call, ChoiceOption, ElementBody, PlacePicture, PlanAuthor, PlanEdit,
     PlanElement, call,
 };
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 pub const HELP: &str = "Usage:
-  tasktap project where
-  tasktap project read [--at <part or pin>]
-  tasktap project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]   A point says what would go wrong if it were ignored.
-  tasktap project challenge finish
-  tasktap project challenge finding <holds|fails> --says <observation>
-  tasktap project purpose --says <sentence>
-  tasktap project vision <for-whom|done-when|left-out> --says <sentence>
-  tasktap project part <name> [--says <sentence>]
-  tasktap project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>] [--by <who takes it>] [--with <step>]   With --by on every step of a flow the app draws who does what in lanes: choose it when more than one actor is involved and the order matters. Who takes it: You, an agent by its product name, Tasktap or an outside service; --with names a step of another lane it happens together with.
-  tasktap project state <name> --at <part> --says <sentence> [--in <group>]
-  tasktap project component <name> --at <part> [--says <sentence>] [--in <group>]
-  tasktap project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]   Writing a proof runs nothing.
-  tasktap project prove <proof>   Runs the proof's command, as its entry holds it, in a terminal beside the plan, from a Tasktap terminal only; its outcome shows on its board and in read --at <proof>.
-  tasktap project group <name> --at <part>
-  tasktap project look <name> --at <part> --says <sentence> [--tokens <path>]
-  tasktap project change <element> --says <sentence> [--said \"<the person's words>\" | --because <proof, record or path:line>]
-  tasktap project change <point> --detail <text> | --detail-file <path>
-  tasktap project change <entry> --as <title|badge>
-  tasktap project decide [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
-  tasktap project assume --at <element> <sentence>
-  tasktap project question --at <element> <question>
-  tasktap project choice <question> --at <part>   How a choice was made: choose it when something was decided once for a reason.
-  tasktap project option <words> --of <choice> [--says <what it would mean>] [--took [--said \"<the person's words>\" | --because <proof, record or path:line>] | --became <rule or assumption>]   The option taken becomes a rule with its ground, or without one an assumption, or is the rule or assumption the plan already holds; a choice is drawn with two options or more and the one taken.
-  tasktap project remove <element>
-  tasktap project agree <element> [--clear]
-  tasktap project take-back <record-id>
-  tasktap project challenge start --at <part>
-  tasktap project challenge answer <point> --says <sentence>
-  tasktap project challenge aside <point> --says <reason>
-  tasktap project challenge try <point>
-  tasktap project challenge reopen <point>
-  tasktap project package <name> --at <part> --says <outcome> [--left-out <item>]... [--settled <item>]... [--reuse <item>]... [--depends <package>]...
-  tasktap project ready <package>
-  tasktap project board <edit.json>
-  tasktap project --as <agent> <command>
-  tasktap project record [decisions]
-  tasktap project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency between two cards, two boards of one part, or two states, steps or components of one part. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
-  tasktap project pin --file <path> --at <part, board or pin> --says <sentence> [--in <group>]   A picture, a mock, a recording or a text file.
-  tasktap project pin --text <words> --at <part or pin> --says <sentence>
-  tasktap project pin <file or words> --at <part or pin> --says <sentence>
-  tasktap project note [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
-  tasktap project show <file> --at <element> --says <sentence> [--in <group>]
-  tasktap project point <place> --says <sentence>
+  align52 project where
+  align52 project read [--at <part or pin>]
+  align52 project challenge <gap|contradiction|assumption|unclear> --at <element> --says <sentence> [--detail <text> | --detail-file <path>]   A point says what would go wrong if it were ignored.
+  align52 project challenge finish
+  align52 project challenge finding <holds|fails> --says <observation>
+  align52 project purpose --says <sentence>
+  align52 project vision <for-whom|done-when|left-out> --says <sentence>
+  align52 project part <name> [--says <sentence>]
+  align52 project step <name> [--at <part>] [--after <step>] [--says <sentence>] [--in <flow>] [--by <who takes it>] [--with <step>]   With --by on every step of a flow the app draws who does what in lanes: choose it when more than one actor is involved and the order matters. Who takes it: You, an agent by its product name, Align52 or an outside service; --with names a step of another lane it happens together with.
+  align52 project state <name> --at <part> --says <sentence> [--in <group>]
+  align52 project component <name> --at <part> [--says <sentence>] [--in <group>]
+  align52 project proof <name> --at <part> --run <command> --says <sentence> [--in <group>]   Writing a proof runs nothing.
+  align52 project prove <proof>   Runs the proof's command, as its entry holds it, in a terminal beside the plan, from an Align52 terminal only; its outcome shows on its board and in read --at <proof>.
+  align52 project group <name> --at <part>
+  align52 project look <name> --at <part> --says <sentence> [--tokens <path>]
+  align52 project change <element> --says <sentence> [--said \"<the person's words>\" | --because <proof, record or path:line>]
+  align52 project change <point> --detail <text> | --detail-file <path>
+  align52 project change <entry> --as <title|badge>
+  align52 project decide [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
+  align52 project assume --at <element> <sentence>
+  align52 project question --at <element> <question>
+  align52 project choice <question> --at <part>   How a choice was made: choose it when something was decided once for a reason.
+  align52 project option <words> --of <choice> [--says <what it would mean>] [--took [--said \"<the person's words>\" | --because <proof, record or path:line>] | --became <rule or assumption>]   The option taken becomes a rule with its ground, or without one an assumption, or is the rule or assumption the plan already holds; a choice is drawn with two options or more and the one taken.
+  align52 project remove <element>
+  align52 project agree <element> [--clear]
+  align52 project take-back <record-id>
+  align52 project challenge start --at <part>
+  align52 project challenge answer <point> --says <sentence>
+  align52 project challenge aside <point> --says <reason>
+  align52 project challenge try <point>
+  align52 project challenge reopen <point>
+  align52 project package <name> --at <part> --says <outcome> [--left-out <item>]... [--settled <item>]... [--reuse <item>]... [--depends <package>]...
+  align52 project ready <package>
+  align52 project board <edit.json>
+  align52 project --as <agent> <command>
+  align52 project record [decisions]
+  align52 project join <from> <to> --as <joins|leads-to|refers-to|kind-of> --says <words>   Draw a dependency between two cards, two boards of one part, or two states, steps or components of one part. The endpoints and kind already form the sentence. Give --says a verb in one or two words, e.g. reads, starts, or inherits.
+  align52 project pin --file <path> --at <part, board or pin> --says <sentence> [--in <group>]   A picture, a mock, a recording or a text file.
+  align52 project pin --text <words> --at <part or pin> --says <sentence>
+  align52 project pin <file or words> --at <part or pin> --says <sentence>
+  align52 project note [--at <element>] <sentence> --said \"<the person's words>\" | --because <proof, record or path:line>
+  align52 project show <file> --at <element> --says <sentence> [--in <group>]
+  align52 project point <place> --says <sentence>
     Places: an element key or heading, package key, picture file, result, pad, look, registry,
     settings/tasks, settings/agents, settings/behaviour, settings/models, settings/projects,
     settings/voice, settings/appearance, settings/terminal, settings/about
-  tasktap project unmapped
-  tasktap project map <path> [--symbol <name>] --at <element>
+  align52 project unmapped
+  align52 project map <path> [--symbol <name>] --at <element>
 
 Create the picture in your project or worker folder. The show command copies the picture into the plan.
 A step needs a part or a preceding step. An element can be named by its heading or its key.
@@ -368,7 +368,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                     .map_err(|_| {
                         Fail(
                             USAGE,
-                            "Only a point has a detail. Use the point’s UUID from tasktap project read.".into(),
+                            "Only a point has a detail. Use the point’s UUID from align52 project read.".into(),
                         )
                     })?,
                 detail: Some(text),
@@ -417,7 +417,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 Fail(
                     USAGE,
                     format!(
-                        "Use tasktap project join '{from}' '{to}' --as <joins|leads-to|refers-to|kind-of> --says '<words>'."
+                        "Use align52 project join '{from}' '{to}' --as <joins|leads-to|refers-to|kind-of> --says '<words>'."
                     ),
                 )
             };
@@ -448,7 +448,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
                 _ => {
                     return Err(Fail(
                         USAGE,
-                        "Pin needs one file or text. See tasktap project pin --help.".into(),
+                        "Pin needs one file or text. See align52 project pin --help.".into(),
                     ));
                 }
             };
@@ -564,7 +564,7 @@ fn parse(args: Vec<OsString>) -> Result<Command, Fail> {
         _ => {
             return Err(Fail(
                 USAGE,
-                "See tasktap project --help for the project command arguments.".into(),
+                "See align52 project --help for the project command arguments.".into(),
             ));
         }
     };
@@ -580,7 +580,7 @@ fn reloaded(root: &Path, in_terminal: bool) -> Result<plan::Plan, Fail> {
     if in_terminal {
         plan::Plan::load_drafts(
             root,
-            std::env::var_os("TASKTAP_DATA").as_deref().map(Path::new),
+            std::env::var_os("ALIGN52_DATA").as_deref().map(Path::new),
         )
     } else {
         plan::locked(root, Ok)
@@ -631,7 +631,7 @@ fn outside_agent(
         (Some(agent), None) => Ok(agent.into()),
         _ => Err(Fail(
             USAGE,
-            "Name the outside agent with tasktap project --as <agent> <command>.".into(),
+            "Name the outside agent with align52 project --as <agent> <command>.".into(),
         )),
     }
 }
@@ -645,7 +645,7 @@ pub fn run(mut args: Vec<OsString>) -> ExitCode {
         if args.len() < 3 {
             return exit(Err(Fail(
                 USAGE,
-                "Use tasktap project --as <agent> <command>.".into(),
+                "Use align52 project --as <agent> <command>.".into(),
             )));
         }
         let name = args.remove(1);
@@ -670,7 +670,7 @@ pub fn run(mut args: Vec<OsString>) -> ExitCode {
             .lines()
             .map(str::trim)
             .filter(|line| {
-                line.strip_prefix("tasktap project ").is_some_and(|syntax| {
+                line.strip_prefix("align52 project ").is_some_and(|syntax| {
                     let mut words = syntax.split_whitespace();
                     command
                         .iter()
@@ -709,11 +709,11 @@ fn ran_project_command(input: &serde_json::Value, command: &str) -> bool {
                 .unwrap_or_default();
             matches!(
                 executable,
-                "tasktap"
-                    | "tasktap.exe"
-                    | "tasktap-aarch64-apple-darwin"
-                    | "tasktap-x86_64-apple-darwin"
-                    | "tasktap-x86_64-pc-windows-msvc.exe"
+                "align52"
+                    | "align52.exe"
+                    | "align52-aarch64-apple-darwin"
+                    | "align52-x86_64-apple-darwin"
+                    | "align52-x86_64-pc-windows-msvc.exe"
             )
         }),
         serde_json::Value::Object(map) => map
@@ -772,7 +772,7 @@ pub(super) fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
         }
     }
     for dir in cwd.ancestors() {
-        if dir.join(".tasktap/project").is_dir() {
+        if dir.join(".align52/project").is_dir() {
             return Ok(dir.into());
         }
         if dir.join(".git").exists() {
@@ -782,8 +782,8 @@ pub(super) fn outside(cwd: &Path) -> Result<PathBuf, Fail> {
     Err(Fail(OUTSIDE, plan::NO_PROJECT.into()))
 }
 
-/// A rule's ground as the plan keeps it. In a Tasktap terminal the service checks quoted words; outside one the
-/// running Tasktap does, before the command writes.
+/// A rule's ground as the plan keeps it. In a Align52 terminal the service checks quoted words; outside one the
+/// running Align52 does, before the command writes.
 fn grounded(given: Ground, in_terminal: bool) -> Result<proto::RuleGround, Fail> {
     Ok(match given {
         Ground::Because(evidence) => proto::RuleGround::Because { evidence },
@@ -870,7 +870,7 @@ fn perform(
     signal: &mut super::passing::Signal,
 ) -> Result<(), Fail> {
     if matches!(command, Command::Read | Command::ReadAt(_))
-        && let Some(path) = std::env::var_os("TASKTAP_CHALLENGE_READING")
+        && let Some(path) = std::env::var_os("ALIGN52_CHALLENGE_READING")
     {
         print!(
             "{}",
@@ -883,19 +883,19 @@ fn perform(
     {
         return Err(Fail(
             USAGE,
-            "The Tasktap session already names its agent.".into(),
+            "The Align52 session already names its agent.".into(),
         ));
     }
     let in_terminal =
         std::env::var_os(super::SOCKET).is_some() || std::env::var_os(super::TOKEN).is_some();
-    // “Proofs”: Tasktap starts a proof beside the plan and records its outcome; outside its terminals nothing can.
+    // “Proofs”: Align52 starts a proof beside the plan and records its outcome; outside its terminals nothing can.
     if !in_terminal && matches!(command, Command::Prove(_)) {
         return Err(Fail(
             USAGE,
-            "A proof runs from a Tasktap terminal, where Tasktap starts it beside the plan and records its outcome.".into(),
+            "A proof runs from an Align52 terminal, where Align52 starts it beside the plan and records its outcome.".into(),
         ));
     }
-    // Outside a Tasktap terminal no run is waiting for a return: the named
+    // Outside a Align52 terminal no run is waiting for a return: the named
     // agent raises its point straight into the plan.
     if !in_terminal
         && !super::returns::queued()
@@ -946,7 +946,7 @@ fn perform(
     let plan = if client.is_some() {
         plan::Plan::load_drafts(
             &root,
-            std::env::var_os("TASKTAP_DATA").as_deref().map(Path::new),
+            std::env::var_os("ALIGN52_DATA").as_deref().map(Path::new),
         )
     } else {
         plan::locked(&root, Ok)
@@ -1418,7 +1418,7 @@ fn perform(
                 return Err(Fail(FAILED, format!("{at} is not a proof.")));
             }
             let Some(c) = &mut client else {
-                return Err(Fail(USAGE, "A proof runs from a Tasktap terminal.".into()));
+                return Err(Fail(USAGE, "A proof runs from an Align52 terminal.".into()));
             };
             let terminal = proto::TerminalId::mint();
             let runs = rpc::<call::PlanProve>(
@@ -1432,12 +1432,12 @@ fn perform(
             )?;
             if runs == terminal {
                 println!(
-                    "{} runs in a terminal of its own beside the plan. Its outcome shows on its board and in tasktap project read --at {} once it ends.",
+                    "{} runs in a terminal of its own beside the plan. Its outcome shows on its board and in align52 project read --at {} once it ends.",
                     proof.name, proof.key
                 );
             } else {
                 println!(
-                    "{} runs already. Its outcome shows on its board and in tasktap project read --at {} once that run ends.",
+                    "{} runs already. Its outcome shows on its board and in align52 project read --at {} once that run ends.",
                     proof.name, proof.key
                 );
             }
@@ -1988,15 +1988,15 @@ mod tests {
     }
     #[test]
     fn codex_receipts_recognize_a_quoted_checkout_executable() {
-        let input = serde_json::json!({"cmd": r#""/tmp/Tea card/tasktap-aarch64-apple-darwin" project show draw.svg"#});
+        let input = serde_json::json!({"cmd": r#""/tmp/Tea card/align52-aarch64-apple-darwin" project show draw.svg"#});
         assert!(super::ran_project_command(&input, "show"));
         assert!(super::ran_project_command(
-            &serde_json::json!("tasktap project --as Nova show draw.svg"),
+            &serde_json::json!("align52 project --as Nova show draw.svg"),
             "show"
         ));
         assert!(!super::ran_project_command(&input, "point"));
         assert!(!super::ran_project_command(
-            &serde_json::json!("another-tasktap project show draw.svg"),
+            &serde_json::json!("another-align52 project show draw.svg"),
             "show"
         ));
     }

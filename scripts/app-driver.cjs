@@ -10,8 +10,8 @@ const os = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const host = path.join(root, 'host');
-const RELEASE = path.join(host, 'target/bundles.noindex/release/tasktap-app');
-const DEBUG = path.join(host, 'target/debug/tasktap-app');
+const RELEASE = path.join(host, 'target/bundles.noindex/release/align52-app');
+const DEBUG = path.join(host, 'target/debug/align52-app');
 
 /** The displays (displays.swift): whether the main one is asleep, whether the screen is locked, and each one's frame
  *  in the desktop, scale and refresh rate. */
@@ -34,7 +34,7 @@ const awake = () => (({ asleep, locked }) => !asleep && !locked)(screens());
  *  (the app's remembered frame, written into its temporary data folder: nothing of the person's is moved). */
 async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtureWindowOnly = false, fixturePrograms = {}, env = {}, display = 0, width = 1180, height = 760, prefs = {}, firstWindow = false, active = false, front = process.argv.includes('--front') } = {}) {
   if (!fs.existsSync(exe)) throw new Error(`Build the app first (host/scripts/build.sh): ${exe}`);
-  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-measure-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'align52-measure-'));
   const project = path.join(tmp, 'Tea card');
   fs.mkdirSync(project);
   const webkit = () => { try { return execFileSync('pgrep', ['-f', 'com.apple.WebKit'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
@@ -56,8 +56,8 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     for (let y = on.y + 30; least && y + h <= on.y + on.height; y += 40) for (let x = on.x; x + w <= on.x + on.width; x += 40) if (under(x, y) < least) (least = under(x, y)), (best = [x, y]);
     fs.writeFileSync(path.join(tmp, 'data', 'host.json'), JSON.stringify({ frame: [...best, w, h] }));
   }
-  const vars = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, TASKTAP_DEBUG: '1', TASKTAP_PASSIVE: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: project, ...env };
-  if (active) delete vars.TASKTAP_PASSIVE;
+  const vars = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, ALIGN52_DEBUG: '1', ALIGN52_PASSIVE: '1', ALIGN52_DATA: path.join(tmp, 'data'), ALIGN52_PICK: project, ...env };
+  if (active) delete vars.ALIGN52_PASSIVE;
   if (fixture || isolated) {
     // A first start is the same on every machine (as smoke.sh gives it): a home of its own with no projects in it, which
     // the welcome's first step searches by itself, and no agent's history. On a machine with projects in its home a
@@ -68,7 +68,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     fs.writeFileSync(path.join(tmp, 'gitconfig'), '[user]\n\tname = Measure\n\temail = measure@example.com\n[init]\n\tdefaultBranch = main\n');
     Object.assign(vars, { GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' });
     if (fixture) {
-      const core = path.join(host, 'binaries/fixtures/tasktap');
+      const core = path.join(host, 'binaries/fixtures/align52');
       if (!fs.existsSync(core)) throw new Error('Build the fixture core first: FIXTURES=1 host/scripts/build-core.sh');
       fs.mkdirSync(path.join(tmp, 'agents'));
       for (const [name, program] of Object.entries(fixturePrograms))
@@ -77,7 +77,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
         if (!Object.hasOwn(fixturePrograms,name)) fs.linkSync(core, path.join(tmp, 'agents', name));
       }
       Object.assign(vars, { PATH: `${path.join(tmp, 'agents')}:${fixtureWindowOnly ? '/usr/bin:/bin:/usr/sbin:/sbin' : process.env.PATH}`,
-        TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(host, 'binaries/fixtures/build.txt'), 'utf8') });
+        ALIGN52_CORE_EXE: core, ALIGN52_CORE_BUILD: fs.readFileSync(path.join(host, 'binaries/fixtures/build.txt'), 'utf8') });
     }
     fs.writeFileSync(path.join(project, 'README'), 'measure\n');
     const git = (...a) => execFileSync('git', ['-C', project, ...a], { env: vars, stdio: 'ignore' });
@@ -215,7 +215,7 @@ async function launch({ exe = RELEASE, fixture = false, isolated = false, fixtur
     for (const p of rest) {
       let name = '';
       try { name = execFileSync('ps', ['-o', 'comm=', '-p', p], { encoding: 'utf8' }).trim().split('/').pop().replace('com.apple.WebKit.', ''); } catch {}
-      out[p] = /tasktap$/.test(name) ? 'core' : name || 'gone';
+      out[p] = /align52$/.test(name) ? 'core' : name || 'gone';
     }
     return out;
   };

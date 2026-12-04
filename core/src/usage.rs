@@ -7,9 +7,9 @@
 //! Claude Code, Codex, Antigravity and Copilot keep their sessions in files
 //! of their own. The service follows each file from where its last reading
 //! stopped ([`read`]): when a session's turn ends (`session.turn_usage`,
-//! from the hooks Tasktap already gives them), and in a background pass
+//! from the hooks Align52 already gives them), and in a background pass
 //! over the last 30 days of each agent's folder at start and every few
-//! minutes after, which finds the sessions run outside Tasktap's terminals
+//! minutes after, which finds the sessions run outside Align52's terminals
 //! too. Reading happens on threads of its own, in batches, so neither a
 //! start nor a turn waits for it. Only numbers, ids, model names, folders
 //! and times are kept. The other agents report what their hook payload
@@ -23,17 +23,17 @@ pub(crate) use stats::touched;
 use crate::calls::{Caller, Cx, aside};
 use crate::serve::Core;
 use crate::{effects, questions};
-use read::{Count, FileRead, Follow, Kind};
-use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
-use tasktap_proto::{
+use align52_proto::{
     AgentLimits, Code, Empty, Error, Known, LimitKind, LimitSource, LimitState, PlanUsage, Project,
     ProjectId, ProviderReading, ReadUsage, SessionId, TerminalId, ThoughtId, Time, Tokens,
     TurnUsage, UsageDay, UsageLimit, UsagePeriod, UsageSession, UsageSource, UsageTurn, UsageView,
     UsageWait,
 };
+use read::{Count, FileRead, Follow, Kind};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const DAY: u64 = 86_400_000;
 /// How far back the background pass reads.
@@ -67,7 +67,7 @@ pub struct State {
     pub(crate) stats: stats::Stats,
 }
 
-/// The session of Tasktap's whose hook named a file.
+/// The session of Align52's whose hook named a file.
 #[derive(Clone, Copy, Debug)]
 struct Asker {
     terminal: Option<TerminalId>,
@@ -377,7 +377,7 @@ fn changed(core: &mut Core) {
     questions::refresh(core);
 }
 
-/// The project of Tasktap's that holds `folder`: the deepest.
+/// The project of Align52's that holds `folder`: the deepest.
 fn project_of(folder: Option<&str>, projects: &[Project]) -> Option<ProjectId> {
     let folder = Path::new(folder?);
     projects
@@ -526,7 +526,7 @@ fn store(
         && let Some(thought) = from.thought
         && s.tokens.total > 0
     {
-        let run = tasktap_proto::RunUsage {
+        let run = align52_proto::RunUsage {
             reading: "session".into(),
             tokens: s.tokens.total,
         };
@@ -674,7 +674,7 @@ pub(crate) fn turn(cx: &mut Cx, args: TurnUsage) -> Result<(), Error> {
     Ok(())
 }
 
-/// The file in Tasktap's folder for Claude Code that says its `get_usage`
+/// The file in Align52's folder for Claude Code that says its `get_usage`
 /// failed, so that a run passes its limits through a status line instead
 /// (`agents::claude`).
 pub const STATUS_LINE: &str = "limits-by-status-line";
@@ -702,7 +702,7 @@ fn refresh_claude(core: &mut Core, asked: bool) {
     aside(
         core,
         move || {
-            let folder = folder.ok_or("Claude Code is not one of Tasktap's agents.")?;
+            let folder = folder.ok_or("Claude Code is not one of Align52's agents.")?;
             ask_claude("claude", &folder)
         },
         |core, got| {
@@ -764,7 +764,7 @@ fn refresh_claude(core: &mut Core, asked: bool) {
     );
 }
 
-/// Asks `program` for its usage in `folder`, Tasktap's own folder for it.
+/// Asks `program` for its usage in `folder`, Align52's own folder for it.
 fn ask_claude(program: &str, folder: &Path) -> Result<Value, String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let probe = crate::agents::Probe {
@@ -779,7 +779,7 @@ fn ask_claude(program: &str, folder: &Path) -> Result<Value, String> {
 }
 
 /// Whether the person has a status line of their own for Claude Code in
-/// their settings or in the project's, which Tasktap never replaces. A
+/// their settings or in the project's, which Align52 never replaces. A
 /// settings file that cannot be read counts as having one.
 pub fn own_status_line(cwd: Option<&Path>) -> bool {
     let user = roots(Kind::Claude)
@@ -1251,7 +1251,7 @@ pub(crate) fn turn_from_hook(agent: &str, args: &[String], payload: &[u8]) -> Op
 }
 
 /// What Claude Code's status line input says of its limits, for the hook
-/// Tasktap gives a run as its status line when `get_usage` failed.
+/// Align52 gives a run as its status line when `get_usage` failed.
 pub(crate) fn from_status_line(payload: &[u8]) -> Option<TurnUsage> {
     let p: Value = serde_json::from_slice(payload).ok()?;
     let limits = limits::status_line(&p, Time::ZERO);
@@ -1314,7 +1314,7 @@ fn format_utc(ms: u64) -> Option<String> {
 /// for a status payload with no readable limit windows, its field names and
 /// value types only) into `<data>/hook-diagnostic.json`. Never fails a hook.
 pub(crate) fn record_hook_diagnostic(agent: &str, args: &[String], payload: &[u8]) {
-    let Some(data) = std::env::var_os("TASKTAP_DATA")
+    let Some(data) = std::env::var_os("ALIGN52_DATA")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
@@ -1448,7 +1448,7 @@ pub(crate) fn from_hook(agent: &str, payload: &[u8]) -> Vec<PlanUsage> {
         "opencode" => p["id"].as_str().map(|id| (id, row.used as u64)),
         _ => None,
     };
-    row.run = reading.map(|(id, tokens)| tasktap_proto::RunUsage {
+    row.run = reading.map(|(id, tokens)| align52_proto::RunUsage {
         reading: id.into(),
         tokens,
     });
@@ -1620,7 +1620,7 @@ mod tests {
             &fake,
             "#!/bin/sh\nread line\ncase \"$line\" in *get_usage*) ;; *) exit 3;; esac\n\
              echo '{\"type\":\"system\",\"subtype\":\"init\"}'\n\
-             echo '{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"tasktap-usage\",\"response\":{\"rate_limits\":{\"five_hour\":null,\"seven_day\":{\"utilization\":21}},\"subscription_type\":\"max\"}}}'\n\
+             echo '{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"align52-usage\",\"response\":{\"rate_limits\":{\"five_hour\":null,\"seven_day\":{\"utilization\":21}},\"subscription_type\":\"max\"}}}'\n\
              if read more; then exit 4; fi\n",
         )
         .unwrap();

@@ -14,7 +14,7 @@
 #   pi      Pi: a new run whose question, asked in the dialog of an extension
 #           the test gives it, is answered in the terminal, a follow-up, a
 #           resume (3 turns). Pi runs on whichever provider it is signed in
-#           with, so this one is told: TASKTAP_LIVE_PI_MODEL=provider/model,
+#           with, so this one is told: ALIGN52_LIVE_PI_MODEL=provider/model,
 #           with that provider's key in the environment; skipped without
 #   opencode  a new run whose question is answered from the core, a follow-up
 #           whose approval is given from the core, a resume whose approval is
@@ -32,15 +32,15 @@
 #           in the person's, and only when told where the program is and
 #           given a service's key in the environment; none is among the runs
 #           without a name:
-#             qwen   TASKTAP_LIVE_QWEN=<program> TASKTAP_LIVE_QWEN_MODEL=<model>
+#             qwen   ALIGN52_LIVE_QWEN=<program> ALIGN52_LIVE_QWEN_MODEL=<model>
 #                    OPENAI_API_KEY and OPENAI_BASE_URL (an OpenAI-compatible service)
-#             goose  TASKTAP_LIVE_GOOSE=<program> GOOSE_PROVIDER GOOSE_MODEL and
+#             goose  ALIGN52_LIVE_GOOSE=<program> GOOSE_PROVIDER GOOSE_MODEL and
 #                    that provider's key
-#             crush  TASKTAP_LIVE_CRUSH=<program> TASKTAP_LIVE_CRUSH_MODEL=<provider/model>
+#             crush  ALIGN52_LIVE_CRUSH=<program> ALIGN52_LIVE_CRUSH_MODEL=<provider/model>
 #                    and that provider's key
-#             droid  TASKTAP_LIVE_DROID=<program> TASKTAP_LIVE_DROID_MODEL=<model id>
-#                    TASKTAP_LIVE_DROID_SETTINGS=<a settings.json with that model>, and its key
-#             copilot TASKTAP_LIVE_COPILOT=<program>, and a person's own endpoint:
+#             droid  ALIGN52_LIVE_DROID=<program> ALIGN52_LIVE_DROID_MODEL=<model id>
+#                    ALIGN52_LIVE_DROID_SETTINGS=<a settings.json with that model>, and its key
+#             copilot ALIGN52_LIVE_COPILOT=<program>, and a person's own endpoint:
 #                    COPILOT_PROVIDER_BASE_URL COPILOT_PROVIDER_API_KEY COPILOT_MODEL
 #                    COPILOT_OFFLINE=true (its home has no GitHub sign-in; one in the
 #                    system's keychain is not found from a home of its own);
@@ -53,16 +53,16 @@
 # Usage: core/scripts/live-agents.sh [claude] [codex] [agy] [pi] [opencode] [qwen] [goose] [crush] [droid] [copilot] [alone] [trust] [loop]
 #        (none: the eight that run on this computer's own accounts)
 #
-# Tasktap writes nothing to ~/.claude, ~/.codex or ~/.gemini: hooks and
+# Align52 writes nothing to ~/.claude, ~/.codex or ~/.gemini: hooks and
 # settings go on each run's command line. Antigravity keeps each run's
 # conversation in the person's history, as it does for every run, and so
 # does OpenCode (`opencode session list` in the project, `opencode session
 # delete <id>`); its runs have a server of their own, which is told here, for
 # these runs alone, to ask before a shell command and which model to use
-# (TASKTAP_LIVE_OPENCODE_MODEL, one of `opencode models`). Pi runs
+# (ALIGN52_LIVE_OPENCODE_MODEL, one of `opencode models`). Pi runs
 # with a temporary home, so it keeps its sessions there and reads none of
 # the person's settings or skills. Each run owns its temporary project and data.
-# TASKTAP_LIVE_PROJECT selects an existing parent for the throwaway repositories.
+# ALIGN52_LIVE_PROJECT selects an existing parent for the throwaway repositories.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -102,7 +102,7 @@ done
 
 cargo test --quiet --test live --no-run
 . ../scripts/test-folder.sh
-fixture_folder tasktap-live-logs
+fixture_folder align52-live-logs
 logs="$fixture_tmp"
 failed=0
 for name in "$@"; do
@@ -110,11 +110,11 @@ for name in "$@"; do
   # A tool run in a home of its own is found where its variable says.
   own=
   case "$name" in
-    qwen) own=TASKTAP_LIVE_QWEN ;;
-    goose) own=TASKTAP_LIVE_GOOSE ;;
-    crush) own=TASKTAP_LIVE_CRUSH ;;
-    droid) own=TASKTAP_LIVE_DROID ;;
-    copilot) own=TASKTAP_LIVE_COPILOT ;;
+    qwen) own=ALIGN52_LIVE_QWEN ;;
+    goose) own=ALIGN52_LIVE_GOOSE ;;
+    crush) own=ALIGN52_LIVE_CRUSH ;;
+    droid) own=ALIGN52_LIVE_DROID ;;
+    copilot) own=ALIGN52_LIVE_COPILOT ;;
   esac
   if [ -n "$own" ] && [ -z "${!own:-}" ]; then
     echo "live-agents: $name skipped, $own names no program"
@@ -124,8 +124,8 @@ for name in "$@"; do
     echo "live-agents: $name skipped, $agent is not installed"
     continue
   fi
-  if [ "$name" = pi ] && [ -z "${TASKTAP_LIVE_PI_MODEL:-}" ]; then
-    echo "live-agents: pi skipped, TASKTAP_LIVE_PI_MODEL names no model"
+  if [ "$name" = pi ] && [ -z "${ALIGN52_LIVE_PI_MODEL:-}" ]; then
+    echo "live-agents: pi skipped, ALIGN52_LIVE_PI_MODEL names no model"
     continue
   fi
   log="$logs/$name.log"
@@ -133,7 +133,7 @@ for name in "$@"; do
   echo "live-agents: $name runs $agent for $turns short turn(s); the full log is $log"
   start=$SECONDS
   if [ "$name" = opencode ] && [ -z "${OPENCODE_CONFIG_CONTENT:-}" ]; then
-    model=${TASKTAP_LIVE_OPENCODE_MODEL:-opencode/deepseek-v4.1-flash-free}
+    model=${ALIGN52_LIVE_OPENCODE_MODEL:-opencode/deepseek-v4.1-flash-free}
     export OPENCODE_CONFIG_CONTENT="{\"model\":\"$model\",\"permissions\":[{\"action\":\"shell\",\"resource\":\"*\",\"effect\":\"ask\"}]}"
   fi
   if cargo test --quiet --test live -- --ignored --nocapture --exact "$test" >"$log" 2>&1; then

@@ -7,7 +7,7 @@
 //! (`error`). One adapter reads them all. What differs from tool to tool is
 //! a table: which of its events says what, where a prompt is, how a run is
 //! started, and how that one run is given its hooks, from a file in a
-//! folder of Tasktap's that the run is pointed at, so that nothing is
+//! folder of Align52's that the run is pointed at, so that nothing is
 //! written to the person's configuration or to their project.
 //!
 //! Qwen Code, Goose, Crush and Droid speak it, each proved on the real tool
@@ -35,8 +35,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use align52_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, SessionEvent};
 use serde_json::{Value, json};
-use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, SessionEvent};
 
 use super::{Agent, Caps, Choice, Detect, Heard, Payload, Run, WORDS};
 use super::{activity, fit, line, permission, quoted, said};
@@ -73,7 +73,7 @@ pub struct Start<'a> {
     /// What the person lets agents do beyond their default
     /// (`<agent>.<option>`).
     pub allowed: &'a [String],
-    /// Tasktap's folder for this agent.
+    /// Align52's folder for this agent.
     pub home: &'a Path,
 }
 
@@ -94,7 +94,7 @@ pub struct Dialect {
     pub question: &'static str,
     /// A run's arguments after the program.
     pub args: fn(&Start) -> Vec<String>,
-    /// The files a run reads its hooks from, below Tasktap's folder for the
+    /// The files a run reads its hooks from, below Align52's folder for the
     /// agent, for the command a hook runs.
     pub files: fn(&str) -> Vec<(&'static str, String)>,
     /// The variables that point a run at them.
@@ -122,7 +122,7 @@ pub struct Dialect {
 pub const LEAD: &str = "Task: ";
 
 /// Qwen Code, as `qwen` 0.28.0 runs it (the npm package
-/// `@qwen-code/qwen-code`): a settings file of Tasktap's, named by a
+/// `@qwen-code/qwen-code`): a settings file of Align52's, named by a
 /// variable, carries the hooks. The conversation's id is its own, which its
 /// hooks name (it takes one of ours only when that is a UUID of version 4,
 /// which a session's id is not); it continues with `--resume`, and its
@@ -161,7 +161,7 @@ pub const QWEN: Dialect = Dialect {
     files: |command| {
         let hook = |event: &str| {
             json!([{ "matcher": "*", "hooks": [
-                { "type": "command", "command": command, "name": format!("tasktap-{event}") },
+                { "type": "command", "command": command, "name": format!("align52-{event}") },
             ] }])
         };
         let hooks: serde_json::Map<String, Value> = (QWEN_EVENTS.iter())
@@ -218,9 +218,9 @@ const CRUSH_EVENTS: &[(&str, Says)] = &[
 
 /// Goose, as `goose` 1.60.1 runs one task (`goose run --text=`). Its hooks
 /// come only from a plugin folder below its root, so a run is given a root
-/// of Tasktap's (`GOOSE_PATH_ROOT`) with the person's own configuration
+/// of Align52's (`GOOSE_PATH_ROOT`) with the person's own configuration
 /// read beside it (`GOOSE_ADDITIONAL_CONFIG_FILES`): its sessions and logs
-/// are then in Tasktap's folder, apart from the person's own Goose's. A run
+/// are then in Align52's folder, apart from the person's own Goose's. A run
 /// is started in its mode that asks for no approval, the only one its
 /// one-task form runs in, and with its telemetry off, since the root has no
 /// answer of the person's to its question about it.
@@ -252,13 +252,13 @@ pub const GOOSE: Dialect = Dialect {
             .map(|(event, _)| ((*event).to_owned(), hook.clone()))
             .collect();
         let plugin = json!({
-            "name": "tasktap", "version": "1.0.0",
-            "description": "Tells Tasktap what this run does",
+            "name": "align52", "version": "1.0.0",
+            "description": "Tells Align52 what this run does",
         });
         vec![
-            (".agents/plugins/tasktap/plugin.json", plugin.to_string()),
+            (".agents/plugins/align52/plugin.json", plugin.to_string()),
             (
-                ".agents/plugins/tasktap/hooks/hooks.json",
+                ".agents/plugins/align52/hooks/hooks.json",
                 json!({ "hooks": hooks }).to_string(),
             ),
         ]
@@ -304,14 +304,14 @@ pub const GOOSE: Dialect = Dialect {
     ],
     note: Some(
         "It runs one task and ends; a follow-up goes on in a new run. \
-         Its sessions are kept in Tasktap's folder, apart from your own Goose's.",
+         Its sessions are kept in Align52's folder, apart from your own Goose's.",
     ),
     options: &[],
     ends: None,
 };
 
 /// Crush, as `crush` 0.101.0 runs one task (`crush run`). A run's data
-/// folder is Tasktap's (`--data-dir`), whose `crush.json` carries the hooks
+/// folder is Align52's (`--data-dir`), whose `crush.json` carries the hooks
 /// and is read beside the person's own; its sessions are then kept there,
 /// apart from the person's own Crush's in the project. Its one-task form
 /// allows everything for its session.
@@ -348,7 +348,7 @@ pub const CRUSH: Dialect = Dialect {
         args
     },
     files: |command| {
-        let hook = json!([{ "name": "tasktap", "command": command }]);
+        let hook = json!([{ "name": "align52", "command": command }]);
         let hooks: serde_json::Map<String, Value> = (CRUSH_EVENTS.iter())
             .map(|(event, _)| ((*event).to_owned(), hook.clone()))
             .collect();
@@ -366,7 +366,7 @@ pub const CRUSH: Dialect = Dialect {
     ],
     note: Some(
         "It runs one task and ends; a follow-up goes on in a new run. \
-         Its sessions are kept in Tasktap's folder, apart from your own Crush's.",
+         Its sessions are kept in Align52's folder, apart from your own Crush's.",
     ),
     options: &[],
     ends: None,
@@ -374,7 +374,7 @@ pub const CRUSH: Dialect = Dialect {
 
 /// Droid, as `droid` 1.14.0 runs one task (`droid exec`), which needs no
 /// account of Factory's for a model of the person's own. A settings file
-/// of Tasktap's is merged for the one run (`--settings`); its sessions stay
+/// of Align52's is merged for the one run (`--settings`); its sessions stay
 /// with the person's own. How much a run may do without asking is a level:
 /// it is started at `low`, which edits files in the project, and at
 /// `medium` (installs, builds, tests, local git) once the person lets it;

@@ -12,7 +12,7 @@ The person points out what the agent misread, made up or left out.
 
 ## Agree
 Key: flow/project-surface/agree
-Picture: .tasktap/project/scratch/agreement.svg | The agent draws, the person points and both work from the agreed picture.
+Picture: .align52/project/scratch/agreement.svg | The agent draws, the person points and both work from the agreed picture.
 
 The person takes the picture that each agent will build to.
 

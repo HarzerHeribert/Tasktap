@@ -1,5 +1,5 @@
-// The opt-in signed-in acceptance run uses Tasktap's own Mac window, a fresh
-// Tasktap database and a throwaway folder. Only the two agent sign-ins are shared.
+// The opt-in signed-in acceptance run uses Align52's own Mac window, a fresh
+// Align52 database and a throwaway folder. Only the two agent sign-ins are shared.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +10,7 @@ const { DEBUG, launch, root } = require('./app-driver.cjs');
 async function run() {
   assert(process.argv.includes('--signed-in'), 'Pass --signed-in to run the hosted agents');
   const app = await launch({exe:DEBUG, width:1280, height:800,
-    env:{TASKTAP_CORE_EXE:path.join(root,'host/binaries/tasktap-'+process.arch.replace('arm64','aarch64')+'-apple-darwin'),DISABLE_AUTOUPDATER:'1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'}});
+    env:{ALIGN52_CORE_EXE:path.join(root,'host/binaries/align52-'+process.arch.replace('arm64','aarch64')+'-apple-darwin'),DISABLE_AUTOUPDATER:'1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'}});
   const ask = (source,arg)=>app.ask('workspace',source,arg,20000);
   const rpc = app.rpc;
   const click = async (name,scope='body')=>assert(await ask(([scope,text])=>{

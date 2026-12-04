@@ -12,15 +12,15 @@ use crate::serve::{BUILD, Core};
 use crate::state::{self, Event};
 use crate::store::AttemptKind;
 use crate::{questions, records, terminal};
-use serde_json::Value;
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use tasktap_proto::call::{self, Call, Code, Error, Name};
-use tasktap_proto::{
+use align52_proto::call::{self, Call, Code, Error, Name};
+use align52_proto::{
     AddProject, Agents, CallId, Collection, Control, CoreStatus, DetectAgents, DeviceId, Empty,
     Identity, Isolate, MAX_LINE, NO_SHARED_VERSION, Outcome, PrefKey, PrefValue, Project,
     ProjectId, ProjectKind, Ref, Reply, Request, Retire, Rev, Set, TerminalId, When, json_len,
 };
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Who made a call, as the handshake established it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -394,7 +394,7 @@ fn now<C: Call>(
 
 fn startup_project(
     cx: &mut Cx,
-    args: tasktap_proto::StartupProject,
+    args: align52_proto::StartupProject,
 ) -> Result<Option<ProjectId>, Error> {
     let projects = effects::read(cx.core, |tx| tx.projects())?;
     Ok(projects
@@ -475,7 +475,7 @@ pub fn aside<T: Send + 'static>(
 /// fixtures build, else the `agent` preference, else the registry's first.
 /// A preference naming an agent this build lacks is passed over. A
 /// dictation's transcript is captured here too (design §8).
-pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), Error> {
+pub fn capture(core: &mut Core, capture: align52_proto::Capture) -> Result<(), Error> {
     if let Some(result) = crate::packages::spoken(core, &capture) {
         return result;
     }
@@ -484,7 +484,7 @@ pub fn capture(core: &mut Core, capture: tasktap_proto::Capture) -> Result<(), E
 
 pub(crate) fn capture_job(
     core: &mut Core,
-    capture: tasktap_proto::Capture,
+    capture: align52_proto::Capture,
     job: Option<&crate::packages::Job>,
 ) -> Result<(), Error> {
     capture_with(core, capture, job, None)
@@ -492,7 +492,7 @@ pub(crate) fn capture_job(
 
 pub(crate) fn capture_with(
     core: &mut Core,
-    mut capture: tasktap_proto::Capture,
+    mut capture: align52_proto::Capture,
     job: Option<&crate::packages::Job>,
     challenge: Option<&crate::plan::challenge::Job>,
 ) -> Result<(), Error> {
@@ -569,14 +569,14 @@ pub(crate) fn capture_with(
 /// missing nor signed out as far as detection knows, and a model an agent
 /// can be given. The agent a capture names is the one that runs it or
 /// nobody: it is refused here rather than run by another.
-pub fn check(core: &Core, capture: &tasktap_proto::Capture) -> Result<(), Error> {
+pub fn check(core: &Core, capture: &align52_proto::Capture) -> Result<(), Error> {
     let invalid = |why: String| Error::new(Code::Invalid, why);
     if capture.card_id.is_some() {
         return Err(invalid("Choose an open project.".into()));
     }
     if let Some(name) = &capture.agent {
         let agent = crate::agents::find(name)
-            .ok_or_else(|| invalid(format!("Tasktap has no agent {name}")))?;
+            .ok_or_else(|| invalid(format!("Align52 has no agent {name}")))?;
         // A follow-up keeps its session's agent, whatever the capture names.
         if capture.session_id.is_none() && capture.local_server.is_none() {
             crate::agents::usable(agent, core.detected(name))
@@ -625,7 +625,7 @@ fn retire(cx: &mut Cx, args: Retire) -> Result<(), Error> {
     {
         return Err(Error::new(
             Code::Conflict,
-            "The running sessions changed. Review the sessions before restarting Tasktap.",
+            "The running sessions changed. Review the sessions before restarting Align52.",
         ));
     }
     if cx.core.retire != Some(When::Now) {
@@ -671,7 +671,7 @@ fn add_project(cx: &mut Cx, args: AddProject) -> Option<Control> {
         let made = match create.then(|| std::fs::create_dir(&folder)) {
             Some(Ok(())) => Ok(true),
             Some(Err(e)) if e.kind() != std::io::ErrorKind::AlreadyExists => {
-                Err(format!("Tasktap could not make the folder {folder}: {e}"))
+                Err(format!("Align52 could not make the folder {folder}: {e}"))
             }
             _ => Ok(false),
         };
@@ -780,17 +780,17 @@ const DIFFS: usize = 4;
 /// `thought.changes`: the changes of a thought's worktree not settled yet,
 /// read off the core's thread as a folder check is: the files in the reply,
 /// as many as fit it, and the diff as a stream.
-fn changes(cx: &mut Cx, args: tasktap_proto::ReadChanges) -> Option<Control> {
+fn changes(cx: &mut Cx, args: align52_proto::ReadChanges) -> Option<Control> {
     let found = effects::read(cx.core, |tx| {
         let Some(t) = tx.thought(args.id)? else {
             return Ok(None);
         };
-        let open = |w: &tasktap_proto::Workdir| {
+        let open = |w: &align52_proto::Workdir| {
             matches!(
                 w.changes,
-                tasktap_proto::Changes::Clean
-                    | tasktap_proto::Changes::Pending
-                    | tasktap_proto::Changes::Kept
+                align52_proto::Changes::Clean
+                    | align52_proto::Changes::Pending
+                    | align52_proto::Changes::Kept
             )
         };
         let project = t.project_id.map(|p| tx.project(p)).transpose()?.flatten();
@@ -835,7 +835,7 @@ fn changes(cx: &mut Cx, args: tasktap_proto::ReadChanges) -> Option<Control> {
         let more = (files.len() - fit) as u32;
         files.truncate(fit);
         let stream = crate::stream::bytes(&link, credit, listed.diff, &core.diffs)?;
-        Ok(tasktap_proto::Diff {
+        Ok(align52_proto::Diff {
             stream,
             files,
             more,
@@ -849,8 +849,8 @@ fn changes(cx: &mut Cx, args: tasktap_proto::ReadChanges) -> Option<Control> {
 /// being read and those a stream still has to send.
 const FILES: usize = 4;
 
-/// Where Tasktap reads files, shows them and opens them: the folders the
-/// person opened, and the copies Tasktap made of them for its runs.
+/// Where Align52 reads files, shows them and opens them: the folders the
+/// person opened, and the copies Align52 made of them for its runs.
 fn roots(core: &mut Core) -> Result<Vec<PathBuf>, Error> {
     let folders = effects::read(core, |tx| tx.folders())?;
     let mut roots: Vec<PathBuf> = folders.into_iter().map(PathBuf::from).collect();
@@ -860,7 +860,7 @@ fn roots(core: &mut Core) -> Result<Vec<PathBuf>, Error> {
 
 /// `file.read`: a file's bytes as a stream, read off the core's thread as
 /// a folder check is, under the one rule of what may be read (design §12).
-fn read_file(cx: &mut Cx, args: tasktap_proto::ReadFile) -> Option<Control> {
+fn read_file(cx: &mut Cx, args: align52_proto::ReadFile) -> Option<Control> {
     let refuse = |e| Some(call::FileRead::reply(cx.id, Err(e)));
     if cx.core.files.get() >= FILES {
         let busy = "too many files are being sent; try again soon";
@@ -881,7 +881,7 @@ fn read_file(cx: &mut Cx, args: tasktap_proto::ReadFile) -> Option<Control> {
         core.files.set(core.files.get() - 1);
         let found = found?;
         let bytes = |bytes| crate::stream::bytes(&link, credit, bytes, &core.files);
-        Ok(tasktap_proto::FileRead {
+        Ok(align52_proto::FileRead {
             stream: found.bytes.map(bytes).transpose()?,
             size: found.size,
             kind: found.kind,
@@ -902,8 +902,8 @@ fn read_file(cx: &mut Cx, args: tasktap_proto::ReadFile) -> Option<Control> {
 /// is decided here, never by the caller: a web address only when it is
 /// this machine's, a path only when it is a file inside a folder the
 /// person opened (design §12).
-fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control> {
-    use tasktap_proto::{PreviewBy, PreviewKind, Web};
+fn open_preview(cx: &mut Cx, args: align52_proto::OpenPreview) -> Option<Control> {
+    use align52_proto::{PreviewBy, PreviewKind, Web};
     let refuse =
         |code, why: &str| Some(call::PreviewOpen::reply(cx.id, Err(Error::new(code, why))));
     let (terminal, by) = match (cx.who, args.terminal) {
@@ -920,7 +920,7 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
         }
     };
     let target = args.target;
-    match tasktap_proto::web(&target) {
+    match align52_proto::web(&target) {
         Web::No => {}
         Web::Local => {
             // Its host and port: what stands between the scheme and the path.
@@ -938,7 +938,7 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
                 "A preview shows web addresses of this machine only: this one opens in the browser";
             return refuse(Code::Invalid, why);
         }
-        Web::Broken => return refuse(Code::Invalid, "That is not a web address Tasktap can show"),
+        Web::Broken => return refuse(Code::Invalid, "That is not a web address Align52 can show"),
     }
     let found = effects::read(cx.core, |tx| tx.terminal(terminal));
     let cwd = match found {
@@ -984,9 +984,9 @@ fn open_preview(cx: &mut Cx, args: tasktap_proto::OpenPreview) -> Option<Control
 pub(crate) fn opened(
     core: &mut Core,
     terminal: TerminalId,
-    shown: (tasktap_proto::PreviewKind, String, String),
-    by: tasktap_proto::PreviewBy,
-) -> Result<tasktap_proto::PreviewId, Error> {
+    shown: (align52_proto::PreviewKind, String, String),
+    by: align52_proto::PreviewBy,
+) -> Result<align52_proto::PreviewId, Error> {
     let now = core.seams.now();
     effects::write(core, |tx| {
         state::preview(tx, now, terminal, shown, by).map_err(|e| match e {
@@ -1012,7 +1012,7 @@ fn detect(cx: &mut Cx, args: DetectAgents) -> Option<Control> {
             let Some(found) = found else {
                 let e = Error::new(
                     Code::Invalid,
-                    "agents.detect names an agent Tasktap does not have",
+                    "agents.detect names an agent Align52 does not have",
                 );
                 return Some(call::AgentsDetect::reply(cx.id, Err(e)));
             };
@@ -1059,7 +1059,7 @@ fn look(core: &mut Core, agent: &str) {
 /// are now, when the core starts and when the preference changed, and then
 /// lists them: whether each one's program is on the PATH, off this thread.
 pub fn own_agents(core: &mut Core) {
-    let kept = effects::read(core, |tx| tx.pref(tasktap_proto::PrefKey::OwnAgents));
+    let kept = effects::read(core, |tx| tx.pref(align52_proto::PrefKey::OwnAgents));
     let own = match kept.ok().flatten().map(|pref| pref.value) {
         Some(PrefValue::OwnAgents(own)) => own,
         _ => Vec::new(),
@@ -1087,7 +1087,7 @@ pub fn own_agents(core: &mut Core) {
 /// run them by itself, else only whether their program is there. As the
 /// core starts, its first look sees them.
 pub fn agent_commands(core: &mut Core, changed: bool) {
-    let kept = effects::read(core, |tx| tx.pref(tasktap_proto::PrefKey::AgentCommands));
+    let kept = effects::read(core, |tx| tx.pref(align52_proto::PrefKey::AgentCommands));
     let list = match kept.ok().flatten().map(|pref| pref.value) {
         Some(PrefValue::AgentCommands(list)) => list,
         _ => Vec::new(),

@@ -1,5 +1,5 @@
 // “Proofs”, in the approved manner (“Craft”, docs/build/craft-foundation.md): a proof runs as its own process and its
-// outcome is known, against a real service. A Tasktap service runs on a throwaway data folder with a plan whose Core
+// outcome is known, against a real service. A Align52 service runs on a throwaway data folder with a plan whose Core
 // holds three proofs an outside agent wrote; the built window shows the Core's canvas. Writing the proofs ran nothing.
 // A proof's board is one surface: the tile with its verdict, the claim, the facts of its last run and the one key, and
 // the command in the well with the mark of the agent that wrote it, cut at the letter and whole under the pointer.
@@ -34,17 +34,17 @@ const PASSES = 'sleep 1.5; exit 0', FAILS = 'sleep 0.5; exit 1', STOPS = 'sleep 
 
 function folder(root) {
   if (plan) {
-    fs.cpSync(path.join(plan, '.tasktap'), path.join(root, '.tasktap'), { recursive: true });
+    fs.cpSync(path.join(plan, '.align52'), path.join(root, '.align52'), { recursive: true });
     return;
   }
-  const dir = path.join(root, '.tasktap/project');
+  const dir = path.join(root, '.align52/project');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'parts.md'), '# Parts\n\n## Core\nKey: part/core\n\nThe Core runs the agents and keeps the plan.\n');
 }
 
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'prf-'));
-  const root = path.join(temp, 'tapped');
+  const root = path.join(temp, 'align52');
   folder(root);
   const records = scene('beside'), project = records.ids.projects.cuegrid;
   // The service's terminals run `sh` in a home of the check's own, never the person's shell with their files.
@@ -55,7 +55,7 @@ async function main() {
   try {
     browser = await engine.launch();
     await device('project.add', { id: project, folder: root });
-    // An outside agent writes the proofs, as Codex does outside Tasktap.
+    // An outside agent writes the proofs, as Codex does outside Align52.
     const env = { PATH: process.env.PATH, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
     const A = (...args) => {
       const out = spawnSync(core.exe, ['project', '--as', 'codex', ...args], { cwd: root, env, encoding: 'utf8' });
@@ -70,7 +70,7 @@ async function main() {
     assert.equal((await item(quick)).last_run, undefined, 'writing a proof ran it');
 
     const shown = structuredClone(records);
-    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'align52', folder: root });
     shown.liveFromService = true;
     delete shown.projectPlan;
     const conn = await core.connect();
@@ -85,7 +85,7 @@ async function main() {
       return answer;
     };
     const page = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: pictures ? 2 : 1, projectFixture: call,
-      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ');' });
+      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ');' });
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

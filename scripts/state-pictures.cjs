@@ -43,7 +43,7 @@ async function visit(browser, url, screen, state, prepare, video) {
     dpr: 1,
     fixed: new Date(now),
     viewport: { width: 1280, height: 760 },
-    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(id) + ')',
+    init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(id) + ')',
   });
   page.setDefaultTimeout(12000);
   try {
@@ -281,9 +281,9 @@ module.exports = { matrix, visit };
 if (require.main === module) {
   const before = process.argv.includes('--compare');
   matrix({
-    dist: process.env.TASKTAP_SURFACE_DIST || path.join(root, 'ui/dist'),
-    out: process.env.TASKTAP_STATE_OUT || path.join(root, 'output/rebuild/states'),
-    selected: process.env.TASKTAP_SCREENS?.split(',') || (before ? comparison : screens),
+    dist: process.env.ALIGN52_SURFACE_DIST || path.join(root, 'ui/dist'),
+    out: process.env.ALIGN52_STATE_OUT || path.join(root, 'output/rebuild/states'),
+    selected: process.env.ALIGN52_SCREENS?.split(',') || (before ? comparison : screens),
     textSize: process.env.TEXT || 'default',
     variants: before ? ['many'] : states,
     sizes: before ? [1280] : widths,

@@ -1,4 +1,4 @@
-// The mark: Tasktap's own piece of the chrome set, alone. A slab, a slash cut level at its ends as a type's slash is,
+// The mark: Align52's own piece of the chrome set, alone. A slab, a slash cut level at its ends as a type's slash is,
 // and stouter than the set's own slash (glyphs.ts), so that it still reads as itself at 16 pixels: the glyph's metal,
 // its chamfer, its extrusion and its studio, unchanged. It is never drawn live: scripts/mark-pictures.cjs draws it once
 // (engine.ts `still`) into the pictures the pages, the site and the notification area show. `u_ph.x` says how its face

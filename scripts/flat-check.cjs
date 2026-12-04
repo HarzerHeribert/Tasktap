@@ -92,13 +92,13 @@ function inspect() {
 }
 
 async function checkpoint(page, name) {
-  if (!process.env.TASKTAP_FLAT_LOG) return;
+  if (!process.env.ALIGN52_FLAT_LOG) return;
   const engine = page.context().browser().browserType().name();
   const width = page.viewportSize().width;
   const write = async (size) => {
     const result = await page.evaluate(inspect);
-    fs.appendFileSync(process.env.TASKTAP_FLAT_LOG, JSON.stringify({ engine, name, size, ...result }) + '\n');
-    const folder = process.env.TASKTAP_FLAT_PICTURES;
+    fs.appendFileSync(process.env.ALIGN52_FLAT_LOG, JSON.stringify({ engine, name, size, ...result }) + '\n');
+    const folder = process.env.ALIGN52_FLAT_PICTURES;
     if (folder) {
       const out = path.join(folder, engine, size);
       fs.mkdirSync(out, { recursive: true });
@@ -106,7 +106,7 @@ async function checkpoint(page, name) {
     }
   };
   await write('window');
-  if (process.env.TASKTAP_FLAT_NARROW && width > 600) {
+  if (process.env.ALIGN52_FLAT_NARROW && width > 600) {
     // Constrain the actual pane without asking the multiplexer to fold its tabs
     // into a new window arrangement. The active terminal and its pad stay paired.
     const constraint = await page.addStyleTag({
@@ -263,11 +263,11 @@ async function boardSituations(browser, url) {
 const webkitOnly = new Set(['project-picture-check', 'project-surface-check']);
 function suite() {
   const dir = temporaryFolder(path.join(os.tmpdir(), 'flat-check-'));
-  const log = process.env.TASKTAP_FLAT_LOG || path.join(dir, 'boxes.jsonl');
+  const log = process.env.ALIGN52_FLAT_LOG || path.join(dir, 'boxes.jsonl');
   // Only records produced by this invocation belong to its verdict.
   const offset = fs.existsSync(log) ? fs.statSync(log).size : 0;
   try {
-    const env = { ...process.env, TASKTAP_FLAT_LOG: log, TASKTAP_FLAT_NARROW: '1' };
+    const env = { ...process.env, ALIGN52_FLAT_LOG: log, ALIGN52_FLAT_NARROW: '1' };
     for (const browser of require('./check-engines.cjs')()) {
       const engine = browser.name();
       const out = path.join(dir, engine);

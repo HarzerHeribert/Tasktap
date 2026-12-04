@@ -167,7 +167,7 @@ impl Plan {
         false
     }
 
-    /// `tasktap project read`'s rules: the binding ones with their grounds, then those without a ground, which
+    /// `align52 project read`'s rules: the binding ones with their grounds, then those without a ground, which
     /// bind no one, then the assumptions.
     pub(crate) fn rules_markdown(&self) -> String {
         let mut binding = vec![];

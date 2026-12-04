@@ -41,7 +41,7 @@ function records({ fresh = ['sync'], long = true } = {}) {
   r.results.push({ id: vite.id.replace(/^.{8}/, '01a30000'), rev: 12, thought_id: vite.id, session_id: vite.session_id, turn: 1, kind: 'failure', summary: 'The build stopped at plugin "vite-tsconfig-paths", which does not support Vite 7 yet.' });
   // The three older results are the ones with a change count, to show the foot's changes.
   const rate = by(names.rate);
-  rate.workdir = { path: '/Users/example/w', branch: 'tasktap/rate', destination: 'main', base: 'a', left_out: false, changes: 'kept', files: 3, insertions: 62, deletions: 9 };
+  rate.workdir = { path: '/Users/example/w', branch: 'align52/rate', destination: 'main', base: 'a', left_out: false, changes: 'kept', files: 3, insertions: 62, deletions: 9 };
   return { r, ids: { sync: sync.id, rate: rate.id, vite: vite.id } };
 }
 

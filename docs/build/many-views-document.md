@@ -1,10 +1,10 @@
 # Many views: the Document, and one entry found in every view
 
-Package D of the work order `tapped-work/briefs/views-build.md` (branch `build/mv-doc`, from `build/same-page`): windows 1 and 2 of the proposal the owner approved ("sieht super aus den will ich haben"). The Document reads the plan from the first part to the last; an entry selected in any reading is found, lit and in sight, in the reading the person switches to.
+Package D of the work order `align52-work/briefs/views-build.md` (branch `build/mv-doc`, from `build/same-page`): windows 1 and 2 of the proposal the owner approved ("sieht super aus den will ich haben"). The Document reads the plan from the first part to the last; an entry selected in any reading is found, lit and in sight, in the reading the person switches to.
 
 ## The Document
 
-`ui/src/workspace/document.tsx`, `document.css`, `document-read.ts` (with `document-read.test.ts`). "Document" stands in the Project view switch between List and Rules whenever the page carries the service's reading order (`PlanPage.document`); it opens like the Rules and the Record, as its own page with "tapped › Document" and "esc Board".
+`ui/src/workspace/document.tsx`, `document.css`, `document-read.ts` (with `document-read.test.ts`). "Document" stands in the Project view switch between List and Rules whenever the page carries the service's reading order (`PlanPage.document`); it opens like the Rules and the Record, as its own page with "align52 › Document" and "esc Board".
 
 - **One reading order.** `readDocument(page)` turns the service's `document` into chapters: what belongs to the whole project (purpose, vision lines, its looks, pins, rules), then every part in the order the service gives. Inside a part the sections come as the service lists them, under the headings To be built, What it looks like, Pinned, Rules, Assumed and Still open. Consecutive entries one board draws are one drawing; a pin docked under that board reads after it as itself. An entry the page no longer holds is left out. Nothing is ordered or kept by the window.
 - **Every paragraph is an entry.** One column for the writer's mark (lit while new, grey once seen) and one for the words, as on the other readings. The purpose stands in the thought role; a vision line with its name in a column of its own; a part's sentence opens its chapter; a package with its name, its state, its outcome and what it leaves out, settles first, reuses and depends on; a proof with its sentence and "Shown by `command`" (how it is shown, not that it passed); a rule with its ground ("You said “…”", "Your rule.", "Proven by …", "No ground, so it binds no one."); an assumption with "Claude Code assumes this, and it binds no one."; an open point with its kind; a question; a pin with its sentence and, while selected, its detail.
@@ -71,7 +71,7 @@ Shared files this package touched, each in its smallest hunk: `ui/src/workspace/
 
 ## Photographs
 
-His plan (a copy of `tapped-review` served by this branch's service), Chromium and WebKit at device scale 2, 1440 by 900 and 390 wide, in `tapped-work/shots/document/`: the Document's top, the Core, its pictures, its rules, the Project surface, the Core's rule selected with its way, the canvas reached by it, the List, the Rules and the Record each opened on that rule, the Document opened on it again, and the narrow Document. The fixture's photographs come from `node scripts/document-check.cjs --pictures <dir>` and `node scripts/one-entry-check.cjs --pictures <dir>`.
+His plan (a copy of `align52-review` served by this branch's service), Chromium and WebKit at device scale 2, 1440 by 900 and 390 wide, in `align52-work/shots/document/`: the Document's top, the Core, its pictures, its rules, the Project surface, the Core's rule selected with its way, the canvas reached by it, the List, the Rules and the Record each opened on that rule, the Document opened on it again, and the narrow Document. The fixture's photographs come from `node scripts/document-check.cjs --pictures <dir>` and `node scripts/one-entry-check.cjs --pictures <dir>`.
 
 ## Verification
 

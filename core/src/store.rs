@@ -28,6 +28,13 @@ use std::path::Path;
 
 use crate::records::MAX_ROW;
 
+use align52_proto::{
+    Answer, AttemptId, Card, CardId, Change, Collection, CoreId, Device, DeviceId, HistoryPage,
+    Isolate, Layout, Limit, Look, LookId, Outcome, Phase, Pref, PrefKey, PrefValue, Preview,
+    PreviewId, Project, ProjectId, ProjectKind, Question, QuestionId, QuestionState, Reason,
+    ResultId, Rev, Rows, Session, SessionId, SessionState, Set, Status, Terminal, TerminalId,
+    TerminalState, Thought, ThoughtId, Time, TurnResult, Uuid, json_len,
+};
 use rusqlite::types::{FromSql, Type};
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, Params, Row, ToSql, TransactionBehavior, ffi, params,
@@ -35,13 +42,6 @@ use rusqlite::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tasktap_proto::{
-    Answer, AttemptId, Card, CardId, Change, Collection, CoreId, Device, DeviceId, HistoryPage,
-    Isolate, Layout, Limit, Look, LookId, Outcome, Phase, Pref, PrefKey, PrefValue, Preview,
-    PreviewId, Project, ProjectId, ProjectKind, Question, QuestionId, QuestionState, Reason,
-    ResultId, Rev, Rows, Session, SessionId, SessionState, Set, Status, Terminal, TerminalId,
-    TerminalState, Thought, ThoughtId, Time, TurnResult, Uuid, json_len,
-};
 
 /// Finished thoughts kept live, newest first; older ones leave for history.
 pub const LIVE_FINISHED: u32 = 200;
@@ -127,7 +127,7 @@ impl fmt::Display for Error {
         match self {
             Error::Newer { found, known } => write!(
                 f,
-                "the database has schema {found}, written by a newer Tasktap; this build knows \
+                "the database has schema {found}, written by a newer Align52; this build knows \
                  schema {known} and left the file untouched"
             ),
             Error::Migration { version, reason } => {
@@ -771,10 +771,10 @@ impl<'s> Tx<'s> {
             "WHERE phase = 'routed' OR (phase = 'captured' AND data ->> 'mode' <> 'note')";
         for t in self.all::<Thought>(Table::Thoughts, waiting, [])? {
             self.update_thought(&Thought {
-                mode: tasktap_proto::Mode::Note,
+                mode: align52_proto::Mode::Note,
                 phase: Phase::Captured,
                 status: Status::Captured,
-                placed: Some(tasktap_proto::Placed::Kept),
+                placed: Some(align52_proto::Placed::Kept),
                 project_id: None,
                 card_id: None,
                 session_id: None,
@@ -1029,7 +1029,7 @@ impl<'s> Tx<'s> {
         &self,
         device: DeviceId,
         project: ProjectId,
-        writes: &[tasktap_proto::SeenWrite],
+        writes: &[align52_proto::SeenWrite],
     ) -> Result<()> {
         for w in writes {
             self.db.execute(
@@ -1062,21 +1062,21 @@ impl<'s> Tx<'s> {
 
     /// The two local switches in “The project's folder”. Neither switch
     /// belongs to a branch or to the projects of another machine.
-    pub fn plan_settings(&self, id: ProjectId) -> Result<tasktap_proto::ProjectSettings> {
+    pub fn plan_settings(&self, id: ProjectId) -> Result<align52_proto::ProjectSettings> {
         Ok(self
             .db
             .query_row(
                 "SELECT in_git, agents_md FROM plan_options WHERE project = ?1",
                 [key(&id)?],
                 |r| {
-                    Ok(tasktap_proto::ProjectSettings {
+                    Ok(align52_proto::ProjectSettings {
                         plan_in_git: r.get(0)?,
                         agents_md: r.get(1)?,
                     })
                 },
             )
             .optional()?
-            .unwrap_or(tasktap_proto::ProjectSettings {
+            .unwrap_or(align52_proto::ProjectSettings {
                 plan_in_git: true,
                 agents_md: true,
             }))
@@ -1085,7 +1085,7 @@ impl<'s> Tx<'s> {
     pub fn put_plan_settings(
         &self,
         id: ProjectId,
-        set: &tasktap_proto::ProjectSettings,
+        set: &align52_proto::ProjectSettings,
     ) -> Result<()> {
         self.db.execute(
             "INSERT OR REPLACE INTO plan_options VALUES (?1, ?2, ?3)",
@@ -1158,7 +1158,7 @@ impl<'s> Tx<'s> {
     }
 
     /// “Home” keeps only the latest observation of each period on this machine.
-    pub fn put_usage(&self, usage: &tasktap_proto::PlanUsage) -> Result<bool> {
+    pub fn put_usage(&self, usage: &align52_proto::PlanUsage) -> Result<bool> {
         let data = serde_json::to_string(usage)?;
         Ok(self.db.execute(
             "INSERT INTO plan_usage(agent,plan,data) VALUES (?1,?2,?3)
@@ -1169,7 +1169,7 @@ impl<'s> Tx<'s> {
         )? != 0)
     }
 
-    pub fn usage(&self, now: Time) -> Result<Vec<tasktap_proto::PlanUsage>> {
+    pub fn usage(&self, now: Time) -> Result<Vec<align52_proto::PlanUsage>> {
         let mut stmt = self.db.prepare_cached(
             "SELECT data FROM plan_usage
             WHERE data->>'resets' IS NULL OR data->>'resets' > ?1 ORDER BY agent,plan",
@@ -1555,16 +1555,16 @@ impl Tx<'_> {
     pub fn put_picture_panel(
         &mut self,
         preview: &Preview,
-        placement: &tasktap_proto::PlacedPicture,
+        placement: &align52_proto::PlacedPicture,
     ) -> Result<()> {
         let mut record = serde_json::to_value(preview)?;
-        record["panel"] = serde_json::to_value(tasktap_proto::PicturePanel {
+        record["panel"] = serde_json::to_value(align52_proto::PicturePanel {
             shown: placement.clone(),
         })?;
         self.upsert(Table::Previews, &record)
     }
 
-    pub fn picture_placement(&self, id: PreviewId) -> Result<Option<tasktap_proto::PicturePanel>> {
+    pub fn picture_placement(&self, id: PreviewId) -> Result<Option<align52_proto::PicturePanel>> {
         let raw: Option<String> = self
             .db
             .query_row(
@@ -1582,7 +1582,7 @@ impl Tx<'_> {
         self.delete(Table::Previews, &id)
     }
 
-    // What Tasktap knows of the person's projects (docs/projects-design.md).
+    // What Align52 knows of the person's projects (docs/projects-design.md).
 
     pub fn projects(&self) -> Result<Vec<Project>> {
         self.all(Table::Projects, "ORDER BY id", [])
@@ -1699,7 +1699,7 @@ impl Tx<'_> {
         Ok(self.db.prepare_cached(sql)?.exists([id])?)
     }
 
-    /// Every project's folder: what the person opened in Tasktap.
+    /// Every project's folder: what the person opened in Align52.
     pub fn folders(&self) -> Result<Vec<String>> {
         self.ids("SELECT folder FROM projects ORDER BY id", [])
     }
@@ -2166,7 +2166,7 @@ CREATE TABLE previews (
 ) STRICT;
 "#;
 
-/// What Tasktap knows of the person's projects (docs/projects-design.md):
+/// What Align52 knows of the person's projects (docs/projects-design.md):
 /// the places it looks, and one card per folder. Neither is a project: no
 /// right to read, show or open anything comes from them. Only new tables,
 /// so every record of schema 2 is kept as it was.
@@ -2202,7 +2202,7 @@ UPDATE prefs SET data = json_set(data, '$.value', json_object(
 WHERE id = 'route_by' AND data ->> '$.value.agent' IS NOT NULL;
 "#;
 
-/// The requests the person gave an agent outside Tasktap, as that agent's
+/// The requests the person gave an agent outside Align52, as that agent's
 /// history holds them, to start a project's earlier tasks with (`map`):
 /// only text, a few per project and agent, kept apart from every record.
 const SCHEMA_V5: &str = r#"
@@ -2234,7 +2234,7 @@ pub(crate) struct PendingRun {
     pub project: ProjectId,
     pub folder: String,
     pub first: String,
-    pub line: tasktap_proto::ProjectRecord,
+    pub line: align52_proto::ProjectRecord,
 }
 
 // The first ID lets a return replace its start even after the core restarts.
@@ -2247,19 +2247,19 @@ impl Tx<'_> {
             .prepare("SELECT first_id, line FROM record_runs WHERE finished=0")?;
         for row in open.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
             let (first, raw) = row?;
-            let mut line: tasktap_proto::ProjectRecord = serde_json::from_str(&raw)?;
+            let mut line: align52_proto::ProjectRecord = serde_json::from_str(&raw)?;
             line.when = now;
             line.id = format!(
                 "{:016}-{}",
                 now.get(),
-                tasktap_proto::BoardId::mint().uuid()
+                align52_proto::BoardId::mint().uuid()
             );
             line.action = "interrupted".into();
             // “Proofs”: a proof's run ended with the boot that ran it.
             if let Some(proof) = &mut line.proof {
                 line.action = "ran".into();
                 (proof.outcome, proof.ended) =
-                    (tasktap_proto::ProofOutcome::Interrupted, Some(now));
+                    (align52_proto::ProofOutcome::Interrupted, Some(now));
             }
             self.db.execute(
                 "UPDATE record_runs SET line=?2, dirty=1, finished=1 WHERE first_id=?1",
@@ -2273,7 +2273,7 @@ impl Tx<'_> {
         &self,
         project: ProjectId,
         run: &str,
-        line: &tasktap_proto::ProjectRecord,
+        line: &align52_proto::ProjectRecord,
         finished: bool,
     ) -> Result<()> {
         let json = serde_json::to_string(line)?;
@@ -2391,7 +2391,7 @@ impl Tx<'_> {
         &self,
         thought: ThoughtId,
         session: SessionId,
-        row: &tasktap_proto::RunUsage,
+        row: &align52_proto::RunUsage,
     ) -> Result<bool> {
         Ok(self.db.execute(
             "INSERT INTO package_usage SELECT thought, ?2, ?3, ?4 FROM package_runs WHERE thought=?1
@@ -2428,7 +2428,7 @@ impl Tx<'_> {
     pub(crate) fn post_package_message(
         &self,
         project: ProjectId,
-        message: &tasktap_proto::PackageMessage,
+        message: &align52_proto::PackageMessage,
     ) -> Result<()> {
         self.db.execute(
             "INSERT INTO package_messages VALUES (?1,?2)",
@@ -2439,7 +2439,7 @@ impl Tx<'_> {
     pub(crate) fn package_messages(
         &self,
         project: ProjectId,
-    ) -> Result<Vec<tasktap_proto::PackageMessage>> {
+    ) -> Result<Vec<align52_proto::PackageMessage>> {
         let mut q = self
             .db
             .prepare_cached("SELECT data FROM package_messages WHERE project=?1 ORDER BY rowid")?;
@@ -2462,8 +2462,8 @@ impl Tx<'_> {
     pub(crate) fn package_message_page(
         &self,
         project: ProjectId,
-        request: &tasktap_proto::ReadPackageMessages,
-    ) -> Result<tasktap_proto::PackageMessagePage> {
+        request: &align52_proto::ReadPackageMessages,
+    ) -> Result<align52_proto::PackageMessagePage> {
         let mut query = self.db.prepare_cached(
             "SELECT rowid,data FROM package_messages WHERE project=?1 AND rowid>?2
              AND json_extract(data,'$.message.package')=?3 ORDER BY rowid",
@@ -2473,7 +2473,7 @@ impl Tx<'_> {
             request.after.unwrap_or(0),
             request.package
         ])?;
-        let mut page = tasktap_proto::PackageMessagePage {
+        let mut page = align52_proto::PackageMessagePage {
             messages: Vec::new(),
             next: None,
         };
@@ -2482,7 +2482,7 @@ impl Tx<'_> {
         while let Some(row) = rows.next()? {
             let raw: String = row.get(1)?;
             bytes += raw.len() + 1;
-            if bytes >= tasktap_proto::MAX_FRAME {
+            if bytes >= align52_proto::MAX_FRAME {
                 page.next = Some(last.ok_or(Error::TooLarge(raw.len()))?);
                 break;
             }
@@ -2507,7 +2507,7 @@ impl Tx<'_> {
     pub(crate) fn finish_check(
         &self,
         row: i64,
-        check: &tasktap_proto::PackageCheck,
+        check: &align52_proto::PackageCheck,
     ) -> Result<bool> {
         Ok(self.db.execute(
             // A person can finish a fresh check while the automatic result
@@ -2523,7 +2523,7 @@ impl Tx<'_> {
         &self,
         project: ProjectId,
         event: &str,
-        c: &tasktap_proto::PackageCheck,
+        c: &align52_proto::PackageCheck,
     ) -> Result<()> {
         self.db.execute(
             "INSERT INTO package_checks VALUES (?1,?2,?3)
@@ -2536,7 +2536,7 @@ impl Tx<'_> {
     pub(crate) fn package_checks(
         &self,
         project: ProjectId,
-    ) -> Result<Vec<tasktap_proto::PackageCheck>> {
+    ) -> Result<Vec<align52_proto::PackageCheck>> {
         let mut q = self.db.prepare_cached(
             "SELECT data FROM package_checks WHERE project=?1 AND data<>'null' ORDER BY rowid DESC",
         )?;
@@ -2580,7 +2580,7 @@ CREATE TABLE IF NOT EXISTS usage_heads (project TEXT PRIMARY KEY, head TEXT NOT 
 type Follows = std::collections::HashMap<String, crate::usage::read::Follow>;
 type MessagesSeen = std::collections::HashMap<String, crate::usage::read::Count>;
 /// A turn's part: its agent, session, key and figures.
-pub(crate) type UsageTurnRow = (String, String, String, tasktap_proto::UsageTurn);
+pub(crate) type UsageTurnRow = (String, String, String, align52_proto::UsageTurn);
 
 /// “Usage”: what the service keeps of the agents' own files. None of it is
 /// a record clients subscribe to; `glance.usage` says when it changed.
@@ -2648,7 +2648,7 @@ impl Tx<'_> {
         &self,
         agent: &str,
         session: &str,
-    ) -> Result<Option<tasktap_proto::UsageSession>> {
+    ) -> Result<Option<align52_proto::UsageSession>> {
         let data: Option<String> = self
             .db
             .query_row(
@@ -2660,7 +2660,7 @@ impl Tx<'_> {
         data.map(|d| Ok(serde_json::from_str(&d)?)).transpose()
     }
 
-    pub(crate) fn usage_put_session(&self, s: &tasktap_proto::UsageSession) -> Result<()> {
+    pub(crate) fn usage_put_session(&self, s: &align52_proto::UsageSession) -> Result<()> {
         self.db.execute(
             "INSERT INTO usage_sessions(agent, session, last, data) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(agent, session) DO UPDATE SET last=excluded.last, data=excluded.data",
@@ -2675,7 +2675,7 @@ impl Tx<'_> {
     }
 
     /// The session of `agent` that last had a turn.
-    pub(crate) fn usage_latest(&self, agent: &str) -> Result<Option<tasktap_proto::UsageSession>> {
+    pub(crate) fn usage_latest(&self, agent: &str) -> Result<Option<align52_proto::UsageSession>> {
         let data: Option<String> = self
             .db
             .query_row(
@@ -2691,7 +2691,7 @@ impl Tx<'_> {
     pub(crate) fn usage_sessions_since(
         &self,
         since: u64,
-    ) -> Result<Vec<tasktap_proto::UsageSession>> {
+    ) -> Result<Vec<align52_proto::UsageSession>> {
         let mut q = self
             .db
             .prepare_cached("SELECT data FROM usage_sessions WHERE last >= ?1")?;
@@ -2705,7 +2705,7 @@ impl Tx<'_> {
         agent: &str,
         session: &str,
         turn: &str,
-        add: &tasktap_proto::UsageTurn,
+        add: &align52_proto::UsageTurn,
     ) -> Result<()> {
         let old: Option<String> = self
             .db
@@ -2717,7 +2717,7 @@ impl Tx<'_> {
             .optional()?;
         let mut t = add.clone();
         if let Some(old) = old {
-            let old: tasktap_proto::UsageTurn = serde_json::from_str(&old)?;
+            let old: align52_proto::UsageTurn = serde_json::from_str(&old)?;
             t.tokens.add(&old.tokens);
             t.time = t.time.min(old.time);
             t.end = t.end.max(old.end);
@@ -2751,7 +2751,7 @@ impl Tx<'_> {
         .collect()
     }
 
-    pub(crate) fn usage_limits(&self) -> Result<Vec<tasktap_proto::AgentLimits>> {
+    pub(crate) fn usage_limits(&self) -> Result<Vec<align52_proto::AgentLimits>> {
         let mut q = self
             .db
             .prepare_cached("SELECT data FROM usage_limits ORDER BY agent")?;
@@ -2759,7 +2759,7 @@ impl Tx<'_> {
         rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
     }
 
-    pub(crate) fn usage_put_limits(&self, l: &tasktap_proto::AgentLimits) -> Result<()> {
+    pub(crate) fn usage_put_limits(&self, l: &align52_proto::AgentLimits) -> Result<()> {
         self.db.execute(
             "INSERT INTO usage_limits(agent, data) VALUES (?1, ?2)
              ON CONFLICT(agent) DO UPDATE SET data=excluded.data",

@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tasktap",
-  "mainBinaryName": "tasktap-app",
+  "productName": "Align52",
+  "mainBinaryName": "align52-app",
   "version": "2.2.0",
-  "identifier": "io.github.harzerheribert.tasktap",
+  "identifier": "com.align52.app",
   "build": { "frontendDist": "../ui/dist" },
   "app": {
     "macOSPrivateApi": true,
@@ -13,14 +13,14 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "icon": ["icons/Tasktap.icns", "icons/icon.png", "icons/icon.ico"],
-    "externalBin": ["binaries/tasktap"],
+    "icon": ["icons/Align52.icns", "icons/icon.png", "icons/icon.ico"],
+    "externalBin": ["binaries/align52"],
     "macOS": { "minimumSystemVersion": "13.0" }
   },
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUzNjk3RTUxQjAwMEQ1MkEKUldRcTFRQ3dVWDVwNHlYNlNQTWlWaEZDdzhHTUoyZW1EeWJjR0JrdGFndkxXNUJvWlplNEJNN1oK",
-      "endpoints": ["https://github.com/HarzerHeribert/Tasktap/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/align52/align52/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   }

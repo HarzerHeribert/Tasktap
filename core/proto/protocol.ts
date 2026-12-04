@@ -1,4 +1,4 @@
-// Generated from core/proto. Do not edit: run `BLESS=1 cargo test -p tasktap-proto`.
+// Generated from core/proto. Do not edit: run `BLESS=1 cargo test -p align52-proto`.
 
 export const VERSION = 1;
 export const MAX_FRAME = 1048576;
@@ -21,9 +21,9 @@ export const MAX_TEXT = 65536;
 export const MAX_LINE = 8192;
 export const MAX_POINTS = 2048;
 /** The value of each preference while none is stored: deleting one restores it. */
-export const PREF_DEFAULTS: { [K in PrefKey]: Extract<Pref, { id: K }>["value"] } = {"agent":null,"agent_commands":[],"agent_options":[],"agent_roles":{"build":"codex","challenge":"codex","check":"claude","draw":"claude"},"capture_key":null,"chatgpt":null,"hold":5,"keep_days":0,"keys":[],"model_choices":null,"motion_ambient":"breathing","no_key":null,"own_agents":[],"own_model":null,"question_key":null,"return_sends":true,"setup_hidden":false,"speech_by":null,"speech_languages":[],"talk_key":null,"terminal_bold_bright":true,"terminal_contrast":true,"terminal_font":"","terminal_line_height":100,"terminal_size":14,"text_size":"default","update_checks":true,"yes_key":null};
+export const PREF_DEFAULTS: { [K in PrefKey]: Extract<Pref, { id: K }>["value"] } = {"agent":null,"agent_commands":[],"agent_options":[],"agent_roles":{"build":"codex","challenge":"codex","check":"claude","draw":"claude"},"capture_key":null,"chatgpt":null,"hold":5,"keep_days":0,"keys":[],"model_choices":null,"motion_ambient":"breathing","no_key":null,"own_agents":[],"own_model":null,"question_key":null,"return_sends":true,"session_rows":"two_lines","setup_hidden":false,"speech_by":null,"speech_languages":[],"talk_key":null,"terminal_bold_bright":true,"terminal_contrast":true,"terminal_font":"","terminal_line_height":100,"terminal_size":14,"text_size":"default","update_checks":true,"yes_key":null};
 export type HostUpdateCalls = { 'host.update': { args: HostUpdateArgs; result: HostUpdate }; 'host.restart': { args: Record<string, never>; result: null } };
-/** The keys of Tasktap's own window (core/proto/src/keys.rs): each command's key as the Mac has it, what it does after "for", whether the menu has it, and its key and words on each system. */
+/** The keys of Align52's own window (core/proto/src/keys.rs): each command's key as the Mac has it, what it does after "for", whether the menu has it, and its key and words on each system. */
 export const APP_KEYS: ({ id: string; key: string; name: string; menu: boolean } & { mac: Shortcut; windows: Shortcut; says: { mac: string; windows: string } })[] = [{"id":"new-task","key":"⌘N","mac":{"alt":false,"code":"KeyN","control":false,"meta":true,"shift":false},"menu":true,"name":"New session","says":{"mac":"⌘N","windows":"Ctrl+N"},"windows":{"alt":false,"code":"KeyN","control":true,"meta":false,"shift":false}},{"id":"new-terminal","key":"⌘T","mac":{"alt":false,"code":"KeyT","control":false,"meta":true,"shift":false},"menu":true,"name":"New terminal","says":{"mac":"⌘T","windows":"Ctrl+Shift+T"},"windows":{"alt":false,"code":"KeyT","control":true,"meta":false,"shift":true}},{"id":"open-workspace","key":"⌘O","mac":{"alt":false,"code":"KeyO","control":false,"meta":true,"shift":false},"menu":true,"name":"New project","says":{"mac":"⌘O","windows":"Ctrl+Shift+O"},"windows":{"alt":false,"code":"KeyO","control":true,"meta":false,"shift":true}},{"id":"pop-out","key":"⇧⌘N","mac":{"alt":false,"code":"KeyN","control":false,"meta":true,"shift":true},"menu":true,"name":"Open project in new window","says":{"mac":"⇧⌘N","windows":"Ctrl+Shift+M"},"windows":{"alt":false,"code":"KeyM","control":true,"meta":false,"shift":true}},{"id":"close-tab","key":"⌘W","mac":{"alt":false,"code":"KeyW","control":false,"meta":true,"shift":false},"menu":true,"name":"Close tab","says":{"mac":"⌘W","windows":"Ctrl+Shift+W"},"windows":{"alt":false,"code":"KeyW","control":true,"meta":false,"shift":true}},{"id":"find","key":"⌘F","mac":{"alt":false,"code":"KeyF","control":false,"meta":true,"shift":false},"menu":true,"name":"Find in terminal","says":{"mac":"⌘F","windows":"Ctrl+Shift+F"},"windows":{"alt":false,"code":"KeyF","control":true,"meta":false,"shift":true}},{"id":"sidebar","key":"⌃⌘S","mac":{"alt":false,"code":"KeyS","control":true,"meta":true,"shift":false},"menu":true,"name":"Show or hide sidebar","says":{"mac":"⌃⌘S","windows":"Ctrl+Shift+S"},"windows":{"alt":false,"code":"KeyS","control":true,"meta":false,"shift":true}},{"id":"split-right","key":"⌘D","mac":{"alt":false,"code":"KeyD","control":false,"meta":true,"shift":false},"menu":true,"name":"Split right","says":{"mac":"⌘D","windows":"Ctrl+Shift+D"},"windows":{"alt":false,"code":"KeyD","control":true,"meta":false,"shift":true}},{"id":"split-down","key":"⇧⌘D","mac":{"alt":false,"code":"KeyD","control":false,"meta":true,"shift":true},"menu":true,"name":"Split down","says":{"mac":"⇧⌘D","windows":"Ctrl+Shift+E"},"windows":{"alt":false,"code":"KeyE","control":true,"meta":false,"shift":true}},{"id":"project-tab","key":"⌘U","mac":{"alt":false,"code":"KeyU","control":false,"meta":true,"shift":false},"menu":true,"name":"Switch between Project and terminal","says":{"mac":"⌘U","windows":"Ctrl+Shift+U"},"windows":{"alt":false,"code":"KeyU","control":true,"meta":false,"shift":true}},{"id":"open-beside","key":"⇧⌘U","mac":{"alt":false,"code":"KeyU","control":false,"meta":true,"shift":true},"menu":true,"name":"Open the plan beside the terminal","says":{"mac":"⇧⌘U","windows":"Ctrl+Shift+Y"},"windows":{"alt":false,"code":"KeyY","control":true,"meta":false,"shift":true}},{"id":"preview","key":"⌘P","mac":{"alt":false,"code":"KeyP","control":false,"meta":true,"shift":false},"menu":true,"name":"Switch between terminal and preview","says":{"mac":"⌘P","windows":"Ctrl+Shift+P"},"windows":{"alt":false,"code":"KeyP","control":true,"meta":false,"shift":true}},{"id":"reload-preview","key":"⌘R","mac":{"alt":false,"code":"KeyR","control":false,"meta":true,"shift":false},"menu":true,"name":"Reload preview","says":{"mac":"⌘R","windows":"Ctrl+Shift+R"},"windows":{"alt":false,"code":"KeyR","control":true,"meta":false,"shift":true}},{"id":"bigger","key":"⌘=","mac":{"alt":false,"code":"Equal","control":false,"meta":true,"shift":false},"menu":true,"name":"Increase terminal text size","says":{"mac":"⌘=","windows":"Ctrl+="},"windows":{"alt":false,"code":"Equal","control":true,"meta":false,"shift":false}},{"id":"smaller","key":"⌘-","mac":{"alt":false,"code":"Minus","control":false,"meta":true,"shift":false},"menu":true,"name":"Decrease terminal text size","says":{"mac":"⌘-","windows":"Ctrl+-"},"windows":{"alt":false,"code":"Minus","control":true,"meta":false,"shift":false}},{"id":"reset","key":"⌘0","mac":{"alt":false,"code":"Digit0","control":false,"meta":true,"shift":false},"menu":true,"name":"Reset terminal text size","says":{"mac":"⌘0","windows":"Ctrl+0"},"windows":{"alt":false,"code":"Digit0","control":true,"meta":false,"shift":false}},{"id":"settings","key":"⌘,","mac":{"alt":false,"code":"Comma","control":false,"meta":true,"shift":false},"menu":true,"name":"Settings","says":{"mac":"⌘,","windows":"Ctrl+,"},"windows":{"alt":false,"code":"Comma","control":true,"meta":false,"shift":false}},{"id":"session","key":"⌘I","mac":{"alt":false,"code":"KeyI","control":false,"meta":true,"shift":false},"menu":true,"name":"Session details","says":{"mac":"⌘I","windows":"Ctrl+Shift+I"},"windows":{"alt":false,"code":"KeyI","control":true,"meta":false,"shift":true}},{"id":"section-thoughts","key":"⌘1","mac":{"alt":false,"code":"Digit1","control":false,"meta":true,"shift":false},"menu":false,"name":"Tasks in Settings","says":{"mac":"⌘1","windows":"Ctrl+1"},"windows":{"alt":false,"code":"Digit1","control":true,"meta":false,"shift":false}},{"id":"section-agents","key":"⌘2","mac":{"alt":false,"code":"Digit2","control":false,"meta":true,"shift":false},"menu":false,"name":"Agents in Settings","says":{"mac":"⌘2","windows":"Ctrl+2"},"windows":{"alt":false,"code":"Digit2","control":true,"meta":false,"shift":false}},{"id":"section-behaviour","key":"⌘3","mac":{"alt":false,"code":"Digit3","control":false,"meta":true,"shift":false},"menu":false,"name":"Behaviour in Settings","says":{"mac":"⌘3","windows":"Ctrl+3"},"windows":{"alt":false,"code":"Digit3","control":true,"meta":false,"shift":false}},{"id":"section-models","key":"⌘4","mac":{"alt":false,"code":"Digit4","control":false,"meta":true,"shift":false},"menu":false,"name":"Models in Settings","says":{"mac":"⌘4","windows":"Ctrl+4"},"windows":{"alt":false,"code":"Digit4","control":true,"meta":false,"shift":false}},{"id":"section-projects","key":"⌘5","mac":{"alt":false,"code":"Digit5","control":false,"meta":true,"shift":false},"menu":false,"name":"Projects in Settings","says":{"mac":"⌘5","windows":"Ctrl+5"},"windows":{"alt":false,"code":"Digit5","control":true,"meta":false,"shift":false}},{"id":"section-voice","key":"⌘6","mac":{"alt":false,"code":"Digit6","control":false,"meta":true,"shift":false},"menu":false,"name":"Voice in Settings","says":{"mac":"⌘6","windows":"Ctrl+6"},"windows":{"alt":false,"code":"Digit6","control":true,"meta":false,"shift":false}},{"id":"section-appearance","key":"⌘7","mac":{"alt":false,"code":"Digit7","control":false,"meta":true,"shift":false},"menu":false,"name":"Appearance in Settings","says":{"mac":"⌘7","windows":"Ctrl+7"},"windows":{"alt":false,"code":"Digit7","control":true,"meta":false,"shift":false}},{"id":"section-terminal","key":"⌘8","mac":{"alt":false,"code":"Digit8","control":false,"meta":true,"shift":false},"menu":false,"name":"Terminal in Settings","says":{"mac":"⌘8","windows":"Ctrl+8"},"windows":{"alt":false,"code":"Digit8","control":true,"meta":false,"shift":false}},{"id":"section-about","key":"⌘9","mac":{"alt":false,"code":"Digit9","control":false,"meta":true,"shift":false},"menu":false,"name":"About in Settings","says":{"mac":"⌘9","windows":"Ctrl+9"},"windows":{"alt":false,"code":"Digit9","control":true,"meta":false,"shift":false}},{"id":"agents","key":"⌘J","mac":{"alt":false,"code":"KeyJ","control":false,"meta":true,"shift":false},"menu":false,"name":"Choose agent","says":{"mac":"⌘J","windows":"Ctrl+Shift+J"},"windows":{"alt":false,"code":"KeyJ","control":true,"meta":false,"shift":true}},{"id":"places","key":"⌘K","mac":{"alt":false,"code":"KeyK","control":false,"meta":true,"shift":false},"menu":false,"name":"Choose destination","says":{"mac":"⌘K","windows":"Ctrl+Shift+K"},"windows":{"alt":false,"code":"KeyK","control":true,"meta":false,"shift":true}},{"id":"undo","key":"⌘Z","mac":{"alt":false,"code":"KeyZ","control":false,"meta":true,"shift":false},"menu":false,"name":"Undo","says":{"mac":"⌘Z","windows":"Ctrl+Z"},"windows":{"alt":false,"code":"KeyZ","control":true,"meta":false,"shift":false}},{"id":"copy","key":"⌘C","mac":{"alt":false,"code":"KeyC","control":false,"meta":true,"shift":false},"menu":false,"name":"Copy","says":{"mac":"⌘C","windows":"Ctrl+Shift+C"},"windows":{"alt":false,"code":"KeyC","control":true,"meta":false,"shift":true}},{"id":"paste","key":"⌘V","mac":{"alt":false,"code":"KeyV","control":false,"meta":true,"shift":false},"menu":false,"name":"Paste","says":{"mac":"⌘V","windows":"Ctrl+Shift+V"},"windows":{"alt":false,"code":"KeyV","control":true,"meta":false,"shift":true}},{"id":"stop","key":"⌘⌫","mac":{"alt":false,"code":"Backspace","control":false,"meta":true,"shift":false},"menu":false,"name":"Stop session","says":{"mac":"⌘⌫","windows":"Ctrl+Backspace"},"windows":{"alt":false,"code":"Backspace","control":true,"meta":false,"shift":false}},{"id":"end","key":"⌘↓","mac":{"alt":false,"code":"ArrowDown","control":false,"meta":true,"shift":false},"menu":false,"name":"Go to end of terminal","says":{"mac":"⌘↓","windows":"Ctrl+End"},"windows":{"alt":false,"code":"End","control":true,"meta":false,"shift":false}}];
 /** The keys a text field keeps, which the key held to talk may not be. */
 export const FIELD_KEYS: ({ name: string } & { mac: Shortcut; windows: Shortcut; says: { mac: string; windows: string } })[] = [{"mac":{"alt":false,"code":"KeyA","control":false,"meta":true,"shift":false},"name":"Select all","says":{"mac":"⌘A","windows":"Ctrl+A"},"windows":{"alt":false,"code":"KeyA","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"KeyX","control":false,"meta":true,"shift":false},"name":"Cut","says":{"mac":"⌘X","windows":"Ctrl+X"},"windows":{"alt":false,"code":"KeyX","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"KeyC","control":false,"meta":true,"shift":false},"name":"Copy","says":{"mac":"⌘C","windows":"Ctrl+C"},"windows":{"alt":false,"code":"KeyC","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"KeyV","control":false,"meta":true,"shift":false},"name":"Paste","says":{"mac":"⌘V","windows":"Ctrl+V"},"windows":{"alt":false,"code":"KeyV","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"KeyZ","control":false,"meta":true,"shift":false},"name":"Undo","says":{"mac":"⌘Z","windows":"Ctrl+Z"},"windows":{"alt":false,"code":"KeyZ","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"KeyZ","control":false,"meta":true,"shift":true},"name":"Redo","says":{"mac":"⇧⌘Z","windows":"Ctrl+Y"},"windows":{"alt":false,"code":"KeyY","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"ArrowLeft","control":false,"meta":true,"shift":false},"name":"the start of a line","says":{"mac":"⌘←","windows":"Ctrl+←"},"windows":{"alt":false,"code":"ArrowLeft","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"ArrowRight","control":false,"meta":true,"shift":false},"name":"the end of a line","says":{"mac":"⌘→","windows":"Ctrl+→"},"windows":{"alt":false,"code":"ArrowRight","control":true,"meta":false,"shift":false}},{"mac":{"alt":true,"code":"ArrowLeft","control":false,"meta":false,"shift":false},"name":"the word before","says":{"mac":"⌥←","windows":"Ctrl+Shift+←"},"windows":{"alt":false,"code":"ArrowLeft","control":true,"meta":false,"shift":true}},{"mac":{"alt":true,"code":"ArrowRight","control":false,"meta":false,"shift":false},"name":"the word after","says":{"mac":"⌥→","windows":"Ctrl+Shift+→"},"windows":{"alt":false,"code":"ArrowRight","control":true,"meta":false,"shift":true}},{"mac":{"alt":true,"code":"Backspace","control":false,"meta":false,"shift":false},"name":"deleting a word","says":{"mac":"⌥⌫","windows":"Ctrl+Backspace"},"windows":{"alt":false,"code":"Backspace","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"ArrowUp","control":false,"meta":true,"shift":false},"name":"the start of the text","says":{"mac":"⌘↑","windows":"Ctrl+Home"},"windows":{"alt":false,"code":"Home","control":true,"meta":false,"shift":false}},{"mac":{"alt":false,"code":"ArrowDown","control":false,"meta":true,"shift":false},"name":"the end of the text","says":{"mac":"⌘↓","windows":"Ctrl+End"},"windows":{"alt":false,"code":"End","control":true,"meta":false,"shift":false}}];
@@ -63,14 +63,14 @@ export type AddProject = { id: ProjectId, folder: string, name?: string | null,
 create?: boolean, };
 
 /**
- * `session.adopt`: an agent a person started by hand in a Tasktap shell
+ * `session.adopt`: an agent a person started by hand in a Align52 shell
  * becomes a session of that shell's terminal (design §4). The token names
  * the terminal; the reply is the new session. The session belongs to the
  * connection that adopted it and ends with it.
  */
 export type Adopt = {
 /**
- * The agent's name, as `tasktap hook <agent>` takes it.
+ * The agent's name, as `align52 hook <agent>` takes it.
  */
 agent: string,
 /**
@@ -82,12 +82,12 @@ cwd: string, };
  * How the person starts one of the core's agents (design §7): what they
  * would type in a terminal up to where the task goes. The words before the
  * agent's program are a program of theirs that runs it, the words after it
- * their own arguments, and Tasktap's arguments for a run follow. No shell
+ * their own arguments, and Align52's arguments for a run follow. No shell
  * reads it.
  */
 export type AgentCommand = {
 /**
- * The agent, by the id `agents.detect` lists: one Tasktap brings.
+ * The agent, by the id `agents.detect` lists: one Align52 brings.
  */
 agent: string,
 /**
@@ -102,7 +102,7 @@ command: string, };
  */
 export type AgentHealth = {
 /**
- * Its id, as a capture and `tasktap hook` name it.
+ * Its id, as a capture and `align52 hook` name it.
  */
 id: string,
 /**
@@ -116,7 +116,7 @@ name: string,
  */
 program?: string,
 /**
- * Typing its program into a Tasktap shell adopts the terminal as an agent session.
+ * Typing its program into a Align52 shell adopts the terminal as an agent session.
  */
 shell_observer?: boolean,
 /**
@@ -158,7 +158,7 @@ options: Array<AgentOption>,
 installed: boolean,
 /**
  * Why the person's command for it does not start it, as a sentence:
- * Tasktap finds no program by its first word, this build refuses it, or
+ * Align52 finds no program by its first word, this build refuses it, or
  * asked for the agent's version it did not start the agent.
  */
 command_fails: string | null,
@@ -448,12 +448,12 @@ board_context?: string,
 /**
  * “Same page”: what a follow-up to a session is about: the keys of the entries, boards or part selected
  * beside its terminal. The agent receives the person's words and then one line per key,
- * `About "<name>" in <Part> (tasktap project read --at "<key>").`, and nothing else. A follow-up ignores
+ * `About "<name>" in <Part> (align52 project read --at "<key>").`, and nothing else. A follow-up ignores
  * `board_context`; a new task keeps it as its brief.
  */
 about?: Array<string>, id: ThoughtId, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode?: Mode | null, project_id?: ProjectId | null,
 /**
- * A project Tasktap knows that is not open, picked by the person: it
+ * A project Align52 knows that is not open, picked by the person: it
  * opens when the thought starts there, not before.
  */
 card_id?: CardId | null, session_id?: SessionId | null,
@@ -482,7 +482,7 @@ model?: string | null,
  */
 current?: SessionId | null,
 /**
- * The workspace in view when the thought was said in Tasktap's window
+ * The workspace in view when the thought was said in Align52's window
  * (the one its capture sheet was opened in). There, with `current`, the
  * names decide where they are sure, as before a model decided every
  * task (the chip says the session or the project); a model decides
@@ -490,7 +490,7 @@ current?: SessionId | null,
  */
 view?: ProjectId | null,
 /**
- * The chip says Auto in Tasktap's window (chosen, or nothing else
+ * The chip says Auto in Align52's window (chosen, or nothing else
  * says a place): a model decides, also where the names are sure.
  */
 auto?: boolean,
@@ -504,7 +504,7 @@ auto?: boolean,
 taken?: number, };
 
 /**
- * What Tasktap knows of one folder that is, or holds a copy of, a
+ * What Align52 knows of one folder that is, or holds a copy of, a
  * project (docs/projects-design.md): not a workspace, and no right to
  * read, show or open anything in it. A card becomes a workspace, a
  * `projects` row, when a thought starts there or the person opens it.
@@ -540,7 +540,7 @@ about: string,
  */
 about_from: string | null,
 /**
- * Why Tasktap takes it for a project, strongest first.
+ * Why Align52 takes it for a project, strongest first.
  */
 why: Array<Evidence>,
 /**
@@ -574,8 +574,8 @@ inside: CardId | null,
  */
 project_id: ProjectId | null,
 /**
- * When work last happened in it as far as Tasktap knows: an agent's
- * history, or a thought of Tasktap's.
+ * When work last happened in it as far as Align52 knows: an agent's
+ * history, or a thought of Align52's.
  */
 used: Time | null,
 /**
@@ -592,7 +592,7 @@ hidden: boolean,
  */
 main: boolean,
 /**
- * Its folder was there the last time Tasktap looked.
+ * Its folder was there the last time Align52 looked.
  */
 available: boolean,
 /**
@@ -604,7 +604,7 @@ isolate: Isolate, };
 
 /**
  * A UUID v7 in text, minted by whoever creates the record.
- * What Tasktap knows of one folder that is, or holds a copy of, a project.
+ * What Align52 knows of one folder that is, or holds a copy of, a project.
  */
 export type CardId = string;
 
@@ -920,7 +920,7 @@ says: string, };
 
 /**
  * “Two drawings”: one lane of who does what: its name as the plan says it (“You” for the person, an agent's product
- * name, “Tasktap”, a service's own name) and, for an agent, the agent whose mark it carries.
+ * name, “Align52”, a service's own name) and, for an agent, the agent whose mark it carries.
  */
 export type DrawnLane = { name: string, actor: ActorKind, agent?: string, };
 
@@ -958,7 +958,7 @@ plan?: Array<PlanEdit>,
  */
 restore_order?: Array<string>,
 /**
- * A session may omit its own project, as `tasktap project` does. A device names the open project.
+ * A session may omit its own project, as `align52 project` does. A device names the open project.
  */
 project_id: ProjectId | null, if_rev: Rev, put: Array<BoardItem>, remove: Array<string>, };
 
@@ -984,7 +984,7 @@ flow?: string,
  */
 ties?: Array<ElementTie>,
 /**
- * “Two drawings”: who takes the step (`step --by`): “You” for the person, an agent's product name, “Tasktap”
+ * “Two drawings”: who takes the step (`step --by`): “You” for the person, an agent's product name, “Align52”
  * or an outside service. A flow whose steps name who takes them is drawn as who does what, in lanes.
  */
 by?: string,
@@ -1282,7 +1282,7 @@ session: string, start: Time, end: Time | null, source: WaitSource, };
  */
 export type FixtureWrite = { project: ProjectId, agent: string,
 /**
- * The agent's own id of the session, as a line from a Tasktap terminal
+ * The agent's own id of the session, as a line from a Align52 terminal
  * names it; absent as from an outside agent.
  */
 session: string | null, time: Time,
@@ -1300,7 +1300,7 @@ export type FollowPointer = { session: SessionId, pointer: ProjectPointer, };
  */
 export type Found = {
 /**
- * A workspace, or a project Tasktap knows that is not open.
+ * A workspace, or a project Align52 knows that is not open.
  */
 to: Place, name: string,
 /**
@@ -1375,7 +1375,7 @@ export type Hint = { text: string,
  */
 current?: SessionId | null,
 /**
- * As `thought.capture`'s `view`: said in Tasktap's window.
+ * As `thought.capture`'s `view`: said in Align52's window.
  */
 view?: ProjectId | null, };
 
@@ -1532,7 +1532,7 @@ export type LivePage = { version: string, marks: Array<LiveMark>, };
 export type LiveWord = "reading" | "writing" | "building" | "testing" | "drawing";
 
 /**
- * One place Tasktap looks for projects (docs/projects-design.md): an
+ * One place Align52 looks for projects (docs/projects-design.md): an
  * agent's history, or a folder the person keeps projects in.
  */
 export type Look = { id: LookId, rev: Rev, kind: LookKind,
@@ -1545,7 +1545,7 @@ agent: string | null,
  */
 folder: string | null,
 /**
- * Read when Tasktap looks. The person switches it; an agent's history
+ * Read when Align52 looks. The person switches it; an agent's history
  * is off until they turn it on.
  */
 on: boolean, state: LookState,
@@ -1572,7 +1572,7 @@ stamp: string | null, };
 
 /**
  * A UUID v7 in text, minted by whoever creates the record.
- * One place Tasktap learns of projects from: an agent's history, or a folder to look in.
+ * One place Align52 learns of projects from: an agent's history, or a folder to look in.
  */
 export type LookId = string;
 
@@ -1595,7 +1595,7 @@ export type LookState = "new" | "ready" | "gone" | "many" | "failed" | "denied";
  */
 export type Looked = {
 /**
- * The projects Tasktap knows now, copies not counted.
+ * The projects Align52 knows now, copies not counted.
  */
 projects: number,
 /**
@@ -1702,7 +1702,7 @@ name: string | null, since: Time, };
 export type NowState = "starting" | "working" | "waiting" | "prompt";
 
 /**
- * `projects.offer`: what Tasktap can look at, found by `stat` alone,
+ * `projects.offer`: what Align52 can look at, found by `stat` alone,
  * with nothing inside read: the agents whose history is on this machine
  * and the folders a person may keep projects in.
  */
@@ -1720,7 +1720,7 @@ export type OfferedPlace = {
  */
 folder: string,
 /**
- * The projects Tasktap knows directly in it: a folder derived from
+ * The projects Align52 knows directly in it: a folder derived from
  * them has some; one of the usual names (`~/projects`) may have none.
  */
 projects: number, };
@@ -1800,7 +1800,7 @@ from?: Offset | null, };
 
 /**
  * An agent the person added (design §7): any program that takes what it is
- * told as an argument, does the work and exits. Tasktap hears nothing of
+ * told as an argument, does the work and exits. Align52 hears nothing of
  * it but its end.
  */
 export type OwnAgent = {
@@ -1884,7 +1884,7 @@ export type PackageSummaryPage = { choose_reviewer: boolean, runs: Array<Package
  */
 export type PartCanvas = { part: string,
 /**
- * The groups in order: those made with `tasktap project group` in file order, then the names the boards
+ * The groups in order: those made with `align52 project group` in file order, then the names the boards
  * stand in, in the order of the boards.
  */
 groups: Array<string>,
@@ -1937,7 +1937,7 @@ changed?: Time, };
  * What placing a thought with an agent costs the person (design §8):
  * nothing more than they pay already, as a subscription's small model
  * is included in it (`plan`), or what their provider bills for each
- * use, as with a key, or where Tasktap cannot know (`billed`).
+ * use, as with a key, or where Align52 cannot know (`billed`).
  */
 export type Pays = "plan" | "billed";
 
@@ -1964,7 +1964,7 @@ group?: string, };
 
 export type PinBody = { "kind": "note", words: string,
 /**
- * The name of the text file the words were pinned from, as `tasktap project pin --file notes.md` gave it.
+ * The name of the text file the words were pinned from, as `align52 project pin --file notes.md` gave it.
  */
 file?: string, } | { "kind": "picture", file: string, } | { "kind": "drawing", pad: ScratchPad, width: number, } | { "kind": "line", from: string, to: string, relation: ConnectionKind, } | { "kind": "shape", shape: ShapeKind, w: number, h: number, color: string, weight: number, } | { "kind": "other" };
 
@@ -2000,7 +2000,7 @@ agent: string,
  */
 model: string,
 /**
- * What a placing costs the person, as far as Tasktap can tell.
+ * What a placing costs the person, as far as Align52 can tell.
  */
 pays: Pays,
 /**
@@ -2116,14 +2116,14 @@ export type PostMessage = { package: string, kind: MessageKind, text: string, };
 /**
  * A preference row: `{id, value, rev}`, where the key fixes the value's type.
  */
-export type Pref = { rev: Rev, } & ({ "id": "hold", "value": number } | { "id": "agent", "value": string | null } | { "id": "motion_ambient", "value": MotionAmbient } | { "id": "terminal_font", "value": string } | { "id": "terminal_size", "value": number } | { "id": "terminal_line_height", "value": number } | { "id": "speech_by", "value": SpeechBy | null } | { "id": "speech_languages", "value": Array<string> } | { "id": "keys", "value": Array<string> } | { "id": "return_sends", "value": boolean } | { "id": "capture_key", "value": Shortcut | null } | { "id": "talk_key", "value": Shortcut | null } | { "id": "question_key", "value": Shortcut | null } | { "id": "yes_key", "value": Shortcut | null } | { "id": "no_key", "value": Shortcut | null } | { "id": "keep_days", "value": number } | { "id": "terminal_bold_bright", "value": boolean } | { "id": "terminal_contrast", "value": boolean } | { "id": "text_size", "value": TextSize } | { "id": "agent_options", "value": Array<string> } | { "id": "own_agents", "value": Array<OwnAgent> } | { "id": "agent_commands", "value": Array<AgentCommand> } | { "id": "agent_roles", "value": AgentRoles } | { "id": "setup_hidden", "value": boolean } | { "id": "update_checks", "value": boolean } | { "id": "chatgpt", "value": ChatGpt | null } | { "id": "own_model", "value": OwnModel | null } | { "id": "model_choices", "value": ModelChoices | null });
+export type Pref = { rev: Rev, } & ({ "id": "hold", "value": number } | { "id": "agent", "value": string | null } | { "id": "motion_ambient", "value": MotionAmbient } | { "id": "terminal_font", "value": string } | { "id": "terminal_size", "value": number } | { "id": "terminal_line_height", "value": number } | { "id": "speech_by", "value": SpeechBy | null } | { "id": "speech_languages", "value": Array<string> } | { "id": "keys", "value": Array<string> } | { "id": "return_sends", "value": boolean } | { "id": "capture_key", "value": Shortcut | null } | { "id": "talk_key", "value": Shortcut | null } | { "id": "question_key", "value": Shortcut | null } | { "id": "yes_key", "value": Shortcut | null } | { "id": "no_key", "value": Shortcut | null } | { "id": "keep_days", "value": number } | { "id": "terminal_bold_bright", "value": boolean } | { "id": "terminal_contrast", "value": boolean } | { "id": "text_size", "value": TextSize } | { "id": "session_rows", "value": SessionRows } | { "id": "agent_options", "value": Array<string> } | { "id": "own_agents", "value": Array<OwnAgent> } | { "id": "agent_commands", "value": Array<AgentCommand> } | { "id": "agent_roles", "value": AgentRoles } | { "id": "setup_hidden", "value": boolean } | { "id": "update_checks", "value": boolean } | { "id": "chatgpt", "value": ChatGpt | null } | { "id": "own_model", "value": OwnModel | null } | { "id": "model_choices", "value": ModelChoices | null });
 
-export type PrefKey = "hold" | "agent" | "motion_ambient" | "terminal_font" | "terminal_size" | "terminal_line_height" | "speech_by" | "speech_languages" | "keys" | "return_sends" | "capture_key" | "talk_key" | "keep_days" | "terminal_bold_bright" | "terminal_contrast" | "text_size" | "agent_options" | "own_agents" | "setup_hidden" | "update_checks" | "question_key" | "yes_key" | "no_key" | "agent_commands" | "chatgpt" | "own_model" | "model_choices" | "agent_roles";
+export type PrefKey = "hold" | "agent" | "motion_ambient" | "terminal_font" | "terminal_size" | "terminal_line_height" | "speech_by" | "speech_languages" | "keys" | "return_sends" | "capture_key" | "talk_key" | "keep_days" | "terminal_bold_bright" | "terminal_contrast" | "text_size" | "session_rows" | "agent_options" | "own_agents" | "setup_hidden" | "update_checks" | "question_key" | "yes_key" | "no_key" | "agent_commands" | "chatgpt" | "own_model" | "model_choices" | "agent_roles";
 
 /**
  * A preference write: `{id, patch}`, where the key fixes the value's type.
  */
-export type PrefPatch = { "id": "hold", "patch": number } | { "id": "agent", "patch": string | null } | { "id": "motion_ambient", "patch": MotionAmbient } | { "id": "terminal_font", "patch": string } | { "id": "terminal_size", "patch": number } | { "id": "terminal_line_height", "patch": number } | { "id": "speech_by", "patch": SpeechBy | null } | { "id": "speech_languages", "patch": Array<string> } | { "id": "return_sends", "patch": boolean } | { "id": "capture_key", "patch": Shortcut | null } | { "id": "talk_key", "patch": Shortcut | null } | { "id": "question_key", "patch": Shortcut | null } | { "id": "yes_key", "patch": Shortcut | null } | { "id": "no_key", "patch": Shortcut | null } | { "id": "keep_days", "patch": number } | { "id": "terminal_bold_bright", "patch": boolean } | { "id": "terminal_contrast", "patch": boolean } | { "id": "text_size", "patch": TextSize } | { "id": "agent_options", "patch": Array<string> } | { "id": "own_agents", "patch": Array<OwnAgent> } | { "id": "setup_hidden", "patch": boolean } | { "id": "update_checks", "patch": boolean } | { "id": "agent_roles", "patch": AgentRoles } | { "id": "agent_commands", "patch": Array<AgentCommand> };
+export type PrefPatch = { "id": "hold", "patch": number } | { "id": "agent", "patch": string | null } | { "id": "motion_ambient", "patch": MotionAmbient } | { "id": "terminal_font", "patch": string } | { "id": "terminal_size", "patch": number } | { "id": "terminal_line_height", "patch": number } | { "id": "speech_by", "patch": SpeechBy | null } | { "id": "speech_languages", "patch": Array<string> } | { "id": "return_sends", "patch": boolean } | { "id": "capture_key", "patch": Shortcut | null } | { "id": "talk_key", "patch": Shortcut | null } | { "id": "question_key", "patch": Shortcut | null } | { "id": "yes_key", "patch": Shortcut | null } | { "id": "no_key", "patch": Shortcut | null } | { "id": "keep_days", "patch": number } | { "id": "terminal_bold_bright", "patch": boolean } | { "id": "terminal_contrast", "patch": boolean } | { "id": "text_size", "patch": TextSize } | { "id": "session_rows", "patch": SessionRows } | { "id": "agent_options", "patch": Array<string> } | { "id": "own_agents", "patch": Array<OwnAgent> } | { "id": "setup_hidden", "patch": boolean } | { "id": "update_checks", "patch": boolean } | { "id": "agent_roles", "patch": AgentRoles } | { "id": "agent_commands", "patch": Array<AgentCommand> };
 
 /**
  * Something shown beside a terminal (design §9, "Previews"): a file, or a
@@ -2147,7 +2147,7 @@ target: string,
 title: string,
 /**
  * Who opened it: the person at a device, or the agent in the
- * terminal with `tasktap preview`.
+ * terminal with `align52 preview`.
  */
 by: PreviewBy, };
 
@@ -2169,7 +2169,7 @@ export type PreviewKind = "file" | "web";
 export type PreviewWords = { task: ThoughtId, text: string,
 /**
  * As `thought.capture`'s `current` and `view`: a preview is made for no
- * task said in Tasktap's window, so the core sends nothing for one.
+ * task said in Align52's window, so the core sends nothing for one.
  */
 current?: SessionId | null, view?: ProjectId | null, };
 
@@ -2217,7 +2217,7 @@ export type ProjectRecord = {
  */
 blocks?: Array<RecordedBlock>, id: string, when: Time, who: string, tool: string, action: string, thing: string, place: string, decision: boolean, replaces: string | null,
 /**
- * “Same page”: the session that wrote from a Tasktap terminal, and that terminal. Absent for the person,
+ * “Same page”: the session that wrote from a Align52 terminal, and that terminal. Absent for the person,
  * the helper, an outside agent and lines written before this field.
  */
 session?: SessionId, terminal?: TerminalId,
@@ -2492,7 +2492,7 @@ path?: string | null, };
 
 /**
  * `file.read`: the bytes of a file inside a folder the person opened in
- * Tasktap, or inside a copy Tasktap made of one, as a stream.
+ * Align52, or inside a copy Align52 made of one, as a stream.
  */
 export type ReadFile = {
 /**
@@ -2696,7 +2696,7 @@ cuts?: string,
  */
 terms: number,
 /**
- * The agents whose tool can be asked, in the order Tasktap proposes:
+ * The agents whose tool can be asked, in the order Align52 proposes:
  * those that cost the person nothing more first, then the fastest.
  */
 tools: Array<PlaceTool>, };
@@ -2802,7 +2802,7 @@ what: Array<string>,
 session: SessionId | null, };
 
 /**
- * `plan.said`: an outside command asks the running Tasktap whether the person typed these words in the
+ * `plan.said`: an outside command asks the running Align52 whether the person typed these words in the
  * project of this folder.
  */
 export type SaidQuote = { folder: string | null, quote: string, };
@@ -2834,7 +2834,7 @@ export type SeeWrites = { project_id: ProjectId, writes: Array<SeenWrite>, };
 
 export type SeenWrite = { at: string, record: string,
 /**
- * “Same page”: the session whose write this is, when it wrote from a Tasktap terminal. The window sends
+ * “Same page”: the session whose write this is, when it wrote from a Align52 terminal. The window sends
  * back what it was given; the service compares only `at` and `record`.
  */
 session?: SessionId,
@@ -2904,6 +2904,8 @@ export type SessionPuts = { session: SessionId, terminal: TerminalId | null, age
  * The parts it wrote in, the part of its newest unseen entry first.
  */
 parts: Array<PartPuts>, };
+
+export type SessionRows = "two_lines" | "one_line";
 
 /**
  * Written only by the state machine. A session with an open question
@@ -3157,7 +3159,7 @@ export type TextSize = "small" | "default" | "large";
  */
 export type Thought = { id: ThoughtId, rev: Rev, text: string, strokes: Array<Array<[number, number]>>, source: Source, mode: Mode, phase: Phase, status: Status, reason: Reason | null, live: boolean, project_id: ProjectId | null,
 /**
- * The project Tasktap knows and the person has not opened that the
+ * The project Align52 knows and the person has not opened that the
  * thought goes to: it becomes a workspace, its `project_id`, when the
  * thought starts there, and stays named here, so what is said of the
  * thought can say it is new there. None in a row older than the field.
@@ -3294,7 +3296,7 @@ files: number,
 commits: number, };
 
 /**
- * One live session of Tasktap's.
+ * One live session of Align52's.
  */
 export type UsageNow = { session: SessionId, agent: string,
 /**
@@ -3321,7 +3323,7 @@ tokens: number | null,
  */
 tokens_at: Time | null,
 /**
- * It runs as a worker in a pane of Tasktap's.
+ * It runs as a worker in a pane of Align52's.
  */
 worker: boolean, };
 
@@ -3386,7 +3388,7 @@ export type UsageSession = { agent: string,
  */
 session: string,
 /**
- * The terminal of Tasktap's that ran it, when one did.
+ * The terminal of Align52's that ran it, when one did.
  */
 terminal: TerminalId | null,
 /**
@@ -3394,7 +3396,7 @@ terminal: TerminalId | null,
  */
 folder: string | null,
 /**
- * The project of Tasktap's that holds `folder`.
+ * The project of Align52's that holds `folder`.
  */
 project: ProjectId | null, models: Array<string>, first: Time, last: Time, tokens: Tokens,
 /**
@@ -3433,7 +3435,7 @@ more_turns: number,
  */
 waits: Array<UsageWait>,
 /**
- * It ran as a worker in a pane of Tasktap's. The service sets it from its
+ * It ran as a worker in a pane of Align52's. The service sets it from its
  * own terminals; only a fixture session's given value stands.
  */
 worker: boolean, };
@@ -3544,7 +3546,7 @@ sessions: Array<UsageSession>,
  */
 period: UsagePeriod,
 /**
- * Every live session of Tasktap's, across projects.
+ * Every live session of Align52's, across projects.
  */
 now: Array<UsageNow>,
 /**
@@ -3610,7 +3612,7 @@ conflict_files?: Array<string>,
  */
 path: string,
 /**
- * `tasktap/<name>`, made for this worktree from `base`.
+ * `align52/<name>`, made for this worktree from `base`.
  */
 branch: string,
 /**

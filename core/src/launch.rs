@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use tasktap_proto::{
+use align52_proto::{
     Offset, Rev, Secret, SessionState, Terminal, TerminalId, TerminalKind, TerminalState,
 };
 
@@ -67,7 +67,7 @@ pub fn prepare(
         return Err(why);
     }
     let hook =
-        crate::roles::program().map_err(|e| format!("Tasktap cannot find its own program: {e}"))?;
+        crate::roles::program().map_err(|e| format!("Align52 cannot find its own program: {e}"))?;
     let channel = Channel::of(agent);
     let home = channel.home(agents::home(data, agent), l.session);
     let command = agents::command(agent);
@@ -81,7 +81,7 @@ pub fn prepare(
     };
     let combined;
     let prompt = if channel == Channel::Message {
-        combined = format!("{message}\n\nTasktap instructions\n{instructions}");
+        combined = format!("{message}\n\nAlign52 instructions\n{instructions}");
         &combined
     } else {
         message
@@ -149,7 +149,7 @@ impl Prepared {
             agents::checks::keep(&home, &files)?;
             let (name, program) = (agent.name(), agent.program());
             let start = agents::start(name, program, &command, terminal::find)?;
-            // The check is one of Tasktap's own questions to the agent, started
+            // The check is one of Align52's own questions to the agent, started
             // as the person starts it where they have a command for it.
             let more = match probe {
                 Some(mut probe) => {
@@ -312,7 +312,7 @@ pub fn kill(core: &mut Core, id: TerminalId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tasktap_proto::{AttemptId, ProjectId, SessionId, ThoughtId};
+    use align52_proto::{AttemptId, ProjectId, SessionId, ThoughtId};
 
     #[test]
     fn every_launch_separates_the_message_and_its_instructions_where_supported() {
@@ -358,7 +358,7 @@ mod tests {
             if agent == "agy" {
                 assert_eq!(
                     last,
-                    &format!("{message}\n\nTasktap instructions\n{instructions}")
+                    &format!("{message}\n\nAlign52 instructions\n{instructions}")
                 );
                 continue;
             }
@@ -370,7 +370,7 @@ mod tests {
                 }
                 "opencode" => assert!(
                     p.env
-                        .contains(&("TASKTAP_START_INSTRUCTIONS", instructions))
+                        .contains(&("ALIGN52_START_INSTRUCTIONS", instructions))
                 ),
                 "aider" | "cursor-agent" => {
                     assert!(

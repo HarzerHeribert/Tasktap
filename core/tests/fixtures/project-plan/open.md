@@ -28,4 +28,4 @@ Package 8 checks which usage figures Home can show.
 Key: open/agents-md
 At: part/core
 
-Package 1 checks which agents pick up the project's marked block when started outside Tasktap.
+Package 1 checks which agents pick up the project's marked block when started outside Align52.

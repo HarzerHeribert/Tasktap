@@ -4,16 +4,9 @@
 //! and clock (design §13). No test reaches into the core.
 #![allow(dead_code, reason = "each test file uses its own part")]
 
-use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
-use std::process::{Child, ExitStatus};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
-use tasktap_core::client::{self, Client};
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_core::client::{self, Client};
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     Answer, Ask, AskKey, Auth, CallId, Capture, Change, Collection, Control, Data, DeviceId, Empty,
     Event as Said, FixtureClock, FixtureLog, Frame, Glance, Hello, Identity, OpenTerminal, Outcome,
     Place, Project, ProjectId, Question, QuestionId, QuestionKind, Refuse, Register, Request,
@@ -21,6 +14,13 @@ use tasktap_proto::{
     StartTerminal, Status, StreamId, Subscribe, Terminal, TerminalId, Thought, ThoughtId, Time,
     TurnResult, VERSION, Versions, When,
 };
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ExitStatus};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod returns;
 pub mod watchdog;
@@ -62,9 +62,9 @@ pub fn notes(test: &str) -> String {
     own.map(|(_, line)| format!("  {line}\n")).collect()
 }
 
-pub const EXE: &str = env!("CARGO_BIN_EXE_tasktap");
+pub const EXE: &str = env!("CARGO_BIN_EXE_align52");
 /// Milliseconds a thought is held while the preference is unset.
-pub const HOLD_MS: u64 = tasktap_proto::DEFAULT_HOLD as u64 * 1000;
+pub const HOLD_MS: u64 = align52_proto::DEFAULT_HOLD as u64 * 1000;
 pub const ALL: [Collection; 15] = [
     Collection::Thoughts,
     Collection::Projects,
@@ -102,7 +102,7 @@ impl Folder {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         // Short: a socket path has a length limit.
-        let path = tasktap_test_folder::root().join(format!("{prefix}-{}-{n}", std::process::id()));
+        let path = align52_test_folder::root().join(format!("{prefix}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Folder(path)
@@ -205,7 +205,7 @@ impl Core {
         let home = data.join("home");
         std::fs::create_dir_all(&home).unwrap();
         serve.env("HOME", &home).env("SHELL", "/bin/sh");
-        let scratch = tasktap_test_folder::root();
+        let scratch = align52_test_folder::root();
         serve
             .env("TMPDIR", &scratch)
             .env("TEMP", &scratch)
@@ -270,7 +270,7 @@ impl Core {
         c
     }
 
-    /// A connection with a session token, as `tasktap ask` or a hook makes.
+    /// A connection with a session token, as `align52 ask` or a hook makes.
     pub fn agent(&self, token: &Secret) -> Agent {
         let auth = Auth::Session {
             token: token.clone(),
@@ -350,13 +350,13 @@ pub struct Model {
     pub questions: BTreeMap<QuestionId, Question>,
     pub results: BTreeMap<ResultId, TurnResult>,
     pub glance: Option<Glance>,
-    pub agents: BTreeMap<String, tasktap_proto::AgentHealth>,
+    pub agents: BTreeMap<String, align52_proto::AgentHealth>,
     /// The preferences that are stored; one that is not has its default.
-    pub prefs: HashMap<tasktap_proto::PrefKey, tasktap_proto::PrefValue>,
-    pub dictations: BTreeMap<tasktap_proto::DictationId, tasktap_proto::Dictation>,
-    pub previews: BTreeMap<tasktap_proto::PreviewId, tasktap_proto::Preview>,
-    pub cards: BTreeMap<tasktap_proto::CardId, tasktap_proto::Card>,
-    pub looks: BTreeMap<tasktap_proto::LookId, tasktap_proto::Look>,
+    pub prefs: HashMap<align52_proto::PrefKey, align52_proto::PrefValue>,
+    pub dictations: BTreeMap<align52_proto::DictationId, align52_proto::Dictation>,
+    pub previews: BTreeMap<align52_proto::PreviewId, align52_proto::Preview>,
+    pub cards: BTreeMap<align52_proto::CardId, align52_proto::Card>,
+    pub looks: BTreeMap<align52_proto::LookId, align52_proto::Look>,
 }
 
 impl Model {
@@ -664,7 +664,7 @@ impl Watch {
 }
 
 /// A connection holding a session token, standing in for an agent: what
-/// `tasktap hook`, `tasktap event` and `tasktap ask` will send (design §4).
+/// `align52 hook`, `align52 event` and `align52 ask` will send (design §4).
 pub struct Agent {
     pub c: Client,
     /// The id of the last event sent; unique in the test, as a hook's own ids are.
@@ -923,10 +923,10 @@ fn link(exe: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Whether the tests install their agents as npm installs a tool on Windows
-/// (`TASKTAP_TEST_BATCH_AGENTS`): a batch file that runs the program, which
+/// (`ALIGN52_TEST_BATCH_AGENTS`): a batch file that runs the program, which
 /// the command prompt runs. The suite passes either way.
 pub fn as_batch_files() -> bool {
-    cfg!(windows) && std::env::var_os("TASKTAP_TEST_BATCH_AGENTS").is_some()
+    cfg!(windows) && std::env::var_os("ALIGN52_TEST_BATCH_AGENTS").is_some()
 }
 
 /// What npm's cmd-shim writes for a tool, with `RUN` where the program and
@@ -1212,7 +1212,7 @@ impl Scene {
     fn built(core: Core, data: Folder, folder: PathBuf, manual: bool) -> Scene {
         let mut w = core.watch();
         std::fs::create_dir_all(&folder).unwrap();
-        let add = tasktap_proto::AddProject {
+        let add = align52_proto::AddProject {
             id: ProjectId::mint(),
             folder: folder.to_str().unwrap().into(),
             name: None,
@@ -1241,7 +1241,7 @@ impl Scene {
     pub fn project(&mut self, name: &str) -> ProjectId {
         let folder = self.data.0.join(name);
         std::fs::create_dir_all(&folder).unwrap();
-        let add = tasktap_proto::AddProject {
+        let add = align52_proto::AddProject {
             id: ProjectId::mint(),
             folder: folder.to_str().unwrap().into(),
             name: None,
@@ -1272,7 +1272,7 @@ impl Scene {
 
     /// What the fixture launcher and host were asked so far.
     pub fn log(&mut self) -> FixtureLog {
-        let script = tasktap_proto::FixtureScript {
+        let script = align52_proto::FixtureScript {
             route: self.route.clone(),
             refuse: self.refuse.clone(),
             unrecordable: false,
@@ -1288,9 +1288,9 @@ impl Scene {
         let id = ThoughtId::mint();
         self.w.ok::<call::ThoughtCapture>(&typed(id, text));
         let mut row = self.w.model.thought(id).clone();
-        row.phase = tasktap_proto::Phase::Routed;
+        row.phase = align52_proto::Phase::Routed;
         row.status = Status::Routed;
-        row.mode = tasktap_proto::Mode::Ask;
+        row.mode = align52_proto::Mode::Ask;
         row.project_id = Some(self.project);
         row.agent = self.agent.clone().or(row.agent);
         let sets = serde_json::json!([{"c":"thoughts","put":[row]}]);

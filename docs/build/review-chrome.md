@@ -35,7 +35,7 @@ There are seven full-window photographs per engine, each with a detail crop and 
 | `node scripts/words-check.cjs` | 0 | Chromium. |
 | `node scripts/window-join-check.cjs`, then with `--webkit` | 0 each | Chromium and WebKit. |
 | `node scripts/look-project-check.cjs` | 0 | Chromium and WebKit. |
-| `cargo build --offline --manifest-path core/Cargo.toml --bin tasktap -j 2` | 0 | One service build for photographs. |
+| `cargo build --offline --manifest-path core/Cargo.toml --bin align52 -j 2` | 0 | One service build for photographs. |
 | Temporary two-engine photograph and comparison scripts | 0 | Live pan, hint spacing and typography, keyboard navigation, 360 px path wrapping and reduced motion verified. |
 | `git diff --check` | 0 | Clean. |
 

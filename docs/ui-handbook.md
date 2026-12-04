@@ -1,6 +1,6 @@
 # UI handbook
 
-Rules, measures and working habits for building interfaces with agents. Collected while rebuilding Tasktap, written so that another project or session can use them as they are. Sections 1 to 9 hold for any app. Section 10 lists the values Tasktap chose, as one worked example.
+Rules, measures and working habits for building interfaces with agents. Collected while rebuilding Align52, written so that another project or session can use them as they are. Sections 1 to 9 hold for any app. Section 10 lists the values Align52 chose, as one worked example.
 
 How to use this file: give it to the agent that designs or builds a screen, and name it in every UI brief. A rule here wins over an agent's habit. The project's owner wins over this file.
 
@@ -144,9 +144,9 @@ One sign for one meaning, at the place the sign is about. The sign paints its st
 7. **Briefs for UI workers** say: no system form controls, build from the app's own pieces, no demo data in the product, compare a picture of each screen with its drawing, and name this handbook.
 8. **A second pair of eyes.** After a join of several packages, let a reviewer that did not build them go through the pictures against these rules, and keep the owner's open decisions apart from the repairs.
 
-## 10. Tasktap's values, as an example
+## 10. Align52's values, as an example
 
-Tasktap is a dark drafting table: rows between hairlines, numbers in columns, amber where a terminal waits at an agent’s prompt. On the project page the asks colour also marks a queued change and a difference from a shown picture. Its values live in `ui/src/tokens.css`; the short form for briefs is `docs/ui-rules.md`.
+Align52 is a dark drafting table: rows between hairlines, numbers in columns, amber where a terminal waits at an agent’s prompt. On the project page the asks colour also marks a queued change and a difference from a shown picture. Its values live in `ui/src/tokens.css`; the short form for briefs is `docs/ui-rules.md`.
 
 | Motion | Value |
 | --- | --- |
@@ -169,4 +169,4 @@ The project toolbar puts stages and facts on one line beside the view keys. A na
 
 Slats belong in readings such as voice level and usage. Popups use a plain ground. Keep plain dividers neutral. Reserve lit edges for white keys, selected rows, stages and cards, keyboard focus and the Composer.
 
-**Status menu.** Put a capture failure first, followed by one item per waiting terminal. Each item names its agent, project and prompt. Separate these items from Open Tasktap and Settings, and separate Quit Tasktap from both. A prompt takes the keyboard to its terminal. The icon uses the workspace amber for a waiting terminal and a live level for background recording.
+**Status menu.** Put a capture failure first, followed by one item per waiting terminal. Each item names its agent, project and prompt. Separate these items from Open Align52 and Settings, and separate Quit Align52 from both. A prompt takes the keyboard to its terminal. The icon uses the workspace amber for a waiting terminal and a live level for background recording.

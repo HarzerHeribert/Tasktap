@@ -69,9 +69,9 @@ pub(crate) fn lane_of(by: &str) -> DrawnLane {
             agent: None,
         };
     }
-    if low == "tasktap" {
+    if low == "align52" {
         return DrawnLane {
-            name: "Tasktap".into(),
+            name: "Align52".into(),
             actor: ActorKind::App,
             agent: None,
         };
@@ -797,7 +797,7 @@ impl Plan {
     }
 
     /// “Same page”: the line a follow-up to a session carries for an entry, a board or a part selected beside its
-    /// terminal: `About "<name>" in <Part> (tasktap project read --at "<key>").`, without ` in <Part>` for a part
+    /// terminal: `About "<name>" in <Part> (align52 project read --at "<key>").`, without ` in <Part>` for a part
     /// itself and for what belongs to the whole project.
     pub(crate) fn reference(&self, key: &str) -> String {
         let canvases = Canvases::of(&self.docs);
@@ -832,9 +832,9 @@ impl Plan {
             .and_then(|p| self.element(&p).ok().map(|e| e.name.clone()));
         match part {
             Some(part) => {
-                format!("About \"{name}\" in {part} (tasktap project read --at \"{key}\").")
+                format!("About \"{name}\" in {part} (align52 project read --at \"{key}\").")
             }
-            None => format!("About \"{name}\" (tasktap project read --at \"{key}\")."),
+            None => format!("About \"{name}\" (align52 project read --at \"{key}\")."),
         }
     }
 
@@ -895,7 +895,7 @@ impl Plan {
         lines
     }
 
-    /// “Same page”: a board inside a part in words, for `tasktap project read --at <board>`.
+    /// “Same page”: a board inside a part in words, for `align52 project read --at <board>`.
     pub(crate) fn canvas_text(&self, key: &str) -> Option<String> {
         let canvas = self
             .canvases()

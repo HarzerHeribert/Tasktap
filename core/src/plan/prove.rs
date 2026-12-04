@@ -1,6 +1,6 @@
 //! “Proofs”: a proof runs as its own process and its outcome is known (`docs/build/many-views-proofs.md`).
 //!
-//! The person's press on a proof's board, or an agent's explicit `tasktap project prove`, asks the service to run it
+//! The person's press on a proof's board, or an agent's explicit `align52 project prove`, asks the service to run it
 //! (`plan.prove`). The service reads the command from the proof's entry as it stands at that moment, never from the
 //! caller, and starts a terminal whose direct child runs it through the person's login shell in the project's folder.
 //! Its exit is the run's outcome: passed on 0, failed with any other status, ended by a signal, or interrupted when

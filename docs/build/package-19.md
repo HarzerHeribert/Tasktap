@@ -21,11 +21,11 @@ The connected board included 30 captions and ten agent marks. Both engines match
 
 Connections sharing a side are spaced in destination order. Overlapping cards use their exposed edges. When one thing encloses another, the connection uses the space between their borders and avoids the rendered words. New connections default to **joins**. Drawing from an already-connected thing reuses the last kind the person chose on that board. [Twelve arrangements](../../output/rebuild/surface/connections-arrangements-after.png).
 
-On the first signed-in attempt, Haiku proposed an SVG and waited for agreement. It made zero connections. I changed one start-brief sentence to name `tasktap project join` directly, shortening it from 56 to 45 tokens. On the second attempt, the same prompt produced three **leads to**, one **refers to** and one **is a kind of**. Haiku then read back Tea picker and Tea card. [First attempt](../../output/rebuild/connection-check/agent-take-1.json) and [second attempt](../../output/rebuild/connection-check/agent-take-2.json).
+On the first signed-in attempt, Haiku proposed an SVG and waited for agreement. It made zero connections. I changed one start-brief sentence to name `align52 project join` directly, shortening it from 56 to 45 tokens. On the second attempt, the same prompt produced three **leads to**, one **refers to** and one **is a kind of**. Haiku then read back Tea picker and Tea card. [First attempt](../../output/rebuild/connection-check/agent-take-1.json) and [second attempt](../../output/rebuild/connection-check/agent-take-2.json).
 
 ## Waits
 
-Claude Code’s folder-trust question was answered for each disposable Tea card folder. No operating-system prompt was answered. In both runs, 38 of 39 watched files kept their checksums. Claude changed `~/.claude.json` during each run and its changes were left in place. The Review windows and their cores closed. The owner’s installed Tasktap and running core were left alone. [Checksums for both attempts](../../output/rebuild/connection-check/).
+Claude Code’s folder-trust question was answered for each disposable Tea card folder. No operating-system prompt was answered. In both runs, 38 of 39 watched files kept their checksums. Claude changed `~/.claude.json` during each run and its changes were left in place. The Review windows and their cores closed. The owner’s installed Align52 and running core were left alone. [Checksums for both attempts](../../output/rebuild/connection-check/).
 
 ## Stand-ins
 

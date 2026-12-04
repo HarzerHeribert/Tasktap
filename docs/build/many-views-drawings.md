@@ -7,7 +7,7 @@ drawing, and the board on a part's canvas.
 ## Built
 
 1. **Who does what, in order.** A flow whose steps name who takes them is drawn in lanes: one per actor (the person as
-   “You”, an agent by its product name and mark, Tasktap by its own mark, an outside service by its name), in the order
+   “You”, an agent by its product name and mark, Align52 by its own mark, an outside service by its name), in the order
    each first takes a step, with a hairline above, between and under them and nothing else round them. Steps stand
    left to right, one column per position; steps that happen together share a column. A line runs from each step to
    each step of the next column: straight inside a lane, and where the work passes on it turns once in the gap, with
@@ -40,16 +40,16 @@ drawing, and the board on a part's canvas.
 ## What an agent writes
 
 ```text
-tasktap project step "States the aim" --by You --in "How a part gets built" --at Build --says "in the terminal"
-tasktap project step "Puts the plan" --by "Claude Code" --in "How a part gets built" --at Build --says "on the board"
+align52 project step "States the aim" --by You --in "How a part gets built" --at Build --says "in the terminal"
+align52 project step "Puts the plan" --by "Claude Code" --in "How a part gets built" --at Build --says "on the board"
 …
-tasktap project join "Raises points" "Answers" --as leads-to --says "4 points"
-tasktap project step "Watches" --by "Claude Code" --with "Shows changes" --in "How a part gets built" --at Build
+align52 project join "Raises points" "Answers" --as leads-to --says "4 points"
+align52 project step "Watches" --by "Claude Code" --with "Shows changes" --in "How a part gets built" --at Build
 
-tasktap project choice "When does the Core exit?" --at Core
-tasktap project option "When the last window closes" --of "When does the Core exit?" --says "An agent's terminal would end with its window."
-tasktap project option "60 seconds after nothing is left running" --of "When does the Core exit?" --took --because core/src/serve.rs:20
-tasktap project option "60 seconds after nothing is left running" --of "When does the Core exit?" --became decided/the-core-exits-60-seconds-after-nothing-is-left-running
+align52 project choice "When does the Core exit?" --at Core
+align52 project option "When the last window closes" --of "When does the Core exit?" --says "An agent's terminal would end with its window."
+align52 project option "60 seconds after nothing is left running" --of "When does the Core exit?" --took --because core/src/serve.rs:20
+align52 project option "60 seconds after nothing is left running" --of "When does the Core exit?" --became decided/the-core-exits-60-seconds-after-nothing-is-left-running
 ```
 
 - `step --by <who>`: kept as `Who:` in `flow/<part>.md` (the file's `By:` is the writer). `--with <step>`: kept as
@@ -134,7 +134,7 @@ stays under Rules or Assumed.
 
 ## Turned: what of the mock changed, and why
 
-- **`choice` for the question's verb, not `question`.** `tasktap project question` already writes an open question of
+- **`choice` for the question's verb, not `question`.** `align52 project question` already writes an open question of
   the plan (`open.md`, the part's “Open questions”, the Document's Open section); a choice that was made is not open.
   The proposal's other words stay: `option`, `--of`, `--says`, `--took`, `--because`.
 - **`--became <rule or assumption>`.** The proposal's choice is “the picture behind a rule that already holds”; with
@@ -168,7 +168,7 @@ stays under Rules or Assumed.
 ## Proven by
 
 - `core/tests/drawings.rs`: the proposal's lines give a lanes board with its four lanes (You person, Claude Code and
-  Codex with their ids, Tasktap app), each step's lane and column, the five `next` edges and the handover's words, and
+  Codex with their ids, Align52 app), each step's lane and column, the five `next` edges and the handover's words, and
   their words in `read`; `--with` shares a column; each refusal word for word; a plain flow stays a flow; a removed step
   makes the board say what is missing; a choice's three sentences of what is missing, the rule written at the choice
   with its ground, the drawing's nodes, roles and `taken`, one option taken only, a ground without `--took` refused,
@@ -192,8 +192,8 @@ stays under Rules or Assumed.
 
 ## Photographs
 
-His plan (a copy of `tapped-review` with the proposal's two examples written by the command, served by a service from
-this build), Chromium and WebKit at device scale 2, 1440 by 900: `tapped-work/shots/drawings/` — the project board,
+His plan (a copy of `align52-review` with the proposal's two examples written by the command, served by a service from
+this build), Chromium and WebKit at device scale 2, 1440 by 900: `align52-work/shots/drawings/` — the project board,
 Build and Core as each opens, each drawing at 100 %, close, in the middle (60 %) and far (30 %), who does what in
 Build's List, and the rule opened from its badge on the choice. The page check's own pictures (fixture data):
 `node scripts/two-drawings-check.cjs [--webkit] --pictures <dir>`.

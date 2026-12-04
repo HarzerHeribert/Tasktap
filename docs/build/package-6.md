@@ -3,9 +3,9 @@
 ## Built
 
 - A part’s Packages view shows Outcome, Not handling, Cleared first and Pieces to reuse. A person can edit the brief, mark it ready and choose a worker. Build and saying “Build the clock face” use the same launch path.
-- Each build gets a Git worktree, its own branch and the picture agreed at launch. Build checks dependencies, changed agreements and outstanding results. Tasktap enforces all three Sending off work settings when an agent asks to start another worker.
+- Each build gets a Git worktree, its own branch and the picture agreed at launch. Build checks dependencies, changed agreements and outstanding results. Align52 enforces all three Sending off work settings when an agent asks to start another worker.
 - A result shows Built, Learned, Turned and Waits beside the saved picture. Open reveals the worker’s copy. Keep accepts the code and returned plan edits together. Discard removes the copy and its build output. A person can undo a returned plan turn before Keep.
-- Agents can post Handoff, Heads-up and Claim on a package. Outside a package, `tasktap project note` proposes a decision the person can take or leave.
+- Agents can post Handoff, Heads-up and Claim on a package. Outside a package, `align52 project note` proposes a decision the person can take or leave.
 - Two fresh readers check ready packages and returned builds. The person answers marks on the part. The helper’s result line appears in the package and notch. Settings includes the reviewer prompts’ Apache 2.0 notice. The user guide covers the new actions.
 
 ## Learned

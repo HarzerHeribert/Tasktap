@@ -13,29 +13,29 @@ use crate::calls::Cx;
 use crate::conn::Link;
 use crate::serve::Core;
 use crate::store::{self, Tx};
-use serde::Serialize;
-use std::collections::HashMap;
-use std::rc::Rc;
-use tasktap_proto::call::{Code, Error};
-use tasktap_proto::{
+use align52_proto::call::{Code, Error};
+use align52_proto::{
     AgentHealth, Change, Collection, Control, Delete, Dictation, DictationId, Glance, History,
     HistoryPage, Layout, NotePatch, PrefKey, PrefValue, ProjectPatch, Put, PutTarget, Rev,
     Revision, Rows, SessionId, Set, Shortcut, Subscribe, Thought, ThoughtId, encode_control,
     json_len,
 };
+use serde::Serialize;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// The rule of a shortcut for a key preference `id` set to `key` (none: its
-/// default), that it is no key of Tasktap's own window
-/// (`tasktap_proto::own_key`), none of Tasktap's other keys as they are now
-/// (`tasktap_proto::clash`), and for a key taken from other apps none every
-/// app uses (`tasktap_proto::every_app`), on this system.
+/// default), that it is no key of Align52's own window
+/// (`align52_proto::own_key`), none of Align52's other keys as they are now
+/// (`align52_proto::clash`), and for a key taken from other apps none every
+/// app uses (`align52_proto::every_app`), on this system.
 fn keyed(tx: &crate::store::Tx, id: PrefKey, key: Option<&Shortcut>) -> Result<(), String> {
     if let Some(why) = key.and_then(Shortcut::refused) {
         return Err(why.into());
     }
     let mac = cfg!(target_os = "macos");
-    // Not a key of Tasktap's own window (`own_key`).
-    if let Some(why) = key.and_then(|k| tasktap_proto::own_key(id, k, mac)) {
+    // Not a key of Align52's own window (`own_key`).
+    if let Some(why) = key.and_then(|k| align52_proto::own_key(id, k, mac)) {
         return Err(why);
     }
     let Some(wanted) = key.cloned().or_else(|| Shortcut::usual(id, mac)) else {
@@ -45,8 +45,8 @@ fn keyed(tx: &crate::store::Tx, id: PrefKey, key: Option<&Shortcut>) -> Result<(
         let row = tx.pref(k).ok().flatten()?;
         row.value.shortcut().flatten().cloned()
     };
-    let clashes = tasktap_proto::clash(id, &wanted, &tasktap_proto::keys_in_use(mac, stored));
-    match clashes.or_else(|| key.and_then(|k| tasktap_proto::every_app(id, k, mac))) {
+    let clashes = align52_proto::clash(id, &wanted, &align52_proto::keys_in_use(mac, stored));
+    match clashes.or_else(|| key.and_then(|k| align52_proto::every_app(id, k, mac))) {
         Some(why) => Err(why.into()),
         None => Ok(()),
     }
@@ -130,7 +130,7 @@ impl Default for Memory {
                 failed: 0,
                 question: None,
                 retiring: false,
-                usage: tasktap_proto::Time::ZERO,
+                usage: align52_proto::Time::ZERO,
             },
             agents: Vec::new(),
             dictations: Vec::new(),
@@ -272,7 +272,7 @@ impl Core {
     pub fn limit_agent(
         &mut self,
         agent: &'static dyn crate::agents::Agent,
-        until: tasktap_proto::Time,
+        until: align52_proto::Time,
     ) -> store::Result<()> {
         let rev = self.store.take_rev()?;
         let agents = &mut self.memory.agents;
@@ -605,7 +605,7 @@ pub fn put(cx: &mut Cx, args: Put) -> Result<Revision, Error> {
                 PrefValue::SpeechBy(Some(by)) => crate::speech::consented(by),
                 PrefValue::SpeechLanguages(languages) => crate::speech::spoken(languages),
                 // One rule for every key, which the host shares (design §12),
-                // and no two of Tasktap's keys alike, as they are with this one.
+                // and no two of Align52's keys alike, as they are with this one.
                 v if v.shortcut().is_some() => keyed(&tx, value.key(), v.shortcut().flatten()),
                 // Each names something an agent of this core does when let.
                 PrefValue::AgentOptions(allowed) => {
@@ -824,7 +824,7 @@ fn invalid(message: String) -> Error {
 /// `fixture.records`: rows only the state machine writes otherwise, written
 /// and published as a `put`'s are, so `glance` follows them.
 #[cfg(feature = "fixtures")]
-pub fn fixture(cx: &mut Cx, args: tasktap_proto::FixtureRecords) -> Result<Revision, Error> {
+pub fn fixture(cx: &mut Cx, args: align52_proto::FixtureRecords) -> Result<Revision, Error> {
     let core = &mut *cx.core;
     let mut tx = core.store.begin().map_err(fail)?;
     for set in args.sets {

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use tasktap_proto::AgentHealth;
+use align52_proto::AgentHealth;
 
 use super::{Agent, Probe, fit};
 
@@ -128,7 +128,7 @@ pub fn found(agent: &dyn Agent) -> AgentHealth {
         note: agent.note().map(Into::into),
         checks: !agent.detect().account.is_empty(),
         options: (agent.options().iter())
-            .map(|o| tasktap_proto::AgentOption {
+            .map(|o| align52_proto::AgentOption {
                 id: o.id.into(),
                 name: o.name.into(),
                 allows: o.allows.into(),
@@ -136,8 +136,8 @@ pub fn found(agent: &dyn Agent) -> AgentHealth {
             .collect(),
         stale: false,
         // Stamped once the collection takes the row.
-        rev: tasktap_proto::Rev::ZERO,
-        checked: tasktap_proto::Time::ZERO,
+        rev: align52_proto::Rev::ZERO,
+        checked: align52_proto::Time::ZERO,
         installed: false,
         command_fails: None,
         version: None,
@@ -165,12 +165,12 @@ pub fn found(agent: &dyn Agent) -> AgentHealth {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Said {
     pub id: String,
-    pub checked: tasktap_proto::Time,
+    pub checked: align52_proto::Time,
     /// None where only the limit is kept.
     pub signed_in: Option<bool>,
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limited: Option<tasktap_proto::Time>,
+    pub limited: Option<align52_proto::Time>,
 }
 
 impl Said {
@@ -301,7 +301,7 @@ pub fn probe(mut probe: Probe, cwd: &Path, theirs: bool) -> Result<Vec<String>, 
         true => Some(Path::new(name).to_owned()),
         false => crate::terminal::find(name),
     };
-    let program = program.ok_or_else(|| format!("Tasktap could not find {name} on PATH."))?;
+    let program = program.ok_or_else(|| format!("Align52 could not find {name} on PATH."))?;
     let spawned = crate::sys::Tree::spawn(
         command(&program, args, theirs)
             .current_dir(cwd)
@@ -457,8 +457,8 @@ pub(crate) fn fresh_review(
     let adapter = super::find(agent).ok_or("The reviewer is unavailable.")?;
     let start = super::started(adapter)?;
     let folder = std::env::temp_dir().join(format!(
-        "tasktap-review-{}",
-        tasktap_proto::AttemptId::mint().uuid()
+        "align52-review-{}",
+        align52_proto::AttemptId::mint().uuid()
     ));
     std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
     let result = (|| {
@@ -533,12 +533,12 @@ mod tests {
     #[test]
     fn a_refused_config_and_a_missing_start_command_name_the_failed_target() {
         let folder =
-            tasktap_test_folder::root().join(tasktap_proto::BoardId::mint().uuid().to_string());
+            align52_test_folder::root().join(align52_proto::BoardId::mint().uuid().to_string());
         assert_eq!(
             keep(&folder, &[("../settings.json", String::new())]).unwrap_err(),
             "The configuration file “../settings.json” is outside the agent’s folder."
         );
-        let program = format!("no-agent-{}", tasktap_proto::BoardId::mint().uuid());
+        let program = format!("no-agent-{}", align52_proto::BoardId::mint().uuid());
         let check = Probe {
             argv: vec![program.clone()],
             input: String::new(),
@@ -546,7 +546,7 @@ mod tests {
         };
         assert_eq!(
             probe(check, &folder, false).unwrap_err(),
-            format!("Tasktap could not find {program} on PATH.")
+            format!("Align52 could not find {program} on PATH.")
         );
     }
 
@@ -581,7 +581,7 @@ mod tests {
     /// nothing each time: every write succeeds and leaves them whole.
     #[test]
     fn runs_launched_at_once_all_keep_their_agents_files() {
-        let home = tasktap_test_folder::root().join(format!("tt-keep-{}", std::process::id()));
+        let home = align52_test_folder::root().join(format!("tt-keep-{}", std::process::id()));
         let files = [("kept/note.txt", "kept for the fixture agent\n".to_owned())];
         let at_once = std::sync::Barrier::new(8);
         for _ in 0..50 {

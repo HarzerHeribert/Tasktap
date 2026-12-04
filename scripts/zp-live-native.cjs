@@ -23,7 +23,7 @@ async function agent(sync,argv){
   const flag=k=>fs.writeFileSync(path.join(sync,k),'');
   const wait=k=>until(()=>fs.existsSync(path.join(sync,k)),k,90000);
   event('ready');event('turn_started');
-  if(process.env.TASKTAP_CHALLENGE_READING){
+  if(process.env.ALIGN52_CHALLENGE_READING){
     flag('testing');
     await wait('check');
     cli('challenge','unclear','--at','part/speech','--says','Which voice cue ends the line?');
@@ -93,11 +93,11 @@ async function run(){
   const live=(at,word)=>'[data-live-at="board:'+at+'"] button[aria-label*=" '+word+' since "]';
   const film=(name,i,action)=>filmed(win,name,i,action,'zP');
   try{
-    fs.cpSync(sample,path.join(app.project,'.tasktap/project'),{recursive:true});
+    fs.cpSync(sample,path.join(app.project,'.align52/project'),{recursive:true});
     await app.prepare();
     const project=await ask('__ws.ui.view'), args={project_id:project};
     await rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'fixture-probed',challenge:'fixture',build:'fixture',check:'claude'}});
-    const cli=(...a)=>execFileSync(path.resolve(__dirname,'../host/binaries/fixtures/tasktap'),['project','--as','Nova',...a],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),TASKTAP_DATA:path.join(app.tmp,'data'),PATH:'/usr/bin:/bin'},encoding:'utf8'});
+    const cli=(...a)=>execFileSync(path.resolve(__dirname,'../host/binaries/fixtures/align52'),['project','--as','Nova',...a],{cwd:app.project,env:{HOME:path.join(app.tmp,'home'),ALIGN52_DATA:path.join(app.tmp,'data'),PATH:'/usr/bin:/bin'},encoding:'utf8'});
     cli('ready','package/the-contract');
     const page=await rpc('plan.read',args);
     // Lay out the disposable copy with all three parts in the camera's first row.
@@ -106,7 +106,7 @@ async function run(){
     const put=cards.map((key,i)=>({key,x:40+(i%3)*280,y:80+Math.floor(i/3)*275,part:null,pin:null}));
     fs.writeFileSync(path.join(app.project,'camera.json'),JSON.stringify({...args,if_rev:page.rev,put,remove:[]}));
     cli('board','camera.json');
-    execFileSync('git',['-C',app.project,'add','.tasktap/project']);
+    execFileSync('git',['-C',app.project,'add','.align52/project']);
     execFileSync('git',['-C',app.project,'-c','user.name=Fixture','-c','user.email=fixture@invalid','-c','commit.gpgsign=false','commit','-qm','Fixture plan']);
     await board();
     await ask(q('[data-part="part/site"]')+'.click()');
@@ -168,7 +168,7 @@ async function run(){
       await ask(q('.part-heading h1 button')+'.click()');
     });
     await app.closeHost();
-    other=await launch({...launchOptions,env:{TASKTAP_DATA:path.join(app.tmp,'data')}});
+    other=await launch({...launchOptions,env:{ALIGN52_DATA:path.join(app.tmp,'data')}});
     win=other;
     await board();
     await frame();

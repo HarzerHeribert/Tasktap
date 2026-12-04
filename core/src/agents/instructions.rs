@@ -31,7 +31,7 @@ impl Channel {
     }
 
     /// Rule files belong to this session, even when two runs start together.
-    pub fn home(self, home: PathBuf, session: tasktap_proto::SessionId) -> PathBuf {
+    pub fn home(self, home: PathBuf, session: align52_proto::SessionId) -> PathBuf {
         if matches!(self, Self::CursorRule | Self::ReadFile) {
             home.join("runs").join(session.uuid().to_string())
         } else {
@@ -69,13 +69,13 @@ impl Channel {
                 argv.splice(1..1, ["--read".into(), file.to_string_lossy().into_owned()]);
             }
             Self::CursorRule => {
-                let header = "---\ndescription: Tasktap run instructions\nalwaysApply: true\n---";
+                let header = "---\ndescription: Align52 run instructions\nalwaysApply: true\n---";
                 files.push((
-                    "plugin/rules/tasktap.mdc",
+                    "plugin/rules/align52.mdc",
                     format!("{header}\n{instructions}"),
                 ));
             }
-            Self::OpenCode => env.push(("TASKTAP_START_INSTRUCTIONS", instructions.into())),
+            Self::OpenCode => env.push(("ALIGN52_START_INSTRUCTIONS", instructions.into())),
             Self::Hook | Self::Message => {}
         }
     }

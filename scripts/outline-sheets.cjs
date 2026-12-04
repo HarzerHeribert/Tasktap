@@ -17,10 +17,10 @@ const sheets = [
   ['The List after coming back, as it was left', 'back'],
 ];
 const widths = [360, 720, 1180], scale = 0.75, top = 36, height = 664, pad = 14;
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'tasktap-outline-sheets-'));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'align52-outline-sheets-'));
 const magick = (...args) => execFileSync('magick', args, { stdio: 'inherit' });
 const bg = '#121317', fg = '#e6e7eb';
-const font = process.env.TASKTAP_SHEET_FONT || (process.platform === 'darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
+const font = process.env.ALIGN52_SHEET_FONT || (process.platform === 'darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
 try {
   for (const [index, [title, state]] of sheets.entries()) {
     const cells = widths.map((w) => Math.round(w * scale)), cell = Math.round(height * scale);

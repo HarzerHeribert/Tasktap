@@ -10,20 +10,20 @@ The build worker receives the current brief and a snapshot of its picture. A suc
 
 The owner’s plan contained 12 historical writes credited to `external` and five open questions. Opening a disposable copy applied the 12 writes once. The five questions remained plan content. Reopening the copy created no duplicate receipts.
 
-A worker can finish a turn and still hold its working directory open. Tasktap can keep the result immediately and clean up the copy when the terminal releases it. The conflict fixture also verified that the same worker can finish the repair and trigger another automatic keep.
+A worker can finish a turn and still hold its working directory open. Align52 can keep the result immediately and clean up the copy when the terminal releases it. The conflict fixture also verified that the same worker can finish the repair and trigger another automatic keep.
 
 ## Turned
 
 - Migration runs in ID order under the project lock. Each receipt and its legacy proposal removal commit together so an interrupted migration can resume.
 - Discard records a reversing Git commit. A later commit on another file survives. Overlapping changes can refuse reversal. Taking back one reported departure uses its original result index and stored inverse.
 - A package name creates a brief. Passing an existing `package/<key>` to the same command replaces its brief and lists while preserving its state and pictures.
-- A session supplies its identity. An outside writer uses its active tool marker or `--as`. Starting a visible worker requires a connected Tasktap session or device. Helper-model requests stay headless.
+- A session supplies its identity. An outside writer uses its active tool marker or `--as`. Starting a visible worker requires a connected Align52 session or device. Helper-model requests stay headless.
 
 ## Waits
 
 Four browser checks still assert removed behavior in this isolated copy. In Chromium and WebKit, `project-surface-check.cjs:197` waits for a proposal row, `challenge-check.cjs:100` waits for the drawer to propose, `project-picture-check.cjs:416` waits for a pending picture, and `countdown-check.cjs:189` selects the retired ending preference. B and C own those surfaces. D owns the joined checks. The preceding countdown and Undo assertions passed.
 
-The Windows test host `tasktap-win` did not resolve over direct SSH. Its configured proxy queries the owner’s installed VMware Fusion app for the guest address, outside this package’s fixture rules. Strict Clippy passed for all core targets with `--target x86_64-pc-windows-gnu`. Native Windows execution remains unverified.
+The Windows test host `align52-win` did not resolve over direct SSH. Its configured proxy queries the owner’s installed VMware Fusion app for the guest address, outside this package’s fixture rules. Strict Clippy passed for all core targets with `--target x86_64-pc-windows-gnu`. Native Windows execution remains unverified.
 
 The command reference in `docs/project-command.md` was updated alongside the verbs. D owns the broader user guide. The shared core changes are in `state.rs`, `effects.rs`, `store.rs`, `isolate.rs` and `terminal.rs` for idle returns, durable receipts, conflicts and terminal arrivals.
 
@@ -50,7 +50,7 @@ The core and command requirements in inventory headings 1–5 and 8 hold. The ro
 
 - **Unattended round trip.** `cargo test --test packages unattended_outside_plan_challenge_build_dependency_and_discard` covers an outside writer, independent challenge, drawer answer, ready packages, announced worker, automatic keep, dependent launch and later Discard. The fixture observed zero open terminal questions.
 - **Conflict and recovery.** The `packages` suite covers the original agent receiving the conflicting filename, repairing the copy, restart after Git advances, indexed turn reversal, code ownership and fresh-eyes terminals.
-- **Migration, device marks and take-back.** `TASKTAP_TEST_LEGACY_PLAN=/Users/eneas/projects/tapped/.tasktap/project cargo test --test project_plan twelve_historical_proposals_migrate_exactly_once_on_a_copy` passed. The `project_plan` suite also checks independent devices, stale receipts, grouped board edits, images and Vision restoration.
+- **Migration, device marks and take-back.** `ALIGN52_TEST_LEGACY_PLAN=~/projects/align52/.align52/project cargo test --test project_plan twelve_historical_proposals_migrate_exactly_once_on_a_copy` passed. The `project_plan` suite also checks independent devices, stale receipts, grouped board edits, images and Vision restoration.
 - **Terminal prompts, Settings and Home data.** `cargo test --test dialect --test plan_runs --test home_numbers --test project_contract` covers adapter launch flags, the default brief, current usage, terminal prompt counts, command help and caller permissions.
 - **Builds.** In both `core` and `host`, macOS passed `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --no-fail-fast`. The core ran 652 tests successfully and left 26 opt-in tests ignored. All 79 host tests passed. The full core suite also passed in a disposable offline Linux ARM64 container, with 649 passed and 25 ignored.
 - **Window.** `npm run check` and `npm run build` passed in `ui`. `node scripts/packages-check.cjs` passed in both engines against its existing fixture, which still renders the old settlement controls. The other four checks need the join described under Waits. Both comparison sheets were inspected. [Chromium](../../output/rebuild/zA-sheet-1.jpg) and [WebKit](../../output/rebuild/zA-sheet-2.jpg).

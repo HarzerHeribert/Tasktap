@@ -51,10 +51,10 @@ const TEXT: u32 = 0x00aa_a4a3;
 const WIDE: i32 = 46;
 const HIGH: i32 = 38;
 
-/// Whether the page's top row is the title bar. `TASKTAP_CHROME=native` keeps the system's own title bar instead,
+/// Whether the page's top row is the title bar. `ALIGN52_CHROME=native` keeps the system's own title bar instead,
 /// in the page's colours: the same window with a tenth of the code, for comparing the two.
 pub fn own() -> bool {
-    std::env::var("TASKTAP_CHROME").as_deref() != Ok("native")
+    std::env::var("ALIGN52_CHROME").as_deref() != Ok("native")
 }
 
 fn wide(text: &str) -> Vec<u16> {
@@ -160,7 +160,7 @@ fn place(frame: HWND, buttons: HWND) {
 }
 
 fn buttons(app: &AppHandle, label: &str, frame: HWND) {
-    let name = wide("TASKTAP_CAPTION_BUTTONS");
+    let name = wide("ALIGN52_CAPTION_BUTTONS");
     // SAFETY: the class and the window are made with valid, NUL-terminated names that outlive the calls; the
     // window takes ownership of the boxed `Buttons` in WM_CREATE and frees it in WM_NCDESTROY; the frame's
     // subclass only reads the child's handle, which it is given as a number.

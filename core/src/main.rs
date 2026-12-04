@@ -1,36 +1,36 @@
-//! `tasktap`: one binary, several roles (design §4). The program's name
+//! `align52`: one binary, several roles (design §4). The program's name
 //! names a shim; otherwise the first argument names the role.
 
+use align52_core::roles::{self, shim};
+use align52_core::serve::{self, Options};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use tasktap_core::roles::{self, shim};
-use tasktap_core::serve::{self, Options};
 
 const COMMAND_HELP: &[(&str, &str)] = &[
-    ("project", "tasktap project --help"),
-    ("package", "tasktap package --help"),
-    ("message", "tasktap message --help"),
+    ("project", "align52 project --help"),
+    ("package", "align52 package --help"),
+    ("message", "align52 message --help"),
     (
         "ask",
-        "tasktap ask [--request <key>] [--detail <text>] [--choice <answer> ... | --text] [prompt ...]\nWithout a prompt, the first line of standard input supplies the question and the remaining lines supply details.",
+        "align52 ask [--request <key>] [--detail <text>] [--choice <answer> ... | --text] [prompt ...]\nWithout a prompt, the first line of standard input supplies the question and the remaining lines supply details.",
     ),
-    ("preview", "tasktap preview <file or local web address>"),
+    ("preview", "align52 preview <file or local web address>"),
     (
         "event",
-        "tasktap event <kind> [text] [--id <id>] [--turn <number>] [--subagent]\nKinds: ready, turn_started, activity, question, continued, turn_finished, turn_failed, turn_interrupted, exited.\nA question also accepts --request <key>, --detail <text>, repeated --choice <answer> or --text.",
+        "align52 event <kind> [text] [--id <id>] [--turn <number>] [--subagent]\nKinds: ready, turn_started, activity, question, continued, turn_finished, turn_failed, turn_interrupted, exited.\nA question also accepts --request <key>, --detail <text>, repeated --choice <answer> or --text.",
     ),
     (
         "hook",
-        "tasktap hook <agent> [argument ...]\nThe hook reads the agent’s payload from standard input.",
+        "align52 hook <agent> [argument ...]\nThe hook reads the agent’s payload from standard input.",
     ),
-    ("serve", "tasktap serve --data <folder>"),
+    ("serve", "align52 serve --data <folder>"),
     (
         "move-data",
-        "tasktap move-data --from <folder> --data <folder>",
+        "align52 move-data --from <folder> --data <folder>",
     ),
-    ("--version", "tasktap --version"),
+    ("--version", "align52 --version"),
 ];
 
 fn main() -> ExitCode {
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
     let role = role.as_deref().and_then(|word| word.to_str());
     let mut args = args.peekable();
     if matches!(role, Some("--version" | "-V")) && args.len() == 0 {
-        println!("{}", env!("TASKTAP_APP_VERSION"));
+        println!("{}", env!("ALIGN52_APP_VERSION"));
         return ExitCode::SUCCESS;
     }
     if matches!(role, Some("--help" | "-h")) && args.len() == 0 {
@@ -68,11 +68,11 @@ fn main() -> ExitCode {
     }
     let result = match role {
         #[cfg(unix)]
-        Some("terminal-owner") => return tasktap_core::terminal_owner::run(args),
+        Some("terminal-owner") => return align52_core::terminal_owner::run(args),
         Some("serve") => serve(args),
         Some("review-driver") => return roles::review_driver(args),
         #[cfg(feature = "fixtures")]
-        Some("fixture-terminal") => tasktap_core::fixture_terminal(args),
+        Some("fixture-terminal") => align52_core::fixture_terminal(args),
         Some("event") => return roles::event(args.collect()),
         Some("hook") => return roles::hook(args.collect()),
         Some("ask") => return roles::ask(args.collect()),
@@ -85,7 +85,7 @@ fn main() -> ExitCode {
         _ => {
             let _ = writeln!(
                 io::stderr(),
-                "tasktap: run tasktap --help for the command list."
+                "align52: run align52 --help for the command list."
             );
             return ExitCode::from(roles::USAGE);
         }
@@ -94,7 +94,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             // `client::start` reports the first line of this.
-            let _ = writeln!(io::stderr(), "tasktap: {why}");
+            let _ = writeln!(io::stderr(), "align52: {why}");
             ExitCode::FAILURE
         }
     }
@@ -181,11 +181,11 @@ fn move_data(mut args: impl Iterator<Item = OsString>) -> ExitCode {
     let (Some(from), Some(to), false) = (from, to, bad) else {
         let _ = writeln!(
             io::stderr(),
-            "Usage: tasktap move-data --from <folder> --data <folder>"
+            "Usage: align52 move-data --from <folder> --data <folder>"
         );
         return ExitCode::from(roles::USAGE);
     };
-    match tasktap_core::relocate::run(&from, &to) {
+    match align52_core::relocate::run(&from, &to) {
         Ok(moved) => {
             let _ = writeln!(
                 io::stdout(),
@@ -194,12 +194,12 @@ fn move_data(mut args: impl Iterator<Item = OsString>) -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        Err(tasktap_core::relocate::Refused::Running) => {
-            let _ = writeln!(io::stderr(), "tasktap: a core runs in {}", from.display());
+        Err(align52_core::relocate::Refused::Running) => {
+            let _ = writeln!(io::stderr(), "align52: a core runs in {}", from.display());
             ExitCode::from(roles::REFUSED)
         }
-        Err(tasktap_core::relocate::Refused::Failed(why)) => {
-            let _ = writeln!(io::stderr(), "tasktap: {why}");
+        Err(align52_core::relocate::Refused::Failed(why)) => {
+            let _ = writeln!(io::stderr(), "align52: {why}");
             ExitCode::from(roles::FAILED)
         }
     }

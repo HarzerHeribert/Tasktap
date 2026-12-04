@@ -23,7 +23,7 @@ function story(step) {
   if (step === 'result') {
     Object.assign(thought, {status:'done', phase:'done', live:false, workdir:{
       ...records.thoughts.find(t => t.workdir?.changes === 'pending').workdir,
-      path:'/Users/example/projects/cuegrid-timer', branch:'tasktap/timer', changes:'kept', files:3, insertions:21, deletions:6}});
+      path:'/Users/example/projects/cuegrid-timer', branch:'align52/timer', changes:'kept', files:3, insertions:21, deletions:6}});
     session.state = 'idle';
   }
   return {...records, thoughts:[thought], sessions:[session],

@@ -26,10 +26,10 @@ The six comparisons cover rest, block hover, pinned selection with the list open
 | `npm run build` in ui | 0 |
 | `node --check scripts/statistics-check.cjs` | 0 |
 | `ruby scripts/workflows-test.rb`, 409 assertions | 0 |
-| `BLESS=1 cargo test -p tasktap-proto`, including the 127-call wire check | 0 |
+| `BLESS=1 cargo test -p align52-proto`, including the 127-call wire check | 0 |
 | `cargo fmt --check` | 0 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 |
-| `cargo build --locked --features fixtures --bin tasktap` | 0 |
+| `cargo build --locked --features fixtures --bin align52` | 0 |
 | `cargo test --workspace --no-fail-fast` | 0 |
 | `cargo test --test usage_stats --test agents_usage`, final reader recheck | 0 |
 | `node scripts/statistics-check.cjs` in Chromium | 0 |

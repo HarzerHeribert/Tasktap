@@ -10,6 +10,7 @@
 //! is not woken.
 
 use crate::sys;
+use align52_proto::{Secret, Size};
 #[cfg(unix)]
 use portable_pty::{MasterPty, PtySize, SlavePty, native_pty_system};
 use std::ffi::OsString;
@@ -19,7 +20,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as plain;
-use tasktap_proto::{Secret, Size};
 use tokio::sync::mpsc;
 
 /// Reports a terminal's threads may have waiting for the core's thread
@@ -409,10 +409,10 @@ fn spawn(
 
 /// In a build with the test fixtures, the waiter stops once the child runs,
 /// before the core hears that it started, while a test holds the file
-/// `TASKTAP_FIXTURE_START_GATE` names locked; it writes `<gate>.ready` first.
+/// `ALIGN52_FIXTURE_START_GATE` names locked; it writes `<gate>.ready` first.
 #[cfg(all(unix, feature = "fixtures"))]
 fn held_after_start() {
-    if let Some(gate) = std::env::var_os("TASKTAP_FIXTURE_START_GATE").map(PathBuf::from) {
+    if let Some(gate) = std::env::var_os("ALIGN52_FIXTURE_START_GATE").map(PathBuf::from) {
         let _ = std::fs::write(gate.with_extension("ready"), []);
         if let Ok(file) = std::fs::File::open(gate) {
             let _ = file.lock();
@@ -566,7 +566,7 @@ fn pieces(writer: &mut dyn Write, line_mode: &sys::PtyLine, input: &Input) -> io
 /// `path` is the child's PATH (`path`).
 pub fn environment(data: &Path, token: &Secret, path: OsString) -> Vec<(String, OsString)> {
     let mut env = fixed(path);
-    env.push(("TASKTAP_DATA".into(), data.into()));
+    env.push(("ALIGN52_DATA".into(), data.into()));
     for (key, value) in crate::roles::environment(data, token) {
         env.push((key.into(), value));
     }
@@ -629,7 +629,7 @@ pub fn fixed(path: OsString) -> Vec<(String, OsString)> {
     }
     put("TERM", "xterm-256color".into());
     put("COLORTERM", "truecolor".into());
-    put("TERM_PROGRAM", "Tasktap".into());
+    put("TERM_PROGRAM", "Align52".into());
     for (key, value) in declared() {
         put(key, value.clone());
     }

@@ -14,7 +14,7 @@ async function check() {
       `([...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(name)}).click(), true)`,
     );
   try {
-    const plan = path.join(app.project, '.tasktap/project');
+    const plan = path.join(app.project, '.align52/project');
     fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), plan, { recursive: true });
     await app.prepare();
     await wait("!!document.querySelector('[data-workspace] .name')");
@@ -75,7 +75,7 @@ async function check() {
     assert.equal(await ask('window.joinFlowPlays'), still ? 0 : 1);
     await ask("document.querySelector('[data-tool=flow]').dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))");
     await ask("document.querySelector('.project-composer textarea').focus()");
-    require('node:child_process').execFileSync(path.join(root, 'host/binaries/fixtures/tasktap'), [
+    require('node:child_process').execFileSync(path.join(root, 'host/binaries/fixtures/align52'), [
       'project', '--as', 'codex', 'step', 'Read the current project', '--at', 'part/core', '--says', 'Read the current project.',
     ], {cwd: app.project, env: {HOME: path.join(app.tmp, 'home'), PATH: process.env.PATH}});
     await wait("!!document.querySelector('[data-tool=flow] [data-sign=arrived]')");

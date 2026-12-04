@@ -23,15 +23,15 @@
 //! be the app a second time (`goes`).
 //!
 //! The server reads nothing the rule of `rules.rs` does not let `host.open` open: a file that exists, inside a folder
-//! the person opened or a copy Tasktap made of one, every link on the way followed. It answers `GET` for a path under
+//! the person opened or a copy Align52 made of one, every link on the way followed. It answers `GET` for a path under
 //! a token made anew at each start, on the loopback interface only, and nothing runs while nothing asks.
+use align52_proto::{inside, web, Outside, Web};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
-use tasktap_proto::{inside, web, Outside, Web};
 
 /// The content rule list (WebKit's format): every load over the network is blocked, then those to this machine's
 /// own addresses are let through again. Its expressions have no alternation, so each form is a rule of its own;
@@ -69,7 +69,7 @@ pub const BARS: &str = r#"(() => {
   if (window === window.top || !/^https?:$/.test(location.protocol)) return;
   try {
     const bars = new CSSStyleSheet();
-    bars.replaceSync('@layer tasktap-bars { :root, * { scrollbar-width: none } ::-webkit-scrollbar { display: none } }');
+    bars.replaceSync('@layer align52-bars { :root, * { scrollbar-width: none } ::-webkit-scrollbar { display: none } }');
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, bars];
   } catch {}
 })();"#;
@@ -313,7 +313,7 @@ mod tests {
     fn the_style_for_frames_stays_out_of_the_apps_page_and_under_a_pages_own() {
         // It acts in a frame of this machine only, never in the top page, and its rules lose to any of the page's.
         assert!(BARS.contains("window === window.top") && BARS.contains("/^https?:$/.test(location.protocol)"));
-        assert!(BARS.contains("@layer tasktap-bars {") && BARS.contains("scrollbar-width: none"));
+        assert!(BARS.contains("@layer align52-bars {") && BARS.contains("scrollbar-width: none"));
         // It adds a style sheet and does nothing else: no message, no request, no global of its own.
         for never in ["postMessage", "fetch", "XMLHttpRequest", "window.__", "localStorage"] {
             assert!(!BARS.contains(never), "{never}");
@@ -454,7 +454,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_server_gives_a_frame_what_is_inside_an_opened_folder_and_nothing_else() {
-        let dir = tasktap_test_folder::root().join(format!("tasktap-frames-{}", std::process::id()));
+        let dir = align52_test_folder::root().join(format!("align52-frames-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let (project, outside) = (dir.join("my project"), dir.join("outside"));
         fs::create_dir_all(project.join("assets")).unwrap();

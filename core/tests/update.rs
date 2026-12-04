@@ -1,4 +1,4 @@
-//! The update from Tasktap 2.0.0: its data folder, as its own core left it,
+//! The update from Align52 2.0.0: its data folder, as its own core left it,
 //! opened by this core. `fixtures/v2.0.0/core.db` was made by the 2.0.0 core
 //! through its test harness (two projects, a task done, one failed, one
 //! whose changes were kept, one at work whose agent asks, one waiting on a
@@ -9,13 +9,13 @@
 
 mod common;
 
+use align52_proto::{DeviceId, Identity, Route};
 use common::*;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
-use tasktap_proto::{DeviceId, Identity, Route};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/v2.0.0");
 /// The schema 2.0.0 left.
@@ -131,7 +131,7 @@ fn kept(table: &str, before: &Row, after: &Row, changed: &[&str]) {
 }
 
 /// What the first start may change, and changes, in a row the crash left:
-/// what Tasktap 2.0.0's own start after a crash changes (`Tx::recover`). A
+/// what Align52 2.0.0's own start after a crash changes (`Tx::recover`). A
 /// terminal that ran is lost, a session that had not ended ends, the task
 /// at work fails as interrupted, its agent's open question is withdrawn.
 fn recovered(table: &str, before: &Row, after: &Row) {
@@ -231,7 +231,7 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
 
     // The first start migrates once, keeping the file as it was beside it.
     start_and_idle_out(&data.0);
-    let migrations = tasktap_core::store::MIGRATIONS.len();
+    let migrations = align52_core::store::MIGRATIONS.len();
     assert_eq!(user_version(&db), migrations);
     let backup = data.0.join(format!("core.v{V2}.db"));
     assert_eq!(
@@ -359,7 +359,7 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
 
     // What the person chose is what they have: each preference as stored.
     for row in before["prefs"].values() {
-        let key: tasktap_proto::PrefKey = serde_json::from_value(row["id"].clone()).unwrap();
+        let key: align52_proto::PrefKey = serde_json::from_value(row["id"].clone()).unwrap();
         let value = serde_json::to_value(&m.prefs[&key]).unwrap();
         assert_eq!(&value, &row["data"], "{key:?}");
     }
@@ -367,7 +367,7 @@ fn a_person_who_updates_from_2_0_0_keeps_every_record_and_what_they_chose() {
     s.script(Route::Unknown, None);
     let later = s.capture("sort the buoy photos");
     s.w.sync();
-    assert_eq!(s.w.model.thought(later).mode, tasktap_proto::Mode::Note);
+    assert_eq!(s.w.model.thought(later).mode, align52_proto::Mode::Note);
     assert!(s.w.model.thought(later).route.is_none());
 
     // The host's own file beside the database is left as it was.

@@ -1,6 +1,8 @@
 //! “The plan in the core” from a second process: a window, an external
 //! editor and the actual command all use one temporary project's files.
 mod common;
+use align52_core::client::Client;
+use align52_proto::*;
 use common::{Core, EXE, Folder};
 use std::{
     fs,
@@ -8,8 +10,6 @@ use std::{
     process::{Command, Output},
     time::Duration,
 };
-use tasktap_core::client::Client;
-use tasktap_proto::*;
 
 fn cli(cwd: &Path, args: &[&str]) -> Output {
     Command::new(EXE)
@@ -21,8 +21,8 @@ fn cli(cwd: &Path, args: &[&str]) -> Output {
         .env_remove("OPENCODE")
         .args(args)
         .current_dir(cwd)
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .output()
         .unwrap()
 }
@@ -50,10 +50,10 @@ fn example(root: &Path) {
     copy(
         // A frozen sample, not the repository's own plan: that plan is in use and changes with every proposal and pin.
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/project-plan"),
-        &root.join(".tasktap/project"),
+        &root.join(".align52/project"),
     );
     // The repository's own board is the owner's working state, not part of the example.
-    let _ = fs::remove_dir_all(root.join(".tasktap/project/board"));
+    let _ = fs::remove_dir_all(root.join(".align52/project/board"));
 }
 fn git(root: &Path, args: &[&str]) -> String {
     stdout(
@@ -151,13 +151,13 @@ fn main_worker_and_independent_clone_read_their_owning_project() {
     let main = tmp.0.join("main");
     example(&main);
     fs::write(
-        main.join(".tasktap/project/flow/._project-surface.md"),
+        main.join(".align52/project/flow/._project-surface.md"),
         [0xff],
     )
     .unwrap();
     git(&main, &["init", "-b", "main"]);
-    git(&main, &["add", ".tasktap"]);
-    git(&main, &["commit", "-m", "Tasktap plan"]);
+    git(&main, &["add", ".align52"]);
+    git(&main, &["commit", "-m", "Align52 plan"]);
     let copy = tmp.0.join("worktrees/abcdef012345");
     git(
         &main,
@@ -165,13 +165,13 @@ fn main_worker_and_independent_clone_read_their_owning_project() {
             "worktree",
             "add",
             "-b",
-            "tasktap/abcdef012345",
+            "align52/abcdef012345",
             copy.to_str().unwrap(),
         ],
     );
     let other = tmp.0.join("another");
     git(&main, &["clone", ".", other.to_str().unwrap()]);
-    let parts = ".tasktap/project/parts.md";
+    let parts = ".align52/project/parts.md";
     let original = fs::read_to_string(main.join(parts)).unwrap();
     fs::write(
         main.join(parts),
@@ -180,7 +180,7 @@ fn main_worker_and_independent_clone_read_their_owning_project() {
     .unwrap();
     let main_text = stdout(cli(&main, &["read"]));
     for (folder, present) in [(&copy, true), (&other, false)] {
-        let text = stdout(cli(&folder.join(".tasktap/project"), &["read"]));
+        let text = stdout(cli(&folder.join(".align52/project"), &["read"]));
         assert_eq!(text.contains("## Main only"), present);
         assert!(text.contains("## Workspace window") && text.contains("The contract"));
         if present {
@@ -199,19 +199,19 @@ fn main_worker_and_independent_clone_read_their_owning_project() {
             "The core appears.",
         ],
     ));
-    assert!(!main.join(".tasktap/project/proposals").exists());
+    assert!(!main.join(".align52/project/proposals").exists());
     assert!(
         fs::read_to_string(main.join(parts))
             .unwrap()
             .contains("The core appears.")
     );
-    assert!(!copy.join(".tasktap/project/proposals").exists());
+    assert!(!copy.join(".align52/project/proposals").exists());
 }
 
 #[test]
 fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     let mut b = Bench::new();
-    let original = "Owner first\r\n\r\n<!-- tasktap:project -->\r\nObsolete.\r\n<!-- /tasktap:project -->\r\nOwner last";
+    let original = "Owner first\r\n\r\n<!-- align52:project -->\r\nObsolete.\r\n<!-- /align52:project -->\r\nOwner last";
     fs::write(b.root.join("AGENTS.md"), original).unwrap();
     let first = b.read();
     let rev = ok::<call::PlanMarkAgreement>(
@@ -229,7 +229,7 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     b.wait(rev);
     // Ensure the read is already waiting when a different process saves by rename.
     std::thread::sleep(Duration::from_millis(150));
-    let file = b.root.join(".tasktap/project/parts.md");
+    let file = b.root.join(".align52/project/parts.md");
     let raw = fs::read_to_string(&file)
         .unwrap()
         .replace("The Rust service", "The local service");
@@ -257,8 +257,8 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     ] {
         assert_eq!(agents.matches(line).count(), 1, "{line} in {agents}");
     }
-    assert!(agents.starts_with("Owner first\r\n\r\n<!-- tasktap:project -->\r\n"));
-    assert!(agents.ends_with("<!-- /tasktap:project -->\r\nOwner last"));
+    assert!(agents.starts_with("Owner first\r\n\r\n<!-- align52:project -->\r\n"));
+    assert!(agents.ends_with("<!-- /align52:project -->\r\nOwner last"));
     assert!(agents.contains("Workspace window, Editor.") && !agents.contains("Obsolete."));
     let mut purpose = item(&updated, "purpose").element.clone();
     purpose.text = "Give every part a name.".into();
@@ -272,7 +272,7 @@ fn external_save_wakes_the_window_and_only_the_changed_agreement_breaks() {
     };
     ok::<call::PlanWrite>(&mut b.device, &change);
     assert_eq!(
-        fs::read_to_string(b.root.join(".tasktap/project/purpose.md")).unwrap(),
+        fs::read_to_string(b.root.join(".align52/project/purpose.md")).unwrap(),
         "# Purpose\nBy: person\n\nGive every part a name.\n"
     );
     assert_eq!(
@@ -307,7 +307,7 @@ fn pictures_keep_the_agreed_bytes_until_take_and_name_each_refusal() {
         let out = cli(&b.root, &args);
         assert_eq!(out.status.code(), Some(1));
         assert!(out.stdout.is_empty());
-        assert_eq!(out.stderr, format!("tasktap: {message}\n").as_bytes());
+        assert_eq!(out.stderr, format!("align52: {message}\n").as_bytes());
     }
     let show = |root: &Path, caption: &str| {
         cli(
@@ -325,7 +325,7 @@ fn pictures_keep_the_agreed_bytes_until_take_and_name_each_refusal() {
     fs::write(b.root.join("map.svg"), "two").unwrap();
     assert_eq!(
         show(&b.root, " One service. ").stderr,
-        b"tasktap: The picture changed. Change its sentence with --says <sentence>.\n"
+        b"align52: The picture changed. Change its sentence with --says <sentence>.\n"
     );
     stdout(show(&b.root, "Two services."));
     assert_eq!(fs::read_to_string(b.root.join(original)).unwrap(), "one");
@@ -350,7 +350,7 @@ fn writes_keep_keys_anchors_and_order_and_can_be_taken_back() {
         &b.root,
         &["show", "unused", "--at", "Core", "--says", "A picture."],
     );
-    assert_eq!(ambiguous.stderr,b"tasktap: Several elements are named Core. Use one of these keys: part/core, part/core-2.\n");
+    assert_eq!(ambiguous.stderr,b"align52: Several elements are named Core. Use one of these keys: part/core, part/core-2.\n");
     stdout(cli(&b.root, &["step", "Compare", "--after", "Point"]));
     let page = b.read();
     let keys: Vec<_> = page.items.iter().map(|i| i.element.key.as_str()).collect();
@@ -385,7 +385,7 @@ fn agent_instructions_follow_the_last_plan_file_and_missing_keys_explain_recover
     assert!(fs::read_to_string(&agents).unwrap().contains("Purpose:"));
     let no_key = cli(&b.root, &["read", "--at", "part/l’été\n欠席"]);
     assert_eq!(no_key.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&no_key.stderr).contains("tasktap project read"));
+    assert!(String::from_utf8_lossy(&no_key.stderr).contains("align52 project read"));
     assert_eq!(String::from_utf8_lossy(&no_key.stderr).lines().count(), 1);
     let record = ReadRecord {
         project_id: Some(b.id),
@@ -394,12 +394,12 @@ fn agent_instructions_follow_the_last_plan_file_and_missing_keys_explain_recover
     };
     // Observe both sides of the deletion even if the watcher coalesces its events.
     ok::<call::PlanRecord>(&mut b.device, &record);
-    fs::remove_dir_all(b.root.join(".tasktap/project")).unwrap();
+    fs::remove_dir_all(b.root.join(".align52/project")).unwrap();
     let removed = ok::<call::PlanRecord>(&mut b.device, &record);
     let outside = cli(&b.root, &["read"]);
     assert_eq!(outside.status.code(), Some(78), "{outside:?}");
     assert!(String::from_utf8_lossy(&outside.stderr).contains("Run it from"));
-    assert!(!b.root.join(".tasktap/project").exists());
+    assert!(!b.root.join(".align52/project").exists());
     assert!(
         removed
             .lines
@@ -445,7 +445,7 @@ fn git_options_preserve_personal_files_and_the_plan_follows_checkout() {
     set(&mut b, false);
     assert!(
         Command::new("git")
-            .args(["check-ignore", "-q", ".tasktap/project/purpose.md"])
+            .args(["check-ignore", "-q", ".align52/project/purpose.md"])
             .current_dir(&b.root)
             .status()
             .unwrap()
@@ -460,23 +460,23 @@ fn git_options_preserve_personal_files_and_the_plan_follows_checkout() {
         fs::read_to_string(b.root.join(".gitignore")).unwrap(),
         "mine\n"
     );
-    git(&b.root, &["add", ".tasktap"]);
+    git(&b.root, &["add", ".align52"]);
     git(&b.root, &["commit", "-m", "First"]);
     git(&b.root, &["switch", "-c", "second"]);
     fs::write(
-        b.root.join(".tasktap/project/purpose.md"),
+        b.root.join(".align52/project/purpose.md"),
         "# Purpose\n\nSecond branch.\n",
     )
     .unwrap();
-    git(&b.root, &["add", ".tasktap"]);
+    git(&b.root, &["add", ".align52"]);
     git(&b.root, &["commit", "-m", "Second"]);
     let page = b.read();
     assert_eq!(item(&page, "purpose").element.text, "Second branch.");
     let mut revision = page.rev;
     for (branch, purpose) in [
-        ("main", "Tasktap gives"),
+        ("main", "Align52 gives"),
         ("second", "Second branch."),
-        ("main", "Tasktap gives"),
+        ("main", "Align52 gives"),
     ] {
         b.wait(revision);
         git(&b.root, &["switch", branch]);
@@ -500,7 +500,7 @@ fn a_checkout_does_not_publish_the_gap_between_two_versions_of_purpose() {
     ok::<call::PlanRecord>(&mut record_device, &args);
     let lock = b.root.join(".git/index.lock");
     fs::write(&lock, "").unwrap();
-    let path = b.root.join(".tasktap/project/purpose.md");
+    let path = b.root.join(".align52/project/purpose.md");
     fs::remove_file(&path).unwrap();
     b.wait(first.rev);
     record_device
@@ -548,7 +548,7 @@ fn an_abandoned_git_index_lock_still_allows_a_stable_plan_to_open() {
         item(&page, "purpose")
             .element
             .text
-            .starts_with("Tasktap gives")
+            .starts_with("Align52 gives")
     );
 }
 
@@ -581,7 +581,7 @@ fn questions_have_a_sentence_and_reject_answer_options() {
     assert!(output.contains(&e.element.key));
     assert_eq!(e.element.text, "Which colour?");
     assert!(matches!(&e.element.body, ElementBody::Question{at} if at=="part/core"));
-    let path = b.root.join(".tasktap/project/open.md");
+    let path = b.root.join(".align52/project/open.md");
     let words = fs::read_to_string(&path).unwrap().replace(
         "Key: open/large-media",
         "Key: open/large-media\nAnswer: Old choice",
@@ -644,7 +644,7 @@ fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
     assert_eq!(item(&page, "part/core").element.pictures.len(), 1);
 }
 
-// “The picture panel”: Codex may keep Tasktap credentials out of its shell.
+// “The picture panel”: Codex may keep Align52 credentials out of its shell.
 // Only its authenticated hook sees the terminal. The CLI's receipt is public.
 #[cfg(unix)]
 #[test]
@@ -658,7 +658,7 @@ fn a_codex_hook_opens_the_existing_external_picture_in_its_own_terminal() {
     assert_eq!(output.lines().count(), 1);
     let event = serde_json::json!({
         "hook_event_name":"PostToolUse", "tool_name":"Bash",
-        "tool_input":{"command":"tasktap project show key.svg --at Core --says 'A key.'"},
+        "tool_input":{"command":"align52 project show key.svg --at Core --says 'A key.'"},
         "tool_response":output
     });
     fs::write(b.root.join("posted.json"), event.to_string()).unwrap();
@@ -710,7 +710,7 @@ fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
             "a".repeat(15500)
         ));
     }
-    fs::write(b.root.join(".tasktap/project/parts.md"), text).unwrap();
+    fs::write(b.root.join(".align52/project/parts.md"), text).unwrap();
     let first = b.read();
     let cursor = first.next.unwrap();
     let mut next = ReadPlan {
@@ -731,7 +731,7 @@ fn page_cursors_cover_the_whole_revision_and_a_new_read_replaces_the_wait() {
         80
     );
     fs::write(
-        b.root.join(".tasktap/project/purpose.md"),
+        b.root.join(".align52/project/purpose.md"),
         "# Purpose\n\nAnother revision.\n",
     )
     .unwrap();
@@ -814,12 +814,12 @@ fn take_can_move_a_step_to_another_parts_file_and_seal_it() {
     let page = b.read();
     assert_eq!(item(&page, key).agreement, Agreement::Unagreed);
     assert!(
-        !fs::read_to_string(b.root.join(".tasktap/project/flow/project-surface.md"))
+        !fs::read_to_string(b.root.join(".align52/project/flow/project-surface.md"))
             .unwrap()
             .contains(key)
     );
     assert!(
-        fs::read_to_string(b.root.join(".tasktap/project/flow/core.md"))
+        fs::read_to_string(b.root.join(".align52/project/flow/core.md"))
             .unwrap()
             .contains(key)
     );
@@ -941,7 +941,7 @@ fn unfinished_ink_is_in_the_project_and_an_old_window_cannot_overwrite_it() {
         Code::Conflict
     );
     assert_eq!(ok::<call::PicturePad>(&mut b.device, &request), Some(saved));
-    assert!(b.root.join(".tasktap/project/scratch/pad.json").is_file());
+    assert!(b.root.join(".align52/project/scratch/pad.json").is_file());
     assert!(item(&b.read(), "part/core").element.pictures.is_empty());
 }
 
@@ -1032,7 +1032,7 @@ fn token_file_save_wakes_the_look_strip() {
 #[test]
 fn a_scoped_read_gives_the_drawer_its_steps_and_nested_decisions_once() {
     let b = Bench::new();
-    let path = b.root.join(".tasktap/project/decided.md");
+    let path = b.root.join(".align52/project/decided.md");
     let existing = fs::read_to_string(&path).unwrap_or_default();
     fs::write(path, format!("{existing}\n## One reply\nKey: decision/one-reply\nAt: flow/project-surface/agree\n\nKeep the person's reply.\n")).unwrap();
     let words = stdout(cli(&b.root, &["read", "--at", "Project surface"]));
@@ -1051,7 +1051,7 @@ fn a_scoped_read_gives_the_drawer_its_steps_and_nested_decisions_once() {
 fn board_writes_share_the_plan_revision_and_pins_are_immediately_readable() {
     let mut b = Bench::new();
     let before = b.read();
-    assert!(!b.root.join(".tasktap/project/board").exists());
+    assert!(!b.root.join(".align52/project/board").exists());
     let out = stdout(cli(
         &b.root,
         &[
@@ -1380,7 +1380,7 @@ fn connections_survive_reopen_and_scoped_reads_include_attached_ends() {
         );
     }
     let file = b.root.join(format!(
-        ".tasktap/project/board/pins/{}.json",
+        ".align52/project/board/pins/{}.json",
         key.trim().strip_prefix("pin/").unwrap()
     ));
     let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
@@ -1454,7 +1454,7 @@ fn an_agent_drafts_three_vision_lines_beside_an_existing_purpose() {
         .unwrap()
     };
     assert_eq!(count(&mut b), 4);
-    let file = b.root.join(".tasktap/project/vision.md");
+    let file = b.root.join(".align52/project/vision.md");
     fs::write(
         &file,
         fs::read_to_string(&file)
@@ -1481,7 +1481,7 @@ fn record_keeps_writes_decisions_replacements_and_observed_edits_once() {
     };
     b.read();
     assert!(record(&b.root, false).is_empty());
-    assert!(!b.root.join(".tasktap/project/record").exists());
+    assert!(!b.root.join(".align52/project/record").exists());
     stdout(cli(
         &b.root,
         &[
@@ -1490,7 +1490,7 @@ fn record_keeps_writes_decisions_replacements_and_observed_edits_once() {
             "Core",
             "Keep the timer running.",
             "--because",
-            ".tasktap/project/parts.md:1",
+            ".align52/project/parts.md:1",
         ],
     ));
     let first = record(&b.root, true);
@@ -1532,7 +1532,7 @@ fn record_keeps_writes_decisions_replacements_and_observed_edits_once() {
     );
     assert!(page.record_version.is_some());
     b.wait(page.rev);
-    let file = b.root.join(".tasktap/project/decided.md");
+    let file = b.root.join(".align52/project/decided.md");
     fs::write(
         &file,
         fs::read_to_string(&file)
@@ -1592,7 +1592,7 @@ fn two_cores_observing_one_external_edit_keep_one_record_line() {
     assert_eq!(second.read().rev, prior);
     first.wait(prior);
     second.wait(prior);
-    let file = first.root.join(".tasktap/project/purpose.md");
+    let file = first.root.join(".align52/project/purpose.md");
     let old = fs::read_to_string(&file).unwrap();
     fs::write(file, format!("{old}\nKeep the newest tide.\n")).unwrap();
     assert_eq!(first.updated().rev, second.updated().rev);
@@ -1617,7 +1617,7 @@ fn a_board_transfer_with_an_invalid_pin_leaves_its_part_and_files_alone() {
         .element
         .clone();
     copy.key = "part/core-copy".into();
-    let directory = b.root.join(".tasktap/project");
+    let directory = b.root.join(".align52/project");
     let original = fs::read(directory.join("parts.md")).unwrap();
     let args = EditBoard {
         action: None,
@@ -1664,7 +1664,7 @@ fn a_broken_agents_block_reports_the_saved_edit_and_the_plan_is_still_readable()
     purpose.text = "Read the hour.".into();
     fs::write(
         b.root.join("AGENTS.md"),
-        "<!-- tasktap:project -->\nPersonal words.",
+        "<!-- align52:project -->\nPersonal words.",
     )
     .unwrap();
     let error = b
@@ -1715,7 +1715,7 @@ fn pins_disambiguate_files_from_words_and_refuse_a_missing_file() {
         let key = stdout(run(form));
         let path = folder
             .0
-            .join(".tasktap/project/board/pins")
+            .join(".align52/project/board/pins")
             .join(format!("{}.json", key.trim().strip_prefix("pin/").unwrap()));
         let pin: BoardPin = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         assert_eq!(serde_json::to_value(pin.body).unwrap()["kind"], kind);
@@ -1962,7 +1962,7 @@ fn written_facts_credit_the_file_and_keep_agreement_independent() {
     let data = Folder::new("tt-written-facts");
     let root = data.0.join("app");
     example(&root);
-    let folder = root.join(".tasktap/project");
+    let folder = root.join(".align52/project");
     fs::write(
         folder.join("purpose.md"),
         "# Purpose\nBy: codex\n\nTime the tea.\n",
@@ -2078,8 +2078,8 @@ fn direct_writes_can_be_seen_per_device_and_stale_receipts_do_not_revive() {
 fn twelve_historical_proposals_migrate_exactly_once_on_a_copy() {
     let temp = Folder::new("tt-migrate-writes");
     let root = temp.0.join("copy");
-    let folder = root.join(".tasktap/project");
-    if let Some(source) = std::env::var_os("TASKTAP_TEST_LEGACY_PLAN") {
+    let folder = root.join(".align52/project");
+    if let Some(source) = std::env::var_os("ALIGN52_TEST_LEGACY_PLAN") {
         copy(Path::new(&source), &folder);
     } else {
         example(&root);
@@ -2148,7 +2148,7 @@ fn an_unknown_document_pin_and_record_stay_readable_and_byte_identical() {
     let data = Folder::new("tt-newer-plan");
     let root = data.0.join("project");
     example(&root);
-    let folder = root.join(".tasktap/project");
+    let folder = root.join(".align52/project");
     let doc = "# Orbit\nKey: orbit/moon\nBy: nova\n\nShow the lunar period.\n";
     let pin = r#"{ "agent":null,"author":{"kind":"agent","agent":"nova"},"says":"Moon phase","body":{"kind":"dial","period":29.5} }"#;
     let line = r#"{"kind":"observation","id":"future","author":"nova","words":"The moon is full","extra":{"phase":1}}"#;
@@ -2229,7 +2229,7 @@ fn passing_work_is_visible_to_late_windows_without_changing_plan_or_record() {
     }
     let mut b = Bench::new();
     let initial = b.read();
-    let before = bytes(&b.root.join(".tasktap/project"));
+    let before = bytes(&b.root.join(".align52/project"));
     let request = WatchCode {
         project_id: b.id,
         since: None,
@@ -2250,10 +2250,10 @@ fn passing_work_is_visible_to_late_windows_without_changing_plan_or_record() {
             .args(["project", "--as", "Fixture reader"])
             .args(args)
             .current_dir(&b.root)
-            .env_remove("TASKTAP_TOKEN")
-            .env_remove("TASKTAP_SOCKET")
+            .env_remove("ALIGN52_TOKEN")
+            .env_remove("ALIGN52_SOCKET")
             .env("HOME", &b._data.0)
-            .env("TASKTAP_DATA", &b._data.0)
+            .env("ALIGN52_DATA", &b._data.0)
             .output()
             .unwrap()
     };
@@ -2330,7 +2330,7 @@ fn passing_work_is_visible_to_late_windows_without_changing_plan_or_record() {
     let after = b.read();
     assert_eq!(after.rev, initial.rev);
     assert_eq!(after.record_version, initial.record_version);
-    assert_eq!(bytes(&b.root.join(".tasktap/project")), before);
+    assert_eq!(bytes(&b.root.join(".align52/project")), before);
 }
 
 fn outside(b: &Bench, agent: &str, args: &[&str]) -> Output {
@@ -2477,7 +2477,7 @@ fn a_pinned_text_file_keeps_its_words_and_other_kinds_name_what_is_accepted() {
     ));
     let path = b
         .root
-        .join(".tasktap/project/board/pins")
+        .join(".align52/project/board/pins")
         .join(format!("{}.json", key.trim().strip_prefix("pin/").unwrap()));
     let pin: BoardPin = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(
@@ -2534,7 +2534,7 @@ fn remove_takes_away_a_pin_and_a_note_that_read_lists() {
     .to_owned();
     let file = b
         .root
-        .join(".tasktap/project/board/pins")
+        .join(".align52/project/board/pins")
         .join(format!("{}.json", key.strip_prefix("pin/").unwrap()));
     assert!(file.is_file());
     assert!(stdout(cli(&b.root, &["read"])).contains(&key));
@@ -2592,16 +2592,16 @@ fn refusal(out: Output) -> String {
         String::from_utf8_lossy(&out.stdout)
     );
     let err = String::from_utf8(out.stderr).unwrap();
-    err.trim_end().trim_start_matches("tasktap: ").to_owned()
+    err.trim_end().trim_start_matches("align52: ").to_owned()
 }
 
 /// “Same page”: a part with two parts' worth of plan, written only through the command.
 fn canvas_bench(prefix: &str) -> Bench {
     let data = Folder::new(prefix);
     let root = data.0.join("app");
-    fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+    fs::create_dir_all(root.join(".align52/project")).unwrap();
     fs::write(
-        root.join(".tasktap/project/parts.md"),
+        root.join(".align52/project/parts.md"),
         "# Parts\n\n## Clock\nKey: part/clock\n\nShows the hours.\n\n## Alarm\nKey: part/alarm\n\nRings.\n",
     )
     .unwrap();
@@ -2794,7 +2794,7 @@ fn components_proofs_groups_flows_and_ties_draw_a_parts_canvas_ready_to_lay_out(
         "Placed assumed/the-dial-is-round as a title.\n"
     );
     // The entries keep their files in the style of the plan's others.
-    let file = |name: &str| fs::read_to_string(root.join(".tasktap/project").join(name)).unwrap();
+    let file = |name: &str| fs::read_to_string(root.join(".align52/project").join(name)).unwrap();
     let components = file("components/clock.md");
     let picture = components
         .split("Picture: ")
@@ -2993,10 +2993,10 @@ fn components_proofs_groups_flows_and_ties_draw_a_parts_canvas_ready_to_lay_out(
     );
 }
 
-/// “Same page”: outside a Tasktap terminal, the running Tasktap checks the quoted words against what the person
+/// “Same page”: outside a Align52 terminal, the running Align52 checks the quoted words against what the person
 /// typed in the folder's project, and the command writes the rule on the person's original words.
 #[test]
-fn an_outside_agent_grounds_a_rule_on_words_the_running_tasktap_finds() {
+fn an_outside_agent_grounds_a_rule_on_words_the_running_align52_finds() {
     let mut b = canvas_bench("tt-said-outside");
     let mut note = common::typed(
         ThoughtId::mint(),
@@ -3018,9 +3018,9 @@ fn an_outside_agent_grounds_a_rule_on_words_the_running_tasktap_finds() {
                 "--said",
                 quote,
             ])
-            .env("TASKTAP_DATA", &data)
-            .env_remove("TASKTAP_SOCKET")
-            .env_remove("TASKTAP_TOKEN")
+            .env("ALIGN52_DATA", &data)
+            .env_remove("ALIGN52_SOCKET")
+            .env_remove("ALIGN52_TOKEN")
             .env_remove("CODEX_THREAD_ID")
             .env_remove("CLAUDECODE")
             .current_dir(&b.root)
@@ -3035,7 +3035,7 @@ fn an_outside_agent_grounds_a_rule_on_words_the_running_tasktap_finds() {
         stdout(decide("the clock must never skip a second")),
         "Wrote The clock never skips. (decided/the-clock-never-skips).\n"
     );
-    let decided = fs::read_to_string(b.root.join(".tasktap/project/decided.md")).unwrap();
+    let decided = fs::read_to_string(b.root.join(".align52/project/decided.md")).unwrap();
     assert!(
         decided.contains(&format!(
             "Said: The clock must never skip a second when it is wound.\nSaid in: {}\n",
@@ -3086,7 +3086,7 @@ fn the_canvas_and_rule_refusals_say_what_to_do() {
             "--says",
             "It shows the hours.",
             "--because",
-            ".tasktap/project/parts.md:1"
+            ".align52/project/parts.md:1"
         ])),
         "Only a rule has a ground."
     );
@@ -3118,7 +3118,7 @@ fn the_canvas_and_rule_refusals_say_what_to_do() {
         refusal(run(&["change", "Clock", "--as", "title"])),
         "Only a decision, an assumption, a point or a note stands as a title."
     );
-    // Outside a terminal, without a running Tasktap for this data folder, the person's words cannot be checked.
+    // Outside a terminal, without a running Align52 for this data folder, the person's words cannot be checked.
     let nowhere = root.parent().unwrap().join("no-core");
     fs::create_dir_all(&nowhere).unwrap();
     let out = Command::new(EXE)
@@ -3133,15 +3133,15 @@ fn the_canvas_and_rule_refusals_say_what_to_do() {
             "--said",
             "it ticks once every second",
         ])
-        .env("TASKTAP_DATA", &nowhere)
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env("ALIGN52_DATA", &nowhere)
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .current_dir(&root)
         .output()
         .unwrap();
     assert_eq!(
         refusal(out),
-        "The person's words are checked by the running Tasktap, which this command cannot reach. Run it with Tasktap open, or write an assumption (assume)."
+        "The person's words are checked by the running Align52, which this command cannot reach. Run it with Align52 open, or write an assumption (assume)."
     );
     // The window writes entries with their keys: a key that names a board, and two ties to one entry, are refused.
     let page = b.read();
@@ -3443,7 +3443,7 @@ fn the_plan_reads_as_one_document_in_the_same_order_in_every_window() {
     );
     ok::<call::PlanWrite>(&mut b.device, &write(gear, page.rev));
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/packages/gear.md"))
+        fs::read_to_string(root.join(".align52/project/packages/gear.md"))
             .unwrap()
             .contains("\nFollows: part/clock\n")
     );
@@ -3601,7 +3601,7 @@ fn the_plan_reads_as_one_document_in_the_same_order_in_every_window() {
         again
     });
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/packages/gear.md"))
+        fs::read_to_string(root.join(".align52/project/packages/gear.md"))
             .unwrap()
             .contains("\nFollows: part/clock\n")
     );

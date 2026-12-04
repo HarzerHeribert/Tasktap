@@ -41,7 +41,7 @@ export function WriterMark({ author, who, fresh = false, row = false, label = tr
   const writer = author ?? (who !== undefined ? writerOfWho(who) : undefined);
   if (row && !uncredited && !knownWriter(writer)) return null;
   const agent = writer?.kind === 'helper' ? 'own' : writer?.kind === 'agent' ? writer.agent || 'unknown' : 'you';
-  const name = outsider(writer) ? 'an agent outside Tasktap' : authorName(writer);
+  const name = outsider(writer) ? 'an agent outside Align52' : authorName(writer);
   const text = !writer && uncredited ? 'Writer not recorded' : 'Written by ' + name + (fresh ? ', new since your last visit' : row ? ', seen' : '');
   const color = outsider(writer) ? 'var(--fg)' : agentColor(agent);
   return (

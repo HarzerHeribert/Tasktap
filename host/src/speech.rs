@@ -1,6 +1,6 @@
 //! Speech on this machine (design §8, "On this device"): the model's file and its download, and the helper that turns
 //! a recording into text. The page records, as it does for a speech service, and hands the samples here; this file
-//! starts `tasktap-speech` (host/speech/engine.cpp) for that one dictation, writes the samples to its input and
+//! starts `align52-speech` (host/speech/engine.cpp) for that one dictation, writes the samples to its input and
 //! passes its lines back to the page, which reports them to the core. Nothing is started before a dictation and
 //! nothing is left after it: no process, no model in memory, no timer.
 //!
@@ -63,10 +63,10 @@ struct Now {
 
 fn told(code: Option<i32>) -> String {
     match code {
-        Some(6 | 7) => "Tasktap could not connect to the speech model server.",
+        Some(6 | 7) => "Align52 could not connect to the speech model server.",
         Some(28) => "The speech model download stalled.",
         Some(22) => "The server refused the speech model download.",
-        Some(23) => "Tasktap could not save the speech model.",
+        Some(23) => "Align52 could not save the speech model.",
         Some(_) => "The speech model download failed.",
         None => "The speech model download was interrupted.",
     }
@@ -154,7 +154,7 @@ impl Speech {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
-                .map_err(|_| "This system has no curl, which Tasktap downloads with.".to_owned())?;
+                .map_err(|_| "This system has no curl, which Align52 downloads with.".to_owned())?;
             let out = curl.stdout.take();
             now.fetching = Some(curl);
             out
@@ -341,21 +341,21 @@ impl Speech {
 }
 
 /// The app's own: the helper beside the host's program and the model in the data folder, unless a check names
-/// others (`TASKTAP_SPEECH_EXE`, `TASKTAP_SPEECH_MODEL`, and `TASKTAP_SPEECH_SOURCE` as "url sha256 bytes").
+/// others (`ALIGN52_SPEECH_EXE`, `ALIGN52_SPEECH_MODEL`, and `ALIGN52_SPEECH_SOURCE` as "url sha256 bytes").
 fn speech() -> &'static Arc<Speech> {
     static SPEECH: OnceLock<Arc<Speech>> = OnceLock::new();
     SPEECH.get_or_init(|| {
-        let exe = std::env::var_os("TASKTAP_SPEECH_EXE")
+        let exe = std::env::var_os("ALIGN52_SPEECH_EXE")
             .map(PathBuf::from)
-            .or_else(|| Some(std::env::current_exe().ok()?.with_file_name("tasktap-speech")));
-        let source = std::env::var("TASKTAP_SPEECH_SOURCE").ok().and_then(|s| {
+            .or_else(|| Some(std::env::current_exe().ok()?.with_file_name("align52-speech")));
+        let source = std::env::var("ALIGN52_SPEECH_SOURCE").ok().and_then(|s| {
             let mut s = s.split_whitespace().map(str::to_owned);
             Some(Source { url: s.next()?, sha256: s.next()?, bytes: s.next()?.parse().ok()? })
         });
         Speech::new(
             exe.unwrap_or_default(),
             crate::data_folder().join("models"),
-            std::env::var_os("TASKTAP_SPEECH_MODEL").map(PathBuf::from),
+            std::env::var_os("ALIGN52_SPEECH_MODEL").map(PathBuf::from),
             source.unwrap_or(Source { url: URL.into(), sha256: SHA256.into(), bytes: BYTES }),
         )
     })
@@ -410,7 +410,7 @@ mod tests {
     use std::time::Duration;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = tasktap_test_folder::root().join(format!("tasktap-speech-{name}-{}", std::process::id()));
+        let dir = align52_test_folder::root().join(format!("align52-speech-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -527,7 +527,7 @@ mod tests {
             Source { url: "http://127.0.0.1:9/model.bin".into(), sha256: String::new(), bytes: 10 },
         );
         let last = fetched(&speech).pop().unwrap();
-        assert!(last["error"].as_str().unwrap().eq("Tasktap could not connect to the speech model server."), "{last}");
+        assert!(last["error"].as_str().unwrap().eq("Align52 could not connect to the speech model server."), "{last}");
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -621,10 +621,10 @@ mod tests {
 #[test]
 fn speech_download_failures_name_the_failed_operation() {
     for (code, why) in [
-        (Some(7), "Tasktap could not connect to the speech model server."),
+        (Some(7), "Align52 could not connect to the speech model server."),
         (Some(28), "The speech model download stalled."),
         (Some(22), "The server refused the speech model download."),
-        (Some(23), "Tasktap could not save the speech model."),
+        (Some(23), "Align52 could not save the speech model."),
         (Some(1), "The speech model download failed."),
         (None, "The speech model download was interrupted."),
     ] {

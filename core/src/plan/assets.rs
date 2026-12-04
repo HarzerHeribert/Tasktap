@@ -28,7 +28,7 @@ pub(super) fn standalone(root: &Path, create: bool) -> Result<Option<PathBuf>, E
         Err(e) => return Err(files::read_err(e)),
     };
     if !meta.is_dir() {
-        return Err(invalid("Tasktap could not open the private pin folder."));
+        return Err(invalid("Align52 could not open the private pin folder."));
     }
     #[cfg(unix)]
     {

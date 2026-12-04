@@ -251,7 +251,7 @@ export async function begin(target: DictationTarget, field: Field | null): Promi
       if (hearing === id) hearing = '';
       reset();
       talk.said = e instanceof DOMException && e.name === 'NotAllowedError'
-        ? `The microphone was not allowed. Tasktap can be allowed in ${MICROPHONE}.`
+        ? `The microphone was not allowed. Align52 can be allowed in ${MICROPHONE}.`
         : typeof e === 'string' ? (WHY[e] ?? e) : e instanceof Error ? e.message : String(e);
       voiceStatus(talk.said);
       if (e === 'model') void model().catch(() => {});

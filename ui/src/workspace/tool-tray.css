@@ -170,7 +170,7 @@
 }
 .part-worktable > .tool-rail {
   position: sticky;
-  top: var(--sp3);
+  top: calc(var(--ctl-l) + var(--sp3));
 }
 .part-worktable section.part-section {
   margin-top: var(--sp5);

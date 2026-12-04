@@ -5,14 +5,14 @@
 # cmdlets named with their module, which nothing in a session can stand in for; so the stand-ins reach a copy of the
 # script in which exactly those three texts are replaced (the elevation test, CimCmdlets\Get-CimInstance and
 # Microsoft.PowerShell.Management\Get-ItemProperty), and the check proves the copy differs in nothing else. A running
-# Tasktap is a stand-in process.
+# Align52 is a stand-in process.
 # Refused, each for its own reason, with nothing installed, no temporary folder left and the PowerShell it ran in as it
 # was: an elevated PowerShell (stood in; and the shipped script as this PowerShell is: refused exactly when it is
-# elevated), an ARM64 and a 32-bit processor, a running Tasktap, an address that is not https, a file the release does
+# elevated), an ARM64 and a 32-bit processor, a running Align52, an address that is not https, a file the release does
 # not have, an installer whose SHA-256 is not the one SHA256SUMS lists (not run), an installer that stops with a code
 # other than 0, and one that records a place with no program in it. Accepted: a stand-in installer with the right sum,
 # run with /S alone, which writes a stand-in program and records its place as Tauri's installer does (here in a file
-# the stand-in for Get-ItemProperty reads, in place of HKCU\...\Uninstall\Tasktap); the program is found there. The same
+# the stand-in for Get-ItemProperty reads, in place of HKCU\...\Uninstall\Align52); the program is found there. The same
 # again in a session whose profile has functions and aliases named as the commands the script uses, a default for
 # Start-Process that would break it, and Set-StrictMode -Version Latest: it behaves exactly as without them.
 # Also: both scripts parse ([System.Management.Automation.Language.Parser]).
@@ -30,13 +30,13 @@ foreach ($file in $subject, $PSCommandPath) {
   if ($errors) { Fail "$file does not parse: $($errors -join '; ')" } else { Pass "$(Split-Path -Leaf $file) parses" }
 }
 $session = (Get-Process -Id $PID).SessionId
-if (Get-Process -Name 'tasktap-app' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) {
-  throw 'Quit Tasktap before this check: the script refuses to install while it runs, so every case would be refused for that.'
+if (Get-Process -Name 'align52-app' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) {
+  throw 'Quit Align52 before this check: the script refuses to install while it runs, so every case would be refused for that.'
 }
 $elevated = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 . (Join-Path $PSScriptRoot './test-folder.ps1')
-$work = Get-FixtureFolder 'tasktap-install-check'
+$work = Get-FixtureFolder 'align52-install-check'
 $good = Join-Path $work 'good'; $wrong = Join-Path $work 'wrong'; $half = Join-Path $work 'half'
 $local = Join-Path $work 'local'; $tmp = Join-Path $work 'tmp'; $registry = Join-Path $work 'registry.txt'
 $copy = Join-Path $work 'install-stood-in.ps1'
@@ -61,8 +61,8 @@ try {
   [IO.File]::WriteAllText($copy, $text)
 
   # The stand-in: as the installer, it notes its arguments, stops with 1 or records a place with no program when told
-  # to, needs /S alone, and otherwise writes a program into %LOCALAPPDATA%\Tasktap and records that place, quoted, as
-  # Tauri's installer records InstallLocation. As the app (named tasktap-app.exe, started with "wait") it waits.
+  # to, needs /S alone, and otherwise writes a program into %LOCALAPPDATA%\Align52 and records that place, quoted, as
+  # Tauri's installer records InstallLocation. As the app (named align52-app.exe, started with "wait") it waits.
   Set-Content -LiteralPath (Join-Path $work 'standin.cs') -Value @'
 using System; using System.IO; using System.Threading;
 static class StandIn {
@@ -73,22 +73,22 @@ static class StandIn {
     File.WriteAllText(registry + ".arguments", string.Join(" ", args));
     if (mode == "fail") return 1;
     if (args.Length != 1 || args[0] != "/S") return 2;
-    string dir = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "Tasktap");
+    string dir = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "Align52");
     Directory.CreateDirectory(dir);
-    if (mode != "no-program") File.WriteAllText(Path.Combine(dir, "tasktap-app.exe"), "A stand-in, written by scripts/install-check.ps1.");
+    if (mode != "no-program") File.WriteAllText(Path.Combine(dir, "align52-app.exe"), "A stand-in, written by scripts/install-check.ps1.");
     File.WriteAllText(registry, "\"" + dir + "\"");
     return 0;
   }
 }
 '@
   $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-  $setup = Join-Path $good 'Tasktap_x64-setup.exe'
+  $setup = Join-Path $good 'Align52_x64-setup.exe'
   & $csc /nologo /target:exe "/out:$setup" (Join-Path $work 'standin.cs')
   if ($LASTEXITCODE -ne 0) { throw 'the stand-in could not be compiled' }
   $sum = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-  [IO.File]::WriteAllText((Join-Path $good 'SHA256SUMS'), "$sum  Tasktap_x64-setup.exe`n")
+  [IO.File]::WriteAllText((Join-Path $good 'SHA256SUMS'), "$sum  Align52_x64-setup.exe`n")
   Copy-Item -LiteralPath $setup -Destination $wrong
-  [IO.File]::WriteAllText((Join-Path $wrong 'SHA256SUMS'), ('0' * 64) + "  Tasktap_x64-setup.exe`n")
+  [IO.File]::WriteAllText((Join-Path $wrong 'SHA256SUMS'), ('0' * 64) + "  Align52_x64-setup.exe`n")
   Copy-Item -LiteralPath (Join-Path $good 'SHA256SUMS') -Destination $half
 
   $shells = @((Get-Command powershell.exe).Source)
@@ -139,7 +139,7 @@ Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
     $answer = if ($case.Elevated) { '$true' } else { '$false' }
     $text = $template.Replace('PROFILE', $profileText).Replace('ELEVATED', $answer).Replace('ARCH', "$arch").Replace('REGISTRY', $registry).Replace('SUBJECT', $target)
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($text))
-    $vars = @{ TASKTAP_INSTALL_FROM = $case.From; TASKTAP_INSTALL_NO_START = '1'; LOCALAPPDATA = $local; TMP = $tmp; TEMP = $tmp; HOME = $null
+    $vars = @{ ALIGN52_INSTALL_FROM = $case.From; ALIGN52_INSTALL_NO_START = '1'; LOCALAPPDATA = $local; TMP = $tmp; TEMP = $tmp; HOME = $null
       INSTALL_CHECK_REGISTRY = $registry; INSTALL_CHECK_STANDIN = $case.Mode }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
@@ -154,14 +154,14 @@ Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
   # installed by the stand-in run with /S alone; never a temporary folder left, the session changed or a shadow used.
   function Check($shell, $what, $case) {
     $r = Install $shell $case
-    $program = Join-Path $local 'Tasktap\tasktap-app.exe'
+    $program = Join-Path $local 'Align52\align52-app.exe'
     $problems = @()
     if ($r.Out -match 'SESSION CHANGED') { $problems += 'it changed the PowerShell it ran in' }
     if ($r.Out -match 'SHADOWED') { $problems += 'it called a command the profile had shadowed' }
     if (@(Get-ChildItem -LiteralPath $tmp -Force).Count) { $problems += 'its temporary folder is left' }
     if ($case.Reason) {
       if ($r.Code -eq 0) { $problems += 'it was not refused' }
-      elseif ($r.Out -notmatch ('Tasktap was not installed: .*' + [regex]::Escape($case.Reason))) { $problems += 'it was refused for another reason' }
+      elseif ($r.Out -notmatch ('Align52 was not installed: .*' + [regex]::Escape($case.Reason))) { $problems += 'it was refused for another reason' }
       if ($case.Mode -ne 'no-program' -and (Test-Path -LiteralPath $program)) { $problems += 'something was installed' }
       if ($case.NotRun -and (Test-Path -LiteralPath "$registry.arguments")) { $problems += 'the installer was run' }
     } else {
@@ -176,24 +176,24 @@ Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
     if ($problems) { Fail "$what ($leaf): $($problems -join '; ')`n$($r.Out)" }
     elseif ($case.Reason) { Pass "$what is refused in $leaf, nothing installed or left, the session as it was: $(@($r.Out -split "`n" | Where-Object { $_ -match 'not installed' })[0])" }
     else { Pass "$what (in $leaf): the stand-in installer is run with /S alone and its program found where it recorded it" }
-    Remove-Item -LiteralPath (Join-Path $local 'Tasktap'), $registry, "$registry.arguments" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $local 'Align52'), $registry, "$registry.arguments" -Recurse -Force -ErrorAction SilentlyContinue
   }
 
   foreach ($shell in $shells) {
-    Check $shell 'an elevated PowerShell' @{ From = $good; Elevated = $true; Reason = 'runs as administrator; paste the line into an ordinary PowerShell window, so that Tasktap is installed for you alone, or, where every PowerShell runs so, download the installer from https://harzerheribert.github.io/Tasktap/'; NotRun = $true }
+    Check $shell 'an elevated PowerShell' @{ From = $good; Elevated = $true; Reason = 'runs as administrator; paste the line into an ordinary PowerShell window, so that Align52 is installed for you alone, or, where every PowerShell runs so, download the installer from https://align52.com/'; NotRun = $true }
     $mine = if ($elevated) { 'runs as administrator' } else { 'SHA-256 is not the one SHA256SUMS lists' }
     Check $shell "the shipped script in this PowerShell, which is $(if ($elevated) { '' } else { 'not ' })elevated," @{ From = $wrong; Real = $true; Reason = $mine; NotRun = $true }
     Check $shell 'an ARM64 processor' @{ From = $good; Arch = 12; Reason = 'ARM64 processor'; NotRun = $true }
     Check $shell 'a 32-bit processor' @{ From = $good; Arch = 0; Reason = 'x64 processors only'; NotRun = $true }
-    Check $shell 'an address that is not https' @{ From = 'http://example.invalid/Tasktap'; Reason = 'must be an https:// address'; NotRun = $true }
-    Check $shell 'a release without the installer' @{ From = $half; Reason = 'this release does not have Tasktap_x64-setup.exe'; NotRun = $true }
+    Check $shell 'an address that is not https' @{ From = 'http://example.invalid/Align52'; Reason = 'must be an https:// address'; NotRun = $true }
+    Check $shell 'a release without the installer' @{ From = $half; Reason = 'this release does not have Align52_x64-setup.exe'; NotRun = $true }
     Check $shell 'an installer with the wrong SHA-256' @{ From = $wrong; Reason = 'SHA-256 is not the one SHA256SUMS lists'; NotRun = $true }
     Check $shell 'an installer that stops with code 1' @{ From = $good; Mode = 'fail'; Reason = 'the installer stopped with code 1' }
     Check $shell 'an installer that records a place with no program' @{ From = $good; Mode = 'no-program'; Reason = 'is not there' }
-    $app = Join-Path $work 'tasktap-app.exe'
+    $app = Join-Path $work 'align52-app.exe'
     Copy-Item -LiteralPath $setup -Destination $app -Force
     $running = Start-Process -FilePath $app -ArgumentList 'wait' -WindowStyle Hidden -PassThru
-    try { Check $shell 'a running Tasktap' @{ From = $good; Reason = 'Tasktap is running'; NotRun = $true } }
+    try { Check $shell 'a running Align52' @{ From = $good; Reason = 'Align52 is running'; NotRun = $true } }
     finally { Stop-Process -Id $running.Id -Force -ErrorAction SilentlyContinue; $running.WaitForExit(); $running = $null }
     Check $shell 'an installer with the right SHA-256' @{ From = $good }
     Check $shell 'the same in a session whose profile shadows what the script uses and turns strict mode on' @{ From = $good; Profile = $true }

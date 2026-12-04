@@ -13,14 +13,14 @@ const { temporaryFolder, onFixtureExit } = require('./test-folder.cjs');
 function fixtureBundle(binary) {
   const bundle = path.join(temporaryFolder(), 'fixture.noindex', 'Orb Check.app');
   const contents = path.join(bundle, 'Contents');
-  const exe = path.join(contents, 'MacOS', 'tasktap-app');
+  const exe = path.join(contents, 'MacOS', 'align52-app');
   fs.mkdirSync(path.dirname(exe), { recursive: true });
   fs.copyFileSync(binary, exe);
   fs.writeFileSync(path.join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>org.tasktap.fixture.orb</string>
-<key>CFBundleName</key><string>Tasktap Orb Check</string>
-<key>CFBundleExecutable</key><string>tasktap-app</string>
+<key>CFBundleIdentifier</key><string>org.align52.fixture.orb</string>
+<key>CFBundleName</key><string>Align52 Orb Check</string>
+<key>CFBundleExecutable</key><string>align52-app</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>`);
   onFixtureExit(() => spawnSync(
@@ -31,7 +31,7 @@ function fixtureBundle(binary) {
 
 async function main() {
   const before = process.argv.includes('--before');
-  const exe = fixtureBundle(before ? path.join(path.dirname(DEBUG), 'tasktap-orb-baseline') : DEBUG);
+  const exe = fixtureBundle(before ? path.join(path.dirname(DEBUG), 'align52-orb-baseline') : DEBUG);
   const captures = process.argv.indexOf('--captures');
   const smokeDir = process.env.SHOTS && path.join(process.env.SHOTS, 'writing-tools');
   const output = path.resolve(captures >= 0 ? process.argv[captures + 1] : smokeDir || temporaryFolder());
@@ -150,7 +150,7 @@ async function main() {
 
     app.send('show');
     await until('!!window.__ws && __ws.ui.ready');
-    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.tasktap/project'), { recursive: true });
+    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.align52/project'), { recursive: true });
     const project = await ask('__ws.uuid7()');
     await app.rpc('project.add', { id: project, folder: app.project });
     await app.rpc('put', { c: 'prefs', id: 'agent_commands', patch: [

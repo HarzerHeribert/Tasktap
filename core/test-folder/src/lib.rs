@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn child() {
-        let Some(marker) = std::env::var_os("TASKTAP_FOLDER_TEST_MARKER") else {
+        let Some(marker) = std::env::var_os("ALIGN52_FOLDER_TEST_MARKER") else {
             return;
         };
         let root = super::root();
@@ -123,7 +123,7 @@ mod tests {
             fs::set_permissions(board, fs::Permissions::from_mode(0o555)).unwrap();
         }
         fs::write(marker, root.to_str().unwrap()).unwrap();
-        match std::env::var("TASKTAP_FOLDER_TEST_EXIT").unwrap().as_str() {
+        match std::env::var("ALIGN52_FOLDER_TEST_EXIT").unwrap().as_str() {
             "panic" => panic!("test the owner's cleanup"),
             "signal" => thread::sleep(Duration::from_secs(15)),
             _ => (),
@@ -139,8 +139,8 @@ mod tests {
             }
             let mut child = Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "tests::child"])
-                .env("TASKTAP_FOLDER_TEST_MARKER", &marker)
-                .env("TASKTAP_FOLDER_TEST_EXIT", mode)
+                .env("ALIGN52_FOLDER_TEST_MARKER", &marker)
+                .env("ALIGN52_FOLDER_TEST_EXIT", mode)
                 .stdout(std::process::Stdio::null())
                 .spawn()
                 .unwrap();

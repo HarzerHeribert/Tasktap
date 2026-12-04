@@ -3,6 +3,47 @@
 version = 4
 
 [[package]]
+name = "align52-core"
+version = "0.1.0"
+dependencies = [
+ "align52-core",
+ "align52-proto",
+ "align52-test-folder",
+ "conch-parser",
+ "libc",
+ "memchr",
+ "notify",
+ "portable-pty",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "time",
+ "tokio",
+ "unicode-normalization",
+ "windows-sys",
+]
+
+[[package]]
+name = "align52-proto"
+version = "0.1.0"
+dependencies = [
+ "align52-test-folder",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "align52-test-folder"
+version = "0.1.0"
+dependencies = [
+ "ctrlc",
+ "tempfile",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -721,47 +762,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "tasktap-core"
-version = "0.1.0"
-dependencies = [
- "conch-parser",
- "libc",
- "memchr",
- "notify",
- "portable-pty",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tasktap-core",
- "tasktap-proto",
- "tasktap-test-folder",
- "time",
- "tokio",
- "unicode-normalization",
- "windows-sys",
-]
-
-[[package]]
-name = "tasktap-proto"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tasktap-test-folder",
- "ts-rs",
- "uuid",
-]
-
-[[package]]
-name = "tasktap-test-folder"
-version = "0.1.0"
-dependencies = [
- "ctrlc",
- "tempfile",
 ]
 
 [[package]]

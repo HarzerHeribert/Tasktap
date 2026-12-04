@@ -4,8 +4,8 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../../core');
-const version = process.env.TASKTAP_VERSION || require('../tauri.conf.json').version;
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Tasktap needs a version of the form x.y.z');
+const version = process.env.ALIGN52_VERSION || require('../tauri.conf.json').version;
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Align52 needs a version of the form x.y.z');
 const hash = createHash('sha256');
 function include(name) {
   const file = path.join(root, name);

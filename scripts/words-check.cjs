@@ -23,8 +23,8 @@ const { projects } = require('./projects-fixtures.cjs');
 
 /** The labels the rows had before, which did not read by themselves or did not name what the person decides. */
 const OLD = ['Key to put a thought in', 'Delete finished thoughts after', 'Wait before an agent starts a thought', 'From any app', 'A sent thought starts', 'Placing', 'Return in a thought', 'Finished thoughts are kept', 'Tab at the top of the screen', 'Turned into text', 'Key',
-  'Hold to talk', 'Sign-in', 'Name', 'Command', 'Font', 'Size', 'Line height', 'Bold text in bright colours', 'Keep text readable', 'Tasktap', 'Updates', 'Voice',
-  'Thoughts and history', "A service's key", 'Looked', 'Where your agents have worked', 'Folders Tasktap looks in', 'Workspace'];
+  'Hold to talk', 'Sign-in', 'Name', 'Command', 'Font', 'Size', 'Line height', 'Bold text in bright colours', 'Keep text readable', 'Align52', 'Updates', 'Voice',
+  'Thoughts and history', "A service's key", 'Looked', 'Where your agents have worked', 'Folders Align52 looks in', 'Workspace'];
 /** Words a person does not use (the checklist's rule): placing may stay, its row says what it is. */
 const WORDS = /\b(briefs?|briefed|harness|router|worktrees?|isolated?|cards?)\b/i;
 const SECTIONS = ['thoughts', 'agents', 'behaviour', 'models', 'projects', 'voice', 'appearance', 'terminal', 'about'];
@@ -237,6 +237,8 @@ async function main() {
         const wording = found.map(r => r.label).join('\n'), bad = WORDS.exec(wording);
         if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Text size',exact:true}).count())
           failures.add(where_ + ': missing Text size choice');
+        if (at === 'appearance' && !await page.getByRole('radiogroup', {name:'Session rows',exact:true}).count())
+          failures.add(where_ + ': missing Session rows choice');
         if (at === 'behaviour' && await page.locator('.set-pane [role=radio]').count()) failures.add(where_ + ': a mode choice remains in Behaviour');
         // Auto is the only mode (lead's decision 10): Behaviour keeps the sentences told to every agent and no choice of
         // how much agents ask, send off work or stop; the countdown before ending a running session is no choice either.

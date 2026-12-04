@@ -39,13 +39,13 @@ The default empty-project start brief went from **273 to 295 tokens**. These are
 
 ## Turned
 
-The first signed-in Haiku attempt showed a mock and ended its turn waiting for agreement. Even after the person agreed, it never built the card or pointed. I added `tasktap project wait <placed-file> --at <element>` and changed the brief to have the agent wait on that exact picture, build after agreement and point before finishing. The second attempt built and pointed. It also exposed a hidden first key and a cramped pane arrangement. The third attempt produced the uncut recording after those fixes.
+The first signed-in Haiku attempt showed a mock and ended its turn waiting for agreement. Even after the person agreed, it never built the card or pointed. I added `align52 project wait <placed-file> --at <element>` and changed the brief to have the agent wait on that exact picture, build after agreement and point before finishing. The second attempt built and pointed. It also exposed a hidden first key and a cramped pane arrangement. The third attempt produced the uncut recording after those fixes.
 
 For package 14’s open question, **Haiku drew its own clean decision tree**. The returned SVG reused none of the nine input paths. “All clear” leads from Review to Ready to build, and “Has marks” leads to Needs another drawing. The geometry check independently verified both labelled connections and three distinct nodes. Haiku also asked about the hand-drawn return arrow. [Returned drawing](../../output/rebuild/surface/draw-tree-signed-in-after.png), [actual Mac window](../../output/rebuild/first-run-check/draw-tree-window.png) and [original strokes](../../output/rebuild/first-run-check/input.svg)
 
 ## Waits
 
-The requested signed-in observations are complete. Claude Code used `claude-haiku-5-5`. The initial launcher check stopped at Claude’s folder-trust question before a model turn. The subsequent runs used package 10’s trust handling for the exact disposable folder. No operating-system prompt was answered. The test windows were closed, and the installed Tasktap and its running core were left alone.
+The requested signed-in observations are complete. Claude Code used `claude-haiku-5-5`. The initial launcher check stopped at Claude’s folder-trust question before a model turn. The subsequent runs used package 10’s trust handling for the exact disposable folder. No operating-system prompt was answered. The test windows were closed, and the installed Align52 and its running core were left alone.
 
 Two of the 39 watched files changed during the signed-in checks. Their SHA-256 prefixes were `c056be247232 → 90eabd78f5c6` for `~/.claude.json` and `dab6fa5d8836 → 4d193c8baaf0` for `~/.claude/plugins/known_marketplaces.json`. The other 37 matched. Both changes were left in place. [Full checksums before](../../output/rebuild/first-run-check/settings-before.sha256) and [after](../../output/rebuild/first-run-check/settings-after.sha256)
 

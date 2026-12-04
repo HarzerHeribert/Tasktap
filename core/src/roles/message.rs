@@ -1,11 +1,11 @@
 //! “Packages, send-off and results”: the session token identifies the speaker.
 //! A confirmation is read back by the core before the worker can start.
 use super::{FAILED, Fail, USAGE, ended, exit, session, words};
+use align52_proto::*;
 use std::{ffi::OsString, io::Read, process::ExitCode};
-use tasktap_proto::*;
 
-const MESSAGE: &str = "tasktap message <handoff|heads-up|claim> <package-key> <text>\ntasktap message read <package-key>";
-const PACKAGE: &str = "tasktap package build <package-key>\ntasktap package result <result-id>\ntasktap package undo <result-id> <turn-index>\nThe worker comes from Builds packages in Settings.\ntasktap package report\nSupply one JSON object on standard input. Include at least one sentence in built or open. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty. The open list names unresolved points.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
+const MESSAGE: &str = "align52 message <handoff|heads-up|claim> <package-key> <text>\nalign52 message read <package-key>";
+const PACKAGE: &str = "align52 package build <package-key>\nalign52 package result <result-id>\nalign52 package undo <result-id> <turn-index>\nThe worker comes from Builds packages in Settings.\nalign52 package report\nSupply one JSON object on standard input. Include at least one sentence in built or open. learned also takes a list of sentences. Each entry in turned describes a change from the plan with text and an optional undo edit. plan_changes takes a list of edits. matches_picture takes true, false or null. Omitted lists are empty. The open list names unresolved points.\nExample: {\"built\":[\"The timer plays a chime.\"]}";
 pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
     let help = if role == "message" { MESSAGE } else { PACKAGE };
     if args.as_slice() == ["--help"]
@@ -27,9 +27,9 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
         )
     {
         if command == "read" {
-            println!("tasktap message read <package-key>");
+            println!("align52 message read <package-key>");
         } else {
-            println!("tasktap message {} <package-key> <text>", command.display());
+            println!("align52 message {} <package-key> <text>", command.display());
         }
         return ExitCode::SUCCESS;
     }
@@ -123,7 +123,7 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                         Fail(
                             USAGE,
                             format!(
-                                "Cannot read the report: {e}. See tasktap package report --help."
+                                "Cannot read the report: {e}. See align52 package report --help."
                             ),
                         )
                     })?;
@@ -131,14 +131,14 @@ pub fn run(role: &str, args: Vec<OsString>) -> ExitCode {
                         return Err(Fail(
                             USAGE,
                             format!(
-                                "Shorten the report to {MAX_TEXT} bytes. See tasktap package report --help."
+                                "Shorten the report to {MAX_TEXT} bytes. See align52 package report --help."
                             ),
                         ));
                     }
                     let report = serde_json::from_slice(&bytes).map_err(|e| {
                         Fail(
                             USAGE,
-                            format!("Invalid report: {e}. See tasktap package report --help."),
+                            format!("Invalid report: {e}. See align52 package report --help."),
                         )
                     })?;
                     super::returns::send(super::returns::Return::Package(report))?;

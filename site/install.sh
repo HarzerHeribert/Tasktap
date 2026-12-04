@@ -1,16 +1,16 @@
 #!/bin/sh
-# Installs Tasktap on a Mac with Apple silicon from the newest release on GitHub. In Terminal:
-#   curl -fsSL https://harzerheribert.github.io/Tasktap/install.sh | sh
+# Installs Align52 on a Mac with Apple silicon from the newest release on GitHub. In Terminal:
+#   curl -fsSL https://align52.com/install.sh | sh
 # It downloads the disk image and the release's list of SHA-256 sums over HTTPS and checks the image against the list;
-# asks macOS whether Apple notarised the image and whether it is signed with a Developer ID of Tasktap's team; copies
-# the app out of it and asks the same of the copy; and only then puts the copy in place: where a Tasktap.app already
-# is, else in /Applications, or in ~/Applications when /Applications is not yours to write. Then it starts Tasktap.
+# asks macOS whether Apple notarised the image and whether it is signed with a Developer ID of Align52's team; copies
+# the app out of it and asks the same of the copy; and only then puts the copy in place: where a Align52.app already
+# is, else in /Applications, or in ~/Applications when /Applications is not yours to write. Then it starts Align52.
 # It never asks for an administrator, and refuses to run as root. The disk image on the release page is the same app;
 # this is the way for people who live in a terminal.
 #
-#   TASKTAP_INSTALL_FROM=<https address or folder>  where the release's files are (default: the newest release)
-#   TASKTAP_INSTALL_TO=<folder>                     where Tasktap.app goes instead
-#   TASKTAP_INSTALL_NO_START=1                      do not start Tasktap afterwards
+#   ALIGN52_INSTALL_FROM=<https address or folder>  where the release's files are (default: the newest release)
+#   ALIGN52_INSTALL_TO=<folder>                     where Align52.app goes instead
+#   ALIGN52_INSTALL_NO_START=1                      do not start Align52 afterwards
 # The tools whose verdict matters are called by their full paths. uname, sysctl, sw_vers and pgrep, which only describe
 # this Mac, are found on PATH, where scripts/install-check.sh puts its stand-ins for them. One install at a time: a
 # second one finds the first one's lock in the folder and stops.
@@ -18,25 +18,25 @@
 {
 set -eu
 
-# The team whose Developer ID signs Tasktap. While it is empty, this script installs nothing.
+# The team whose Developer ID signs Align52. While it is empty, this script installs nothing.
 TEAM_ID="JCURKSLDV6"
-IMAGE=Tasktap_aarch64.dmg
+IMAGE=Align52_aarch64.dmg
 
 say() { printf '%s\n' "$*"; }
-refuse() { printf 'Tasktap was not installed: %s\n' "$*" >&2; exit 1; }
+refuse() { printf 'Align52 was not installed: %s\n' "$*" >&2; exit 1; }
 
-# A folder .tasktap-install.* in the place of the app is a replacement under way, or one cut short: the copy it moved
-# away goes back where none stands now and the folder goes; where another Tasktap.app stands, the folder stays and this
+# A folder .align52-install.* in the place of the app is a replacement under way, or one cut short: the copy it moved
+# away goes back where none stands now and the folder goes; where another Align52.app stands, the folder stays and this
 # says where the old copy is. Only a real folder of this person's is touched. (Only a replacement that succeeded removes
 # the old copy, and not here.)
 tidy() {
   [ -d "$1" ] && [ ! -L "$1" ] && [ "$(/usr/bin/stat -f %u "$1")" = "$(/usr/bin/id -u)" ] || return 0
   if [ -d "$1/previous.app" ]; then
-    if [ -e "$dir/Tasktap.app" ]; then
-      say "The Tasktap.app that was in $dir before is kept in $1/previous.app; keep it, or move the folder to the Trash."
+    if [ -e "$dir/Align52.app" ]; then
+      say "The Align52.app that was in $dir before is kept in $1/previous.app; keep it, or move the folder to the Trash."
       return 0
     fi
-    mv "$1/previous.app" "$dir/Tasktap.app" || { say "The Tasktap.app that was in $dir is in $1/previous.app; move it back."; return 0; }
+    mv "$1/previous.app" "$dir/Align52.app" || { say "The Align52.app that was in $dir is in $1/previous.app; move it back."; return 0; }
   fi
   rm -rf "$1" || say "The folder $1 could not be removed; move it to the Trash."
 }
@@ -82,31 +82,31 @@ main() {
   tmp="" stage="" mounted="" dir="" old="" locked="" apps=/Applications
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
-  [ -n "$TEAM_ID" ] || refuse "this line does not name the team that signs Tasktap yet; download the disk image from https://github.com/HarzerHeribert/Tasktap/releases instead."
-  [ "$(/usr/bin/id -u)" != 0 ] || refuse "it was run as root (with sudo); paste the line into Terminal as it is, without sudo, so that Tasktap is installed as you."
-  [ "$(uname -s)" = Darwin ] || refuse "this line is for a Mac; on Windows, use the line for PowerShell on https://harzerheribert.github.io/Tasktap/"
-  [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ] || refuse "Tasktap is built for Macs with Apple silicon only, and this Mac has an Intel processor."
+  [ -n "$TEAM_ID" ] || refuse "this line does not name the team that signs Align52 yet; download the disk image from https://github.com/align52/align52/releases instead."
+  [ "$(/usr/bin/id -u)" != 0 ] || refuse "it was run as root (with sudo); paste the line into Terminal as it is, without sudo, so that Align52 is installed as you."
+  [ "$(uname -s)" = Darwin ] || refuse "this line is for a Mac; on Windows, use the line for PowerShell on https://align52.com/"
+  [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ] || refuse "Align52 is built for Macs with Apple silicon only, and this Mac has an Intel processor."
   version="$(sw_vers -productVersion)"
-  [ "${version%%.*}" -ge 13 ] || refuse "Tasktap needs macOS 13 or later, and this Mac has macOS $version."
-  if pgrep -U "$(/usr/bin/id -u)" -f '/Tasktap\.app/Contents/MacOS/' >/dev/null 2>&1; then
-    refuse "Tasktap is running; quit it first, or update it from Settings > About."
+  [ "${version%%.*}" -ge 13 ] || refuse "Align52 needs macOS 13 or later, and this Mac has macOS $version."
+  if pgrep -U "$(/usr/bin/id -u)" -f '/Align52\.app/Contents/MacOS/' >/dev/null 2>&1; then
+    refuse "Align52 is running; quit it first, or update it from Settings > About."
   fi
-  from="${TASKTAP_INSTALL_FROM:-https://github.com/HarzerHeribert/Tasktap/releases/latest/download}"
+  from="${ALIGN52_INSTALL_FROM:-https://github.com/align52/align52/releases/latest/download}"
   from="${from%/}"
-  case "$from" in https://* | /*) ;; *) refuse "TASKTAP_INSTALL_FROM must be an https:// address or a folder." ;; esac
-  # Apple's chain to a Developer ID Application certificate of Tasktap's team.
+  case "$from" in https://* | /*) ;; *) refuse "ALIGN52_INSTALL_FROM must be an https:// address or a folder." ;; esac
+  # Apple's chain to a Developer ID Application certificate of Align52's team.
   req='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "'"$TEAM_ID"'"'
 
-  if [ -n "${TASKTAP_INSTALL_TO:-}" ]; then dir="${TASKTAP_INSTALL_TO%/}"
-  elif [ -e "$apps/Tasktap.app" ] && [ -e "$HOME/Applications/Tasktap.app" ]; then
-    refuse "there is a Tasktap.app in $apps and another in $HOME/Applications; move one of them to the Trash, then run the line again."
-  elif [ -e "$HOME/Applications/Tasktap.app" ]; then dir="$HOME/Applications"
-  elif [ -e "$apps/Tasktap.app" ] || [ -w "$apps" ]; then dir="$apps"
+  if [ -n "${ALIGN52_INSTALL_TO:-}" ]; then dir="${ALIGN52_INSTALL_TO%/}"
+  elif [ -e "$apps/Align52.app" ] && [ -e "$HOME/Applications/Align52.app" ]; then
+    refuse "there is an Align52.app in $apps and another in $HOME/Applications; move one of them to the Trash, then run the line again."
+  elif [ -e "$HOME/Applications/Align52.app" ]; then dir="$HOME/Applications"
+  elif [ -e "$apps/Align52.app" ] || [ -w "$apps" ]; then dir="$apps"
   else dir="$HOME/Applications"; fi
-  for mine in "$dir" "$dir/Tasktap.app"; do
+  for mine in "$dir" "$dir/Align52.app"; do
     [ -e "$mine" ] && [ ! -w "$mine" ] || continue
     if [ "$(/usr/bin/stat -f %u "$mine")" != "$(/usr/bin/id -u)" ]; then
-      refuse "$mine belongs to $(/usr/bin/stat -f %Su "$mine") and is not yours to change; update Tasktap from Settings > About, or ask an administrator of this Mac to replace it."
+      refuse "$mine belongs to $(/usr/bin/stat -f %Su "$mine") and is not yours to change; update Align52 from Settings > About, or ask an administrator of this Mac to replace it."
     fi
     case "$(/usr/bin/stat -f %Sf "$mine")" in
       *uchg*) refuse "$mine is locked; unlock it in Finder (Get Info, Locked), then run the line again." ;;
@@ -114,16 +114,16 @@ main() {
     refuse "$mine is read-only for you; give yourself write access to it in Finder (Get Info, Sharing & Permissions), then run the line again."
   done
   mkdir -p "$dir" || refuse "the folder $dir could not be made."
-  if [ -n "$(find "$dir/.tasktap-install.lock" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$dir/.tasktap-install.lock" || true; fi
-  mkdir "$dir/.tasktap-install.lock" 2>/dev/null ||
-    refuse "another install of Tasktap into $dir is running; wait for it to finish (or, if none runs, remove $dir/.tasktap-install.lock)."
-  locked="$dir/.tasktap-install.lock"
-  for old in "$dir"/.tasktap-install.*; do
+  if [ -n "$(find "$dir/.align52-install.lock" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$dir/.align52-install.lock" || true; fi
+  mkdir "$dir/.align52-install.lock" 2>/dev/null ||
+    refuse "another install of Align52 into $dir is running; wait for it to finish (or, if none runs, remove $dir/.align52-install.lock)."
+  locked="$dir/.align52-install.lock"
+  for old in "$dir"/.align52-install.*; do
     if [ "$old" != "$locked" ]; then tidy "$old"; fi
   done
 
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/tasktap-install.XXXXXX")"
-  say "Downloading Tasktap's disk image ($IMAGE) and the release's SHA256SUMS from $from"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/align52-install.XXXXXX")"
+  say "Downloading Align52's disk image ($IMAGE) and the release's SHA256SUMS from $from"
   fetch SHA256SUMS
   fetch "$IMAGE"
   want="$(awk -v n="$IMAGE" '$2 == n || $2 == "*" n { print $1 }' "$tmp/SHA256SUMS")"
@@ -134,41 +134,41 @@ main() {
   verdict="$(/usr/sbin/spctl --assess --type open --context context:primary-signature -vv "$tmp/$IMAGE" 2>&1)" || verdict=""
   notarised "$verdict" || refuse "macOS does not accept the disk image as notarised by Apple, so it was not opened."
   /usr/bin/codesign --verify --strict -R="$req" "$tmp/$IMAGE" 2>/dev/null ||
-    refuse "the disk image is not signed with a Developer ID of Tasktap's team ($TEAM_ID), so it was not opened."
-  say "Checked: macOS accepts the disk image as notarised by Apple, signed with a Developer ID of Tasktap's team ($TEAM_ID)."
+    refuse "the disk image is not signed with a Developer ID of Align52's team ($TEAM_ID), so it was not opened."
+  say "Checked: macOS accepts the disk image as notarised by Apple, signed with a Developer ID of Align52's team ($TEAM_ID)."
 
   mkdir "$tmp/image"
   /usr/bin/hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$tmp/image" "$tmp/$IMAGE" </dev/null ||
     refuse "the disk image could not be opened."
   mounted="$tmp/image"
-  [ -d "$tmp/image/Tasktap.app" ] || refuse "the disk image holds no Tasktap.app."
+  [ -d "$tmp/image/Align52.app" ] || refuse "the disk image holds no Align52.app."
   mkdir -p "$dir"
-  stage="$(mktemp -d "$dir/.tasktap-install.XXXXXX")"
-  /usr/bin/ditto "$tmp/image/Tasktap.app" "$stage/Tasktap.app" || refuse "the app could not be copied into $dir."
+  stage="$(mktemp -d "$dir/.align52-install.XXXXXX")"
+  /usr/bin/ditto "$tmp/image/Align52.app" "$stage/Align52.app" || refuse "the app could not be copied into $dir."
   if /usr/bin/hdiutil detach -quiet "$mounted"; then mounted=""; fi
-  /usr/bin/codesign --verify --deep --strict -R="$req" "$stage/Tasktap.app" 2>/dev/null ||
-    refuse "the copied app's signature does not hold, or is not a Developer ID of Tasktap's team ($TEAM_ID), so it was not installed."
-  verdict="$(/usr/sbin/spctl --assess --type exec -vv "$stage/Tasktap.app" 2>&1)" || verdict=""
+  /usr/bin/codesign --verify --deep --strict -R="$req" "$stage/Align52.app" 2>/dev/null ||
+    refuse "the copied app's signature does not hold, or is not a Developer ID of Align52's team ($TEAM_ID), so it was not installed."
+  verdict="$(/usr/sbin/spctl --assess --type exec -vv "$stage/Align52.app" 2>&1)" || verdict=""
   notarised "$verdict" || refuse "macOS does not accept the copied app as notarised by Apple, so it was not installed."
-  say "Checked: the copy's signature holds, it is a Developer ID of Tasktap's team, and macOS accepts it as notarised."
+  say "Checked: the copy's signature holds, it is a Developer ID of Align52's team, and macOS accepts it as notarised."
 
   # The copy there before is moved away only now, after the new one has passed every check; if anything stops the
   # replacement, cleanup puts it back.
-  if [ -e "$dir/Tasktap.app" ]; then
-    mv "$dir/Tasktap.app" "$stage/previous.app" ||
-      refuse "the Tasktap.app in $dir could not be replaced. Update it from Settings > About in Tasktap, or allow Terminal under System Settings > Privacy & Security > App Management and run the line again."
+  if [ -e "$dir/Align52.app" ]; then
+    mv "$dir/Align52.app" "$stage/previous.app" ||
+      refuse "the Align52.app in $dir could not be replaced. Update it from Settings > About in Align52, or allow Terminal under System Settings > Privacy & Security > App Management and run the line again."
   fi
-  [ ! -e "$dir/Tasktap.app" ] || refuse "another Tasktap.app appeared in $dir while this one was being put there; run the line again."
-  mv "$stage/Tasktap.app" "$dir/Tasktap.app" || refuse "Tasktap.app could not be put into $dir."
-  rm -rf "$stage" || say "The folder $stage, with the Tasktap.app that was there before, could not be removed; move it to the Trash."
+  [ ! -e "$dir/Align52.app" ] || refuse "another Align52.app appeared in $dir while this one was being put there; run the line again."
+  mv "$stage/Align52.app" "$dir/Align52.app" || refuse "Align52.app could not be put into $dir."
+  rm -rf "$stage" || say "The folder $stage, with the Align52.app that was there before, could not be removed; move it to the Trash."
   stage=""
 
-  say "Installed: $dir/Tasktap.app. To remove it, quit Tasktap and move it to the Trash."
-  if [ "${TASKTAP_INSTALL_NO_START:-}" = 1 ]; then
-    say "Start Tasktap from Launchpad or Spotlight, or with: open \"$dir/Tasktap.app\""
+  say "Installed: $dir/Align52.app. To remove it, quit Align52 and move it to the Trash."
+  if [ "${ALIGN52_INSTALL_NO_START:-}" = 1 ]; then
+    say "Start Align52 from Launchpad or Spotlight, or with: open \"$dir/Align52.app\""
   else
-    /usr/bin/open "$dir/Tasktap.app"
-    say "Tasktap is starting. Next time, start it from Launchpad or Spotlight."
+    /usr/bin/open "$dir/Align52.app"
+    say "Align52 is starting. Next time, start it from Launchpad or Spotlight."
   fi
 }
 

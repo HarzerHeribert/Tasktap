@@ -4,7 +4,7 @@
 
 All 22 assigned finding references were repaired. The table uses file names relative to `ui/src/workspace/` unless a path begins with `ui/`.
 
-| Finding | Status | Change in Tasktap | Files |
+| Finding | Status | Change in Align52 | Files |
 | --- | --- | --- | --- |
 | Terminal 1, Motion 1 | Repaired | A split keeps the timer, Undo and Close now or Stop now visible and clickable. The program name gives way first. | `countdown.tsx`, `deck.tsx`, `window.css` |
 | Terminal 2 | Repaired | The sending key looks unavailable. Close again and Stop again stay red. | `countdown.tsx` |

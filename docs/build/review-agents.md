@@ -23,7 +23,7 @@
 
 - **Settings › Models (`ui/src/workspace/models.tsx`, `ui/src/workspace/consent.tsx`, `own_model`, `model_choices`)**: Choosing the helper provider (`ChatGPT`, `Local model`, `Off`), selecting the local helper model (`Helper model`), selecting the local agent model (`Agent model`), and enabling/disabling which agents may run on the local server stay intact.
 - **Local-model runs (`ui/src/model-options.ts`, `ui/src/rings.tsx`, `ui/src/workspace/role-agents.ts`, `core/src/calls.rs`, `core/src/state.rs`, `core/src/launch.rs`, `core/src/agents/*.rs`, `ui/src/workspace/session.tsx`)**: Selecting `"<Agent> on <local model>"` in the Composer or in role selectors (`agent_roles`), passing `model` and `local_server` through `Capture` → `Thought` → `Session` → `Launch` → `Run.model`, preserving `Session.model` across follow-up resumes, and showing `Model` in `SessionSheet` when `s.model` is set all stay intact.
-- **Internal helper reasoning settings (`core/src/chatgpt.rs`, `core/src/own.rs`)**: Fixed low/none reasoning effort used internally by Tasktap's helper requests (`EFFORT = "low"` for ChatGPT helper calls and `reasoning_effort: "none"` for local OpenAI-compatible helper calls) is unrelated to task weights and stays intact.
+- **Internal helper reasoning settings (`core/src/chatgpt.rs`, `core/src/own.rs`)**: Fixed low/none reasoning effort used internally by Align52's helper requests (`EFFORT = "low"` for ChatGPT helper calls and `reasoning_effort: "none"` for local OpenAI-compatible helper calls) is unrelated to task weights and stays intact.
 - **Drawing line weights (`ui/src/workspace/shapes.tsx`, `scratch-canvas.tsx`, `board.tsx`, `pad-store.ts`, `core/proto/src/project.rs`)**: Stroke thickness (`1 | 2 | 3`) on the drawing canvas is unrelated to task weights and stays intact.
 
 ## Agent row at rest and unfolded
@@ -36,7 +36,7 @@
 
 The proposal page (`review-fixes-1203/index.html`) covers items 01–20 and has no stage for Settings › Agents; the built views were checked against the owner's screenshot (`shots/review-1203/100.png`) and the brief's specification.
 
-Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the built UI and the fixture `tasktap` binary on a temporary copy of the owner's plan, saved in `../shots/review-1203/built/agents/`:
+Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the built UI and the fixture `align52` binary on a temporary copy of the owner's plan, saved in `../shots/review-1203/built/agents/`:
 
 - `rest-chromium.png`, `rest-webkit.png`, `rest-window-chromium.png`, `rest-window-webkit.png`: Settings › Agents at rest with two configured start commands (`Claude Code`, `Codex`) and one default (`Cursor`), no usage summary on the resting rows, crisp alignment across both engines.
 - `unfolded-chromium.png`, `unfolded-webkit.png`: Codex unfolded showing only `Usage`, `Account`, and `Questions` as clean Settings rows with hairlines and no `Start command` or weight table.
@@ -62,9 +62,9 @@ Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the
 | `cd ui && npm run check && npm run build` (`tsc -p .`, 141 unit tests, Vite build) | 0 |
 | `cargo fmt --manifest-path core/Cargo.toml --all --check` | 0 |
 | `cargo clippy --offline --manifest-path core/Cargo.toml --workspace --all-targets -j 4 -- -D warnings` | 0 |
-| `cargo test --offline --manifest-path core/Cargo.toml -p tasktap-proto -j 4` (33 tests) | 0 |
-| `cargo test --offline --manifest-path core/Cargo.toml -p tasktap-core --lib --test agents --test commands --test copilot --test cursor --test pi --test plain --test state --test store --test records --test questions -j 4` (including new `stored_weights_are_ignored_and_dropped_on_open`) | 0 |
-| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 4` | 0 |
+| `cargo test --offline --manifest-path core/Cargo.toml -p align52-proto -j 4` (33 tests) | 0 |
+| `cargo test --offline --manifest-path core/Cargo.toml -p align52-core --lib --test agents --test commands --test copilot --test cursor --test pi --test plain --test state --test store --test records --test questions -j 4` (including new `stored_weights_are_ignored_and_dropped_on_open`) | 0 |
+| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 4` | 0 |
 | `node --check` on all 15 touched `scripts/*.cjs` files | 0 |
 | `ruby scripts/workflows-test.rb` (13 runs, 409 assertions) | 0 |
 | `node scripts/value-check.cjs` (1636 CSS declarations and inline styles) | 0 |

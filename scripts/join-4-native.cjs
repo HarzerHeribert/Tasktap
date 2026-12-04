@@ -69,7 +69,7 @@ async function run() {
         await click('Save');
         await wait("!document.querySelector('.vision-edit')");
       }
-      const cli=execFileSync(path.join(__dirname,'../host/binaries/fixtures/tasktap'),['project','read'],{cwd:folder,encoding:'utf8',env:{PATH:process.env.PATH,HOME:app.tmp}});
+      const cli=execFileSync(path.join(__dirname,'../host/binaries/fixtures/align52'),['project','read'],{cwd:folder,encoding:'utf8',env:{PATH:process.env.PATH,HOME:app.tmp}});
       assert(cli.includes('4 of 4 lines written') && cli.includes('Harbour pilots.'));
       const history=(await rpc('plan.record',args)).lines;
       assert(history.some(l=>l.tool==='Vision' && l.place==='vision/for-whom'));

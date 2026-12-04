@@ -1,4 +1,4 @@
-# Tasktap 2.2.0 pre-push verification
+# Align52 2.2.0 pre-push verification
 
 Run on 30 November 2026 on an Apple silicon Mac with macOS 27.0.1, Node 22.22.3 and stable Rust 1.100.1. The shell steps used a temporary home, toolchain, browser cache and runner directory. Hosted checkout, setup and cache actions are recorded with their local equivalents. The Core matrix was exercised on macOS. Its native Ubuntu and Windows runs remain for GitHub.
 
@@ -99,7 +99,7 @@ Interface, Public site, Core, Host and Smoke all passed on the final run. The ea
 
 - actions/checkout@v6 — Passed using the existing branch checkout.
 - actions/setup-node@v4 — Passed using Node 22.22.3 with a private npm cache.
-- The newest release has what the site offers, the Mac line names Tasktap's team, and the pictures are fresh — Passed. The team ID, source stamp and three public release assets yielded publish=true.
+- The newest release has what the site offers, the Mac line names Align52's team, and the pictures are fresh — Passed. The team ID, source stamp and three public release assets yielded publish=true.
 - Deploy checked Pages artifact — Skipped. Deployment needs GitHub Pages and a main-branch run.
 
 ### The Mac line installs the newest release
@@ -113,7 +113,7 @@ Interface, Public site, Core, Host and Smoke all passed on the final run. The ea
 
 - The secrets a signed run needs are there — Skipped. Repository signing secrets are available only to the signed release run.
 - actions/checkout@v6 — Passed using the existing branch checkout.
-- The Mac line names Tasktap's team — Passed
+- The Mac line names Align52's team — Passed
 - The site's pictures show this app — Repaired. Regenerated the demo, guide pictures and landing-page planes from the changed UI and verified both hashes.
 - plan — Repaired the default version. Both a simulated tag push and a manual dry run selected 2.2.0.
 - The updater's public key is in tauri.conf.json — Passed
@@ -125,7 +125,7 @@ Interface, Public site, Core, Host and Smoke all passed on the final run. The ea
 - actions/setup-node@v4 — Passed using Node 22.22.3 with a private npm cache.
 - Install Rust — Passed
 - This runner is Apple silicon — Passed
-- Build the app — Passed with TASKTAP_VERSION=2.2.0, updates enabled and the dry-run public key.
+- Build the app — Passed with ALIGN52_VERSION=2.2.0, updates enabled and the dry-run public key.
 - Import the Developer ID certificate — Skipped. Requires the release certificate or App Store Connect credentials.
 - Put the App Store Connect key where notarytool reads it — Skipped. Requires the release certificate or App Store Connect credentials.
 - Seal, notarise, make the disk image and the updater's pack — Passed. Sealed the app ad hoc, mounted the DMG, verified the app inside it and signed the updater archive with the temporary key.

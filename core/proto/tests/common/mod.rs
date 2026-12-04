@@ -1,9 +1,9 @@
 //! Fixed values every test shares; `samples()` is also what the committed
 //! files in `samples/` must hold.
 
+use align52_proto::*;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use tasktap_proto::*;
 
 /// A UUID v7 that differs only in its last byte, so samples stay readable.
 pub fn id<T: DeserializeOwned>(n: u8) -> T {
@@ -41,7 +41,7 @@ pub fn thought() -> Thought {
         workdir: Some(Workdir {
             conflict_files: None,
             path: "/data/worktrees/login".into(),
-            branch: "tasktap/login".into(),
+            branch: "align52/login".into(),
             destination: Some("main".into()),
             base: "4b825dc642cb6eb9a060e54bf8d69288fbee4904".into(),
             left_out: false,
@@ -108,8 +108,8 @@ pub fn change() -> Change {
     let project = Project {
         id: id(2),
         rev: rev(3),
-        name: "Tasktap".into(),
-        folder: "/Users/someone/tasktap".into(),
+        name: "Align52".into(),
+        folder: "/Users/someone/align52".into(),
         kind: ProjectKind::Folder,
         color: "#a8c3ae".into(),
         aliases: vec!["tt".into()],
@@ -133,7 +133,7 @@ pub fn change() -> Change {
         name: Some("Login redirect".into()),
         named_at: Some(time(900)),
         model: None,
-        cwd: "/Users/someone/tasktap".into(),
+        cwd: "/Users/someone/align52".into(),
         exit: None,
         error: None,
         pointer: None,
@@ -147,7 +147,7 @@ pub fn change() -> Change {
         project_id: Some(id(2)),
         kind: TerminalKind::Agent,
         title: "Login redirect".into(),
-        cwd: "/Users/someone/tasktap".into(),
+        cwd: "/Users/someone/align52".into(),
         argv: vec![
             "claude".into(),
             "--session-id".into(),
@@ -198,7 +198,7 @@ pub fn change() -> Change {
                     failed: 1,
                     question: None,
                     retiring: false,
-                    usage: tasktap_proto::Time::ZERO,
+                    usage: align52_proto::Time::ZERO,
                 }],
             },
         ],
@@ -370,7 +370,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
                 outcome: Outcome::Ok(json!(HostUpdate::RestartFailed {
                     operation: RestartOperation::Restart,
                     version: "2.2".into(),
-                    why: "Tasktap could not restart.".into(),
+                    why: "Align52 could not restart.".into(),
                     details: "The launcher refused the request.".into()
                 })),
             })),
@@ -382,7 +382,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
                 outcome: Outcome::Ok(json!(HostUpdate::Failed {
                     operation: UpdateFailureOperation::Download,
                     version: Some("2.2".into()),
-                    why: "Tasktap could not download the update.".into(),
+                    why: "Align52 could not download the update.".into(),
                     details: "The connection closed.".into()
                 })),
             })),
@@ -392,7 +392,7 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
             control(Control::Hello(Hello {
                 v: Versions(1, 1),
                 role: Role::Host,
-                client: "Tasktap 2.0.0 (mac)".into(),
+                client: "Align52 2.0.0 (mac)".into(),
                 auth: Some(Auth::Device {
                     device: id(9),
                     key: secret,

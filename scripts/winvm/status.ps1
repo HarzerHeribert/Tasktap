@@ -79,7 +79,7 @@ public class FixtureTray {
   }
 }
 '@
-$tmp=Join-Path $env:TEMP ('tasktap-status-'+[guid]::NewGuid())
+$tmp=Join-Path $env:TEMP ('align52-status-'+[guid]::NewGuid())
 $project=Join-Path $tmp 'Tea card'
 $agent=Join-Path $tmp 'agents'
 $homeDir=Join-Path $tmp 'home'
@@ -101,7 +101,7 @@ function Save-StatusIcon([string]$phase) {
     $name=[System.Windows.Automation.AutomationElement]::FromPoint($point).Current.Name
     $toggle=$null
     try {
-      if($name -notlike 'Tasktap*'){
+      if($name -notlike 'Align52*'){
         # Open only Explorer's overflow button. Leave its expansion as we found
         # it and never capture the rest of the taskbar or another program's icon.
         $bar=[System.Windows.Automation.AutomationElement]::FromHandle([FixtureTray]::Taskbar())
@@ -124,9 +124,9 @@ function Save-StatusIcon([string]$phase) {
           $point=[System.Windows.Point]::new($r.Left+$w/2,$r.Top+$h/2)
           $name=[System.Windows.Automation.AutomationElement]::FromPoint($point).Current.Name
           $flyout=[FixtureTray]::Overflow()
-          if($name -notlike 'Tasktap*' -and $flyout -ne [IntPtr]::Zero){
+          if($name -notlike 'Align52*' -and $flyout -ne [IntPtr]::Zero){
             $panel=$auto::FromHandle($flyout)
-            foreach($known in 'Tasktap recording','Tasktap — a terminal waits','Tasktap'){
+            foreach($known in 'Align52 recording','Align52 — a terminal waits','Align52'){
               $match=[System.Windows.Automation.PropertyCondition]::new($auto::NameProperty,$known)
               $mine=$panel.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$match)
               if($mine){
@@ -140,7 +140,7 @@ function Save-StatusIcon([string]$phase) {
           }
         }
       }
-      if($name -notlike 'Tasktap*' -or $w -le 0 -or $h -le 0 -or $w -gt 80 -or $h -gt 80){
+      if($name -notlike 'Align52*' -or $w -le 0 -or $h -le 0 -or $w -gt 80 -or $h -gt 80){
         Write-Host "The fixture tray icon is in overflow during $phase";return
       }
       $bits=[Drawing.Bitmap]::new($w,$h)
@@ -195,7 +195,7 @@ function Only-Menu([string]$want,[string]$phase='rest') {
 }
 [void][FixtureTray]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $peer=[Windows.Forms.Form]::new()
-$peer.Text='Tasktap foreground fixture'
+$peer.Text='Align52 foreground fixture'
 function Show-Peer {
     $peer.TopMost=$true
     $peer.Show()
@@ -216,7 +216,7 @@ function Show-Peer {
     if ([FixtureTray]::GetForegroundWindow() -ne $peer.Handle){throw 'Windows did not focus the foreground fixture'}
     $peer.TopMost=$false
 }
-$vars=@{HOME=$homeDir;USERPROFILE=$homeDir;CLAUDE_CONFIG_DIR="$homeDir\.claude";CODEX_HOME="$homeDir\.codex";TASKTAP_DATA="$tmp\data";TASKTAP_PICK=$project;TASKTAP_CORE_EXE=$Core;TASKTAP_CORE_BUILD=(Get-Content (Join-Path (Split-Path $Core) 'build.txt') -Raw).Trim();PATH="$agent;$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"}
+$vars=@{HOME=$homeDir;USERPROFILE=$homeDir;CLAUDE_CONFIG_DIR="$homeDir\.claude";CODEX_HOME="$homeDir\.codex";ALIGN52_DATA="$tmp\data";ALIGN52_PICK=$project;ALIGN52_CORE_EXE=$Core;ALIGN52_CORE_BUILD=(Get-Content (Join-Path (Split-Path $Core) 'build.txt') -Raw).Trim();PATH="$agent;$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"}
 try {
     Start-App $App $vars 180
     if(-not (Until '"event":"ready"' 30)){throw 'The fixture host did not start'}
@@ -238,7 +238,7 @@ try {
         Send 'state'
         $window=(ConvertFrom-Json (Until '"event":"state"' 5)).workspace
         $film=Start-ThreadJob -FilePath "$PSScriptRoot\status-film.ps1" -ArgumentList $proc.Id,$window,$Evidence
-        Mark-Film 'Tasktap at rest' -WorkspaceFrame
+        Mark-Film 'Align52 at rest' -WorkspaceFrame
         Save-StatusIcon 'rest'
         for($i=0;$i -lt 60 -and -not (Get-ChildItem $Evidence -Filter '*.png');$i++){Start-Sleep -Milliseconds 100}
     }
@@ -258,7 +258,7 @@ try {
     if(-not $keyboard){throw 'The selected terminal did not receive the keyboard'}
     Mark-Film 'The waiting terminal has the keyboard' -WorkspaceFrame -Phase waiting
     Send 'affirm'
-    $null=Await-Status {param($row) $row.description -eq 'Tasktap'}
+    $null=Await-Status {param($row) $row.description -eq 'Align52'}
     Show-Peer
     $null=Js "__ws.call('put',{c:'prefs',id:'talk_key',patch:{control:true,alt:true,shift:true,meta:false,code:'KeyV'}})"
     $port=[FixtureTray]::SpeechOnce()
@@ -267,27 +267,27 @@ try {
     if ([FixtureTray]::GetForegroundWindow() -ne $peer.Handle){throw 'The talk key requires the foreground fixture'}
     try {
         [FixtureTray]::Talk($true)
-        $s=Await-Status {param($row) $row.level -gt 0 -and $row.description -eq 'Tasktap recording'}
+        $s=Await-Status {param($row) $row.level -gt 0 -and $row.description -eq 'Align52 recording'}
         Mark-Film "Recording. Native meter level $($s.level)" -WorkspaceFrame -Phase recording
         Save-StatusIcon 'recording'
         if($Evidence){Start-Sleep -Milliseconds 700}
         Write-Host "Recording from the system talk key: $($s.level); windows: workspace"
     } finally {[FixtureTray]::Talk($false)}
-    $s=Await-Status {param($row) $row.description -eq 'Tasktap' -and $null -eq $row.level}
+    $s=Await-Status {param($row) $row.description -eq 'Align52' -and $null -eq $row.level}
     $sent=$false
     for ($i=0;$i -lt 50 -and -not $sent;$i++) {
         $sent=Js "[...__ws.records.thoughts.values()].some(t=>t.source==='voice' && t.text==='Record a cue')"
         if (-not $sent){Start-Sleep -Milliseconds 150}
     }
     if(-not $sent){throw 'The synthetic recording did not send the spoken task'}
-    Mark-Film 'Record a cue sent. Tasktap at rest' -WorkspaceFrame -Phase sent
+    Mark-Film 'Record a cue sent. Align52 at rest' -WorkspaceFrame -Phase sent
     Save-StatusIcon 'sent'
     Write-Host 'Sent: Record a cue; resting tray icon'
     $null=Js "__ws.call('put',{c:'prefs',id:'speech_by',patch:{model:'fixture',server:'http://127.0.0.1:1'}})"
     Send 'capture-down'
     $null=Await-Status {param($row) $row.level -gt 0}
     Send 'capture-up'
-    $s=Await-Status {param($row) $row.description -eq 'Tasktap' -and $row.error}
+    $s=Await-Status {param($row) $row.description -eq 'Align52' -and $row.error}
     $menu=Only-Menu $s.error
     [void][FixtureTray]::PostMessage($menu,0x100,0x1b,0)
     Write-Host 'The tray returned to rest. Only the fixture workspace existed throughout.'

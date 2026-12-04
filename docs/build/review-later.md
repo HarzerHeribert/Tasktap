@@ -23,10 +23,10 @@
 
 ## Photographs
 
-Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the built UI and the built fixture `tasktap` service on a disposable copy of the owner’s plan, saved in `../shots/review-1203/built/later/`:
+Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the built UI and the built fixture `align52` service on a disposable copy of the owner’s plan, saved in `../shots/review-1203/built/later/`:
 
 - `sidebar-chromium.png`, `sidebar-webkit.png`, `sidebar-crop-chromium.png`, `sidebar-crop-webkit.png`: sidebar ends cleanly with open projects, `New project`, and `Scratch`; no `For later` row, no empty gap, no stray notice.
-- `composer-places-chromium.png`, `composer-places-webkit.png`, `composer-places-crop-chromium.png`, `composer-places-crop-webkit.png`: bottom composer with its place list opened via `⌘K`, showing only open folder projects (`tapped`, `fieldnotes`, `ledger-api`) and `Open a folder…`, with no `For later` row and identical layout in both engines.
+- `composer-places-chromium.png`, `composer-places-webkit.png`, `composer-places-crop-chromium.png`, `composer-places-crop-webkit.png`: bottom composer with its place list opened via `⌘K`, showing only open folder projects (`align52`, `fieldnotes`, `ledger-api`) and `Open a folder…`, with no `For later` row and identical layout in both engines.
 
 ## Hunks outside the core UI files and check scripts touched
 
@@ -42,11 +42,11 @@ Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the
 | `node --check` on all 18 touched `scripts/*.cjs` files | 0 |
 | `ruby scripts/workflows-test.rb` (13 runs, 409 assertions) | 0 |
 | `cargo fmt --manifest-path core/Cargo.toml --all --check` | 0 |
-| `cargo test --offline --manifest-path core/Cargo.toml -p tasktap-proto -j 2` (33 tests) | 0 |
+| `cargo test --offline --manifest-path core/Cargo.toml -p align52-proto -j 2` (33 tests) | 0 |
 | `cargo test --offline --manifest-path core/Cargo.toml --test state --test questions --test agents_usage -j 2` (56 + 32 + 6 tests) | 0 |
-| `cargo clippy --offline --manifest-path core/Cargo.toml -p tasktap-proto --all-targets -- -D warnings` | 0 |
-| `cargo clippy --offline --manifest-path core/Cargo.toml -p tasktap-core --lib --bins --test state --test questions --test agents_usage -- -D warnings` | 0 |
-| `cargo build --offline --manifest-path core/Cargo.toml --features fixtures --bin tasktap -j 2` | 0 |
+| `cargo clippy --offline --manifest-path core/Cargo.toml -p align52-proto --all-targets -- -D warnings` | 0 |
+| `cargo clippy --offline --manifest-path core/Cargo.toml -p align52-core --lib --bins --test state --test questions --test agents_usage -- -D warnings` | 0 |
+| `cargo build --offline --manifest-path core/Cargo.toml --features fixtures --bin align52 -j 2` | 0 |
 | `node scripts/window-join-check.cjs` and `node scripts/window-join-check.cjs --webkit` | 0 each |
 | `node scripts/composer-check.cjs` (both Chromium and WebKit) | 0 |
 | `node scripts/z-shell-check.cjs --chromium` and `node scripts/z-shell-check.cjs --webkit` | 0 each |
@@ -55,9 +55,9 @@ Captured at device scale 2 (`1440×900`) in both Chromium and WebKit against the
 | `node scripts/window-detail-check.cjs` and `node scripts/window-detail-check.cjs --webkit` | 0 each |
 | `node scripts/type-check.cjs` and `node scripts/type-check.cjs --webkit` | 0 each |
 | `node scripts/voice-check.cjs` and `node scripts/voice-check.cjs --webkit` | 0 each |
-| `TASKTAP_FIXTURE_CORE=... node scripts/project-surface-check.cjs` and `--webkit` | 0 each |
+| `ALIGN52_FIXTURE_CORE=... node scripts/project-surface-check.cjs` and `--webkit` | 0 each |
 | `node scripts/speech-check.cjs` and `node scripts/speech-check.cjs --webkit` | 1 each (pre-existing: see below) |
-| `TASKTAP_FIXTURE_CORE=... node scripts/flat-check.cjs` | 1 (pre-existing in `board-check.cjs`: see below) |
+| `ALIGN52_FIXTURE_CORE=... node scripts/flat-check.cjs` | 1 (pre-existing in `board-check.cjs`: see below) |
 | `git diff --check` | 0 |
 
 ## Broken and not ours / not verified

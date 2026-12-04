@@ -32,7 +32,7 @@ pub struct Asks {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Situation {
-    /// Tasktap's window is in front.
+    /// Align52's window is in front.
     pub front: bool,
     pub shows: Shows,
     pub question: Option<Asks>,
@@ -205,7 +205,7 @@ pub fn status_front() -> bool {
 #[cfg(not(windows))]
 pub use front as status_front;
 
-/// What the workspace is told: where Tasktap is, the window it is in (`window`), and where the waiting question is.
+/// What the workspace is told: where Align52 is, the window it is in (`window`), and where the waiting question is.
 fn verdict(s: &Situation) -> Value {
     json!({"do": "where", "front": s.front, "window": last(),
         "place": s.question().map(Place::word), "question": s.question.as_ref().map(|q| q.id.clone())})
@@ -266,7 +266,7 @@ pub fn seen(app: &AppHandle, label: &str, seen: bool) {
     }
 }
 
-/// A workspace window is gone: it shows nothing, and if it had the keyboard, nothing of Tasktap is in front until
+/// A workspace window is gone: it shows nothing, and if it had the keyboard, nothing of Align52 is in front until
 /// another window says it has it.
 pub fn closed(app: &AppHandle, label: &str) {
     with(|st| {

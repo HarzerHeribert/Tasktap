@@ -126,13 +126,13 @@ async function main() {
       const {temporaryFolder}=require('./test-folder.cjs');
       const {planService}=require('./project-surface-check.cjs');
       const temp=temporaryFolder(), folder=path.join(temp,'Sample');
-      fs.cpSync(path.resolve(__dirname,'../core/tests/fixtures/project-plan'),path.join(folder,'.tasktap/project'),{recursive:true});
+      fs.cpSync(path.resolve(__dirname,'../core/tests/fixtures/project-plan'),path.join(folder,'.align52/project'),{recursive:true});
       const scene=fixture('many',o.screen);
       prepare(scene);
-      scene.project.name='Tasktap'; scene.project.folder=folder;
+      scene.project.name='Align52'; scene.project.folder=folder;
       scene.records.prefs=scene.records.prefs.filter(p=>p.id!=='motion_ambient');
       scene.records.prefs.push({id:'motion_ambient',value:'breathing',rev:100});
-      const picture=path.join(folder,'.tasktap/project/scratch/agreement.svg');
+      const picture=path.join(folder,'.align52/project/scratch/agreement.svg');
       scene.records.reads={[picture]:{kind:'svg',text:fs.readFileSync(picture,'utf8')}};
       scene.records.liveMarks=['codex','claude','pi','cursor'].map((agent,i)=>({
         agent,terminal:scene.records.terminals[i]?.id ?? null,at:'flow/project-surface/point',

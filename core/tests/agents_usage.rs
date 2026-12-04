@@ -1,15 +1,15 @@
 //! “Home”: the normal hooks and device calls, on a real socket in a temporary home.
 mod common;
 
+use align52_proto::{
+    Empty, Known, LimitKind, LimitState, PlanUsage, ReadUsage, Secret, UsageView, call,
+};
 use common::{EXE, Scene, clear};
 use serde_json::{Value, json};
 use std::{
     fs,
     io::Write,
     process::{Command, Stdio},
-};
-use tasktap_proto::{
-    Empty, Known, LimitKind, LimitState, PlanUsage, ReadUsage, Secret, UsageView, call,
 };
 
 fn usage(scene: &mut Scene) -> Vec<PlanUsage> {
@@ -57,7 +57,7 @@ fn waiting(scene: &mut Scene) -> usize {
         .model
         .questions
         .values()
-        .filter(|q| q.state == tasktap_proto::QuestionState::Open)
+        .filter(|q| q.state == align52_proto::QuestionState::Open)
         .filter_map(|q| q.session_id)
         .collect::<std::collections::HashSet<_>>()
         .len()
@@ -68,9 +68,9 @@ fn hook(scene: &Scene, agent: &str, token: &Secret, payload: &Value) {
         .env_clear()
         .env("HOME", &scene.data.0)
         .env("USERPROFILE", &scene.data.0)
-        .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+        .env("ALIGN52_SOCKET", scene.data.0.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(token).unwrap().as_str().unwrap(),
         )
         .stdin(Stdio::piped())
@@ -118,8 +118,8 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
             r#"{"type":"session.step.ended","id":"step","data":{"tokens":{"input":12,"output":2,"reasoning":3,"cache":{"read":4,"write":5}}}}"#,
         ),
     ] {
-        s.w.ok::<call::Put>(&tasktap_proto::Put {
-            target: tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::Agent(Some(
+        s.w.ok::<call::Put>(&align52_proto::Put {
+            target: align52_proto::PutTarget::Prefs(align52_proto::PrefPatch::Agent(Some(
                 agent.into(),
             ))),
             if_rev: None,
@@ -219,8 +219,8 @@ fn reports_survive_retries_and_restart_and_expire_at_the_supplied_reset() {
 #[test]
 fn a_turns_end_reads_its_session_on_with_its_sub_agents_and_the_view_draws_it() {
     let mut s = Scene::new("p8turn");
-    s.w.ok::<call::Put>(&tasktap_proto::Put {
-        target: tasktap_proto::PutTarget::Prefs(tasktap_proto::PrefPatch::Agent(Some(
+    s.w.ok::<call::Put>(&align52_proto::Put {
+        target: align52_proto::PutTarget::Prefs(align52_proto::PrefPatch::Agent(Some(
             "claude".into(),
         ))),
         if_rev: None,
@@ -315,7 +315,7 @@ fn a_turns_end_reads_its_session_on_with_its_sub_agents_and_the_view_draws_it() 
 }
 
 #[test]
-fn sessions_run_outside_tasktap_are_found_by_the_background_pass() {
+fn sessions_run_outside_align52_are_found_by_the_background_pass() {
     let mut s = Scene::new("p8outside");
     let meta = |id: &str, root: &str| json!({"type":"session_meta","payload":{"id":id,"session_id":root,"parent_thread_id":(id != root).then_some(root),"cwd":"/w/q"}});
     let count = |i: u64, total: u64| json!({"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":i,"cached_input_tokens":0,"output_tokens":total - i,"reasoning_output_tokens":0,"total_tokens":total}},"rate_limits":{"limit_id":"codex","plan_type":"pro","primary":{"used_percent":3.5,"window_minutes":10080,"resets_at":s.now / 1000 + 86_400},"secondary":null}}});
@@ -403,17 +403,17 @@ fn sessions_run_outside_tasktap_are_found_by_the_background_pass() {
 fn only_its_own_session_can_report_an_allowance_and_an_older_window_cannot_replace_it() {
     let mut s = Scene::new("p8scope");
     let (_, id, mut agent) = s.launch("Which allowance?");
-    let mut row = tasktap_proto::PlanUsage {
+    let mut row = align52_proto::PlanUsage {
         run: None,
         agent: s.w.model.session(id).agent.clone(),
         plan: "Weekly".into(),
         unit: "percent".into(),
         used: 12.5,
         limit: Some(100.),
-        resets: tasktap_proto::Time::new(s.now + 200_000),
+        resets: align52_proto::Time::new(s.now + 200_000),
     };
     agent.c.call::<call::SessionUsage>(&row).unwrap().unwrap();
-    row.resets = tasktap_proto::Time::new(s.now + 100_000);
+    row.resets = align52_proto::Time::new(s.now + 100_000);
     row.used = 99.;
     agent.c.call::<call::SessionUsage>(&row).unwrap().unwrap();
     row.agent = "another-agent".into();
@@ -427,7 +427,7 @@ fn only_its_own_session_can_report_an_allowance_and_an_older_window_cannot_repla
 #[test]
 fn another_projects_plan_questions_are_content_and_never_become_terminal_prompts() {
     let mut scene = Scene::new("p8plans");
-    let dir = scene.data.0.join("second/.tasktap/project");
+    let dir = scene.data.0.join("second/.align52/project");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("purpose.md"), "# Purpose\n\nShow the project.\n").unwrap();
     fs::write(
@@ -436,7 +436,7 @@ fn another_projects_plan_questions_are_content_and_never_become_terminal_prompts
     )
     .unwrap();
     let second = scene.project("second");
-    let page = scene.w.ok::<call::PlanRead>(&tasktap_proto::ReadPlan {
+    let page = scene.w.ok::<call::PlanRead>(&align52_proto::ReadPlan {
         project_id: Some(second),
         since: None,
         since_record: None,

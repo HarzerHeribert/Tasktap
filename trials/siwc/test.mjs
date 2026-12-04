@@ -79,7 +79,7 @@ test('the authorisation URL: a first registration, and signing in again', () => 
   assert.equal(`${first.origin}${first.pathname}`, 'https://auth.openai.com/api/accounts/authorize');
   assert.deepEqual(Object.fromEntries(first.searchParams), {
     client_id: FIRST_CLIENT,
-    agent_name_hint: 'Tasktap trial',
+    agent_name_hint: 'Align52 trial',
     ext_agent_host_id: common.hostId,
     response_type: 'code',
     redirect_uri: common.redirectUri,
@@ -106,7 +106,7 @@ test('settings: the record outside the repository, and only OpenAI or a loopback
   assert.throws(() => settings({ SIWC_API_BASE: 'https://chatgpt.com/backend-api' }), /not an address/);
   assert.throws(() => settings({ SIWC_API_BASE: 'http://localhost:9/v1' }), /not an address/);
   assert.throws(() => settings({ SIWC_AUTH_BASE: 'http://auth.openai.com' }), /not an address/);
-  assert.equal(settings({}).record, path.join(os.homedir(), '.config', 'tasktap-test', 'siwc.json'));
+  assert.equal(settings({}).record, path.join(os.homedir(), '.config', 'align52-test', 'siwc.json'));
 });
 
 test('the listener: 127.0.0.1, its own callback only, then closed', async () => {
@@ -402,7 +402,7 @@ test('the judgement: right, wrong, unsure and refused as route-eval tells them',
 test('signin --dry-run prints the address and stores nothing', async () => {
   const record = path.join(await tmp(), 'never', 'siwc.json');
   const printed = execFileSync(process.execPath, [path.join(HERE, 'signin.mjs'), '--dry-run'], { env: { ...process.env, SIWC_RECORD: record }, encoding: 'utf8' });
-  assert.match(printed, /^https:\/\/auth\.openai\.com\/api\/accounts\/authorize\?client_id=dynamic_agent_client&agent_name_hint=Tasktap%20trial&ext_agent_host_id=urn%3Auuid%3A/m);
+  assert.match(printed, /^https:\/\/auth\.openai\.com\/api\/accounts\/authorize\?client_id=dynamic_agent_client&agent_name_hint=Align52%20trial&ext_agent_host_id=urn%3Auuid%3A/m);
   assert.match(printed, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A\d+%2Fauth%2Fcallback/);
   assert.equal(existsSync(path.dirname(record)), false);
   assert.match(await dryRun({ s: settings({ SIWC_RECORD: record }) }), /code_challenge_method\s+S256/);

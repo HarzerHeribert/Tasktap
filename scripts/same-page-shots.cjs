@@ -14,7 +14,7 @@ const root = path.join(__dirname, '..');
 const flag = process.argv.indexOf('--targets');
 const targets = path.resolve(flag > 0 ? process.argv[flag + 1] : path.join(root, 'output/plan-pictures'));
 const out = path.resolve(process.argv.slice(2).find((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--targets') || path.join(root, 'output/same-page/join'));
-const env = { ...process.env, TASKTAP_FIXTURE_CORE: process.env.TASKTAP_FIXTURE_CORE || require('./fixture-core.cjs').buildFixtureCore() };
+const env = { ...process.env, ALIGN52_FIXTURE_CORE: process.env.ALIGN52_FIXTURE_CORE || require('./fixture-core.cjs').buildFixtureCore() };
 const run = (script, ...args) => {
   console.log('node scripts/' + script + ' ' + args.join(' '));
   execFileSync(process.execPath, [path.join(__dirname, script), ...args], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] });

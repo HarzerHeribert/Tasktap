@@ -23,7 +23,7 @@ The full browser sweep exposed a layout shift on startup that also reproduced on
 
 ## Waits
 
-The live tree check attempted to send the browser’s actual scratch request and exported SVG to the local Ollama endpoint for `qwen3-coder:30b`. The connection to port 11434 was refused. The earlier loopback server on port 21439 was also offline. The real model’s interpretation remains unverified. With the model serving locally, `node scripts/project-picture-check.cjs --ollama-tree --pictures /tmp/tasktap-tree` repeats the check and saves the returned SVG.
+The live tree check attempted to send the browser’s actual scratch request and exported SVG to the local Ollama endpoint for `qwen3-coder:30b`. The connection to port 11434 was refused. The earlier loopback server on port 21439 was also offline. The real model’s interpretation remains unverified. With the model serving locally, `node scripts/project-picture-check.cjs --ollama-tree --pictures /tmp/align52-tree` repeats the check and saves the returned SVG.
 
 ## Stand-ins
 

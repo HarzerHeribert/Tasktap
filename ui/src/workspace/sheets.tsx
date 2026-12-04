@@ -165,7 +165,7 @@ function ChangeReview({ t }: {t:Thought}) {
     <>
       <div class="review">
         {changes && <><Status t={changes}/><Told t={changes}/></>}
-        {error && <Failed class="said">Tasktap could not read changes for {title(t)}. {error} <button class="btn" onClick={() => retry(n => n + 1)}>Read changes again</button></Failed>}
+        {error && <Failed class="said">Align52 could not read changes for {title(t)}. {error} <button class="btn" onClick={() => retry(n => n + 1)}>Read changes again</button></Failed>}
         {!r && !error && <Loading label="Reading the changes" />}
         {r && (
           <>

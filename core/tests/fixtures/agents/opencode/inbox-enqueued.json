@@ -7,7 +7,7 @@
     "item": {
       "type": "user",
       "payload": {
-        "text": "Tasktap test: run the shell command `echo tasktap-one` and tell me its output in one short sentence.",
+        "text": "Align52 test: run the shell command `echo align52-one` and tell me its output in one short sentence.",
         "files": [],
         "agents": []
       },

@@ -2,7 +2,7 @@
 //! statistics views draw beyond tokens and limits. Which part each turn wrote
 //! to, joined from the project's record; when each wait on the person began
 //! and ended; lines added and removed per part from git and from the package
-//! worktrees; and every live session of Tasktap's, now.
+//! worktrees; and every live session of Align52's, now.
 //!
 //! The plan, its record and git are read in the background pass, on a thread
 //! of its own, never per turn: git once per new head, only the commits it
@@ -10,13 +10,13 @@
 
 use super::*;
 use crate::registry::Owners;
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashSet};
-use tasktap_proto::{
+use align52_proto::{
     Change, Collection, ElementBody, Joined, LinesFrom, NowDoing, NowState, PackageState,
     ProjectUsage, QuestionSource, QuestionState, SessionState, Set, SubAgentSpent, TurnWrite,
     UsageLines, UsageNow, UsagePart, UsageRun, UsageShare, UsageSpent, WaitSource, WriteCoverage,
 };
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashSet};
 
 /// How long after a turn's last record a write still counts in it.
 const GRACE: u64 = 30_000;
@@ -125,14 +125,14 @@ pub(crate) struct Stats {
     facts: HashMap<ProjectId, Facts>,
     running: bool,
     again: bool,
-    /// When each live session of Tasktap's entered its state, as this
+    /// When each live session of Align52's entered its state, as this
     /// service saw it.
     states: HashMap<SessionId, (SessionState, Time)>,
     touch: bool,
     /// A view has read the statistics: only then is a change of theirs news.
     asked: bool,
     #[cfg(feature = "fixtures")]
-    fixture: tasktap_proto::FixtureUsage,
+    fixture: align52_proto::FixtureUsage,
 }
 
 /// Figures a view reads again on changed: a deferred `glance.usage`, so that
@@ -359,7 +359,7 @@ fn record(root: &Path, cutoff: u64) -> Vec<Write> {
         #[serde(default)]
         tool: String,
     }
-    let Ok(dir) = std::fs::read_dir(root.join(".tasktap/project/record")) else {
+    let Ok(dir) = std::fs::read_dir(root.join(".align52/project/record")) else {
         return vec![];
     };
     let mut out = vec![];
@@ -810,7 +810,7 @@ pub(crate) fn read(core: &mut Core, r: Read) -> Result<Found, Error> {
         }
     }
 
-    // Now: every live session of Tasktap's.
+    // Now: every live session of Align52's.
     let open = tx.open_questions().map_err(stored)?;
     let open_waits = tx
         .usage_waits(r.now.get(), i64::MAX as u64)
@@ -941,7 +941,7 @@ fn project_view(
     writes: &[(ProjectId, &Facts, Write)],
     joined: &[Tie],
     workers: &HashSet<TerminalId>,
-    #[cfg(feature = "fixtures")] fixture_commits: &[tasktap_proto::FixtureCommit],
+    #[cfg(feature = "fixtures")] fixture_commits: &[align52_proto::FixtureCommit],
 ) -> Result<ProjectUsage, Error> {
     let stored = effects::stored;
     let (from, to) = r.period;
@@ -1314,8 +1314,8 @@ fn project_view(
 
 /// `fixture.usage`.
 #[cfg(feature = "fixtures")]
-pub(crate) fn fixture(cx: &mut Cx, args: tasktap_proto::FixtureUsage) -> Result<(), Error> {
-    use tasktap_proto::FixtureUsage;
+pub(crate) fn fixture(cx: &mut Cx, args: align52_proto::FixtureUsage) -> Result<(), Error> {
+    use align52_proto::FixtureUsage;
     let core = &mut *cx.core;
     effects::write(core, |tx| {
         let stored = effects::stored;

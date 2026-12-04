@@ -1,4 +1,4 @@
-//! “Settings › Models”: ChatGPT authorizes Tasktap's helper using the person's grant.
+//! “Settings › Models”: ChatGPT authorizes Align52's helper using the person's grant.
 //! OAuth tokens stay in the credential store. An expiring grant is renewed once when a job
 //! needs it. The model receives that job's filtered input via the Responses API.
 
@@ -11,11 +11,11 @@ use std::sync::mpsc::{self, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{ChatGpt as Seen, Control, Empty, PrefKey, PrefValue, Secret, SignIn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{ChatGpt as Seen, Control, Empty, PrefKey, PrefValue, Secret, SignIn};
 
 use crate::agents::checks::Failed;
 use crate::calls::Cx;
@@ -37,9 +37,9 @@ const EFFORT: &str = "low";
 const LEAST: Duration = Duration::from_millis(500);
 /// Why a placing passed the thought on, as an agent's says it.
 const LATE: &str = "no time was left to ask it";
-/// What the person sees Tasktap called while approving it, and in ChatGPT's
+/// What the person sees Align52 called while approving it, and in ChatGPT's
 /// settings after.
-const NAME: &str = "Tasktap";
+const NAME: &str = "Align52";
 /// Who the person is, staying signed in, and using their ChatGPT plan.
 const SCOPES: &str =
     "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
@@ -63,11 +63,11 @@ const PART: usize = 500;
 /// Entries of a kept sign-in: the first says how many follow and what they
 /// are, and is written last; at most 15 follow.
 const PARTS: usize = 16;
-/// The file in the data folder that keeps what Tasktap registered as.
+/// The file in the data folder that keeps what Align52 registered as.
 const REGISTRATION: &str = "chatgpt.json";
 
 /// Where OpenAI's sign-in and API are; a build with the test fixtures takes
-/// a stand-in on this machine from `TASKTAP_CHATGPT`.
+/// a stand-in on this machine from `ALIGN52_CHATGPT`.
 struct OpenAi {
     auth: String,
     api: String,
@@ -75,7 +75,7 @@ struct OpenAi {
 
 fn openai() -> OpenAi {
     #[cfg(feature = "fixtures")]
-    if let Ok(base) = std::env::var("TASKTAP_CHATGPT") {
+    if let Ok(base) = std::env::var("ALIGN52_CHATGPT") {
         let api = format!("{base}/v1");
         return OpenAi { auth: base, api };
     }
@@ -143,7 +143,7 @@ impl ChatGpt {
 /// The sign-in as the credential store keeps it.
 #[derive(Clone, Serialize, Deserialize)]
 struct Kept {
-    /// The client id OpenAI issued Tasktap when it registered.
+    /// The client id OpenAI issued Align52 when it registered.
     client: String,
     access: String,
     refresh: Option<String>,
@@ -306,7 +306,7 @@ fn discard_cancelled(
     Ok(())
 }
 
-/// What Tasktap registered as at OpenAI, kept across sign-outs: the host id
+/// What Align52 registered as at OpenAI, kept across sign-outs: the host id
 /// it made once, and the client id OpenAI issued it. Neither is a secret.
 #[derive(Clone, Serialize, Deserialize)]
 struct Registration {
@@ -326,7 +326,7 @@ fn registration(data: &Path) -> Registration {
 }
 
 /// Keeps the registration, whole or not at all; one not kept only means
-/// Tasktap registers again next time.
+/// Align52 registers again next time.
 fn register(data: &Path, registration: &Registration) {
     if let Ok(json) = serde_json::to_vec(registration) {
         let _ = crate::agents::checks::whole(&data.join(REGISTRATION), &json);
@@ -489,7 +489,7 @@ pub fn renew(core: &mut Core, gave: mpsc::Sender<Result<String, String>>) {
         let _ = gave.send(match &renewal {
             Renewal::Fresh(access) | Renewal::NotKept(access, _) => Ok(access.clone()),
             Renewal::None => Err("ChatGPT is not signed in".into()),
-            Renewal::Refused => Err("ChatGPT signed Tasktap out".into()),
+            Renewal::Refused => Err("ChatGPT signed Align52 out".into()),
             Renewal::Failed(why) => Err(why.clone()),
         });
         renewal
@@ -510,7 +510,7 @@ pub fn renew(core: &mut Core, gave: mpsc::Sender<Result<String, String>>) {
     });
 }
 
-/// One sign-in's values: what Tasktap is registered as, PKCE's verifier
+/// One sign-in's values: what Align52 is registered as, PKCE's verifier
 /// (S256), the state its callback must bring back and the nonce its ID
 /// token must hold, 244 random bits each, 43 characters.
 struct Attempt {
@@ -580,7 +580,7 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
         return conflict("ChatGPT is signed in already");
     }
     let failed = |e: std::io::Error| {
-        let why = format!("Tasktap could not listen for the browser: {e}");
+        let why = format!("Align52 could not listen for the browser: {e}");
         Error::new(Code::Failed, why)
     };
     let listener = TcpListener::bind("127.0.0.1:0").map_err(failed)?;
@@ -599,7 +599,7 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
     core.chatgpt.attempts += 1;
     let number = core.chatgpt.attempts;
     // OpenAI tells the person of a client id it no longer knows (they
-    // removed Tasktap in ChatGPT's settings) on its own page, and sends the
+    // removed Align52 in ChatGPT's settings) on its own page, and sends the
     // browser nowhere: an attempt under a kept one that ends with no
     // callback, by its time or a cancel, forgets it, and the next registers
     // anew. The host id stays.
@@ -678,7 +678,7 @@ pub fn sign_in(cx: &mut Cx, _: Empty) -> Result<String, Error> {
 /// `chatgpt.sign_out`: ends the wait for a sign-in, which puts back what
 /// was there before it, or the sign-in: at OpenAI, as far as it can be
 /// reached, and in the credential store. ChatGPT's row leaves the
-/// agreement. What Tasktap registered as at OpenAI is kept.
+/// agreement. What Align52 registered as at OpenAI is kept.
 pub fn sign_out(cx: &mut Cx, _: Empty) -> Option<Control> {
     let (link, id) = (cx.link.clone(), cx.id);
     let core = &mut *cx.core;
@@ -786,7 +786,7 @@ fn answer(mut conn: TcpStream, state: &str) -> Option<HashMap<String, String>> {
         _ if path != CALLBACK => ("404 Not Found", "Nothing here."),
         _ if back.get("state").map(String::as_str) != Some(state) => (
             "400 Bad Request",
-            "This answer does not belong to the sign-in with ChatGPT that Tasktap waits for. Nothing was done.",
+            "This answer does not belong to the sign-in with ChatGPT that Align52 waits for. Nothing was done.",
         ),
         _ if back.contains_key("error") => (
             "200 OK",
@@ -794,11 +794,11 @@ fn answer(mut conn: TcpStream, state: &str) -> Option<HashMap<String, String>> {
         ),
         _ => (
             "200 OK",
-            "You can close this tab: Tasktap finishes the sign-in with ChatGPT and says how it went.",
+            "You can close this tab: Align52 finishes the sign-in with ChatGPT and says how it went.",
         ),
     };
     let page = format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>Tasktap</title><p style=\"font:16px system-ui\">{said}</p>"
+        "<!doctype html><meta charset=\"utf-8\"><title>Align52</title><p style=\"font:16px system-ui\">{said}</p>"
     );
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -882,7 +882,7 @@ fn signed_in(
     };
     if issued.is_some() {
         // Kept before the code is exchanged, so a failed exchange does not
-        // register Tasktap a second time.
+        // register Align52 a second time.
         let issued = Registration {
             client: Some(client.clone()),
             ..attempt.registration.clone()
@@ -1082,7 +1082,7 @@ impl Asking {
                 "your ChatGPT plan has reached its limit for now ({})",
                 words()
             ),
-            403 => format!("ChatGPT does not let Tasktap use your plan ({})", words()),
+            403 => format!("ChatGPT does not let Align52 use your plan ({})", words()),
             _ => format!("ChatGPT did not take the question ({})", words()),
         };
         Err(Failed::Why(why))
@@ -1114,7 +1114,7 @@ fn token(openai: &OpenAi, fields: &[(&str, &str)], limit: Duration) -> Result<Va
             Ok(body)
         }
         200 => Err(Unanswered(
-            "OpenAI answered without a token Tasktap can send".into(),
+            "OpenAI answered without a token Align52 can send".into(),
         )),
         400 | 401 => Err(Refused(said(&body, status, None))),
         _ => Err(Unanswered(said(&body, status, None))),
@@ -1154,7 +1154,7 @@ const OPENAI: &str = "OpenAI";
 pub fn failed(e: http::Failed, who: &str) -> String {
     match e {
         http::Failed::Missing => {
-            "this system has no curl, which Tasktap makes web calls with".into()
+            "this system has no curl, which Align52 makes web calls with".into()
         }
         http::Failed::Stopped => "it was not waited for".into(),
         http::Failed::Slow => format!("{who} did not answer in time"),

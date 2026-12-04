@@ -152,7 +152,7 @@ class CardContents extends Component<CardProps> {
 
   override render({ page, part, points, level, status, enter, follow }: CardProps) {
     return <PartGlance page={page} part={part} open={points} level={level} follow={kind => follow(part.key, kind)} enter={() => enter(part.key)}>
-      {status && <small class="board-status" data-review={status === 'Changed outside Tasktap' || undefined}>{status}</small>}
+      {status && <small class="board-status" data-review={status === 'Changed outside Align52' || undefined}>{status}</small>}
     </PartGlance>;
   }
 }
@@ -1300,7 +1300,7 @@ export function ProjectBoard(props: Props) {
     d.here = here;
   };
   const overBoard = (e: DragEvent) => {
-    if ((e.target as Element).closest('textarea,input') || e.dataTransfer?.types.includes('application/x-tasktap-tab')) return;
+    if ((e.target as Element).closest('textarea,input') || e.dataTransfer?.types.includes('application/x-align52-tab')) return;
     e.preventDefault();
     hands.setTarget(hit(e.clientX, e.clientY, true) ?? null);
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
@@ -1650,7 +1650,7 @@ export function ProjectBoard(props: Props) {
       }}
       onDrop={e => {
         if ((e.target as Element).closest('textarea,input') || !e.dataTransfer) return;
-        if (e.dataTransfer.types.includes('application/x-tasktap-tab')) return;
+        if (e.dataTransfer.types.includes('application/x-align52-tab')) return;
         e.preventDefault();
         const part = hit(e.clientX,e.clientY,true) ?? null;
         const p = world(local(e.clientX,e.clientY));
@@ -1784,7 +1784,7 @@ export function ProjectBoard(props: Props) {
                           <span>{e.text}</span>
                         </>
                       )}
-                      {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Tasktap' || undefined}>{status(i.key)}</small>}
+                      {status(i.key) && <small class="board-status" data-review={status(i.key)==='Changed outside Align52' || undefined}>{status(i.key)}</small>}
                     </div>
                   )
                 ) : body?.kind === 'shape' && r ? (

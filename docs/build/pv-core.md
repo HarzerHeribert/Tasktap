@@ -11,13 +11,13 @@ Plan questions have one sentence and an asker’s mark. The command, plan format
 ## Turned
 
 - I counted authenticated entry writes, package assignments, successful file mappings and the place attached to a task from the Composer. A nested entry counts toward its containing part. Two sessions of the same agent have separate inboxes. An outside edit carries no inferred session identity.
-- A full session `tasktap project read` collects its queued entries and clears its summary. A project-wide change without a containing part uses “Project” in the summary. Repeated edits to an unread entry deliver the latest sentence.
+- A full session `align52 project read` collects its queued entries and clears its summary. A project-wide change without a containing part uses “Project” in the summary. Repeated edits to an unread entry deliver the latest sentence.
 - A ring records hand-over to the agent’s context, including completion of Antigravity’s existing terminal paste. A failed paste keeps the change queued. The device database keeps the original checkout and file fingerprints so the two file status indicators survive a core restart.
 - I removed the unplaced-code stop refusal, the differing-picture stop response and the adapters’ stop retries. I also removed Goose’s use of a denied tool call to carry ordinary updates. `PlanHookAnswer.refuse` still protects direct tool writes into the managed plan folder at `Tool` and `CheckWrite`. Stale-edit checks, challenge authorship checks, Codex queued-return validation and package launch prerequisites apply to the requested operation. None requires a person to release a turn.
 
 ## Waits
 
-An adapter without an answering hook can collect queued entries with a full project read. Goose’s observer hooks cannot add model context, and returning a denial would interrupt its tool call. During a one-task Goose run, the change stays queued until the agent runs `tasktap project read` or the session ends. Automatic mid-turn hand-over is unavailable on that adapter. [Goose hook contract](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/hooks.md)
+An adapter without an answering hook can collect queued entries with a full project read. Goose’s observer hooks cannot add model context, and returning a denial would interrupt its tool call. During a one-task Goose run, the change stays queued until the agent runs `align52 project read` or the session ends. Automatic mid-turn hand-over is unavailable on that adapter. [Goose hook contract](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/hooks.md)
 
 ## Seam
 

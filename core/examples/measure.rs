@@ -22,6 +22,13 @@
 //!
 //! `stream` needs a core built with the `fixtures` feature; the others work with any build.
 
+use align52_core::client::{self, Client};
+use align52_proto::call;
+use align52_proto::{
+    Auth, Collection, Control, DeviceId, FixtureStream, Frame, Hello, MAX_CREDIT, Offset,
+    OpenTerminal, PrefPatch, Put, PutTarget, Register, Role, Secret, Set, StartTerminal, StreamId,
+    Subscribe, TerminalId, VERSION, Versions,
+};
 #[cfg(unix)]
 use std::io::Read;
 use std::io::{self, Write};
@@ -29,13 +36,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tasktap_core::client::{self, Client};
-use tasktap_proto::call;
-use tasktap_proto::{
-    Auth, Collection, Control, DeviceId, FixtureStream, Frame, Hello, MAX_CREDIT, Offset,
-    OpenTerminal, PrefPatch, Put, PutTarget, Register, Role, Secret, Set, StartTerminal, StreamId,
-    Subscribe, TerminalId, VERSION, Versions,
-};
 
 /// Keys typed before the timed ones, while `cat` starts.
 const WARM: u64 = 20;
@@ -81,7 +81,7 @@ fn main() -> io::Result<()> {
 /// Whether the core answers a fixture call: one that writes nothing.
 fn fixtures(data: &Path) -> io::Result<()> {
     let mut c = device(data)?;
-    let none = tasktap_proto::FixtureRecords { sets: Vec::new() };
+    let none = align52_proto::FixtureRecords { sets: Vec::new() };
     match c.call::<call::FixtureRecords>(&none)? {
         Ok(_) => println!("answered"),
         Err(e) => println!(
@@ -159,7 +159,7 @@ fn quiet(data: &Path) -> io::Result<()> {
 /// Starts `n` cores one after another, each on a folder that does not exist
 /// yet, and times each from the spawn to the line `ready`.
 fn cold(exe: &Path, n: u64) -> io::Result<()> {
-    let root = tasktap_test_folder::root().join("measure");
+    let root = align52_test_folder::root().join("measure");
     for i in 0..n {
         let data: PathBuf = root.join(i.to_string());
         std::fs::create_dir_all(&data)?;
@@ -468,7 +468,7 @@ fn drain(c: &mut Client, s: StreamId) -> io::Result<u64> {
             Frame::Data(d) if d.s == s => got += d.bytes.len() as u64,
             Frame::Control(Control::Close(close)) if close.s == s => {
                 return match close.why {
-                    Some(tasktap_proto::CloseWhy::Done) => Ok(got),
+                    Some(align52_proto::CloseWhy::Done) => Ok(got),
                     why => Err(io::Error::other(format!("stream closed: {why:?}"))),
                 };
             }

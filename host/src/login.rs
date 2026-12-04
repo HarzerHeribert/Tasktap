@@ -1,15 +1,15 @@
-//! Opening Tasktap when the computer starts (Settings › Thoughts, under the capture key, which does nothing until
-//! Tasktap runs). It is the system's own item for the app, so that the person finds it where the system lists such
-//! things and can remove it there, and its state is always read back from the system, never kept by Tasktap.
+//! Opening Align52 when the computer starts (Settings › Thoughts, under the capture key, which does nothing until
+//! Align52 runs). It is the system's own item for the app, so that the person finds it where the system lists such
+//! things and can remove it there, and its state is always read back from the system, never kept by Align52.
 //!
 //! - **Mac**: `SMAppService.mainAppService` (macOS 13), which System Settings › General › Login Items lists under the
 //!   app's name. Only a bundled app with a code signature can be one; any other copy says so.
-//! - **Windows**: the person's own Run entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Tasktap`,
+//! - **Windows**: the person's own Run entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Align52`,
 //!   which needs no administrator and which Settings › Apps › Startup lists, where the person can turn it off
 //!   (`…\Explorer\StartupApproved\Run`, read back here too). Only the installed app (its uninstaller beside it) is
 //!   written there, with `--login` after it.
 //!
-//! A review build ("Tasktap Review") and a check's run (`TASKTAP_PASSIVE`) never ask the system for anything here: not
+//! A review build ("Align52 Review") and a check's run (`ALIGN52_PASSIVE`) never ask the system for anything here: not
 //! to register, and not even for the state. At login the status icon appears and the workspace stays hidden (`started_at_login`).
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -19,7 +19,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Why {
-    /// Tasktap Review, which runs beside the person's own Tasktap.
+    /// Align52 Review, which runs beside the person's own Align52.
     Review,
     /// A check's run.
     Check,
@@ -35,9 +35,9 @@ pub enum Why {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Login {
-    /// The computer starts without Tasktap.
+    /// The computer starts without Align52.
     Off,
-    /// Tasktap opens when the person logs in.
+    /// Align52 opens when the person logs in.
     On,
     /// Mac: set, and macOS waits for the person to allow it in Login Items.
     Approve,
@@ -99,7 +99,7 @@ pub const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Where Startup apps keeps what the person turned off there.
 pub const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 /// The entry's name, which Startup apps shows.
-pub const NAME: &str = "Tasktap";
+pub const NAME: &str = "Align52";
 /// What the Run entry adds to the program, so that a start at sign-in knows itself.
 pub const AT_LOGIN: &str = "--login";
 
@@ -158,7 +158,7 @@ pub fn at_login(args: &[String], said: bool, enabled: bool, since_login: Option<
 /// This copy, as it runs.
 #[cfg(not(target_os = "linux"))]
 fn this_copy() -> Copy {
-    let passive = std::env::var_os("TASKTAP_PASSIVE").is_some();
+    let passive = std::env::var_os("ALIGN52_PASSIVE").is_some();
     let exe = std::env::current_exe().unwrap_or_default();
     #[cfg(target_os = "macos")]
     let app = exe.ancestors().nth(3).filter(|b| b.extension().is_some_and(|e| e == "app")).is_some_and(|bundle| {
@@ -200,7 +200,7 @@ pub fn started_at_login() -> bool {
     at_login(&args, said, enabled, since)
 }
 
-/// `host.login {on?, open?}`. With `on`, Tasktap is opened at login or no longer (`decide`, then the system's own
+/// `host.login {on?, open?}`. With `on`, Align52 is opened at login or no longer (`decide`, then the system's own
 /// call); with `open` (Mac), System Settings shows Login Items, where macOS asks the person to allow it. The reply is
 /// where things stand now, read back from the system: `{state, why?}`.
 #[cfg(not(target_os = "linux"))]
@@ -241,10 +241,10 @@ pub fn call(args: &Value) -> Result<Value, String> {
 /// What the person is told when this copy cannot be opened at login.
 fn refused(why: Why) -> &'static str {
     match why {
-        Why::Review => "Tasktap Review never opens by itself",
+        Why::Review => "Align52 Review never opens by itself",
         Why::Check => "A check's run never opens by itself",
-        Why::Unsigned => "macOS can open only a signed Tasktap app when you log in",
-        Why::Uninstalled => "Windows can open only the Tasktap its installer put in place",
+        Why::Unsigned => "macOS can open only a signed Align52 app when you log in",
+        Why::Uninstalled => "Windows can open only the Align52 its installer put in place",
         #[cfg(target_os = "linux")]
         Why::Unsupported => "Opening at login is unavailable on Linux",
     }
@@ -451,7 +451,7 @@ mod system {
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Users\person\AppData\Local\Tasktap\tasktap-app.exe";
+    const EXE: &str = r"C:\Users\person\AppData\Local\Align52\align52-app.exe";
 
     fn copy(mac: bool) -> Copy {
         Copy { review: false, passive: false, app: true, mac }
@@ -499,11 +499,11 @@ mod tests {
         assert_eq!(run_entry(EXE), entry);
         assert_eq!(
             decide(&copy(false), true, &Login::Off, EXE),
-            Ok(Act::Write { key: RUN, name: "Tasktap", data: entry.clone(), approved: APPROVED })
+            Ok(Act::Write { key: RUN, name: "Align52", data: entry.clone(), approved: APPROVED })
         );
         assert_eq!(
             decide(&copy(false), false, &Login::On, EXE),
-            Ok(Act::Remove { key: RUN, name: "Tasktap", approved: APPROVED })
+            Ok(Act::Remove { key: RUN, name: "Align52", approved: APPROVED })
         );
         assert_eq!(decide(&copy(false), false, &Login::Off, EXE), Ok(Act::Nothing));
         assert_eq!(RUN, r"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -514,7 +514,7 @@ mod tests {
         assert_eq!(from_registry(Some(&entry), Some(&[3, 0, 0, 0, 1, 2, 3, 4]), EXE), Login::Off);
         assert_eq!(from_registry(None, None, EXE), Login::Off);
         // An entry for another copy is not this one's.
-        assert_eq!(from_registry(Some(r#""D:\Old\tasktap-app.exe" --login"#), None, EXE), Login::Off);
+        assert_eq!(from_registry(Some(r#""D:\Old\align52-app.exe" --login"#), None, EXE), Login::Off);
     }
 
     #[test]

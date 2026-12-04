@@ -38,7 +38,7 @@ Raw pictures are under each screen’s `window` directory. `before` is the origi
 
 Applied sentence case to the window commands and used the reviewed names for New task, New terminal, New project, Open terminal, Session details, Find in terminal, Find in Earlier, Show sidebar, Hide sidebar, Split right, Split down, and terminal text size. The project is “Scratch”, its drawing tab is “Draw”, and its canvas is “Drawing canvas”. Agent and weight controls, preview and drawing retries, speech consent, failure messages, counts, percentages and elapsed times use the reviewed wording. The user guide reflects the window, shortcut and narrow-preview changes.
 
-Kept **Undo** on countdowns and **Move to sidebar** on the tab action because package 31 explicitly names those controls. Kept the project Composer’s context-specific prompt where the plan asks for it. “Restart Tasktap” awaits a host operation that can perform the action.
+Kept **Undo** on countdowns and **Move to sidebar** on the tab action because package 31 explicitly names those controls. Kept the project Composer’s context-specific prompt where the plan asks for it. “Restart Align52” awaits a host operation that can perform the action.
 
 ## Shared files
 
@@ -50,7 +50,7 @@ Kept **Undo** on countdowns and **Move to sidebar** on the tab action because pa
 ## For the core and host
 
 - Align the macOS menu in `host/src/workspace.rs` and shortcut descriptions in `core/proto/src/keys.rs` with the reviewed window labels. Otherwise the same command has different names in the window, native menu and shortcut settings.
-- Give update failures a structured operation and expose a restart-only action in `host/src/update.rs`. The window currently recognises the host’s restart diagnostic. About can then offer “Restart Tasktap” without repeating an installation.
+- Give update failures a structured operation and expose a restart-only action in `host/src/update.rs`. The window currently recognises the host’s restart diagnostic. About can then offer “Restart Align52” without repeating an installation.
 
 ## Owner’s call
 

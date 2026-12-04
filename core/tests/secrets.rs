@@ -3,12 +3,12 @@
 //! one test that only runs when asked for by hand, on an entry of a
 //! service named so that nobody mistakes it:
 //!
-//! `cargo test -p tasktap-core --test secrets -- --ignored`
+//! `cargo test -p align52-core --test secrets -- --ignored`
 
-use tasktap_core::secrets::{System, Vault, plain};
+use align52_core::secrets::{System, Vault, plain};
 
 /// The service the test's one entry is stored under, and its name there.
-const SERVICE: &str = "Tasktap test (safe to delete)";
+const SERVICE: &str = "Align52 test (safe to delete)";
 const NAME: &str = "https://speech.test.invalid/v1";
 
 #[test]
@@ -76,7 +76,7 @@ fn the_systems_store_keeps_reads_and_removes_a_key() {
 
 #[test]
 fn what_looks_like_a_secret_is_left_out_a_word_at_a_time() {
-    use tasktap_core::secrets::redact;
+    use align52_core::secrets::redact;
     let mut wrong = Vec::new();
     // (said, as a model is sent it)
     let out = [
@@ -360,7 +360,7 @@ fn what_looks_like_a_secret_is_left_out_a_word_at_a_time() {
 
 #[test]
 fn helper_text_omits_whole_private_keys_even_when_the_file_excerpt_ends_mid_key() {
-    use tasktap_core::secrets::{LEFT_OUT, redact};
+    use align52_core::secrets::{LEFT_OUT, redact};
     for kind in [
         "PRIVATE KEY",
         "OPENSSH PRIVATE KEY",

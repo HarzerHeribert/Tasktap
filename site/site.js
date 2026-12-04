@@ -32,7 +32,7 @@
     primary.textContent = 'Download for Windows';
     other.href = mac;
     other.textContent = 'Mac';
-    line.textContent = 'irm https://harzerheribert.github.io/Tasktap/install.ps1 | iex';
+    line.textContent = 'irm https://align52.com/install.ps1 | iex';
   }
 
   const copy = document.getElementById('copy');

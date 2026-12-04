@@ -20,12 +20,12 @@ if [ "${1:-}" = --rules ]; then exit 0; fi
 # A picture alone cannot prove the current route still opens. Keep regeneration
 # disposable unless the caller explicitly asks to refresh a picture directory.
 . ./scripts/test-folder.sh
-fixture_folder tasktap-states
-pictures=${TASKTAP_STATE_OUT:-"$fixture_tmp/pictures"}
-review=${TASKTAP_STATE_REVIEW:-"$fixture_tmp/review"}
+fixture_folder align52-states
+pictures=${ALIGN52_STATE_OUT:-"$fixture_tmp/pictures"}
+review=${ALIGN52_STATE_REVIEW:-"$fixture_tmp/review"}
 dist="$fixture_tmp/dist"
 mkdir -p "$dist"
-cp -R "${TASKTAP_SURFACE_DIST:-ui/dist}/." "$dist/"
+cp -R "${ALIGN52_SURFACE_DIST:-ui/dist}/." "$dist/"
 capture() {
   engine=$1
   child=
@@ -36,7 +36,7 @@ capture() {
     set --
     if [ "$engine" = webkit ]; then set -- --webkit; fi
     echo "$engine $size"
-    TEXT="$size" TASKTAP_SURFACE_DIST="$dist" TASKTAP_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@" & child=$!
+    TEXT="$size" ALIGN52_SURFACE_DIST="$dist" ALIGN52_STATE_OUT="$dir" node scripts/state-pictures.cjs "$@" & child=$!
     wait "$child" || { echo "Failed $engine $size picture capture" >&2; return 1; }
     child=
   done

@@ -13,7 +13,7 @@ const matches = (word: string, filter: string) => word.toLocaleLowerCase().inclu
 
 // A detached plan has no terminals. Its owning workspace consumes the one-use
 // request and starts the same session as the terminal tab's agent menu.
-const requestPrefix = 'tasktap.newSession.';
+const requestPrefix = 'align52.newSession.';
 export async function receiveSession(request: string) {
   const {project, agent} = await takeWindowRequest<{project: string; agent: string}>(requestPrefix + request);
   const folder = records.projects.get(project);
@@ -41,14 +41,14 @@ async function startProjectSession(project: Project, agent: string) {
 function SessionMenu({ anchor, close }: { anchor: HTMLButtonElement; close: (restore: boolean) => void }) {
   const panel = usePicker(() => anchor, close);
   const projects = [...records.projects.values()].filter(p => p.kind === 'folder' && p.available);
-  const used = new Map(projects.map(p => [p.id, Number(localStorage.getItem('tasktap.visited.' + p.id))]));
+  const used = new Map(projects.map(p => [p.id, Number(localStorage.getItem('align52.visited.' + p.id))]));
   for (const card of records.cards.values()) {
     if (card.project_id && card.used) used.set(card.project_id, Math.max(card.used, used.get(card.project_id) ?? 0));
   }
   for (const session of records.sessions.values()) {
     used.set(session.project_id, Math.max(madeAt(session.id), used.get(session.project_id) ?? 0));
   }
-  const front = projects.some(p => p.id === ui.view) ? ui.view : localStorage.getItem('tasktap.lastProject');
+  const front = projects.some(p => p.id === ui.view) ? ui.view : localStorage.getItem('align52.lastProject');
   projects.sort((a,b) => Number(b.id === front) - Number(a.id === front) || (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   const [picked, pick] = useState(front);
   const project = projects.find(p => p.id === picked) ?? projects[0];
@@ -59,8 +59,8 @@ function SessionMenu({ anchor, close }: { anchor: HTMLButtonElement; close: (res
   for (const s of records.sessions.values()) {
     lastStarted.set(s.agent, Math.max(lastStarted.get(s.agent) ?? 0, madeAt(s.id)));
   }
-  const lastAgent = localStorage.getItem('tasktap.lastSessionAgent');
-  if (lastAgent) lastStarted.set(lastAgent, Math.max(lastStarted.get(lastAgent) ?? 0, Number(localStorage.getItem('tasktap.lastSessionTime'))));
+  const lastAgent = localStorage.getItem('align52.lastSessionAgent');
+  if (lastAgent) lastStarted.set(lastAgent, Math.max(lastStarted.get(lastAgent) ?? 0, Number(localStorage.getItem('align52.lastSessionTime'))));
   const agents = [...records.agents.values()].filter(runs).sort((a,b) =>
     (lastStarted.get(b.id) ?? 0) - (lastStarted.get(a.id) ?? 0) || agentName(a.id).localeCompare(agentName(b.id)));
   const folders = projects.filter(p => matches(p.name, filter) || matches(leaf(p.folder), filter));

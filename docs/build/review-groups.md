@@ -27,7 +27,7 @@ The opened Core uses the part window's wider reading area. Its explanations wrap
 | In `ui`, `npm run check && npm test && npm run build` | 0 | Type checking, 139 tests and production build |
 | `node --check` on all eight changed scripts | 0 each | Syntax |
 | `ruby scripts/workflows-test.rb` | 0 | 13 runs, 409 assertions |
-| `cargo build --offline --locked --features fixtures --bin tasktap --manifest-path core/Cargo.toml -j 3` | 0 | Fixture service |
+| `cargo build --offline --locked --features fixtures --bin align52 --manifest-path core/Cargo.toml -j 3` | 0 | Fixture service |
 | `node scripts/outline-check.cjs`, also with `--webkit` | 0 each | Group structure, keyboard navigation and last-row insertion at 360, 720 and 1180 px |
 | `node scripts/part-delivery-shots.cjs <temporary-output>` | 0 | Delivery and writer marks in both engines at all three widths |
 | `REVIEW_CASE=project node scripts/look-project-check.cjs` | 0 | Project case in both engines |

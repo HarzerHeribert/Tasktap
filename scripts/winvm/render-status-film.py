@@ -21,7 +21,7 @@ def timecode(milliseconds):
 def render(evidence, destination):
     events = [json.loads(row) for row in (evidence / "events.jsonl").read_text(encoding="utf-8-sig").splitlines()]
     # WebView2 supplies the workspace pixels even when the other fixture covers
-    # Tasktap. Win32 supplies the pixels of the open menu from its own window.
+    # Align52. Win32 supplies the pixels of the open menu from its own window.
     views = sorted((int(p.stem.split("-")[1]), p) for p in evidence.glob("view-*.png"))
     captured = sorted(evidence.glob("[0-9]*.png"))
     if not views or not any(p.stem.endswith("-menu") for p in captured):

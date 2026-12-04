@@ -5,7 +5,7 @@ source "$(dirname "$0")/common.sh"
 if running; then
   echo 'Running'
   "$vmrun" checkToolsState "$vmx"
-  ssh -o BatchMode=yes -o ConnectTimeout=4 tasktap-win 'Write-Output "SSH ready"'
+  ssh -o BatchMode=yes -o ConnectTimeout=4 "$win_host" 'Write-Output "SSH ready"'
 elif [[ $? == 2 ]]; then
   exit 1
 elif [[ -f "${vmx%.vmx}.vmss" ]] || compgen -G "$(dirname "$vmx")/*.vmss" >/dev/null; then

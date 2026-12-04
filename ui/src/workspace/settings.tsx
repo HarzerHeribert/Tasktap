@@ -12,7 +12,7 @@ import { Failed, Loading } from '../signs/index.tsx';
 import { getVersion } from '@tauri-apps/api/app';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { MotionAmbient, Shortcut, TextSize } from '../../../core/proto/protocol.ts';
+import type { MotionAmbient, SessionRows, Shortcut, TextSize } from '../../../core/proto/protocol.ts';
 import type { HostLogin } from '../client.ts';
 import { type Answering, TALK, answerUsual, hit, keyName, recorder, tip } from '../keys.ts';
 import { serves, talkKey } from '../page.ts';
@@ -52,6 +52,7 @@ const FONTS = ['Hack Nerd Font Mono', 'JetBrains Mono', 'Fira Code', 'SF Mono', 
 const returns: [boolean, string][] = [[true, 'Sends the task'], [false, 'Starts a new line']];
 const keeps: [number, string][] = [[0, 'Never'], [30, '30 days'], [90, '90 days'], [365, 'A year']];
 const texts: [TextSize, string][] = [['small', 'Small'], ['default', 'Default'], ['large', 'Large']];
+const sessionRows: [SessionRows, string][] = [['two_lines', 'Two lines'], ['one_line', 'One line']];
 /** The days finished thoughts are kept, as a person says them. */
 const daysName = (days: number) => keeps.find(([n]) => n === days)?.[1].toLowerCase() ?? `${days} days`;
 
@@ -77,21 +78,21 @@ function useSetting<T>(read: () => Promise<T>, available = true) {
   return { value, set, failed, retry: () => { failRead(false); attemptRead(n => n + 1); } };
 }
 function ReadFailure({ name, retry }: { name: string; retry: () => void }) {
-  return <FailedRow keys={<button type="button" class="btn" onClick={() => { document.querySelector<HTMLButtonElement>('.set-nav [aria-selected=true]')?.focus(); retry(); }}>Read setting again</button>}>Tasktap could not read {name}.</FailedRow>;
+  return <FailedRow keys={<button type="button" class="btn" onClick={() => { document.querySelector<HTMLButtonElement>('.set-nav [aria-selected=true]')?.focus(); retry(); }}>Read setting again</button>}>Align52 could not read {name}.</FailedRow>;
 }
 const readCapture = () => call('host.capture_key', {});
 const readLogin = () => call('host.login', {});
 const readAnswers = () => call('host.answer_key', {});
 /** What a row of a global key says in a copy that takes none, in place of its recorder. */
-const NO_KEYS = 'This copy is Tasktap Review, which takes no keys from other apps, so they stay your own Tasktap’s.';
-const LOGIN = 'Open Tasktap when the computer starts';
+const NO_KEYS = 'This copy is Align52 Review, which takes no keys from other apps, so they stay your own Align52’s.';
+const LOGIN = 'Open Align52 when the computer starts';
 /** Why a copy cannot be opened at login, in the person's words. */
 const NOT_HERE: Record<Extract<HostLogin, { state: 'unavailable' }>['why'], string> = {
-  review: 'This copy is Tasktap Review, which never opens by itself; your own Tasktap can.',
+  review: 'This copy is Align52 Review, which never opens by itself; your own Align52 can.',
   check: 'This copy runs for a check, so it never opens by itself.',
-  unsigned: 'Only a signed Tasktap app can open when you log in, and this copy is not one; the Tasktap you install can.',
+  unsigned: 'Only a signed Align52 app can open when you log in, and this copy is not one; the Align52 you install can.',
   unsupported: 'Opening at login is unavailable on Linux.',
-  uninstalled: 'Only the Tasktap its installer put in place can open when you sign in, and this copy is not that one.',
+  uninstalled: 'Only the Align52 its installer put in place can open when you sign in, and this copy is not that one.',
 };
 /** The row: a switch, read back from the system after every change; on a Mac, macOS may first ask the person to allow
  *  it in Login Items, which the row opens. What the system refuses is said under it. */
@@ -102,17 +103,17 @@ function LoginRow() {
   if (!login) return null;
   const set = (on: boolean) => void call('host.login', { on }).then((r) => (keep(r), say('')), (e: unknown) => say(sentence(e instanceof Error ? e.message : String(e))));
   const err = said && <Failed as="span" class="v">{said}</Failed>;
-  if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Tasktap Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Tasktap app', uninstalled: 'Requires an installed copy of Tasktap', unsupported: 'Unavailable on Linux'}[login.why]}</span>{err}</Row>;
+  if (login.state === 'unavailable') return <Row name={LOGIN} hint={NOT_HERE[login.why]}><span class="v">{{review: 'Unavailable in Align52 Review', check: 'Unavailable in a test build', unsigned: 'Requires a signed Align52 app', uninstalled: 'Requires an installed copy of Align52', unsupported: 'Unavailable on Linux'}[login.why]}</span>{err}</Row>;
   const toggle = <Switch on={login.state !== 'off'} name={LOGIN} set={set} />;
   if (login.state === 'approve') {
     return (
-      <Row name={LOGIN} hint="macOS opens Tasktap when you log in once you allow it under Login Items in System Settings.">
+      <Row name={LOGIN} hint="macOS opens Align52 when you log in once you allow it under Login Items in System Settings.">
         {toggle}<span class="v">Waiting for you to allow it</span>
         <button type="button" class="btn" onClick={() => void call('host.login', { open: true }).then((r) => keep(r), fail)}>Open Login Items</button>{err}
       </Row>
     );
   }
-  const hint = mac ? 'Tasktap’s menu bar icon and shortcuts become available at login.' : 'Tasktap’s tray icon and shortcuts become available at sign-in.';
+  const hint = mac ? 'Align52’s menu bar icon and shortcuts become available at login.' : 'Align52’s tray icon and shortcuts become available at sign-in.';
   return <Row name={LOGIN} hint={hint}>{toggle}{err}</Row>;
 }
 
@@ -123,7 +124,7 @@ const ANSWER_ROWS: [Answering, string, string][] = [
 ];
 const same = (a: Shortcut | null, b: Shortcut | null) => JSON.stringify(a && [a.control, a.alt, a.shift, a.meta, a.code]) === JSON.stringify(b && [b.control, b.alt, b.shift, b.meta, b.code]);
 
-/** How a thought gets in and what happens to it once it is sent: the key from any app first, whether Tasktap opens when
+/** How a thought gets in and what happens to it once it is sent: the key from any app first, whether Align52 opens when
  *  the computer starts (the key does nothing until it runs), the keys that answer a question from any app, then where
  *  the tab hangs (Windows), what Return does, how long a sent thought waits, and when finished ones are deleted. */
 function ThoughtsPane() {
@@ -141,8 +142,8 @@ function ThoughtsPane() {
 
   return (
     <>
-      {globalKey.failed ? <ReadFailure name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
-        : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Tasktap; record a different one.`
+      {globalKey.failed ? <ReadFailure name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Align52; record a different one.` : `no key opens Align52; record a different one, or use ${keyName(USUAL)}.`}`
+        : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Align52; record a different one.`
           : 'Tap the key to open New session. Hold the key in another app to speak.'}>
         {capture !== undefined && <Recorder name={KEY} value={capture} own={!!stored} usual={USUAL} set={setCapture} />}
       </Row>}
@@ -169,13 +170,13 @@ function ThoughtsPane() {
 /** How voice becomes text (consent.tsx), and the key held to talk: stored as the preference it is, which the core
  *  holds to the rule of a shortcut. The focused field hears the key locally, and the host hears it while another app has the keyboard. */
 function VoicePane() {
-  // Through the host, as every key a person records: one another app holds would never reach Tasktap (keys.rs).
+  // Through the host, as every key a person records: one another app holds would never reach Align52 (keys.rs).
   const setTalk = (key: Shortcut | null) => call('host.talk_key', { key });
   const TALKS = 'Key to hold while you talk', set = !!pref('speech_by') || hearsHere();
   return (
     <>
       <Speech />
-      <Row name={TALKS} hint={set ? 'The talk key starts a spoken task from another app and dictates into the focused field in Tasktap.'
+      <Row name={TALKS} hint={set ? 'The talk key starts a spoken task from another app and dictates into the focused field in Align52.'
         : 'Voice is not set up yet: choose above where your speech becomes text.'}>
         <Recorder name={TALKS} value={talkKey()} own={!!pref('talk_key')} usual={TALK} set={setTalk} />
       </Row>
@@ -189,6 +190,9 @@ function AppearancePane() {
     <>
       <Row name="Text size" hint="Of everything but a terminal, which has its own.">
         <Choice name="Text size" value={pref('text_size')} all={texts} set={(v) => setPref({ id: 'text_size', patch: v })} />
+      </Row>
+      <Row name="Session rows" hint="Two lines show each session’s state and time under its name; one line fits more sessions in the list.">
+        <Choice name="Session rows" value={pref('session_rows')} all={sessionRows} set={(v) => setPref({ id: 'session_rows', patch: v })} />
       </Row>
       <Row name="Effects" hint={`Full animates workspace changes and working agent marks. Still keeps them stationary. ${CALM}, Full behaves as Still.`}>
         <Choice name="Effects" value={pref('motion_ambient') === 'off' ? 'still' : pref('motion_ambient')} all={effects} set={(v) => setPref({ id: 'motion_ambient', patch: v })} />
@@ -208,7 +212,7 @@ function TerminalPane() {
           onChange={(e) => setPref({ id: 'terminal_font', patch: e.currentTarget.value.trim() })} />
         <datalist id="fonts">{FONTS.map((f) => <option value={f} />)}</datalist>
       </Row>
-      <Row name={SIZE} hint="Every terminal changes at once, the agents’ and your own; the rest of Tasktap has its size under Appearance.">
+      <Row name={SIZE} hint="Every terminal changes at once, the agents’ and your own; the rest of Align52 has its size under Appearance.">
         <Choice name={SIZE} value={pref('terminal_size')} all={sizes} set={(v) => setPref({ id: 'terminal_size', patch: v })} />
       </Row>
       <Row name={LINES} hint="More space makes long output easier to read, and fewer lines fit.">
@@ -256,8 +260,8 @@ function AboutPane() {
   const kept = `${KEYS_KEPT[0]!.toLowerCase()}${KEYS_KEPT.slice(1)}`;
   return (
     <>
-      {version.failed ? <ReadFailure name="the Tasktap version" retry={version.retry} /> :
-        <Row name="Tasktap version">{version.value ? <span class="v">{version.value}</span> : <Loading local label="Reading Tasktap version" />}</Row>}
+      {version.failed ? <ReadFailure name="the Align52 version" retry={version.retry} /> :
+        <Row name="Align52 version">{version.value ? <span class="v">{version.value}</span> : <Loading local label="Reading Align52 version" />}</Row>}
       <UpdateRow />
       <WelcomeRow />
       <h3>What leaves {HERE}</h3>
@@ -267,17 +271,17 @@ function AboutPane() {
       <Row name="Plan helper" hint={helperOnChat ? 'Plan helper requests go to ChatGPT under your sign-in.' : helperOnLocal ? `The plan helper runs on your local model on ${HERE}, so nothing is sent away.` : 'The plan helper is off, so nothing is sent.'}>
         <span class="v">{helperOnChat ? 'To ChatGPT' : 'Nothing'}</span><To at="models">Models</To>
       </Row>
-      <Row name="Your voice" hint={speech ? 'Tasktap sends the recording when you finish dictating.' : hearsHere() ? `What you say becomes text on ${HERE}; only its model came once, from huggingface.co.` : 'Voice is not set up, so nothing is recorded.'}>
+      <Row name="Your voice" hint={speech ? 'Align52 sends the recording when you finish dictating.' : hearsHere() ? `What you say becomes text on ${HERE}; only its model came once, from huggingface.co.` : 'Voice is not set up, so nothing is recorded.'}>
         <span class="v">{speech ? `To ${serviceName(speech.server)}` : 'Nothing'}</span><To at="voice">Voice</To>
       </Row>
-      <Row name="Anything else" hint={asks ? `Tasktap asks GitHub for a new version ${ASKS}; it has no account and reports nothing else.` : 'Tasktap has no account and reports nothing about what you do.'}>
+      <Row name="Anything else" hint={asks ? `Align52 asks GitHub for a new version ${ASKS}; it has no account and reports nothing else.` : 'Align52 has no account and reports nothing about what you do.'}>
         <span class="v">{asks ? 'A check for new versions' : 'Nothing'}</span>
       </Row>
       <h3>Kept on {HERE}</h3>
       <Row name="Your tasks and history" hint={`Kept ${KEPT}; ${days ? `a finished task goes ${daysName(days)} after it ends` : 'finished tasks stay until you choose a time under Tasks'}.`}>
-        <span class="v">In Tasktap’s folder</span><To at="thoughts">Tasks</To>
+        <span class="v">In Align52’s folder</span><To at="thoughts">Tasks</To>
       </Row>
-      <Row name="Speech service key" hint={keys ? 'Tasktap reads it only to send a recording, and never shows it again.' : `A key you give a speech service is kept ${kept} and never shown again.`}>
+      <Row name="Speech service key" hint={keys ? 'Align52 reads it only to send a recording, and never shows it again.' : `A key you give a speech service is kept ${kept} and never shown again.`}>
         <span class="v">{keys ? KEYS_KEPT : 'None saved'}</span>
       </Row>
       <h3>Licences</h3>

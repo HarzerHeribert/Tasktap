@@ -44,7 +44,7 @@ export function checkPictures(page: PlanPage, first: boolean) {
       seen.set(key, event);
       // Separate windows may observe the same saved file. Share a receipt for
       // that version so a second viewer reads the mark already returned.
-      const receipt = 'tasktap.picture.' + key;
+      const receipt = 'align52.picture.' + key;
       const compare = async () => {
         const cached = JSON.parse(localStorage.getItem(receipt) ?? 'null');
         if (cached?.stamp === event.stamp && cached.sentence === event.sentence) event.mark = cached.mark;

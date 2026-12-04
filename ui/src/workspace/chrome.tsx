@@ -46,9 +46,9 @@ export function menus(run: Run): Item[] {
       does('Increase terminal text size', 'bigger'), does('Decrease terminal text size', 'smaller'), does('Reset terminal text size', 'reset'), '-', does('Settings', 'settings')] },
     { text: 'Window', items: [{ text: 'Minimize', do: () => windowDoes('minimize') }, { text: caption.max ? 'Restore' : 'Maximize', do: () => windowDoes('maximize') }] },
     '-',
-    { text: 'About Tasktap', do: () => open({ kind: 'settings', at: 'about' }) },
-    // Closing the window leaves Tasktap in the notification area, with its tab at the top of the screen; this ends it.
-    { text: 'Quit Tasktap', do: () => windowDoes('quit') },
+    { text: 'About Align52', do: () => open({ kind: 'settings', at: 'about' }) },
+    // Closing the window leaves Align52 in the notification area, with its tab at the top of the screen; this ends it.
+    { text: 'Quit Align52', do: () => windowDoes('quit') },
   ];
 }
 

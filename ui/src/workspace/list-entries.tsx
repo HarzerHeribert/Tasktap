@@ -22,6 +22,7 @@ import { BoardPinView, EntryDetail, detailOf, docks, entryOf, hasDetail, writerO
 import { boardOf, listPins, pinnedFile } from './board-scope.ts';
 import { DeliveryRings, Difference } from './delivery.tsx';
 import { Fold } from './fold.tsx';
+import { KindThumb } from './kind-thumb.tsx';
 import { LiveMarks } from './live-work.tsx';
 import { Foretold } from './outcome.tsx';
 import { canvasOf, scopeOfKey } from './part-canvas.ts';
@@ -679,7 +680,9 @@ export function PartEntries({
           <button type="button" class={'plan-line list-entry-line' + (groupHasCell ? '' : ' list-entry-plain')} aria-expanded={current} onClick={toggle}>
             {groupHasCell && (canDraw
               ? <span class="entry-cell entry-cell-media entry-cell-diagram" aria-hidden="true" inert>
-                  <Thumb><BoardFace page={page} project={project} board={board} item={item} thumb /></Thumb>
+                  {board.kind === 'flow'
+                    ? <KindThumb page={page} thumb={{ key: board.key, kind: 'flow', name: board.name }} />
+                    : <Thumb><BoardFace page={page} project={project} board={board} item={item} thumb /></Thumb>}
                 </span>
               : <EntrySignCell kind={board.kind} />)}
             <span class="sentence">{board.name}</span>

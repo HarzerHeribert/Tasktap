@@ -324,7 +324,7 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
       </div>
       {v.said ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">
-          <b>{v.gone ? p.title + ' is no longer available.' : 'Tasktap could not preview ' + p.title + '.'}</b>
+          <b>{v.gone ? p.title + ' is no longer available.' : 'Align52 could not preview ' + p.title + '.'}</b>
           <Failed>{v.said}</Failed>
           <div class="qa">{act('Reload preview', () => reload(p.id))}</div>
         </div>
@@ -351,7 +351,7 @@ function FilePreview({ p, project, select }: { p: Row; project: string; select: 
         </div>
       ) : kind === 'other' ? (
         <div class="pv-b pv-s" tabIndex={-1} role="status">
-          <b>Tasktap cannot preview {p.title}.</b>
+          <b>Align52 cannot preview {p.title}.</b>
           <div class="qa">{act(REVEAL, () => open(p, true))}</div>
         </div>
       ) : <div class="pv-b pv-s" tabIndex={-1} role="status"><Loading label="Opening preview" /></div>}

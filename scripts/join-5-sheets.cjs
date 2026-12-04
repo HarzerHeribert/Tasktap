@@ -14,7 +14,7 @@ const out = path.join(root, 'output/rebuild');
 const state = (screen, kind = 'many') => path.join(out,'states',screen,kind+'-1280.png');
 
 async function main() {
-  const tmp = temporaryFolder(path.join(os.tmpdir(),'tasktap-join5-sheets-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(),'align52-join5-sheets-'));
   const local = name => path.join(tmp, name+'.png');
   const server = await serve(path.join(root,'ui/dist'));
   const browser = await chromium.launch();

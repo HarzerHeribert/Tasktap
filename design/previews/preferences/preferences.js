@@ -28,11 +28,11 @@
   };
   const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || icons.general}</svg>`;
   const pages = {
-    general:{name:'General',description:'A few small things that make Tasktap feel like home.'},
+    general:{name:'General',description:'A few small things that make Align52 feel like home.'},
     agents:{name:'Agents & connections',description:'Choose who prepares your requests and who does the work.'},
     workspaces:{name:'Workspaces',description:'Keep your projects, terminals, and working context together.'},
     capture:{name:'Capture',description:'A shortcut from a passing thought to a reviewed request.'},
-    voice:{name:'Voice',description:'Speak in your own language. Tasktap takes care of the rest.'},
+    voice:{name:'Voice',description:'Speak in your own language. Align52 takes care of the rest.'},
     notifications:{name:'Notifications',description:'Stay in the loop without breaking your concentration.'},
     appearance:{name:'Appearance',description:'One palette for your workspace, terminals, and preferences.'},
   };
@@ -42,7 +42,7 @@
     inputLanguage:'auto',replyLanguage:'request',model:'missing',progress:0,microphone:false,sample:'idle',voiceOptionsOpen:false,
     connected:{openai:false,deepgram:false,elevenlabs:false},theme:'dark',
     values:{'start-login':false,'keep-notch':true,'auto-update':true,'adaptive-models':true,'external-discovery':false,'capture-context':true,'completion-narration':false,'notifications-enabled':true,'decision-alerts':true,'result-alerts':true,'failure-alerts':true,'app-translucency':true,'app-blur':true,'reduce-motion':false,'local-fallback':false},
-    selected:{'default-agent':'codex','preparation':'local','session-host':'tasktap','narration-voice':'siri','artwork':'resonator','terminal-font':'ghostty','terminal-size':'14'},
+    selected:{'default-agent':'codex','preparation':'local','session-host':'align52','narration-voice':'siri','artwork':'resonator','terminal-font':'ghostty','terminal-size':'14'},
   };
   let downloadTimer = null, toastTimer = null, sampleTimer = null;
   const providerName = () => ({openai:'OpenAI',deepgram:'Deepgram',elevenlabs:'ElevenLabs'})[state.cloudProvider];
@@ -78,7 +78,7 @@
       title='Use your speech provider';description='Connect your own account for cloud dictation.';status='Cloud setup';action=button('Connect provider','connect-inline',true);
       extra=`<div class="cloud-fields"><div class="dialog-field"><label for="cloud-provider">Provider</label>${select('cloud-provider',[['openai','OpenAI'],['deepgram','Deepgram'],['elevenlabs','ElevenLabs']],state.cloudProvider)}</div><label class="dialog-field" for="cloud-key">API key<input id="cloud-key" type="password" value="preview-example-key" disabled></label></div><p class="setup-note">${icon('cloud')}<span>Audio goes to ${providerName()}. Your provider’s API charges apply.</span></p><p class="preview-caption">Example key for this preview. Nothing is sent or stored.</p>`;
     } else if(available&&!state.microphone){
-      title='Allow your microphone';description='Let Tasktap hear you when you hold the dictation shortcut.';status='Almost ready';action=button('Allow microphone','allow-microphone',true,'mic');
+      title='Allow your microphone';description='Let Align52 hear you when you hold the dictation shortcut.';status='Almost ready';action=button('Allow microphone','allow-microphone',true,'mic');
       extra=note('macOS will ask for microphone access. You can change this in System Settings.','lock');
     } else if(ready){
       title='You’re ready to dictate';description='Hold the shortcut, speak, then release. Review before sending.';status=local?'On this Mac · Offline':'Using '+providerName();
@@ -114,7 +114,7 @@
     const local=state.provider==='local';
     return `<section class="voice-intro" aria-labelledby="voice-setup-title"><div class="voice-setup" id="voice-setup" aria-live="polite">${setupMarkup()}</div><div class="setup-alternative"><span>${local?'Already have a speech API account?':'Prefer to keep audio on your Mac?'}</span><button type="button" class="text-button" data-action="${local?'use-cloud':'use-local'}">${local?'Use a cloud provider instead':'Use on-device dictation'} ${icon('arrow')}</button></div></section>
       <div class="voice-defaults"><div>${icon('globe')}<p><strong>Speak naturally</strong><span>${state.inputLanguage==='auto'?'Your spoken language is detected automatically.':'A specific spoken language is selected in More options.'}</span></p></div><div>${icon('agents')}<p><strong>Your words stay yours</strong><span>Your request keeps its original language. ${state.replyLanguage==='english'?'Replies are set to English.':'Replies follow your request.'}</span></p></div></div>
-      <details class="voice-options"><summary>More options</summary><div class="settings-group">${local?row('Speech model','Tasktap selects the recommended model during setup.',select('local-engine',[['whisper','Whisper large-v3 Turbo'],['apple','Apple dictation']],state.localEngine),'local-engine'):row('Speech connection',providerName(),button('Manage…','connect-cloud'))}${row('Spoken language','Override automatic detection if you need to.',select('input-language',[['auto','Detect automatically'],['de','German'],['en','English'],['fr','French'],['es','Spanish'],['ja','Japanese']],state.inputLanguage),'input-language')}${local&&state.model==='ready'?row('Downloaded model','Remove the model files to free space.',button('Remove model…','reset-model')):''}</div><p class="under-note">Reply language can be changed in <button class="text-button" data-action="go-agents">Agents & connections</button>.</p></details>`;
+      <details class="voice-options"><summary>More options</summary><div class="settings-group">${local?row('Speech model','Align52 selects the recommended model during setup.',select('local-engine',[['whisper','Whisper large-v3 Turbo'],['apple','Apple dictation']],state.localEngine),'local-engine'):row('Speech connection',providerName(),button('Manage…','connect-cloud'))}${row('Spoken language','Override automatic detection if you need to.',select('input-language',[['auto','Detect automatically'],['de','German'],['en','English'],['fr','French'],['es','Spanish'],['ja','Japanese']],state.inputLanguage),'input-language')}${local&&state.model==='ready'?row('Downloaded model','Remove the model files to free space.',button('Remove model…','reset-model')):''}</div><p class="under-note">Reply language can be changed in <button class="text-button" data-action="go-agents">Agents & connections</button>.</p></details>`;
   }
   function readAloud() {
     return section('Completion narration',group(toggleRow('completion-narration','Read completion summaries aloud','Hear a short result when an agent finishes.')+
@@ -126,14 +126,14 @@
     return `<div class="tabs" role="tablist" aria-label="Voice settings"><button id="tab-dictation" role="tab" aria-selected="${state.tab==='dictation'}" aria-controls="voice-panel" tabindex="${state.tab==='dictation'?0:-1}" data-tab="dictation">Dictation</button><button id="tab-narration" role="tab" aria-selected="${state.tab==='narration'}" aria-controls="voice-panel" tabindex="${state.tab==='narration'?0:-1}" data-tab="narration">Read aloud</button></div><div id="voice-panel" role="tabpanel" aria-labelledby="tab-${state.tab}">${state.tab==='dictation'?dictation():readAloud()}</div>`;
   }
   function general() {
-    return section('Startup',group(toggleRow('start-login','Launch Tasktap at login','Keep capture a shortcut away when your Mac starts.')+toggleRow('keep-notch','Keep the notch available','Closing the workspace window keeps Tasktap within reach.')))+
-      section('Updates',group(toggleRow('auto-update','Automatically check for updates','Get an update badge when a new version is available.')+row('Tasktap 1.1.0','Installation and restart always need your confirmation.',button('Check for updates','check-updates'))))+
-      section('Getting started',group(row('Voice setup','Download a speech model once, or connect a cloud provider.',button('Set up voice…','voice-first-setup'))+row('Guided setup','Revisit the basics of capture, preparation, and project work.',button('Open setup…','open-setup'))+row('Documentation','Short guides for working with Tasktap.',button('Browse guides','open-docs'))));
+    return section('Startup',group(toggleRow('start-login','Launch Align52 at login','Keep capture a shortcut away when your Mac starts.')+toggleRow('keep-notch','Keep the notch available','Closing the workspace window keeps Align52 within reach.')))+
+      section('Updates',group(toggleRow('auto-update','Automatically check for updates','Get an update badge when a new version is available.')+row('Align52 1.1.0','Installation and restart always need your confirmation.',button('Check for updates','check-updates'))))+
+      section('Getting started',group(row('Voice setup','Download a speech model once, or connect a cloud provider.',button('Set up voice…','voice-first-setup'))+row('Guided setup','Revisit the basics of capture, preparation, and project work.',button('Open setup…','open-setup'))+row('Documentation','Short guides for working with Align52.',button('Browse guides','open-docs'))));
   }
   function agents() {
     return section('Request preparation',group(row('Prepare requests with','Turn a captured thought into clearer wording for review.',select('preparation',[['local','On this Mac'],['codex','Codex connection'],['claude','Claude Code'],['compatible','Compatible model server']],state.selected.preparation),'preparation'))+note('Request preparation and the agent doing project work are separate choices.'))+
       section('Project work',group(row('Default coding agent','Used for new sessions. Existing conversations keep their agent.',select('default-agent',[['codex','Codex'],['claude','Claude Code'],['agy','Antigravity'],['cursor','Cursor CLI'],['pi','Pi']],state.selected['default-agent']),'default-agent')+
-      row('Open sessions in','Work alongside your agents in an embedded terminal.',select('session-host',[['tasktap','Tasktap'],['ghostty','Ghostty'],['terminal','Terminal'],['cmux','cmux'],['iterm','iTerm2']],state.selected['session-host']),'session-host')+
+      row('Open sessions in','Work alongside your agents in an embedded terminal.',select('session-host',[['align52','Align52'],['ghostty','Ghostty'],['terminal','Terminal'],['cmux','cmux'],['iterm','iTerm2']],state.selected['session-host']),'session-host')+
       toggleRow('adaptive-models','Choose models by task difficulty','Let simple requests use a lighter model.')+
       row('Session models','Configure model choices for each coding agent.',button('Configure…','model-settings'))+
       row('Reply language','Code follows the project’s conventions. Replies follow your request.',select('reply-language',[['request','Follow my request'],['english','English']],state.replyLanguage),'reply-language')))+
@@ -141,18 +141,18 @@
   }
   function workspaces() {
     return section('Project location',group(row('Default workspace folder','New projects are created here. Open existing projects from anywhere.',`<span class="path">~/projects</span>${button('Choose…','choose-folder',false,'folder')}`)))+
-      section('Session discovery',group(toggleRow('external-discovery','Find sessions in other apps','Read local session metadata from supported coding apps.'))+note('Discovery adds available sessions to the picker. You choose what to open in Tasktap.'))+
+      section('Session discovery',group(toggleRow('external-discovery','Find sessions in other apps','Read local session metadata from supported coding apps.'))+note('Discovery adds available sessions to the picker. You choose what to open in Align52.'))+
       section('Terminal defaults',group(row('Font and cursor','Use your terminal’s familiar typography.',select('terminal-font',[['ghostty','Follow Ghostty'],['system','System monospace']],state.selected['terminal-font']),'terminal-font')+row('Default text size','Each terminal can also have its own size.',select('terminal-size',[['12','12 pt'],['13','13 pt'],['14','14 pt'],['16','16 pt'],['18','18 pt']],state.selected['terminal-size']),'terminal-size')))+
       `<div class="notice">${icon('info')}<div><strong>Your workspace stays yours.</strong><br>Changing the default folder leaves existing projects in place. Saved layouts and background sessions remain available.</div></div>`;
   }
   function capture() {
     return section('Global shortcut',group(row('Capture a thought','Tap to type. Hold to dictate. Release to finish.',`<div class="key-caps" aria-label="Control Option Space"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd></div>`)+row('Review a request','Check the wording, destination, and reference before sending.',`<div class="key-caps" aria-label="Command Return"><kbd>⌘</kbd><kbd>Return</kbd></div>`)))+
-      section('Capture context',group(toggleRow('capture-context','Include a reference from the active app','Attach the current page or file when Tasktap can identify it.'))+note('The reference is captured when you begin. You can change or remove it during review.'))+
+      section('Capture context',group(toggleRow('capture-context','Include a reference from the active app','Attach the current page or file when Align52 can identify it.'))+note('The reference is captured when you begin. You can change or remove it during review.'))+
       section('Voice capture',group(row('Speak in your preferred language','Set up offline dictation or connect a cloud transcription provider.',button('Voice settings','go-voice'))))+
       section('Guided capture',group(row('Try the capture flow','Practice turning a thought into a reviewed task.',button('Try it…','guided-capture'))));
   }
   function notifications() {
-    return section('Tasktap alerts',group(toggleRow('notifications-enabled','Allow Tasktap notifications','Get updates when you’re working in another app.')))+
+    return section('Align52 alerts',group(toggleRow('notifications-enabled','Allow Align52 notifications','Get updates when you’re working in another app.')))+
       section('Notify me about',group(toggleRow('decision-alerts','An agent needs an answer','A decision or question is waiting for you.')+toggleRow('result-alerts','A result is ready','A completed task is available to review.')+toggleRow('failure-alerts','Something needs attention','A session has failed or needs help.')))+
       section('macOS notification settings',group(row('System permission','Example status. Banners and Focus are controlled by macOS.',button('Open System Settings…','system-notifications')))+note('Results always stay in Activity, even when notifications are turned off.'))+
       section('Audio',group(row('Read completion summaries aloud','Choose a local narration voice in Voice.',button('Read aloud settings','go-narration'))));
@@ -160,7 +160,7 @@
   function appearance() {
     return section('Color theme',`<div class="themes" role="group" aria-label="Color theme">${[['dark','Midnight'],['light','Daylight'],['system','System']].map(([id,name])=>`<button type="button" class="theme-card" data-theme-choice="${id}" aria-pressed="${state.theme===id}"><div class="theme-scene" aria-hidden="true"><i></i><div><b></b><b></b><b></b></div></div><span>${name}${state.theme===id?icon('check'):''}</span></button>`).join('')}</div>`+note('Changes here also let you inspect this preview in light and dark.'))+
       section('Window',group(toggleRow('app-translucency','Native translucency','Let a little of your desktop show through the workspace.')+toggleRow('app-blur','Blur the background','Keep text legible over a translucent window.')))+
-      section('Artwork & motion',group(row('Artwork','The visual study used on Tasktap’s capture surfaces.',select('artwork',[['resonator','Resonator'],['phase','Phase'],['glyph','Glyph'],['orbit','Orbit']],state.selected.artwork),'artwork')+toggleRow('reduce-motion','Reduce motion','Use still compositions in place of animated artwork.')))+
+      section('Artwork & motion',group(row('Artwork','The visual study used on Align52’s capture surfaces.',select('artwork',[['resonator','Resonator'],['phase','Phase'],['glyph','Glyph'],['orbit','Orbit']],state.selected.artwork),'artwork')+toggleRow('reduce-motion','Reduce motion','Use still compositions in place of animated artwork.')))+
       section('Terminal appearance',group(row('Font, cursor, and text size','Configure terminal defaults alongside your workspace settings.',button('Terminal defaults','go-workspaces'))));
   }
   const views={general,agents,workspaces,capture,voice,notifications,appearance};
@@ -172,7 +172,7 @@
     $('#page-content').innerHTML=views[state.page]();
     const voiceOptions=$('.voice-options');if(voiceOptions)voiceOptions.open=state.voiceOptionsOpen;
     document.querySelectorAll('[data-page]').forEach(button=>{if(button.dataset.page===state.page)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')});
-    document.title=`Tasktap · ${page.name} preview`;
+    document.title=`Align52 · ${page.name} preview`;
     if(resetScroll){$('#main').scrollTop=0;window.scrollTo(0,0)}
     const blur=$('#app-blur');if(blur)blur.disabled=!state.values['app-translucency'];
     const tryButton=$('[data-action="try-dictation"]');if(tryButton)tryButton.disabled=state.sample==='listening';
@@ -233,13 +233,13 @@
       case 'preview-voice':showToast('Preview only. Voice playback will use the selected local voice.');break;
       case 'kokoro-setup':infoDialog('Set up local narration','The app will download the Kokoro model and voice files once, then run narration offline. This is separate from your dictation setup.');break;
       case 'choose-folder':infoDialog('Choose workspace folder','The Mac app will open the native folder picker. Existing workspaces stay in place.');break;
-      case 'check-updates':infoDialog('Check for updates','Tasktap will use its native update flow. An available update can be reviewed before installation.');break;
-      case 'system-notifications':infoDialog('macOS notifications','The Mac app will open its notification settings in System Settings. Tasktap enablement, system authorization, and Focus are separate states.');break;
+      case 'check-updates':infoDialog('Check for updates','Align52 will use its native update flow. An available update can be reviewed before installation.');break;
+      case 'system-notifications':infoDialog('macOS notifications','The Mac app will open its notification settings in System Settings. Align52 enablement, system authorization, and Focus are separate states.');break;
       case 'agent-connection':infoDialog('Agent connection','The app will show the installed CLI, its sign-in status, and available setup actions. Coding-agent access is separate from speech API billing.');break;
       case 'model-settings':infoDialog('Session models','Choose fixed or adaptive models for each agent. Adaptive routing can use a lighter model for simple tasks and a stronger one for complex work.');break;
       case 'guided-capture':infoDialog('Guided capture','The app will reopen the capture walkthrough, with a shortcut to type or dictate and a review before sending.');break;
       case 'open-setup':infoDialog('Guided setup','The setup flow will include optional voice model download, microphone permissions, and an offline dictation check. Typing remains available while the model downloads.');break;
-      case 'open-docs':infoDialog('Tasktap guides','The app will open the guide for capture, project work, terminal sessions, and voice setup.');break;
+      case 'open-docs':infoDialog('Align52 guides','The app will open the guide for capture, project work, terminal sessions, and voice setup.');break;
     }
   });
   document.addEventListener('change',event=>{

@@ -2,10 +2,10 @@
 // on the run's standalone server so a shared server never gets a terminal's token.
 import { spawn } from "node:child_process";
 
-const TASKTAP = "@TASKTAP@";
+const ALIGN52 = "@ALIGN52@";
 function answer(payload) {
   return new Promise(resolve => {
-    const child = spawn(TASKTAP, ["hook", "opencode"], { stdio: ["pipe", "pipe", "ignore"] });
+    const child = spawn(ALIGN52, ["hook", "opencode"], { stdio: ["pipe", "pipe", "ignore"] });
     let text = "";
     child.stdout.on("data", chunk => { text += chunk; });
     child.on("error", () => resolve({}));
@@ -16,7 +16,7 @@ function answer(payload) {
 }
 
 export default {
-  id: "tasktap-plan",
+  id: "align52-plan",
   async setup(ctx) {
     await ctx.permission.hook("evaluate", async event => {
       if (event.action !== "edit") return;
@@ -27,8 +27,8 @@ export default {
       }
     });
     await ctx.session.hook("context", async event => {
-      if (process.env.TASKTAP_START_INSTRUCTIONS) {
-        event.system.push({ type: "text", text: process.env.TASKTAP_START_INSTRUCTIONS });
+      if (process.env.ALIGN52_START_INSTRUCTIONS) {
+        event.system.push({ type: "text", text: process.env.ALIGN52_START_INSTRUCTIONS });
       }
       const reply = await answer({ type: "plan.context" });
       if (reply.context) event.system.push({ type: "text", text: reply.context });

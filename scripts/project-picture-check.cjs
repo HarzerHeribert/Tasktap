@@ -41,6 +41,114 @@ const shot = async (page, name) => {
 const { arrange, samples } = require('./surface-fixtures.cjs');
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+const MEDIA_SKIP_MESSAGE =
+  "MEDIA SKIPPED [webkit]: this machine's WebKit does not load media from a local server (canary stalled)";
+
+function formatRequests(reqs) {
+  return reqs
+    .map((r) => `${r.method} ${r.range ?? 'full'} @+${r.atMs}ms ${r.status} ${r.bytesSent}B (${r.ms}ms)`)
+    .join(', ');
+}
+
+function formatCanaryLine(result) {
+  if (result.ok) return `canary [webkit] ${result.file}: metadata ${result.ms}ms`;
+  const ev = (result.events || []).map((e) => `${e.e}@${e.ms}ms(rs=${e.rs},ns=${e.ns})`).join(', ');
+  const err = result.error ? ` error=${result.error.code}` : '';
+  return `canary [webkit] ${result.file}: stalled after ${result.ms}ms${err}; events=[${ev}]; requests=[${formatRequests(result.requests || [])}]`;
+}
+
+/**
+ * Decide whether to run or skip WebKit media assertions based on the bare-element canary.
+ * Chromium never skips. When WebKit's canary succeeds, an app media failure still fails the check.
+ * When WebKit's canary stalls, media assertions are skipped with a loud notice (and a GitHub Actions
+ * warning annotation when GITHUB_ACTIONS is set) while every non-media assertion still runs.
+ */
+async function decideMediaCheck({
+  isWebKit,
+  canaryOk,
+  runAppCheck,
+  githubActions = !!process.env.GITHUB_ACTIONS,
+  log = console.log,
+  warnOnceState,
+}) {
+  if (isWebKit && !canaryOk) {
+    if (!warnOnceState || !warnOnceState.warned) {
+      if (warnOnceState) warnOnceState.warned = true;
+      log(MEDIA_SKIP_MESSAGE);
+      if (githubActions) log(`::warning::${MEDIA_SKIP_MESSAGE}`);
+    }
+    return { status: 'skipped' };
+  }
+  await runAppCheck();
+  return { status: 'passed' };
+}
+
+/** Load note.wav and motion.mp4 in a blank page with only a bare <audio>/<video> element (no app code). */
+async function runWebKitMediaCanary(browser, address, dir, canaryLog, timeoutMs = 20000) {
+  const canaryPage = await browser.newPage();
+  const results = [];
+  try {
+    await canaryPage.goto(address + '/canary', { waitUntil: 'domcontentloaded' });
+    for (const [file, tag] of [
+      ['note.wav', 'audio'],
+      ['motion.mp4', 'video'],
+    ]) {
+      const startIdx = canaryLog.length;
+      const src = address + path.join(dir, file).split(path.sep).map(encodeURIComponent).join('/') + '?media&canary=1';
+      const outcome = await canaryPage.evaluate(
+        ({ tag, src, timeoutMs }) =>
+          new Promise((resolve) => {
+            const EVENTS = [
+              'loadstart', 'loadedmetadata', 'loadeddata', 'canplay',
+              'progress', 'suspend', 'stalled', 'waiting', 'error', 'abort', 'emptied',
+            ];
+            const el = document.createElement(tag);
+            el.preload = 'auto';
+            if (tag === 'video') {
+              el.muted = true;
+              el.playsInline = true;
+            }
+            const started = performance.now();
+            const events = [];
+            let done = false;
+            const finish = (ok, msOverride) => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              const err = el.error ? { code: el.error.code, message: el.error.message } : null;
+              el.removeAttribute('src');
+              el.load();
+              el.remove();
+              resolve({ ok, ms: msOverride ?? Math.round(performance.now() - started), events, error: err });
+            };
+            const timer = setTimeout(() => finish(false, timeoutMs), timeoutMs);
+            for (const type of EVENTS) {
+              el.addEventListener(type, () => {
+                const ms = Math.round(performance.now() - started);
+                if (events.length < 24) events.push({ e: type, ms, rs: el.readyState, ns: el.networkState });
+                if (type === 'loadedmetadata') finish(true, ms);
+                else if (type === 'error') finish(false, ms);
+              });
+            }
+            document.body.append(el);
+            el.src = src;
+            if (el.readyState >= 1) finish(true, Math.round(performance.now() - started));
+          }),
+        { tag, src, timeoutMs },
+      );
+      const rawReqs = canaryLog.slice(startIdx);
+      const firstAt = rawReqs[0]?.at ?? 0;
+      const requests = rawReqs.map(({ at, ...rest }) => ({ ...rest, atMs: at - firstAt }));
+      const result = { file, tag, ...outcome, requests };
+      console.log(formatCanaryLine(result));
+      results.push(result);
+    }
+  } finally {
+    await canaryPage.close();
+  }
+  return { ok: results.every((r) => r.ok), results };
+}
+
 /** Parse one HTTP byte range (matching host/src/picture.rs). Returns [start, end] or null when unsatisfiable. */
 function parseRange(header, size) {
   if (!size || typeof header !== 'string' || !header.startsWith('bytes=')) return null;
@@ -139,7 +247,7 @@ function assets(dir, address) {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect x="10" y="10" width="140" height="80" fill="#927"/></svg>';
   const mock = '<style>.sample{color:rgb(112, 191, 152)}</style><section class="sample">Part sample</section>';
   fs.writeFileSync(path.join(dir, 'diagram.svg'), svg);
-  fs.writeFileSync(path.join(dir, 'bad-points.svg'), svg.replace('</svg>', '<metadata id="tasktap-points">1. Which part?</metadata></svg>'));
+  fs.writeFileSync(path.join(dir, 'bad-points.svg'), svg.replace('</svg>', '<metadata id="align52-points">1. Which part?</metadata></svg>'));
   fs.writeFileSync(path.join(dir, 'key.html'), mock);
   fs.writeFileSync(path.join(dir, 'live.url'), address + '/live');
   fs.writeFileSync(
@@ -232,41 +340,41 @@ function drawAgent(nested) {
     {kind:'Misread', x:43, y:35, question:'What does violet stand for?', answers:['Review','Decision']},
     {kind:'Left out', x:69, y:55, question:'Where do marked reviews return?', answers:[]},
   ];
-  const metadata = nested ? '<metadata><tasktap-points>' + JSON.stringify(pts) + '</tasktap-points></metadata>' :
-    '<metadata id="tasktap-points">' + JSON.stringify(pts) + '</metadata>';
+  const metadata = nested ? '<metadata><align52-points>' + JSON.stringify(pts) + '</align52-points></metadata>' :
+    '<metadata id="align52-points">' + JSON.stringify(pts) + '</metadata>';
   fs.writeFileSync(job.file, '<svg xmlns="http://www.w3.org/2000/svg" data-kind="Decision tree" data-view="Flow" viewBox="0 0 640 330">' +
     metadata + '<g stroke-width="3" stroke-linejoin="round" fill="none"><path stroke="#bb9af7" d="M320 22l92 54-92 54-92-54z"/>' +
     '<path stroke="#7fd3a0" d="M283 109L148 229"/><path stroke="#7fd3a0" d="M148 213v16l17-3"/><path stroke="#f08db4" d="M357 109L492 229"/><path stroke="#f08db4" d="M475 226l17 3v-16"/>' +
     '<rect stroke="#7fd3a0" x="65" y="229" width="166" height="61" rx="9"/><rect stroke="#f08db4" x="409" y="229" width="166" height="61" rx="9"/></g>' +
     '<g font-family="system-ui" text-anchor="middle" font-size="23" fill="#eee"><text x="320" y="84">Review</text><text x="148" y="268">Build</text><text x="492" y="268">Draw again</text>' +
     '<text x="143" y="157" fill="#7fd3a0">All clear</text><text x="497" y="157" fill="#f08db4">Has marks</text></g></svg>');
-  const tasktap = process.argv[process.argv.indexOf('--hook') + 1];
+  const align52 = process.argv[process.argv.indexOf('--hook') + 1];
   const args = ['project', 'show', job.file, '--at', at, '--says', job.caption];
   if (nested) {
-    // Package 10: a Codex shell can have no Tasktap credentials. Its completion
+    // Package 10: a Codex shell can have no Align52 credentials. Its completion
     // hook, running in the posting terminal, presents the public receipt.
     const env = { ...process.env };
-    delete env.TASKTAP_TOKEN;
-    delete env.TASKTAP_SOCKET;
+    delete env.ALIGN52_TOKEN;
+    delete env.ALIGN52_SOCKET;
     for (const marker of ['CLAUDECODE','CURSOR_AGENT','GEMINI_CLI','OPENCODE']) delete env[marker];
     env.CODEX_THREAD_ID = 'fixture-drawing-thread';
-    const receipt = child.execFileSync(tasktap, args, {env, encoding:'utf8'});
+    const receipt = child.execFileSync(align52, args, {env, encoding:'utf8'});
     // “Realignment”, row 1.7: the picture holds at once; the command prints one line and no proposal receipt.
     if (!/^Placed .+ on .+\.\n$/.test(receipt)) throw Error('Unexpected picture receipt');
     const event = {hook_event_name:'PostToolUse', tool_name:'Bash',
-      tool_input:{command:'tasktap ' + args.join(' ')}, tool_response:receipt};
-    child.execFileSync(tasktap, ['hook', 'codex'], {input: JSON.stringify(event)});
+      tool_input:{command:'align52 ' + args.join(' ')}, tool_response:receipt};
+    child.execFileSync(align52, ['hook', 'codex'], {input: JSON.stringify(event)});
   } else {
-    child.execFileSync(tasktap, args);
+    child.execFileSync(align52, args);
   }
   process.stdin.resume();
 }
 
 async function main() {
-  const tmp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-picture-'))),
+  const tmp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'align52-picture-'))),
     dir = path.join(tmp, 'Tea card');
   fs.mkdirSync(dir);
-  fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(dir, '.tasktap/project'), { recursive: true });
+  fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(dir, '.align52/project'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'ui/src'), { recursive: true });
   fs.copyFileSync(path.join(root, 'ui/src/tokens.css'), path.join(dir, 'ui/src/tokens.css'));
   for (const file of ['window-say.webp', 'window-result.webp', 'chrome-mark.webp']) {
@@ -277,6 +385,7 @@ async function main() {
   const blocked = [],
     checked = [],
     mediaLog = [],
+    canaryLog = [],
     consoleLog = [];
   const local = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://fixture');
@@ -285,6 +394,10 @@ async function main() {
       return res.end();
     }
     if (u.pathname === '/live') return res.end('<p>Live project</p>');
+    if (u.pathname === '/canary') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.end('<!doctype html><html><body></body></html>');
+    }
     if (u.pathname.endsWith('/chat/completions')) {
       let body = '';
       for await (const bytes of req) body += bytes;
@@ -319,7 +432,8 @@ async function main() {
     if (u.searchParams.has('media')) {
       const file = fs.realpathSync(decodeURIComponent(u.pathname));
       assert.ok(file.startsWith(dir + path.sep));
-      return serveMedia(req, res, file, (entry) => mediaLog.push(entry));
+      const target = u.searchParams.has('canary') ? canaryLog : mediaLog;
+      return serveMedia(req, res, file, (entry) => target.push(entry));
     }
     return res.writeHead(404).end();
   });
@@ -395,7 +509,7 @@ async function main() {
     });
     await page.locator(`[data-workspace="${id}"] .name`).click();
     const secondWindow = await open(browser, { label: 'workspace', records, url: server.url, inContext: page.context() });
-    const key = 'tasktap.draw.delayed';
+    const key = 'align52.draw.delayed';
     await page.evaluate((key) => __fake.emit({ do: 'focus', at: 'draw:' + key }), key);
     await secondWindow.evaluate(({ key, id }) => {
       localStorage.setItem(key, JSON.stringify({ project: id, intent: { draft: 'Caption from the other window.', current: null } }));
@@ -405,8 +519,8 @@ async function main() {
     // A sentence handed over to a pad that is open already, without one of its own, is the pad's too.
     await page.getByLabel('What the sketch shows').fill('');
     await page.evaluate(({ id }) => {
-      localStorage.setItem('tasktap.draw.again', JSON.stringify({ project: id, intent: { draft: 'A second sentence from the other window.', current: null } }));
-      __fake.emit({ do: 'focus', at: 'draw:tasktap.draw.again' });
+      localStorage.setItem('align52.draw.again', JSON.stringify({ project: id, intent: { draft: 'A second sentence from the other window.', current: null } }));
+      __fake.emit({ do: 'focus', at: 'draw:align52.draw.again' });
     }, { id });
     await page.waitForFunction(() => document.querySelector('.scratch-pad input[aria-label="What the sketch shows"]')?.value === 'A second sentence from the other window.');
     await page.locator('.tabw.on').getByRole('button',{name:'Close Draw',exact:true}).click();
@@ -506,11 +620,10 @@ async function main() {
       const engine = isWebKit ? 'webkit' : 'chromium';
       const meta = state && typeof state === 'object' ? (state.metadataMs ?? state.elapsedMs) : '?';
       const ready = tag === 'video' && state && typeof state === 'object' && state.readyMs != null ? ` (ready ${state.readyMs}ms)` : '';
-      const reqSummary = reqs
-        .map((r) => `${r.method} ${r.range ?? 'full'} @+${r.atMs}ms ${r.status} ${r.bytesSent}B (${r.ms}ms)`)
-        .join(', ');
-      console.log(`media [${engine}] ${name}: metadata ${meta}ms${ready}; requests=[${reqSummary}]`);
+      console.log(`media [${engine}] ${name}: metadata ${meta}ms${ready}; requests=[${formatRequests(reqs)}]`);
     };
+    const canary = isWebKit ? await runWebKitMediaCanary(browser, address, dir, canaryLog) : { ok: true, results: [] };
+    const mediaWarnState = { warned: false };
     for (const [file, kind, caption] of [
       ['diagram.svg', 'svg', 'The dial and the time share one face.'],
       ['key.html', 'html', 'The part uses the rehearsal colours.'],
@@ -547,41 +660,55 @@ async function main() {
       if (kind === 'thumbnail') await panel.locator('img').evaluate(img=>img.decode());
       if (kind === 'local') await page.frameLocator('.picture-panel iframe').getByText('Live project').waitFor();
       if (kind === 'audio') {
-        await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0, null, { timeout: mediaTimeout }).catch(async (error) => {
-          const state = await mediaState('audio');
-          const audioReqs = requestsFor('note.wav');
-          throw new Error(
-            `The panel's audio never loaded metadata: ${JSON.stringify({ audio: state, requests: audioReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
-          );
+        await decideMediaCheck({
+          isWebKit,
+          canaryOk: canary.ok,
+          warnOnceState: mediaWarnState,
+          runAppCheck: async () => {
+            await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0, null, { timeout: mediaTimeout }).catch(async (error) => {
+              const state = await mediaState('audio');
+              const audioReqs = requestsFor('note.wav');
+              throw new Error(
+                `The panel's audio never loaded metadata: ${JSON.stringify({ audio: state, requests: audioReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
+              );
+            });
+            logMediaTiming('note.wav', 'audio', await mediaState('audio'), requestsFor('note.wav'));
+            await panel.locator('audio').evaluate((audio) => {
+              audio.muted = true;
+              return audio.play();
+            });
+            await panel.locator('[data-style="slats"][data-state="listening"]').waitFor();
+            const wave = await panel.locator('.motion-canvas').first().boundingBox();
+            const transport = await panel.locator('.media-keys').boundingBox();
+            assert.ok(wave && transport && wave.y + wave.height <= transport.y + 1, 'Slats leaves the transport visible');
+          },
         });
-        logMediaTiming('note.wav', 'audio', await mediaState('audio'), requestsFor('note.wav'));
-        await panel.locator('audio').evaluate((audio) => {
-          audio.muted = true;
-          return audio.play();
-        });
-        await panel.locator('[data-style="slats"][data-state="listening"]').waitFor();
-        const wave = await panel.locator('.motion-canvas').first().boundingBox();
-        const transport = await panel.locator('.media-keys').boundingBox();
-        assert.ok(wave && transport && wave.y + wave.height <= transport.y + 1, 'Slats leaves the transport visible');
       }
       if (kind === 'video') {
-        const movie = panel.locator('video');
-        // A loaded runner took longer than the page's usual wait to hand WebKit the film's first frames (still loading,
-        // no error, twice on GitHub), so WebKit gets a bounded wait of up to 60 s and always logs its timing.
-        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: mediaTimeout }).catch(async (error) => {
-          const state = await mediaState('video');
-          const filmReqs = requestsFor('motion.mp4');
-          throw new Error(
-            `The panel's video never became playable: ${JSON.stringify({ video: state, requests: filmReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
-          );
+        await decideMediaCheck({
+          isWebKit,
+          canaryOk: canary.ok,
+          warnOnceState: mediaWarnState,
+          runAppCheck: async () => {
+            const movie = panel.locator('video');
+            // A loaded runner took longer than the page's usual wait to hand WebKit the film's first frames (still loading,
+            // no error, twice on GitHub), so WebKit gets a bounded wait of up to 60 s and always logs its timing.
+            await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: mediaTimeout }).catch(async (error) => {
+              const state = await mediaState('video');
+              const filmReqs = requestsFor('motion.mp4');
+              throw new Error(
+                `The panel's video never became playable: ${JSON.stringify({ video: state, requests: filmReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
+              );
+            });
+            logMediaTiming('motion.mp4', 'video', await mediaState('video'), requestsFor('motion.mp4'));
+            await movie.evaluate(async (el) => {
+              el.muted = true;
+              await el.play();
+            });
+            await page.waitForFunction(() => document.querySelector('.picture-panel video')?.currentTime > .12);
+            await movie.evaluate(el => el.pause());
+          },
         });
-        logMediaTiming('motion.mp4', 'video', await mediaState('video'), requestsFor('motion.mp4'));
-        await movie.evaluate(async (el) => {
-          el.muted = true;
-          await el.play();
-        });
-        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.currentTime > .12);
-        await movie.evaluate(el => el.pause());
       }
       if (kind === 'shader') {
         await panel.getByRole('slider').waitFor();
@@ -610,9 +737,9 @@ async function main() {
       .getByRole('note')
       .getByText(/rectangle/)
       .waitFor();
-    const live = process.env.TASKTAP_TEST_OLLAMA;
+    const live = process.env.ALIGN52_TEST_OLLAMA;
     if (live) {
-      await core.rpc('own_model.set', {address: live, model: process.env.TASKTAP_TEST_MODEL, key: null});
+      await core.rpc('own_model.set', {address: live, model: process.env.ALIGN52_TEST_MODEL, key: null});
       fs.writeFileSync(path.join(dir, 'tide.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="purple"/><text x="20" y="55" fill="white">LOW TIDE</text></svg>');
       const mismatch = await show('tide.svg', 'The sign reads HIGH TIDE.');
       const note = mismatch.getByRole('note');
@@ -640,10 +767,10 @@ async function main() {
       'rgb(10, 10, 11)',
     );
     // “The project page”: a missing stylesheet can be named from the same Look.
-    const themePath = path.join(dir, '.tasktap/project/look/theme.md');
+    const themePath = path.join(dir, '.align52/project/look/theme.md');
     const source = fs.readFileSync(themePath, 'utf8');
     fs.writeFileSync(themePath, source.replace('Tokens: ui/src/tokens.css', 'Tokens: absent.css'));
-    await page.getByText('Tasktap could not read the theme file absent.css.', {exact:false}).waitFor();
+    await page.getByText('Align52 could not read the theme file absent.css.', {exact:false}).waitFor();
     await page.getByRole('button', {name:'Read theme again'}).click();
     assert.ok(!(await strip.innerText()).includes(dir));
     const stripButton = strip.getByRole('button', {name:'Open Look'});
@@ -761,7 +888,7 @@ async function main() {
     await page.getByLabel('Name the pink colour').fill('Needs another drawing');
     await page.getByLabel('What the sketch shows').fill('A review branches to build or draw again.');
     await page.waitForFunction(()=>document.querySelector('.scratch-ink path'));
-    const diskPad = path.join(dir,'.tasktap/project/scratch/pad.json');
+    const diskPad = path.join(dir,'.align52/project/scratch/pad.json');
     for(let i=0;i<100 && (!fs.existsSync(diskPad) || JSON.parse(fs.readFileSync(diskPad)).caption !== 'A review branches to build or draw again.');i++) await delay(50);
     const ink = JSON.parse(fs.readFileSync(diskPad));
     assert.equal(ink.part,'part/core');
@@ -779,7 +906,7 @@ async function main() {
     await page.evaluate(({id,ink}) => {
       const writing = JSON.stringify([ink.drawing,ink.part,ink.caption,ink.names,ink.colors,ink.strokes.map(s=>[s.color,s.points]),ink.labels.map(l=>[l.color,l.x,l.y,l.text])]);
       const draft = {...ink,caption:'Recovered caption',version:ink.version-1};
-      localStorage.setItem('tasktap.unsaved-pad.'+id,JSON.stringify({draft,writing}));
+      localStorage.setItem('align52.unsaved-pad.'+id,JSON.stringify({draft,writing}));
     },{id,ink});
     if(shell) await page.evaluate(t=>__ws.focusSession(t),shell.id);
     await page.locator('.bar [aria-label="Draw"]').click();
@@ -816,18 +943,18 @@ async function main() {
     const requestedPane = await pad.locator('xpath=ancestor::section[@data-pane]').getAttribute('data-pane');
     assert.ok(drawPane && requestedPane);
     await page.getByRole('button', { name: 'Ask for a draw-back' }).click();
-    await page.waitForFunction(() => __fake.sent?.text.includes('tasktap-points'));
+    await page.waitForFunction(() => __fake.sent?.text.includes('align52-points'));
     const sent=await page.evaluate(()=>__fake.sent);
     assert.equal(sent.session_id,undefined,JSON.stringify(sent));
     assert.equal(sent.agent,'fixture');
     const prompt=sent.text;
     assert.match(prompt, /first numbered point ask what the violet colour stands for/);
-    const schema = /<metadata id="tasktap-points">(\[.*?\])<\/metadata>/.exec(prompt);
+    const schema = /<metadata id="align52-points">(\[.*?\])<\/metadata>/.exec(prompt);
     const example = JSON.parse(schema[1])[0];
     assert.equal(example.kind, 'Misread');
     assert.match(example.question, /violet colour stand for/);
     assert.match(prompt, /new file in the root of your working copy/);
-    assert.match(prompt, /tasktap project show <your-new-file.svg>/);
+    assert.match(prompt, /align52 project show <your-new-file.svg>/);
     const sketch = /scratch at (\S+) on/.exec(prompt)[1];
     assert.match(fs.readFileSync(path.join(dir, sketch), 'utf8'), /Unnamed violet colour/);
     assert.equal(prompt.split('\n')[0], 'Draw back the sketch');
@@ -835,7 +962,7 @@ async function main() {
     const echo = svg.replace('<svg ', '<svg data-kind="Decision tree" data-view="Flow" ');
     await assert.rejects(checkTreeDrawing(browser, svg, echo), /echoes an input path/);
     if (process.argv.includes('--ollama-tree')) {
-      const endpoint = (process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1').replace(/\/$/,'');
+      const endpoint = (process.env.ALIGN52_TEST_OLLAMA || 'http://127.0.0.1:11434/v1').replace(/\/$/,'');
       const response = await fetch(endpoint+'/chat/completions', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({model:'qwen3-coder:30b',temperature:0,stream:false,messages:[
@@ -919,7 +1046,7 @@ async function main() {
     await require('./part-list.cjs')(page);
     const drawBackImg = page.locator('.part-entries-shell .part-section[aria-label="Mockups"] [data-element$="draw-back.svg"] img');
     await drawBackImg.waitFor();
-    assert.match(fs.readFileSync(path.join(dir,'.tasktap/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
+    assert.match(fs.readFileSync(path.join(dir,'.align52/project/parts.md'),'utf8'),/States picture: .*draw-back.svg/);
     assert.match(await drawBackImg.getAttribute('alt'), /./);
     assert.equal(await page.getByRole('region',{name:'Steps',exact:true}).locator('[data-picture$="draw-back.svg"]').count(),0);
     assert.equal(await page.locator('.part-heading .agreed-mark').count(), 0);
@@ -976,7 +1103,7 @@ async function main() {
     const follow=core.calls.filter(c=>c.name==='thought.capture').at(-1).args;
     assert.equal(follow.session_id,records.sessions.find(s=>s.terminal_id===terminal).id);
     assert.equal(follow.agent,undefined);
-    assert.match(follow.text,/write it first with tasktap project part/);
+    assert.match(follow.text,/write it first with align52 project part/);
     console.log(
       'Pictures passed: real CLI posts, keyboard, formats, sealed HTML, Look, helper mark, scratch, numbered decisions, drawing view, agreed mark, external edit and narrow tab.',
     );
@@ -995,11 +1122,11 @@ async function main() {
 // and an unsandboxed, bytes-checked PDF. Quick Look is supplied by macOS.
 async function native() {
   const { launch } = require('./app-driver.cjs');
-  const app = await launch({ exe: path.join(root, 'host/target/debug/tasktap-app'), fixture: true });
+  const app = await launch({ exe: path.join(root, 'host/target/debug/align52-app'), fixture: true });
   const ask = (expr) => app.ask('workspace', expr);
   const until = async (expr) => assert.ok(await app.until('workspace', expr, 'true', 15), expr);
   try {
-    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.tasktap/project'), { recursive: true });
+    fs.cpSync(path.join(root, 'core/tests/fixtures/project-plan'), path.join(app.project, '.align52/project'), { recursive: true });
     assets(app.project, 'http://127.0.0.1:1');
     fs.writeFileSync(path.join(app.project, 'note.rtf'), String.raw`{\rtf1\ansi Project drawing}`);
     // A complete, one-page PDF with an ordinary cross-reference table.
@@ -1041,7 +1168,7 @@ async function native() {
       ['invoice.pdf', "!!document.querySelector('.picture-panel [data-format=pdf] :is(img,iframe)[src*=\"?pdf&v=\"]')"],
       ['note.rtf', "document.querySelector('.picture-panel [data-format=thumbnail] img')?.naturalWidth > 0"],
     ]) {
-      const command = 'tasktap project show ' + file + ' --at part/core --says "Native ' + file + '"';
+      const command = 'align52 project show ' + file + ' --at part/core --says "Native ' + file + '"';
       await ask('(__ws.type(' + JSON.stringify(command) + '),true)');
       assert.ok(
         await app.until(
@@ -1082,7 +1209,7 @@ async function native() {
     await app.quit();
   }
 }
-module.exports = { parseRange, serveMedia };
+module.exports = { parseRange, serveMedia, MEDIA_SKIP_MESSAGE, formatCanaryLine, decideMediaCheck };
 if (require.main === module) {
   (process.argv.includes('--native') ? native() : main()).catch((e) => {
     console.error(e);

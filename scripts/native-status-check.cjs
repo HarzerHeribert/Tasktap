@@ -12,7 +12,7 @@ async function check() {
   const transcript = path.join(tmp,'says');
   fs.writeFileSync(transcript,'Record a cue');
   const app = await launch({exe:DEBUG,fixture:true,active:true,fixtureWindowOnly:true,prefs:{setup_hidden:true,talk_key:{control:true,alt:true,shift:true,meta:false,code:'KeyV'}},
-    env:{TASKTAP_SPEECH_MODEL:transcript,TASKTAP_SPEECH_EXE:path.join(root,'host/scripts/speech-engine-fixture.py'),SPEECH_FIXTURE_SAYS:transcript,SPEECH_FIXTURE_LOG:path.join(tmp,'tone.log')}});
+    env:{ALIGN52_SPEECH_MODEL:transcript,ALIGN52_SPEECH_EXE:path.join(root,'host/scripts/speech-engine-fixture.py'),SPEECH_FIXTURE_SAYS:transcript,SPEECH_FIXTURE_LOG:path.join(tmp,'tone.log')}});
   const read = (...args) => spawnSync(ax,[String(app.pid),DEBUG,...args],{encoding:'utf8',timeout:8000});
   const display = read('display').stdout.trim();
   assert(['awake','asleep','locked'].includes(display));
@@ -43,7 +43,7 @@ async function check() {
     }
     throw Error('Status did not arrive: '+JSON.stringify(state));
   };
-  const out = process.env.TASKTAP_STATUS_EVIDENCE;
+  const out = process.env.ALIGN52_STATUS_EVIDENCE;
   const frames=[], captions=[];
   let rolling=false,film;
   async function captureFrames() {
@@ -61,7 +61,7 @@ async function check() {
     console.log(name,JSON.stringify({windows:state.windows,status:state.status,ax:axRead.stdout.trim(),axExit:axRead.status}));
     if(out) {
       const detail=state.status.error || (name==='waiting' ? state.status.prompts[0]?.label : null);
-      captions.push({time:Date.now(),text:[name, 'Accessibility read '+axRead.stdout.trim().split(' Tasktap')[0],detail].filter(Boolean).join(' — ')});
+      captions.push({time:Date.now(),text:[name, 'Accessibility read '+axRead.stdout.trim().split(' Align52')[0],detail].filter(Boolean).join(' — ')});
       await app.snapshot('workspace',path.join(out,name+'.png'));
     }
     return axRead;
@@ -70,7 +70,7 @@ async function check() {
     if(out) { fs.mkdirSync(out,{recursive:true}); rolling=true; film=captureFrames(); film.catch(()=>{}); }
     console.log('Display',display);
     await app.prepare();
-    await status(s=>s.description==='Tasktap');
+    await status(s=>s.description==='Align52');
     await record('rest');
     const project=await app.ask('workspace','__ws.ui.view');
     fs.writeFileSync(path.join(app.project,'waiting.steps'),'event:ready\nevent:turn_started\nask:Which cue starts the timer?\nevent:turn_finished:Cue checked\n');
@@ -91,7 +91,7 @@ async function check() {
     const caret=await app.until('workspace',"document.activeElement === __ws.engines.get(__ws.current()?.id)?.term.textarea",'true');
     console.log('caret',await app.ask('workspace',"({tag:document.activeElement?.outerHTML.slice(0,180),sheet:__ws.ui.sheet,active:__ws.ui.active})"));
     if(display==='awake') {
-      assert.equal(read('host-front').status,0,'Choosing the terminal must bring Tasktap forward');
+      assert.equal(read('host-front').status,0,'Choosing the terminal must bring Align52 forward');
       assert(caret);
     }
     await record('terminal');
@@ -104,10 +104,10 @@ async function check() {
     talk(true);
     let recording;
     try {
-      await status(s=>s.description==='Tasktap recording' && s.level>0);
+      await status(s=>s.description==='Align52 recording' && s.level>0);
       recording=await record('recording');
     } finally { talk(false); }
-    await status(s=>s.description==='Tasktap');
+    await status(s=>s.description==='Align52');
     assert(await app.until('workspace',"[...__ws.records.thoughts.values()].some(t=>t.source==='voice')",'true'));
     await record('sent');
     // A failed capture persists in the menu and clears at the beginning of the next request.

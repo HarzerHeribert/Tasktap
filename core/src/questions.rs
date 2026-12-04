@@ -16,13 +16,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use serde_json::Value;
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     Action, AnswerQuestion, Ask, AskKey, CallId, Change, Collection, Control, Glance, Input,
     Question, QuestionId, QuestionSource, QuestionState as Q, Ref, ReplyVia, Response, Rev, Rows,
     Session, Set, Status, TerminalId, Thought, ThoughtId, When,
 };
+use serde_json::Value;
 
 use crate::calls::{Caller, Cx};
 use crate::conn::Link;

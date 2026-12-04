@@ -38,7 +38,7 @@ In `ui/src/workspace/deck.tsx`, `Tab` previously read `planFor(project).review` 
 
 ## Photographs
 
-Captured at 2× in both Chromium and WebKit on a disposable copy of the plan against a freshly built fixture-enabled `tasktap` core, stored outside the repository under `../shots/review-1203/built/path/`: `01-board` (+ `-full`), `02-project-menu`, `03-list`, `04-document`, `05-rules`, `06-record`, `07-statistics`, `08-packages`, `09-vision`, `10-filtered-list`, `11-part-canvas` (+ `-full`), `12-part-menu`, `13-part-list`, `14-part-challenge`, and `15-part-package` for each engine. Both engines measured identical coordinates across all 15 states (`relX = 12`, `relY = 4`, `relBase = 28`, `headH = 39`) and kept the plan tab labeled `"Project"` throughout.
+Captured at 2× in both Chromium and WebKit on a disposable copy of the plan against a freshly built fixture-enabled `align52` core, stored outside the repository under `../shots/review-1203/built/path/`: `01-board` (+ `-full`), `02-project-menu`, `03-list`, `04-document`, `05-rules`, `06-record`, `07-statistics`, `08-packages`, `09-vision`, `10-filtered-list`, `11-part-canvas` (+ `-full`), `12-part-menu`, `13-part-list`, `14-part-challenge`, and `15-part-package` for each engine. Both engines measured identical coordinates across all 15 states (`relX = 12`, `relY = 4`, `relBase = 28`, `headH = 39`) and kept the plan tab labeled `"Project"` throughout.
 
 ## Files touched
 
@@ -59,7 +59,7 @@ Captured at 2× in both Chromium and WebKit on a disposable copy of the plan aga
 | `cd ui && npm run check` | 0 | `tsc -p .` + 141/141 tests passed |
 | `cd ui && npm test` | 0 | 141/141 tests passed |
 | `cd ui && npm run build` | 0 | Vite production bundle built |
-| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 4` | 0 | Built once for photographs & page checks |
+| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 4` | 0 | Built once for photographs & page checks |
 | `node scripts/value-check.cjs` | 0 | 1632 CSS declarations passed |
 | `node scripts/motion-check.cjs` | 0 | 21 keyframes passed |
 | `node scripts/type-check.cjs` | 0 | 11 roles, all three text sizes passed |

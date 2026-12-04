@@ -16,7 +16,7 @@ const root = path.resolve(__dirname, '..');
 const id = '01930000-0000-7000-8000-000000000011';
 const size = { width: 1200, height: 760 };
 const dest = process.argv[2];
-const currentBuild = !process.env.TASKTAP_SURFACE_DIST;
+const currentBuild = !process.env.ALIGN52_SURFACE_DIST;
 assert.ok(dest, 'Choose a folder for the screen pictures');
 
 function worker() {
@@ -24,10 +24,10 @@ function worker() {
   const cli = process.argv[process.argv.indexOf('--hook') + 1];
   const send = (args, data) => require('node:child_process').execFileSync(cli, args, { input: JSON.stringify(data) });
   const prompt = process.argv[process.argv.indexOf('--instructions') + 1];
-  if (prompt.includes('tasktap project read --at part/project-surface')) {
+  if (prompt.includes('align52 project read --at part/project-surface')) {
     const fs = require('node:fs');
     const part = require('node:child_process').execFileSync(cli, ['project','read','--at','part/project-surface'], {encoding:'utf8'});
-    const code = fs.readFileSync('.tasktap/project/code.json','utf8');
+    const code = fs.readFileSync('.align52/project/code.json','utf8');
     fs.writeFileSync('drawing-request.txt',[prompt,part,code].join('\n'));
     fs.writeFileSync('project-face.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150" data-kind="Screen" data-view="Looks"><rect x="2" y="2" width="296" height="146" rx="9" fill="#19191c" stroke="#53535c" stroke-width="2"/><g font-family="system-ui" fill="#f1f1f4"><text x="18" y="30" font-size="17">Project</text><text x="18" y="59" font-size="12" fill="#bcbcc5">Purpose</text><path d="M18 69h225" stroke="#aaa1c7" stroke-width="4"/><rect x="18" y="88" width="123" height="40" rx="5" fill="#29282e"/><rect x="152" y="88" width="128" height="40" rx="5" fill="#29282e"/><text x="29" y="113" font-size="15">Parts</text><text x="164" y="113" font-size="15">Decisions</text></g></svg>');
     require('node:child_process').execFileSync(cli, ['project','show','project-face.svg','--at','part/project-surface','--says','Purpose leads into parts and decisions.']);
@@ -48,10 +48,10 @@ function worker() {
   event('turn_finished', { answer: 'The contract names the plan files and their calls.' });
 }
 async function main() {
-  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'tasktap-surface-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(os.tmpdir(), 'align52-surface-')));
   const folder = path.join(temp, 'Tea card'),
     programs = path.join(temp, 'bin');
-  const plan = path.join(folder, '.tasktap/project');
+  const plan = path.join(folder, '.align52/project');
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(temp, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n name = Surface Check\n email = check@example.invalid\n');
   fs.mkdirSync(programs);
@@ -86,7 +86,7 @@ async function main() {
   git('commit', '-qm', 'Open the project');
   fs.mkdirSync(dest, { recursive: true });
   const core = await planService(temp, programs, env),
-    server = await serve(process.env.TASKTAP_SURFACE_DIST || path.join(root, 'ui/dist'));
+    server = await serve(process.env.ALIGN52_SURFACE_DIST || path.join(root, 'ui/dist'));
   const browser = await (process.argv.includes('--webkit') ? webkit : chromium).launch();
   let page;
   const shot = async (name, subject = page) => {
@@ -131,7 +131,7 @@ async function main() {
       ['core',['Plan','Service','Window'],'The service reads the plan and updates the window.'],
       ['speech',['Capture','Transcribe','Send'],'A recording becomes words for the agent.'],
     ]) {
-      const file = '.tasktap/project/scratch/'+key+'-flow.svg';
+      const file = '.align52/project/scratch/'+key+'-flow.svg';
       const nodes = labels.map((label,i) => '<rect x="'+(6+96*i)+'" y="28" width="76" height="39" rx="6" fill="#222126" stroke="#91889e"/><text x="'+
         (44+96*i)+'" y="52" text-anchor="middle" font-family="system-ui" font-size="13" fill="#eee">'+label+'</text>').join('');
       fs.writeFileSync(path.join(folder,file),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 282 96">'+nodes+
@@ -176,7 +176,7 @@ async function main() {
       await page.locator('.side .srow').getByText('Draw Project surface', {exact:true}).waitFor();
       await page.locator('.tab').getByText('Draw Project surface', {exact:true}).waitFor();
       const prompt = fs.readFileSync(path.join(folder,'drawing-request.txt'),'utf8');
-      for (const term of ['tasktap project read --at part/project-surface','Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
+      for (const term of ['align52 project read --at part/project-surface','Draw back','Waiting','The terminal keeps the keyboard','surface.ts'])
         assert.ok(prompt.includes(term),term);
       await btn('Close Draw').click();
       await page.locator('.tab[data-id="project"]').click();
@@ -187,7 +187,7 @@ async function main() {
     const element = (await read()).items.find((i) => i.element.key === part).element;
     element.pictures = [...element.pictures,
       {
-        file: '.tasktap/project/scratch/agreement.svg',
+        file: '.align52/project/scratch/agreement.svg',
         sentence: 'The agent draws, the person points and the worker checks the result.',
       },
     ];
@@ -244,7 +244,7 @@ async function main() {
           await group.locator('.list-entry-line').first().click();
           await group.locator('.list-entry-row.selected .sentence').waitFor();
         } else {
-          const art = scroller.locator('figure[data-picture=".tasktap/project/scratch/agreement.svg"]');
+          const art = scroller.locator('figure[data-picture=".align52/project/scratch/agreement.svg"]');
           await art.locator('img').waitFor();
           assert.equal(await art.count(), 1);
         }

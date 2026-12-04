@@ -25,7 +25,7 @@ Browser checks live in `scripts/` with the suffix `-check.cjs`. The native journ
 | 1.15 | Helper's first draft | Holds. | project-start, project_plan |
 | 1.16 | Draft brief to the drawing agent | Holds. | project-start, project_plan |
 | 1.17 | Draw-back brief | Holds. | project-picture, join-surface |
-| 1.18 | Code review after "Changed outside Tasktap" | Holds. | project-registry |
+| 1.18 | Code review after "Changed outside Align52" | Holds. | project-registry |
 | 1.19 | Read-back after a challenge answer | Holds. | challenge, z-join-workers |
 | 1.20 | Worker's plan edits on return | Holds. | packages, package-return-native |
 | 1.21 | Tool light for a proposal | Holds. | tools, board-hands |
@@ -56,7 +56,7 @@ Browser checks live in `scripts/` with the suffix `-check.cjs`. The native journ
 | 2.14 | Mark ready | Holds. | packages, project_contract |
 | 2.15 | "Agree to <package>" key | Holds. | packages, project_contract |
 | 2.16 | Package "Changed" | Holds. | packages |
-| 2.17 | Code agreed digests and "Changed outside Tasktap" | Holds. | project-registry |
+| 2.17 | Code agreed digests and "Changed outside Align52" | Holds. | project-registry |
 | 2.18 | Record decisions | Holds. | record, project_plan |
 | 2.19 | Picture agreement key with numbered points | Holds. | project-picture |
 
@@ -80,7 +80,7 @@ Browser checks live in `scripts/` with the suffix `-check.cjs`. The native journ
 | 3.14 | Asks line in the title bar | Holds. | windows, z-shell, host smoke |
 | 3.15 | OS notification "X asks" | Holds. | windows, z-shell, host smoke |
 | 3.16 | Tab, sidebar and rail cue "asks" | Holds. | windows, z-shell, host smoke |
-| 3.17 | `tasktap ask` | Holds. | questions, host smoke |
+| 3.17 | `align52 ask` | Holds. | questions, host smoke |
 | 3.18 | Send-off confirmation | Holds. | packages, plan_runs |
 | 3.19 | Departure "stop and ask" | Holds. | packages, plan_runs |
 | 3.20 | Host presence "Needs you on Home" | Holds. | host smoke, z-shell |
@@ -112,7 +112,7 @@ Browser checks live in `scripts/` with the suffix `-check.cjs`. The native journ
 | 5.2 | Edit a brief in place | Holds. | packages, project_contract |
 | 5.3 | Mark ready | Holds. | packages, project_contract |
 | 5.4 | Build key | Holds. | packages, project_contract |
-| 5.5 | `tasktap package build <key>` | Holds. | packages, project_contract |
+| 5.5 | `align52 package build <key>` | Holds. | packages, project_contract |
 | 5.6 | Saying "build <name>" | Holds. | packages, project_contract |
 | 5.7 | Where the worker runs | Holds. | z-join-workers, host smoke |
 | 5.8 | Package messages | Holds. | packages |
@@ -226,9 +226,9 @@ Browser checks live in `scripts/` with the suffix `-check.cjs`. The native journ
 | 9.20 | "N of 4 lines taken" | Holds. | vision-build |
 | 9.21 | Briefs written by the window | Holds. | project-start, project-registry, challenge |
 | 9.22 | Command help: `propose …`, `ask`, `wait`; footer "Pass the printed picture path to wait. Keep the placed picture after agreement." | Holds. | project_contract, project_plan, guide |
-| 9.23 | Outputs `Proposed <name> (<id>).`, `Agreed.`, `Tasktap picture proposal <uuid>`, `The person declined the build.` | Holds. | project_contract, project_plan, guide |
+| 9.23 | Outputs `Proposed <name> (<id>).`, `Agreed.`, `Align52 picture proposal <uuid>`, `The person declined the build.` | Holds. | project_contract, project_plan, guide |
 | 9.24 | Refusals `Ask the person before sending off this package.`, `Agents never send off work in Behaviour.`, `The project question ended without an answer.`, `That picture has no pending proposal or agreement.`, `Two draft entries have the same key. Leave one before taking the draft.`, `Start a challenge with the Challenge tool.` | Holds. | project_contract, project_plan, guide |
-| 9.25 | Brief texts `LEVELS`, `COMMAND` ("Use tasktap project propose with text…", "build after Agreed"), "Ask the person before sending off work.", "If the build leaves its plan, stop and wait for the person.", "Stop and ask the person about the departure.", "Report a disagreement under Waits." | Holds. | plan_runs, guide |
+| 9.25 | Brief texts `LEVELS`, `COMMAND` ("Use align52 project propose with text…", "build after Agreed"), "Ask the person before sending off work.", "If the build leaves its plan, stop and wait for the person.", "Stop and ask the person about the departure.", "Report a disagreement under Waits." | Holds. | plan_runs, guide |
 | 9.26 | Stage words "Vision — N of 4 lines taken" | Holds. | vision-build |
 | 9.27 | Guide: From a sketch to Keep | Holds. | guide, site freshness |
 | 9.28 | Guide: Questions | Holds. | guide, site freshness |
@@ -237,7 +237,7 @@ Browser checks live in `scripts/` with the suffix `-check.cjs`. The native journ
 | 9.31 | Guide: Agents table and Settings | Holds. | guide, site freshness |
 | 9.32 | Guide: Effects "Home's band of light stays still at rest." | Holds. | guide, site freshness |
 | 9.33 | Site title and hero "Agree on the picture before agents build." | Holds. | story, guide, site freshness |
-| 9.34 | Site story "The count opens the question. Answer in Tasktap.", "Keep or discard the changes.", "Keep merges the changes. Discard removes the working copy.", alt texts naming Keep and Discard | Holds. | story, guide, site freshness |
+| 9.34 | Site story "The count opens the question. Answer in Align52.", "Keep or discard the changes.", "Keep merges the changes. Discard removes the working copy.", alt texts naming Keep and Discard | Holds. | story, guide, site freshness |
 | 9.35 | README | Holds. | guide, README |
 | 9.36 | `docs/project-command.md` | Holds. | project_contract, guide |
 | 9.37 | `docs/rebuild-plan.md`: Powers over the plan ("A change by an agent is a proposal until the person takes it."), Settings › Behaviour table, Home section, Foundry stages ("Vision stands when the person has taken its four lines", "the person agreed", "the person has kept its result"), changes 5, 7, 15, 18, 19, 21 | Holds. | rebuild plan, guide |

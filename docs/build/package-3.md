@@ -4,18 +4,18 @@ Project runs start with the purpose, relevant parts, accepted decisions, the thr
 
 Settings › Behaviour has four rows. The person can change the three choices and add, edit, switch off or remove a start sentence. The enabled sentences initially add 54 words per run. The count updates as the list changes, and the choices survive a core restart.
 
-Each live session has its own queue of accepted changes. An answering hook can pass on a change, refuse a direct write into the plan, or hold a result when a file the agent showed has changed. A reporting-only terminal receives a paste while it works. Tasktap holds pending text while the terminal waits for the person. The user guide covers the brief, changes, refusals and Behaviour.
+Each live session has its own queue of accepted changes. An answering hook can pass on a change, refuse a direct write into the plan, or hold a result when a file the agent showed has changed. A reporting-only terminal receives a paste while it works. Align52 holds pending text while the terminal waits for the person. The user guide covers the brief, changes, refusals and Behaviour.
 
 ## Learned
 
 | Agent | What the check established |
 | --- | --- |
-| Claude Code 2.1.331 and Codex 0.172.0 | Both installed clients sent the project purpose and accepted decision on their first model request and delivered a mid-turn edit on their next request. Both enforced Tasktap’s refusal. Codex can report a patch through a Bash hook as well as through its named patch tool. A loopback fixture supplied the model responses. |
+| Claude Code 2.1.331 and Codex 0.172.0 | Both installed clients sent the project purpose and accepted decision on their first model request and delivered a mid-turn edit on their next request. Both enforced Align52’s refusal. Codex can report a patch through a Bash hook as well as through its named patch tool. A loopback fixture supplied the model responses. |
 | OpenCode 2.3.0 | Its standalone server permission hook rejected an edit with the supplied reason after the session’s own rule allowed it. The TUI plugin continues to report activity. [OpenCode server hooks](https://opencode.ai/docs/build/plugins/server) |
-| Pi 1.5.2 | Its extension runner accepted a blocking tool-call result with a reason. Tasktap’s extension uses that result for writes and a steering message for changed instructions. The runner check needed no provider account. |
+| Pi 1.5.2 | Its extension runner accepted a blocking tool-call result with a reason. Align52’s extension uses that result for writes and a steering message for changed instructions. The runner check needed no provider account. |
 | Cursor | The installed CLI reported “Not logged in” in a temporary home. Its plugin fixture returned the denial. Cursor stays outside the picker pending the signed-in check. |
 | Copilot, Qwen Code, Crush, Droid and Goose | Their adapters use tool hooks for plan changes. Copilot receives context after a tool call. Goose can return a block reason, so a pending edit reaches Goose before it retries its tool choice. These paths have adapter or protocol coverage. |
-| Antigravity, Aider and custom commands | Antigravity’s reporting fixture received a real terminal paste mid-turn and stayed quiet when idle. Its installed CLI stopped at sign-in. Aider and custom commands run in Tasktap’s one-task form, which accepts no mid-turn line. Their next run receives a fresh brief. |
+| Antigravity, Aider and custom commands | Antigravity’s reporting fixture received a real terminal paste mid-turn and stayed quiet when idle. Its installed CLI stopped at sign-in. Aider and custom commands run in Align52’s one-task form, which accepts no mid-turn line. Their next run receives a fresh brief. |
 
 ## Turned
 
@@ -26,7 +26,7 @@ Each live session has its own queue of accepted changes. An answering hook can p
 
 ## Waits
 
-- **Signed-in model behaviour and the joined plan writer.** In disposable agent homes, sign in to Claude Code and Codex. Open Tasktap’s project in the joined build and ask each agent for the purpose and one accepted decision. Give each a task with two tool calls. Change a relevant sentence on the Project page between calls. Check that the next action follows the edit and the transcript contains no unsolicited opinion. Repeat the edit with both terminals idle, then send a follow-up.
+- **Signed-in model behaviour and the joined plan writer.** In disposable agent homes, sign in to Claude Code and Codex. Open Align52’s project in the joined build and ask each agent for the purpose and one accepted decision. Give each a task with two tool calls. Change a relevant sentence on the Project page between calls. Check that the next action follows the edit and the transcript contains no unsolicited opinion. Repeat the edit with both terminals idle, then send a follow-up.
 - **Cursor and Antigravity.** Sign Cursor in to a disposable home and start its adapter with its per-run plugin. Check session start, prompt, attempted plan write and stop. For Antigravity, sign in to a disposable home, edit the plan during a multi-step turn and check that the live agent acts on the pasted sentence. These checks need credentials unavailable to this copy.
 
 ## Stand-ins
@@ -44,9 +44,9 @@ Each live session has its own queue of accepted changes. An answering hook can p
 3. **Switched-off and added sentences affect the next run — holds.** The launch fixture finds the custom sentence and checks that the disabled sentence is absent. The Settings browser check exercises editing, counting, removal and reopening.
 4. **An edit arrives before the next tool choice, without commentary — delivery holds in both installed clients.** The native test publishes during their first model request and finds the edit in their second. The fixture scripts the replies. Unsolicited commentary from signed-in models remains unverified.
 5. **A change alone starts no waiting turn — holds.** The session fixture checks the turn number and next prompt. The Antigravity terminal fixture waits past the delivery timer, checks the input received, then types the person’s next message and observes the queued change.
-6. **The person’s settings stay untouched and outside sessions run no Tasktap hook — holds.** Existing settings in temporary homes survived launch. Both native clients ran the same write outside Tasktap and created the file without a Tasktap refusal.
+6. **The person’s settings stay untouched and outside sessions run no Align52 hook — holds.** Existing settings in temporary homes survived launch. Both native clients ran the same write outside Align52 and created the file without a Align52 refusal.
 
-Run the native check from `core/` with `TASKTAP_TEST_CLAUDE="$(command -v claude)" TASKTAP_TEST_CODEX="$(command -v codex)" cargo test --test plan_runs native_clients -- --ignored`. It uses temporary homes and a loopback model.
+Run the native check from `core/` with `ALIGN52_TEST_CLAUDE="$(command -v claude)" ALIGN52_TEST_CODEX="$(command -v codex)" cargo test --test plan_runs native_clients -- --ignored`. It uses temporary homes and a loopback model.
 
 The Rust workspace passed formatting, Clippy with warnings denied and the full test suite on macOS (661 passed, 19 skipped by default). Cargo reports a future-compiler warning in the shell parser dependency, `conch-parser 0.1.1`. The window passed its type check, all 126 tests and its production build. Browser checks covered the Settings rows, their wording and alignment, compatibility with an earlier core and the rebuilt guide. The guide checker noted the existing site-picture stamp that package 9 owns.
 

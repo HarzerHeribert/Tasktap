@@ -31,14 +31,14 @@ Wave two is joined locally on `build/join2` in the plan’s first-parent order. 
 
 ## Done when
 
-Run a browser check from the repository root as `node scripts/<script-name>`. Rust targets run from `core/` with `cargo test --locked --test <target>`. For a named Rust test, add the name after the target. Opt-in tests also take `-- --ignored --nocapture`. The local-model trials used `TASKTAP_TEST_OLLAMA` for the loopback server’s `/v1` address and `TASKTAP_TEST_MODEL=qwen3:4b`.
+Run a browser check from the repository root as `node scripts/<script-name>`. Rust targets run from `core/` with `cargo test --locked --test <target>`. For a named Rust test, add the name after the target. Opt-in tests also take `-- --ignored --nocapture`. The local-model trials used `ALIGN52_TEST_OLLAMA` for the loopback server’s `/v1` address and `ALIGN52_TEST_MODEL=qwen3:4b`.
 
 ### 7 · Code registry
 
 1. **Holds.** `registry a_single_tool` changed files across three parts in one tool call. The existing file and folder mappings identified each part and the writing session.
-2. **Holds.** `project-registry-check.cjs` edited a mapped file outside Tasktap, opened Reconcile and took the proposed change. With Ollama’s `qwen3:4b`, the proposal changed the clock from 12 to 24 hours.
+2. **Holds.** `project-registry-check.cjs` edited a mapped file outside Align52, opened Reconcile and took the proposed change. With Ollama’s `qwen3:4b`, the proposal changed the clock from 12 to 24 hours.
 3. **Holds.** `registry a_stop_lists` held two stops, listed the unplaced changed file and released the turn after the CLI mapped it. `own_model a_held_stop` also showed its likely part.
-4. **Holds.** `project-registry-check.cjs` opened a disposable clone of Tasktap, matched the UI and core counts at 467 unmapped sources and opened Core’s packages with the files still unplaced.
+4. **Holds.** `project-registry-check.cjs` opened a disposable clone of Align52, matched the UI and core counts at 467 unmapped sources and opened Core’s packages with the files still unplaced.
 
 ### 6 · Packages and results
 
@@ -53,7 +53,7 @@ Run a browser check from the repository root as `node scripts/<script-name>`. Ru
 2. **Holds.** The same browser checks rendered agent HTML in an empty-sandbox frame, checked that scripts and external resource elements were absent and observed zero requests at the test endpoint. The native check verified document isolation.
 3. **Holds with the drawing fixture.** The browser check drew a stroke, sent the scratch through the core, received a CLI draw-back, settled numbered points and found the agreed SVG on its part. The native check passed a caption from the notch into Draw. Hosted drawing remains a package 9 trial.
 4. **Holds.** The browser check changed the agreed SVG on disk, observed **Agreement changed** on the part, then agreed to the revised picture.
-5. **Holds.** The browser check read Tasktap’s `ui/src/tokens.css`, measured the displayed ground colour as `#0a0a0b` and found the agent’s HTML preview on the Look strip.
+5. **Holds.** The browser check read Align52’s `ui/src/tokens.css`, measured the displayed ground colour as `#0a0a0b` and found the agent’s HTML preview on the Look strip.
 
 ### 8 · Home
 
@@ -73,6 +73,6 @@ Run a browser check from the repository root as `node scripts/<script-name>`. Ru
 
 ## Waits
 
-- Package 9 owns the two recordings on Tasktap’s own project, one with Claude Code and one with Codex, from scribble through Keep. Include the unnamed component, a mid-run plan edit, outside reconciliation and all five helper jobs. Refresh the site’s app pictures and source stamp after those runs.
+- Package 9 owns the two recordings on Align52’s own project, one with Claude Code and one with Codex, from scribble through Keep. Include the unnamed component, a mid-run plan edit, outside reconciliation and all five helper jobs. Refresh the site’s app pictures and source stamp after those runs.
 - Hosted-account checks still need disposable sign-ins. Try the caption mark with ChatGPT, run fresh eyes at Ready and after Build, and repeat with a different signed-in reviewer. Compare the Codex or Antigravity period, percentage and reset against its account page, and the OpenCode, Pi and Qwen token readings against their emitted events. Cursor’s interactive trial also needs its picker integration.
 - The worker attribution and Home result-total trials formerly listed under Waits are complete. Package 9 can reuse `core/tests/packages.rs` for both.

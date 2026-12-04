@@ -6,6 +6,7 @@
 //! ones are ignored, and a record without its counts is counted as missing
 //! rather than as zero.
 
+use align52_proto::{LimitKind, LimitSource, LimitState, Time, Tokens, UsageLimit};
 use memchr::memmem;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -13,7 +14,6 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
-use tasktap_proto::{LimitKind, LimitSource, LimitState, Time, Tokens, UsageLimit};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// The agents whose own files the service reads.

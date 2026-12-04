@@ -23,7 +23,7 @@ Each piece of code belongs to one plan element. A session can build across sever
 ## The person's setup stays theirs
 Key: decided/setup
 
-Tasktap gives hooks to its own runs and writes one marked block in the project's AGENTS.md.
+Align52 gives hooks to its own runs and writes one marked block in the project's AGENTS.md.
 
 ## Models belong in Settings
 Key: decided/models

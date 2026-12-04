@@ -77,6 +77,6 @@ wrote to); the strip, the sidebar and the tab read it.
 
 ## Photographs
 
-`tapped-work/shots/craft/around/`, outside the repository: `<item>-<engine>.png` (limits, now, lanes, strip, field,
+`align52-work/shots/craft/around/`, outside the repository: `<item>-<engine>.png` (limits, now, lanes, strip, field,
 change, sidebar) each beside its sketch, and `real-<engine>-<window>-<width>-<n>.png` on his own figures (a throwaway
 data folder, his home read-only under `sandbox-exec`).

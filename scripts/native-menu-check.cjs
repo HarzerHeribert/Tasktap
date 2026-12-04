@@ -5,7 +5,7 @@ const {execFileSync}=require('node:child_process');
 const {launch,DEBUG}=require('./app-driver.cjs');
 async function main(){
   const {APP_KEYS}=await import('../core/proto/protocol.ts');
-  const output=process.env.TASKTAP_JOIN_PICTURES;
+  const output=process.env.ALIGN52_JOIN_PICTURES;
   const app=await launch({exe:DEBUG,fixture:true,fixtureWindowOnly:true,prefs:{setup_hidden:true}});
   try{
     await app.prepare();

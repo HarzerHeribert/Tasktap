@@ -66,7 +66,7 @@ export const SAMPLES: Record<string, string> = {
   subject The speech recogniser that runs on the person's own Mac
   The microphone of the person's Mac or the headset they plugged in -> The speech recogniser that runs on the person's own Mac : streams sound
   The speech recogniser that runs on the person's own Mac -> The text field of the agent's terminal that has the focus : types the words
-  The speech recogniser that runs on the person's own Mac -> tasktap-speech-recogniser-model-cache-directory : loads its model from`,
+  The speech recogniser that runs on the person's own Mac -> align52-speech-recogniser-model-cache-directory : loads its model from`,
 
   'single-node': `states "The Site has one state."
   Published`,
@@ -120,7 +120,7 @@ export const PAIRS: Record<string, [string, string]> = {
  *  each actor first takes a step, a line from each step to each step of the next column. */
 export function lanesModel(title: string, steps: [string, string, string?, boolean?][], words: [string, string, string][] = []): Model {
   const actors: string[] = [];
-  const kind = (who: string): ModelLane['actor'] => (who === 'You' ? 'person' : who === 'Tasktap' ? 'app' : AGENTS[who] ? 'agent' : 'service');
+  const kind = (who: string): ModelLane['actor'] => (who === 'You' ? 'person' : who === 'Align52' ? 'app' : AGENTS[who] ? 'agent' : 'service');
   let column = -1;
   const nodes: ModelNode[] = steps.map(([who, name, note, together], idx) => {
     if (!actors.includes(who)) actors.push(who);
@@ -148,14 +148,14 @@ export function choiceModel(question: string, options: [string, string?, string?
 export const LANES: Record<string, Model> = {
   'how-a-part-gets-built': lanesModel('How a part gets built', [
     ['You', 'States the aim', 'in the terminal'], ['Claude Code', 'Puts the plan', 'on the board'], ['Codex', 'Raises points', 'on the part'],
-    ['You', 'Answers', 'in the terminal'], ['Codex', 'Builds it', 'a package'], ['Tasktap', 'Shows changes', 'on the part'],
+    ['You', 'Answers', 'in the terminal'], ['Codex', 'Builds it', 'a package'], ['Align52', 'Shows changes', 'on the part'],
   ], [['Raises points', 'Answers', '4 points']]),
   'together-and-words': lanesModel('A release', [
     ['You', 'Asks for a release'], ['Codex', 'Runs the checks'], ['Claude Code', 'Writes the notes', undefined, true],
-    ['GitHub Actions on a self-hosted runner', 'Builds the installers', 'for both systems'], ['You', 'Reads the notes'], ['Tasktap', 'Publishes', undefined, true],
+    ['GitHub Actions on a self-hosted runner', 'Builds the installers', 'for both systems'], ['You', 'Reads the notes'], ['Align52', 'Publishes', undefined, true],
   ], [['Runs the checks', 'Builds the installers', 'all green'], ['Writes the notes', 'Builds the installers', 'notes ready'], ['Builds the installers', 'Reads the notes', 'two installers']]),
   'one-lane': lanesModel('Alone', [['Codex', 'Reads'], ['Codex', 'Writes'], ['Codex', 'Checks']], [['Reads', 'Writes', 'a plan']]),
-  'wide': lanesModel('Fourteen steps', Array.from({ length: 14 }, (_, i): [string, string, string] => [['You', 'Claude Code', 'Codex', 'Tasktap'][i % 4]!, 'Step number ' + (i + 1) + ' of the long way', 'one sentence each'])),
+  'wide': lanesModel('Fourteen steps', Array.from({ length: 14 }, (_, i): [string, string, string] => [['You', 'Claude Code', 'Codex', 'Align52'][i % 4]!, 'Step number ' + (i + 1) + ' of the long way', 'one sentence each'])),
 };
 
 export const CHOICES: Record<string, Model> = {

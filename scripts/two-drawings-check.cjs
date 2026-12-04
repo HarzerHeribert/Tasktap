@@ -1,6 +1,6 @@
-// “Two drawings”: who does what, in order, and how a choice was made, drawn from what an agent writes. A Tasktap service
+// “Two drawings”: who does what, in order, and how a choice was made, drawn from what an agent writes. A Align52 service
 // runs on a throwaway data folder; the person's task launches a fixture Claude Code session, and that session writes
-// with the real `tasktap project` command while the built window shows the part's canvas. Who does what arrives as its
+// with the real `align52 project` command while the built window shows the part's canvas. Who does what arrives as its
 // steps are written: one lane per actor with only hairlines between them, each agent by its own mark, steps left to
 // right one column per position, a line that turns only where the work passes to another lane, the handover's words
 // beside it. A choice says in place of its drawing what is missing until it weighs two options and has taken one; then
@@ -68,7 +68,7 @@ async function sessionCall(address, token, sockets) {
 }
 
 function folder(root) {
-  const plan = path.join(root, '.tasktap/project');
+  const plan = path.join(root, '.align52/project');
   fs.mkdirSync(plan, { recursive: true });
   const part = (n, key, text) => '## ' + n + '\nKey: part/' + key + '\n\n' + text + '\n';
   fs.writeFileSync(path.join(plan, 'parts.md'), '# Parts\n\n' + [part('Build', 'build', 'A part gets built.'), part('Core', 'core', 'The Core runs the agents.')].join('\n'));
@@ -211,7 +211,7 @@ async function main() {
     const own = await sessionCall(core.address, launched.token, sockets);
     await own('session.event', { id: 'td-1', kind: 'ready' });
     await own('session.event', { id: 'td-2', kind: 'turn_started' });
-    const env = { PATH: process.env.PATH, TASKTAP_SOCKET: core.address, TASKTAP_TOKEN: launched.token, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
+    const env = { PATH: process.env.PATH, ALIGN52_SOCKET: core.address, ALIGN52_TOKEN: launched.token, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
     const run = (...args) => spawnSync(core.exe, ['project', ...args], { cwd: root, env, encoding: 'utf8' });
     const A = (...args) => {
       const r = run(...args);
@@ -226,11 +226,11 @@ async function main() {
     A('decide', '--at', 'Core', 'The Core exits 60 seconds after nothing is left running.', '--because', 'core/src/serve.rs:20');
 
     const shown = structuredClone(records);
-    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'align52', folder: root });
     shown.liveFromService = true;
     delete shown.projectPlan;
     const page = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: await core.connect(),
-      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ');' + RECORD });
+      query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ');' + RECORD });
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -301,7 +301,7 @@ async function main() {
     await openPart('part/build');
     let n = await mark();
     for (const [s, by, says] of [['States the aim', 'You', 'in the terminal'], ['Puts the plan', 'Claude Code', 'on the board'], ['Raises points', 'Codex', 'on the part'],
-      ['Answers', 'You', 'in the terminal'], ['Builds it', 'Codex', 'a package'], ['Shows changes', 'Tasktap', 'on the part']]) {
+      ['Answers', 'You', 'in the terminal'], ['Builds it', 'Codex', 'a package'], ['Shows changes', 'Align52', 'on the part']]) {
       A('step', s, '--by', by, '--in', 'How a part gets built', '--at', 'Build', '--says', says);
     }
     A('join', 'Raises points', 'Answers', '--as', 'leads-to', '--says', '4 points');
@@ -320,7 +320,7 @@ async function main() {
     let d = await measure(page, LANES);
     lookOf(d);
     assert.equal(d.kind, 'lanes');
-    assert.deepEqual(d.lanes.map((l) => [l.name, l.actor, l.mark]), [['You', 'person', ''], ['Claude Code', 'agent', 'agent'], ['Codex', 'agent', 'agent'], ['Tasktap', 'app', 'app']]);
+    assert.deepEqual(d.lanes.map((l) => [l.name, l.actor, l.mark]), [['You', 'person', ''], ['Claude Code', 'agent', 'agent'], ['Codex', 'agent', 'agent'], ['Align52', 'app', 'app']]);
     assert.equal(d.hairlines.length, 5, 'not one hairline above, between and under four lanes');
     assert.ok(d.hairlines.every((h) => h.x1 === 0 && Math.abs(h.x2 - d.W) < 1 && h.width === '1px'), 'a hairline does not run the drawing\'s width at 1 px');
     const ys = d.hairlines.map((h) => h.y);
@@ -340,13 +340,13 @@ async function main() {
     const vertical = raise.samples.filter((p, i, all) => i && Math.abs(p.x - all[i - 1].x) < 0.01);
     const x = vertical[0].x;
     assert.ok(Math.abs(handover.x - (x + 7)) < 1.5 || Math.abs(handover.x + handover.w - (x - 7)) < 1.5, 'the handover\'s words do not stand beside its turn');
-    step('who does what: four lanes (You, Claude Code and Codex by their marks, Tasktap) between five hairlines, six steps left to right in their lanes, five lines that turn only where the work passes on, "4 points" beside its turn, the drawings\' look and no fault');
+    step('who does what: four lanes (You, Claude Code and Codex by their marks, Align52) between five hairlines, six steps left to right in their lanes, five lines that turn only where the work passes on, "4 points" beside its turn, the drawings\' look and no fault');
     await shot('1-who-does-what', board(LANES));
 
     // 2. What cannot be drawn is refused with a sentence that says what is missing.
     const nobody = run('step', 'Nobody', '--in', 'How a part gets built', '--at', 'Build');
     assert.notEqual(nobody.status, 0);
-    assert.equal(nobody.stderr.trim(), 'tasktap: This flow shows who does what: name who takes “Nobody” with --by.');
+    assert.equal(nobody.stderr.trim(), 'align52: This flow shows who does what: name who takes “Nobody” with --by.');
     step('a step that names no one who takes it is refused: ' + nobody.stderr.trim());
 
     // 3. The entire lane drawing survives both former zoom thresholds.
@@ -431,7 +431,7 @@ async function main() {
 
     // 5. A second option taken is refused; a ground without --took too.
     const twice = run('option', 'Never, it starts at login', '--of', Q, '--took');
-    assert.equal(twice.stderr.trim(), 'tasktap: “When does the Core exit?” took “60 seconds after nothing is left running”: a choice takes one option. Take back its rule or assumption first.');
+    assert.equal(twice.stderr.trim(), 'align52: “When does the Core exit?” took “60 seconds after nothing is left running”: a choice takes one option. Take back its rule or assumption first.');
     step('a second option taken is refused with a sentence');
 
     // 6. The small picture of each kind: on the part's card and in the part's List.

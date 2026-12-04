@@ -89,7 +89,7 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
   };
   const page = await open(browser, {
     label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: call, dpr: 2,
-    fixed: new Date(now), viewport, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')',
+    fixed: new Date(now), viewport, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(scene.id) + ')',
   });
   page.setDefaultTimeout(15000);
   return { page, calls };

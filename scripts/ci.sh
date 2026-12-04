@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The last run of "Verify and publish Tasktap" on GitHub for this branch (or the one named): each job with how it
+# The last run of "Verify and publish Align52" on GitHub for this branch (or the one named): each job with how it
 # ended and, for a job that failed, the steps that failed. Exits 0 when every job passed or was skipped, 1 when any
 # failed or was cancelled, 2 while this commit is waiting for a run or for it to finish. A push is finished when this says 0
 # for the commit that was pushed (it says when the run is of another commit). Each job says how long it took; with
-# --steps, so does each of its steps. The list includes the required job, Tasktap checks.
+# --steps, so does each of its steps. The list includes the required job, Align52 checks.
 # usage: scripts/ci.sh [--steps] [branch]
 set -euo pipefail
 steps=false

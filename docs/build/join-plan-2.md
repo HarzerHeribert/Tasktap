@@ -2,7 +2,7 @@ The default sandbox refused local sockets. The full Rust suites passed with Unix
 
 ## Built
 
-Removing `.tasktap/project` now leaves it absent. An outside `tasktap project read` exits 78 with “Run it from …”, while the device’s Record still shows what was removed.
+Removing `.align52/project` now leaves it absent. An outside `align52 project read` exits 78 with “Run it from …”, while the device’s Record still shows what was removed.
 
 The package pane and Build table now send only the project, package and attempt. The launcher reads **Builds packages** from Settings. The device request, generated `core/proto/protocol.ts`, protocol sample and user guide match both controls.
 
@@ -17,7 +17,7 @@ I compared both review diffs from `7c59eb49`. The five automatically merged file
 
 | File | Repairs checked together |
 | --- | --- |
-| `plan.rs` | Writes retain journal recovery and revision checks. Reads emit one JSON line per proposal. Removing the last plan file clears only Tasktap’s instructions from `AGENTS.md`. |
+| `plan.rs` | Writes retain journal recovery and revision checks. Reads emit one JSON line per proposal. Removing the last plan file clears only Align52’s instructions from `AGENTS.md`. |
 | `plan/board.rs` | Grouped transfers preserve placement and order. Scoped reads and challenges include attached descendants and concise drawing descriptions. A stroke-only edit still changes the review fingerprint, and the frozen file keeps every stroke. |
 | `store.rs` | Migration 14 and the retry history for each attempt coexist with paginated package messages. A board read still succeeds when the messages exceed one reply. |
 | `roles/project.rs`, `effects.rs` | The plan review made no edits in either file. Agent reads retain scoped plan text and paginated stage facts. Challengers receive the ordered frozen reading and enabled Behaviour rules. |

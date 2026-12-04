@@ -1,7 +1,7 @@
 # Same page: the part canvas
 
 Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). The specification is
-`tapped-work/briefs/same-page.md`, section 3.3, with the word "new" and the selection rules of 3.2. The check is
+`align52-work/briefs/same-page.md`, section 3.3, with the word "new" and the selection rules of 3.2. The check is
 `scripts/part-canvas-check.cjs` (lane `workspace`, both engines); its photographs are in `output/same-page/canvas/`.
 
 ## What exists now
@@ -73,7 +73,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - **Selection.** `enterCanvas(project, scope)` in `board-selection.ts`: going into a part or out of it starts the
   selection empty; a part's Canvas and List, like the project's Board and List, share theirs. `selectionBrief` names a
   canvas board, a point and a scoped pin for the task field's chip, with the reference line
-  `About "<name>" in <Part> (tasktap project read --at "<key>").`
+  `About "<name>" in <Part> (align52 project read --at "<key>").`
 - **"new".** A board's name, an opened entry and a title carry the word "new" while what they show is new to this
   device; project.tsx's visit keeps it for the visit (it now acknowledges the part's scoped items too).
 - **List.** `part.tsx` is the part's List. For a part with a canvas it starts with the canvas's groups as rows
@@ -96,7 +96,7 @@ Package 2 of the round (branch `build/sp-2-canvas`, on `build/sp-1-service`). Th
 - A node the person drags in a diagram pins every node of that diagram where it stood and the dragged one where it was
   put, so that only it moves (the proof's pins move the unpinned rest together with the pins' average move, which with
   one pin moves the whole picture). Pins and the last layout are kept on this device (`localStorage`,
-  `tasktap.diagram.<project>.<board>`); the service has no field for them.
+  `align52.diagram.<project>.<board>`); the service has no field for them.
 - Inside a part, the tool tray does not stand; a double-click on a board frames it.
 - Escape inside a part closes an opened entry, then clears the selection, then leaves for the project board.
 - The flow plays by lighting the step the way a selected step is drawn (`aria-pressed` on `FlowPicture`'s node), with

@@ -7,7 +7,7 @@ Both package items are done on `build/rv-wire`, based on `a7111981`. The new reg
 
 ## Photographs and differences
 
-The gallery in `tapped-work/shots/review-1203/built/wire/` pairs the reference stages with photographs from both engines at 2×. The temporary Release materials part supplied three pins and three named boxes for the gestures. Stage 2 has a 296 px card. The app's 280 px card keeps the 54 px foot, four equal column positions and flush edges. With three pins there is no overflow count. The file and missing-picture signs sit above their extension, centred on the ordinary cell ground. WebKit wraps the card description one word earlier than Chromium. Both show the whole sentence. Stage 19 draws connections between part cards. The photographs show the real editor, its endpoint handles, the erased wire and all four restored states. Neither stage has a dedicated drawing for the reported fault.
+The gallery in `align52-work/shots/review-1203/built/wire/` pairs the reference stages with photographs from both engines at 2×. The temporary Release materials part supplied three pins and three named boxes for the gestures. Stage 2 has a 296 px card. The app's 280 px card keeps the 54 px foot, four equal column positions and flush edges. With three pins there is no overflow count. The file and missing-picture signs sit above their extension, centred on the ordinary cell ground. WebKit wraps the card description one word earlier than Chromium. Both show the whole sentence. Stage 19 draws connections between part cards. The photographs show the real editor, its endpoint handles, the erased wire and all four restored states. Neither stage has a dedicated drawing for the reported fault.
 
 ## Files and shared hunks
 

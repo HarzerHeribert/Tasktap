@@ -7,7 +7,7 @@ const {execFileSync} = require('node:child_process');
 const {launch, DEBUG, sleep} = require('./app-driver.cjs');
 const {temporaryFolder} = require('./test-folder.cjs');
 const root = path.resolve(__dirname, '..');
-const exe = path.join(root, 'host/binaries/fixtures/tasktap');
+const exe = path.join(root, 'host/binaries/fixtures/align52');
 const out = path.join(root, 'output/rebuild');
 const options = {exe: DEBUG, fixture:true, fixtureWindowOnly:true, firstWindow:true};
 const films = process.argv.includes('--film');
@@ -55,8 +55,8 @@ async function run() {
   const cli = (...args) => execFileSync(exe,['project','--as','nova',...args],{cwd:app.project,
     env:{HOME:path.join(app.tmp,'home'),PATH:'/usr/bin:/bin',TMPDIR:app.tmp},encoding:'utf8'});
   try {
-    const source = process.env.TASKTAP_TEST_LEGACY_PLAN;
-    if (source) fs.cpSync(source,path.join(app.project,'.tasktap/project'),{recursive:true});
+    const source = process.env.ALIGN52_TEST_LEGACY_PLAN;
+    if (source) fs.cpSync(source,path.join(app.project,'.align52/project'),{recursive:true});
     let id;
     const read = () => app.rpc('plan.read',{project_id:id});
     const getBoard = async () => {
@@ -74,7 +74,7 @@ async function run() {
         assert.ok(page.unseen.length >= 12);
         assert.ok(page.items.filter(i=>i.element.author?.agent==='external').length >= 12);
         assert.ok(page.items.filter(i=>i.element.body.kind==='question').length >= 5);
-        assert.ok(!fs.existsSync(path.join(app.project,'.tasktap/project/proposals')));
+        assert.ok(!fs.existsSync(path.join(app.project,'.align52/project/proposals')));
       }
     });
     if (!process.argv.includes('--reattach-only')) await filmed(app,'write-and-take-back',2,async()=>{
@@ -121,7 +121,7 @@ async function run() {
     await check(app,`__ws.text('${terminal}').includes('Before reopening the drawer')`);
     if(films) await filmed(app,'worker-before-quit',6,()=>check(app,attached));
     await app.closeHost();
-    reopened=await launch({...options,env:{TASKTAP_DATA:path.join(app.tmp,'data')}});
+    reopened=await launch({...options,env:{ALIGN52_DATA:path.join(app.tmp,'data')}});
     await filmed(reopened,'worker-reattached',7,async()=>{
       await check(reopened,attached);
       assert.equal(await ask(reopened,worker+'.id'),terminal);

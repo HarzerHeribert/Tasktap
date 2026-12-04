@@ -21,7 +21,7 @@ Multiple workers could squeeze the board down to zero width. The layout now open
 
 ## Waits
 
-Full verification has three environmental limits. The Windows host `tasktap-win` did not resolve on the direct SSH route. The locked Mac display prevented the physical compositor-cost measurement and the final smoke run’s writing-button check. The writing-button check passed all eleven fields earlier while the display was awake. The native prism check verified its end frames and skipped elapsed animation timing while the display was locked.
+Full verification has three environmental limits. The Windows host `align52-win` did not resolve on the direct SSH route. The locked Mac display prevented the physical compositor-cost measurement and the final smoke run’s writing-button check. The writing-button check passed all eleven fields earlier while the display was awake. The native prism check verified its end frames and skipped elapsed animation timing while the display was locked.
 
 Automatic approval review rejected the machine-wide registration count because `lsregister -dump` inventories other installed apps. The native journeys left zero fixture folders in their private temporary directory. A separate run counted one matching folder before and after in `/private/tmp`, and 15 before and after in the user’s temporary directory. The machine-wide registration delta remains unverified.
 

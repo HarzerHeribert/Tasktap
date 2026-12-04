@@ -1,5 +1,5 @@
 #!/bin/bash
-# host/scripts/smoke.sh: builds Tasktap with a core that has the fixture agent, runs it on a
+# host/scripts/smoke.sh: builds Align52 with a core that has the fixture agent, runs it on a
 # temporary data folder and drives it through its debug channel: a core ten seconds slow to start (the window shown
 # before it is there, and a quit while it starts leaving nothing running), first-start welcome into the empty window,
 # the project composer's agent control and Tab order (with no weights), ⌘N's New session menu (choosing a project and
@@ -17,7 +17,7 @@
 # one thought and refused agents, what the host opens and refuses to (with an opener of the check's own: nothing is
 # opened on this Mac), links in a real terminal, a session's details sheet (⌘I), a terminal open in 8 places, previews
 # beside a terminal (what a link opens, each kind, what a frame is held to by a page that tries everything it may not,
-# tasktap preview run as an agent runs it, staying current, a file that went away, a server that starts later, the
+# align52 preview run as an agent runs it, staying current, a file that went away, a server that starts later, the
 # keys, the ninth, a top-frame navigation, a restart), popping a workspace into its own window, speech on this Mac
 # (Settings, download, helper, and real model language check when SPEECH_MODEL is set), quit and relaunch with the
 # layout and previews restored and nothing rerun, closing and reopening a project, and reattaching a running worker.
@@ -139,9 +139,9 @@ echo "nothing yet" > "$tmp/says"
 python3 "$host/scripts/speech-fixture.py" "$tmp/says" "$tmp/speech.log" > "$tmp/port" &
 for _ in $(seq 1 30); do [ -s "$tmp/port" ] && break; sleep 0.1; done
 port="$(cat "$tmp/port")"
-ln "$host/binaries/fixtures/tasktap" "$tmp/agents/fixture-agent"
+ln "$host/binaries/fixtures/align52" "$tmp/agents/fixture-agent"
 # The fixture agent as a person types it into a shell, under its own name (the shim's).
-ln "$host/binaries/fixtures/tasktap" "$tmp/agents/fixture"
+ln "$host/binaries/fixtures/align52" "$tmp/agents/fixture"
 # The project is a git repository with one commit, so a run can work in a copy of it (Keep and Discard).
 printf '[user]\n\tname = Smoke\n\temail = smoke@example.com\n[init]\n\tdefaultBranch = main\n' > "$tmp/gitconfig"
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -154,7 +154,7 @@ printf '#!/bin/sh\necho "$@" >> "%s"\n' "$tmp/opened" > "$tmp/opener" && chmod +
 # core. The app copies it into its data folder and starts it from there, as it does the core it bundles. What it becomes
 # is a copy, as the app's own core is: the fixture agent is the fixture core under another name, and the agents' shims,
 # links to the core, pass over a file that is the core itself.
-cp "$host/binaries/fixtures/tasktap" "$tmp/fixture-core"
+cp "$host/binaries/fixtures/align52" "$tmp/fixture-core"
 printf '#!/usr/bin/perl\n# A core that starts late: it waits, then becomes the fixture core.\nsleep($ENV{SMOKE_CORE_DELAY} || 0);\nexec("%s", @ARGV) or die "$!";\n' \
   "$tmp/fixture-core" > "$tmp/slow-core" && chmod +x "$tmp/slow-core"
 
@@ -163,10 +163,10 @@ printf '#!/usr/bin/perl\n# A core that starts late: it waits, then becomes the f
 launch() {
   rm -f "$tmp/in"
   mkfifo "$tmp/in"
-  env HOME="$tmp/home" PATH="$tmp/agents:$PATH" TASKTAP_DEBUG=1 TASKTAP_PASSIVE=1 TASKTAP_DATA="${1:-$tmp/data}" TASKTAP_PICK="$tmp/project" TASKTAP_OPEN="$tmp/opener" \
+  env HOME="$tmp/home" PATH="$tmp/agents:$PATH" ALIGN52_DEBUG=1 ALIGN52_PASSIVE=1 ALIGN52_DATA="${1:-$tmp/data}" ALIGN52_PICK="$tmp/project" ALIGN52_OPEN="$tmp/opener" \
     CLAUDE_CONFIG_DIR="$tmp/no-history/claude" CODEX_HOME="$tmp/no-history/codex" SMOKE_CORE_DELAY="${2:-0}" \
-    TASKTAP_CORE_EXE="$tmp/slow-core" TASKTAP_CORE_BUILD="$(cat "$host/binaries/fixtures/build.txt")" \
-    "$host/target/debug/tasktap-app" < "$tmp/in" >> "${3:-$log}" 2>&1 &
+    ALIGN52_CORE_EXE="$tmp/slow-core" ALIGN52_CORE_BUILD="$(cat "$host/binaries/fixtures/build.txt")" \
+    "$host/target/debug/align52-app" < "$tmp/in" >> "${3:-$log}" 2>&1 &
   app=$!
   exec 3>"$tmp/in"
 }
@@ -254,13 +254,13 @@ if part "A core that cannot start (a short launch of its own)"; then
 # as a quit does (it says "quitting" and "quit"; the window's frame is kept, on Windows the icon taken away), not from
 # the thread that waited for the core.
 printf '#!/bin/sh\nexit 3\n' > "$tmp/no-core" && chmod +x "$tmp/no-core"
-env HOME="$tmp/home" TASKTAP_DEBUG=1 TASKTAP_PASSIVE=1 TASKTAP_DATA="$tmp/no-core-data" CLAUDE_CONFIG_DIR="$tmp/no-history/claude" CODEX_HOME="$tmp/no-history/codex" \
-  TASKTAP_CORE_EXE="$tmp/no-core" TASKTAP_CORE_BUILD="$(cat "$host/binaries/fixtures/build.txt")" \
-  "$host/target/debug/tasktap-app" < /dev/null > "$tmp/no-core.log" 2> "$tmp/no-core.err" &
+env HOME="$tmp/home" ALIGN52_DEBUG=1 ALIGN52_PASSIVE=1 ALIGN52_DATA="$tmp/no-core-data" CLAUDE_CONFIG_DIR="$tmp/no-history/claude" CODEX_HOME="$tmp/no-history/codex" \
+  ALIGN52_CORE_EXE="$tmp/no-core" ALIGN52_CORE_BUILD="$(cat "$host/binaries/fixtures/build.txt")" \
+  "$host/target/debug/align52-app" < /dev/null > "$tmp/no-core.log" 2> "$tmp/no-core.err" &
 failing=$!
 for _ in $(seq 1 100); do kill -0 "$failing" 2>/dev/null || break; sleep 0.1; done
 if kill -0 "$failing" 2>/dev/null; then kill "$failing"; code="still running after 10 s"; else wait "$failing"; code=$?; fi
-said="$(grep -c 'Tasktap failed to start: the core ended before it listened' "$tmp/no-core.err") $(grep -c '"event":"quitting"' "$tmp/no-core.log") $(grep -c '"event":"quit"}' "$tmp/no-core.log")"
+said="$(grep -c 'Align52 failed to start: the core ended before it listened' "$tmp/no-core.err") $(grep -c '"event":"quitting"' "$tmp/no-core.log") $(grep -c '"event":"quit"}' "$tmp/no-core.log")"
 [ "$code" = 101 ] && [ "$said" = "1 1 1" ] \
   && pass "a core that cannot start: the app says why and ends with 101 through its own exit, as a quit does" \
   || fail "a core that cannot start" "exit $code; why, quitting, quit said: $said; $(cat "$tmp/no-core.err"); $(grep -v '"event":"report"' "$tmp/no-core.log" | tail -3 | tr '\n' '|' | cut -c1-300)"
@@ -413,7 +413,7 @@ until_has workspace "eval String(!!document.querySelector('.tab[data-id=\"$ns\"]
   && pass "the session's terminal tab and sidebar row carry the agent's mark from the start" || fail "agent mark on tab and sidebar"
 until_has workspace "eval (s => s ? s.adopted + ' ' + s.state + ' ' + s.turn : 'none')([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))" 10 "true idle 0" \
   && until_has workspace "eval String(!document.querySelector('.tab[data-id=\"$ns\"] svg.amark[data-working]') && !document.querySelector('.row.s[data-id=\"$ns\"] svg.amark[data-working]') && document.querySelector('.row.s[data-id=\"$ns\"]')?.innerText.includes('Waiting for a prompt'))" 5 "true" \
-  && [ "$(hstate 'd["status"]["description"]')" = Tasktap ] \
+  && [ "$(hstate 'd["status"]["description"]')" = Align52 ] \
   && pass "a session started without a task leaves Starting for Idle, says Waiting for a prompt with a still mark and leaves the status icon at rest" || fail "waiting session" "$(js workspace "(s => JSON.stringify(s))([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))")"
 shot waiting-session workspace
 until_has workspace "$(screen)" 10 "fixture-agent" || fail "the waiting session's fixture agent starts"
@@ -437,7 +437,7 @@ ask workspace "type Hello from the smoke" >/dev/null
 ask workspace "key Enter" >/dev/null
 until_has workspace "$(thought 'Hello from the smoke' phase)" 8 "working" \
   && [ "$(js workspace "String([...__ws.records.thoughts.values()].find(t=>t.text==='Hello from the smoke')?.hold_until == null)")" = true ] \
-  && [ "$(hstate 'd["status"]["description"]')" = Tasktap ] \
+  && [ "$(hstate 'd["status"]["description"]')" = Align52 ] \
   && pass "a typed project task starts working without a hold and leaves the status icon at rest" || fail "direct capture"
 fi
 
@@ -451,7 +451,7 @@ send "menu tray-terminal-$terminal"
 shot trust workspace
 until_has workspace "text .strip" 5 "asks in its terminal" \
   && pass "the trust prompt shows in its pane's strip, which sends the keyboard to the terminal" || fail "the trust prompt shows in its pane"
-# The answer keys always do something (plan, "Where Tasktap shows itself", rule 5): on a question only its terminal
+# The answer keys always do something (plan, "Where Align52 shows itself", rule 5): on a question only its terminal
 # answers, ⌃⌥Y, ⌃⌥N and ⌃⌥J each bring the window forward at that terminal, and none asks the core to answer it.
 inputs=$(grep -c '"event":"input"' "$log")
 moved=0
@@ -508,7 +508,7 @@ if part "The status menu and the workspace"; then
 send "where behind"
 term_line "ask:Rule one?"
 until_has workspace "eval [...__ws.records.questions.values()].some(q=>q.state==='open' && q.prompt==='Rule one?')" 10 True || fail "a fixture terminal waits"
-[ "$(hstate 'd["status"]["description"]')" = "Tasktap — a terminal waits" ] || fail "waiting terminal status"
+[ "$(hstate 'd["status"]["description"]')" = "Align52 — a terminal waits" ] || fail "waiting terminal status"
 terminal=$(hstate 'd["status"]["prompts"][0]["terminal"]')
 send "menu tray-terminal-$terminal"
 until_has workspace "eval __ws.current()?.id" 5 "$terminal" || fail "status menu selects the waiting terminal"
@@ -516,7 +516,7 @@ send "hotkey y"
 until_has workspace "$(screen)" 10 "answer:yes" || fail "answer from another app"
 term_line "event:turn_finished:All green."
 until_has workspace "eval [...__ws.records.results.values()].some(r=>r.summary==='All green.')" 10 True || fail "the result reaches the window"
-[ "$(hstate 'd["status"]["description"]')" = Tasktap ] || fail "a result leaves the icon at rest"
+[ "$(hstate 'd["status"]["description"]')" = Align52 ] || fail "a result leaves the icon at rest"
 send "where system"
 js workspace "(__ws.open({kind:'review',thought:[...__ws.records.results.values()].find(r=>r.summary==='All green.').thought_id,report:true}),1)" >/dev/null
 until_has workspace "text .result-pane" 5 "All green." || fail "the result opens in the workspace"
@@ -603,7 +603,7 @@ until_has workspace "text .project-composer .places-list" 3 "project" && [ "$(js
 # "Open a folder…" in that list, pressed as WebKit presses a button (design/ui-directions/NOTES.md §13): the
 # press takes no keyboard, and before, the field lost it, the list closed under the pointer and the click never
 # landed. Here the press is the app's web view's own event (not a real pointer, which this check never moves): the list
-# keeps the keyboard where it is, the click reaches the row, and the folder panel's answer (TASKTAP_PICK) is chosen.
+# keeps the keyboard where it is, the click reaches the row, and the folder panel's answer (ALIGN52_PICK) is chosen.
 press workspace ".project-composer #capture-input" k true >/dev/null
 pressed="(b => { const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); b.dispatchEvent(down); if (!down.defaultPrevented) document.activeElement?.blur(); return new Promise(r => setTimeout(() => { const row = [...document.querySelectorAll('.project-composer .cap-list button')].find(x => x.textContent.includes('Open a folder')); if (row) (row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })), row.click()); r(String(down.defaultPrevented) + ' ' + !!row); }, 50)); })([...document.querySelectorAll('.project-composer .cap-list button')].find(x => x.textContent.includes('Open a folder')))"
 until_has workspace "text .project-composer .cap-list" 3 "Open a folder" && [ "$(js workspace "$pressed")" = "true true" ] \
@@ -812,18 +812,18 @@ case "$back" in
 esac
 shot settings-key-default workspace
 # Opening at login: a check's run never asks the system, and its row says so.
-until_has workspace "eval (r => r ? r.querySelector('.v')?.textContent + ' | ' + r.querySelectorAll('[role=switch]').length : 'none')($(setting "Open Tasktap when the computer starts"))" 5 \
-  "Unavailable in a test build | 0" && foot_of "Open Tasktap when the computer starts" | grep -q "This copy runs for a check, so it never opens by itself." && [ "$(js workspace "__ws.call('host.login', { on: true }).then(() => 'took it', (e) => e.message)")" = "A check's run never opens by itself" ] \
+until_has workspace "eval (r => r ? r.querySelector('.v')?.textContent + ' | ' + r.querySelectorAll('[role=switch]').length : 'none')($(setting "Open Align52 when the computer starts"))" 5 \
+  "Unavailable in a test build | 0" && foot_of "Open Align52 when the computer starts" | grep -q "This copy runs for a check, so it never opens by itself." && [ "$(js workspace "__ws.call('host.login', { on: true }).then(() => 'took it', (e) => e.message)")" = "A check's run never opens by itself" ] \
   && ! grep -q '"event":"login"' "$log" \
   && pass "opening at login: the host never asks the system in a check's run, refuses to be set, and the row says why with no switch" || fail "opening at login in a check's run" "$(js workspace "__ws.call('host.login', {}).then(JSON.stringify)")"
 # The keys that answer a question from any app: recorded through the host as the capture key is, refused when one
-# would be another of Tasktap's keys, and back to the system's own. (No, whose key is N on the usual layouts, where Y
+# would be another of Align52's keys, and back to the system's own. (No, whose key is N on the usual layouts, where Y
 # is Z on a German one.)
 until_has workspace "$(key_row "Key to answer No, from any app")" 5 "⌃⌥N | false | " || fail "the No key's row"
 # (The capture key as it is now: the system's own, or ⌃⌥⇧F9 where another app on this Mac holds that.)
 read -r code control alt shift meta <<< "$(js workspace "__ws.call('host.capture_key', {}).then((r) => [r.key.code, r.key.control, r.key.alt, r.key.shift, r.key.meta].join(' '))")"
 record "Key to answer No, from any app" "$code" "$control" "$alt" "$shift" "$meta"
-until_has workspace "$(key_row "Key to answer No, from any app")" 3 "Tasktap already uses that combination to start a task." || fail "the capture key refused as the No key" "$(ask workspace "$(key_row "Key to answer No, from any app")")"
+until_has workspace "$(key_row "Key to answer No, from any app")" 3 "Align52 already uses that combination to start a task." || fail "the capture key refused as the No key" "$(ask workspace "$(key_row "Key to answer No, from any app")")"
 record "Key to answer No, from any app" F8 true true true
 until_has workspace "$(key_row "Key to answer No, from any app")" 5 "⌃⌥⇧F8 | false | " && until_has workspace "$(pref no_key)" 3 '"code":"F8"' \
   && [ "$(js workspace "__ws.call('host.answer_key', {}).then((r) => r.no?.code + ' ' + r.question?.code + ' ' + r.yes?.code)")" = "F8 KeyJ KeyY" ] \
@@ -836,7 +836,7 @@ back="$(ask workspace "$(key_row "Key to answer No, from any app")")"
 case "$back" in
   "⌃⌥N | false | ") [ "$(ask workspace "$(pref no_key)")" = null ] && pass "Use ⌃⌥N gives No the system's own key again and removes the preference" || fail "the No key's default" "$back" ;;
   *"That key is taken by the system or another app."*) [ "$(ask workspace "$(pref no_key)")" != null ] \
-    && pass "⌃⌥N is held by another app on this Mac now (the person's own Tasktap holds it while its question waits): the recorder says so, and ⌃⌥⇧F8 stays" || fail "a taken No key" "$back" ;;
+    && pass "⌃⌥N is held by another app on this Mac now (the person's own Align52 holds it while its question waits): the recorder says so, and ⌃⌥⇧F8 stays" || fail "a taken No key" "$back" ;;
   *) fail "the No key's default" "$back" ;;
 esac
 # Checking for new versions: a build made here never does, says so and has no switch; nothing else leaves for it.
@@ -1043,7 +1043,7 @@ fi
 # An agent the core will not run a thought with: its sentence is under the field, and the words are back in it.
 js workspace "(__speech.cap.agent = 'nobody', 1)" >/dev/null
 home_says "Nobody can run this"
-until_has workspace "text .project-composer .capture [role=alert]" 5 "Tasktap has no agent nobody" && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
+until_has workspace "text .project-composer .capture [role=alert]" 5 "Align52 has no agent nobody" && [ "$(js workspace "$field.value + ' ' + __speech.cap.agent")" = "Nobody can run this nobody" ] \
   && pass "a thought the core refuses for its agent says why under the field, in the core's sentence, and its words and its agent are back" || fail "a refused agent" "$(ask workspace "text .project-composer .capture [role=alert]" | cut -c1-200)"
 js workspace "(__speech.cap.agent = undefined, __speech.cap.dest = undefined, 1)" >/dev/null
 clear_field
@@ -1074,7 +1074,7 @@ sleep 0.3
 count="$(wc -l < "$tmp/opened" | tr -d ' ')"
 probe="$(host_open "{ target: '/etc/hosts', probe: true }")"
 [ -z "$refused" ] && [ "$count" = 4 ] && [ "$probe" = None ] \
-  && host_open "{ target: '../outside.txt', cwd: '$tmp/project' }" | grep -q "outside the folders you opened in Tasktap" \
+  && host_open "{ target: '../outside.txt', cwd: '$tmp/project' }" | grep -q "outside the folders you opened in Align52" \
   && pass "the host refuses, in a sentence, a path outside the opened folders (by name, through .., through a link that leads out), one that does not exist, one with no folder to start from, and any address that is not http or https; nothing was opened" \
   || fail "what the host refuses" "$refused | $count | $probe"
 
@@ -1195,7 +1195,7 @@ until_has workspace "eval $front + ' ' + (i => i && i.naturalWidth + 'x' + i.nat
   && pass "a picture is shown fitted, with its size said, and at its real size on a click" || fail "a picture preview" "$(js workspace "$front")"
 shot preview-picture workspace
 click data.bin altKey
-until_has workspace "eval $front" 5 "other DIV Tasktap cannot preview data.bin" && pass "a file of a kind nothing shows says so, and offers Finder" || fail "a file of another kind" "$(js workspace "$front")"
+until_has workspace "eval $front" 5 "other DIV Align52 cannot preview data.bin" && pass "a file of a kind nothing shows says so, and offers Finder" || fail "a file of another kind" "$(js workspace "$front")"
 
 # Frames: a page and a PDF from the host's own server, a local address as it is; each held to this machine.
 frame="(f => f ? [f.getAttribute('sandbox'), new URL(f.src).host, f.src.split('/').pop()].join(' ') : 'no frame')(document.querySelector('.pane:not([hidden]) .pv iframe'))"
@@ -1268,15 +1268,15 @@ until_has workspace "eval __ws.records.terminals.get('$aterm')?.state + ' ' + __
 sleep 1
 echo "# Made by the agent" > "$tmp/project/made.md"
 selected="$(js workspace "__ws.layout('$project').selected")"
-term_line "tasktap preview made.md"
+term_line "align52 preview made.md"
 ashown="eval [...__ws.records.previews.values()].filter((p) => p.terminal_id === '$aterm').map((p) => p.title + ':' + p.kind + ':' + p.by).join(' ')"
 until_has workspace "$ashown" 8 "made.md:file:agent" \
   && until_has workspace "eval String(!!document.querySelector('.tab .st.by[data-by=agent]')) + ' ' + [...document.querySelectorAll('.pv .pv-by')].map((b) => b.textContent).join()" 5 "true Opened from its terminal" \
   && [ "$(js workspace "String(__ws.layout('$project').selected === '$selected' && __ws.current().id === '$aterm')")" = true ] \
-  && pass "tasktap preview, run in a terminal as an agent runs it, shows the file beside that terminal, marked on its tab and in its head as opened by the agent, and the terminal keeps the selection" || fail "a preview an agent opens" "$(ask workspace "$ashown") | $(ask workspace "$(screen)" | tail -3 | tr '\n' '|')"
+  && pass "align52 preview, run in a terminal as an agent runs it, shows the file beside that terminal, marked on its tab and in its head as opened by the agent, and the terminal keeps the selection" || fail "a preview an agent opens" "$(ask workspace "$ashown") | $(ask workspace "$(screen)" | tail -3 | tr '\n' '|')"
 shot preview-agent workspace
-term_line "tasktap preview /etc/hosts; tasktap preview https://example.com/"
-until_has workspace "eval __ws.text().replace(/\n/g, '')" 8 "outside the folders you opened in Tasktap" && until_has workspace "eval __ws.text().replace(/\n/g, '')" 3 "this one opens in the browser" \
+term_line "align52 preview /etc/hosts; align52 preview https://example.com/"
+until_has workspace "eval __ws.text().replace(/\n/g, '')" 8 "outside the folders you opened in Align52" && until_has workspace "eval __ws.text().replace(/\n/g, '')" 3 "this one opens in the browser" \
   && pass "what the core will not show for an agent is said in the agent's terminal, in the core's words" || fail "the tool's refusals"
 
 # Staying current with no timer: after its terminal has printed and gone quiet, and on Reload.
@@ -1325,7 +1325,7 @@ done
 for n in 1 2 3 4 5 6 7 8; do js workspace "__ws.call('preview.open', { terminal: '$pshell', target: '$tmp/project/n$n.md' })" >/dev/null; done
 js workspace "(__ws.focusSession('$pshell'), 1)" >/dev/null
 follow path n9.md
-until_has workspace "text .pane .strip[data-refused]" 5 "Tasktap could not preview n9.md" && [ "$(js workspace "[...__ws.records.previews.values()].filter((p) => p.terminal_id === '$pshell').length")" = 8 ] \
+until_has workspace "text .pane .strip[data-refused]" 5 "Align52 could not preview n9.md" && [ "$(js workspace "[...__ws.records.previews.values()].filter((p) => p.terminal_id === '$pshell').length")" = 8 ] \
   && pass "a ninth preview beside one terminal is refused in the core's words, under that terminal: $(ask workspace "text .pane .strip[data-refused] .said")" || fail "the ninth preview" "$(ask workspace "text .pane .strip")"
 shot preview-ninth workspace
 js workspace "(document.querySelector('.strip[data-refused] .btn:last-child').click(), 1)" >/dev/null

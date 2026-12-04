@@ -1,12 +1,12 @@
-//! The keys Tasktap uses in its own window, in one table that the core, the host and the pages read (the pages
+//! The keys Align52 uses in its own window, in one table that the core, the host and the pages read (the pages
 //! through `protocol.ts`, generated from it): each command's key as the Mac has it, and the key Windows has for it by
 //! one rule (`local`, the rule `ui/src/keys.ts` applies). From it, what a key a person records may not be
-//! (`own_key`): a command of Tasktap's own window, since the key would take it from there; for the key held to talk,
+//! (`own_key`): a command of Align52's own window, since the key would take it from there; for the key held to talk,
 //! a text field's own key too, since it is held in one; and for a key taken from other apps, the system's command
 //! modifier alone with one key, which belongs to every app.
 use crate::records::{PrefKey, Shortcut};
 
-/// A command Tasktap has a key for in its own window.
+/// A command Align52 has a key for in its own window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppKey {
     /// The command, as the pages and the menus name it (`new-task`).
@@ -28,7 +28,7 @@ const fn app(id: &'static str, key: &'static str, name: &'static str, menu: bool
     }
 }
 
-/// Every key Tasktap's own window acts on with Command (Control on Windows): the menu's commands, Settings' sections,
+/// Every key Align52's own window acts on with Command (Control on Windows): the menu's commands, Settings' sections,
 /// the field for a thought's lists, and the keys a terminal and a sheet take.
 pub const APP_KEYS: &[AppKey] = &[
     app("new-task", "⌘N", "New session", true),
@@ -243,19 +243,19 @@ pub fn spell(k: &str, mac: bool) -> String {
 }
 
 /// Whether a key preference is taken from other apps (registered with the system): every key a person records but the
-/// one held to talk, which only Tasktap's window hears.
+/// one held to talk, which only Align52's window hears.
 fn global(id: PrefKey) -> bool {
     id != PrefKey::TalkKey
 }
 
-/// Why `key` cannot be the key preference `id` on this system (`mac`) beside Tasktap's own window: the key of one of
-/// its commands ("Tasktap uses ⌘N for New session"), and for the key held to talk, which is held in a text field, one of a
-/// field's own keys ("A text field uses ⌘A for Select all"). None when it may be. That it is none of Tasktap's other
+/// Why `key` cannot be the key preference `id` on this system (`mac`) beside Align52's own window: the key of one of
+/// its commands ("Align52 uses ⌘N for New session"), and for the key held to talk, which is held in a text field, one of a
+/// field's own keys ("A text field uses ⌘A for Select all"). None when it may be. That it is none of Align52's other
 /// recorded keys is `clash`, asked next; that it is no key every app has is `every_app`, asked last.
 pub fn own_key(id: PrefKey, key: &Shortcut, mac: bool) -> Option<String> {
     let is = |k: &str| shortcut(k, mac).as_ref() == Some(key);
     if let Some(c) = APP_KEYS.iter().find(|c| is(c.key)) {
-        return Some(format!("Tasktap uses {} for {}", spell(c.key, mac), c.name));
+        return Some(format!("Align52 uses {} for {}", spell(c.key, mac), c.name));
     }
     if global(id) {
         return None;
@@ -270,7 +270,7 @@ pub fn own_key(id: PrefKey, key: &Shortcut, mac: bool) -> Option<String> {
 
 /// Why `key` cannot be the key preference `id` on this system (`mac`) when it is taken from other apps: the system's
 /// command modifier alone with one key (⌘ on a Mac, Ctrl on Windows) belongs to every app. The key held to talk, which
-/// only Tasktap's window hears, may be one. None when it may be.
+/// only Align52's window hears, may be one. None when it may be.
 pub fn every_app(id: PrefKey, key: &Shortcut, mac: bool) -> Option<&'static str> {
     let alone = [key.control, key.alt, key.shift, key.meta]
         .iter()

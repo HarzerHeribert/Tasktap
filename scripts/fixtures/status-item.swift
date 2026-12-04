@@ -17,7 +17,7 @@ if args[3] == "peer" {
     peer.setActivationPolicy(.regular)
     let window = NSWindow(contentRect: NSRect(x: 80, y: 100, width: 320, height: 120),
                           styleMask: [.titled], backing: .buffered, defer: false)
-    window.title = "Tasktap foreground fixture"
+    window.title = "Align52 foreground fixture"
     window.makeKeyAndOrderFront(nil)
     peer.activate(ignoringOtherApps: true)
     withExtendedLifetime(window) { peer.run() }
@@ -55,7 +55,7 @@ guard let extra = attribute(app,"AXExtrasMenuBar") else {
     exit(3)
 }
 let items = children(extra as! AXUIElement)
-guard let item = items.first(where:{ words($0).contains("Tasktap") }) else { exit(4) }
+guard let item = items.first(where:{ words($0).contains("Align52") }) else { exit(4) }
 print(words(item))
 if args[3] == "choose" || args[3] == "first" {
     guard args.count == 5 else { exit(5) }

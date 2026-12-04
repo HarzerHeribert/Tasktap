@@ -6,13 +6,14 @@
 //! keyboard), while the person lets it (the `update_checks` preference, Settings › About); with that off, only when
 //! they ask for one check there. Never at start, so the window waits for nothing, and never on a timer: at rest the
 //! app wakes for nothing, and after a look nothing of it is left running. Only a build of the release workflow looks
-//! at all (`TASKTAP_UPDATES`); every build made on a person's own machine, and every check's, never does.
+//! at all (`ALIGN52_UPDATES`); every build made on a person's own machine, and every check's, never does.
 //!
 //! The public key is in one place: tauri.conf.json, `plugins.updater.pubkey` (the content of the `.pub` file Tauri's
-//! signer writes). The release workflow's dry run builds with a key pair made for the run (`TASKTAP_UPDATE_KEY`).
+//! signer writes). The release workflow's dry run builds with a key pair made for the run (`ALIGN52_UPDATE_KEY`).
 //!
 //! What it says goes to every page as the `ui` event `update`, and is the reply to `host.update`; the pages put it
 //! in words (About, and one quiet line in the workspace's rail while a new version waits).
+use align52_proto::{HostUpdate as State, HostUpdateArgs, RestartOperation, UpdateFailureOperation as Operation};
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
@@ -20,14 +21,13 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use tasktap_proto::{HostUpdate as State, HostUpdateArgs, RestartOperation, UpdateFailureOperation as Operation};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 /// Whether this build updates itself: the release workflow's builds do.
-const RELEASED: bool = option_env!("TASKTAP_UPDATES").is_some();
+const RELEASED: bool = option_env!("ALIGN52_UPDATES").is_some();
 /// A key in place of the one in tauri.conf.json: the dry run's own.
-const KEY: Option<&str> = option_env!("TASKTAP_UPDATE_KEY");
+const KEY: Option<&str> = option_env!("ALIGN52_UPDATE_KEY");
 /// Whether the updater is on in this run (`configure`).
 static ON: AtomicBool = AtomicBool::new(false);
 /// Whether the person lets it ask by itself (`update_checks`): not until the core's records have said so.
@@ -59,7 +59,7 @@ impl<T> Updates<T> {
 
     fn retry_restart(&mut self) -> Result<String, String> {
         let State::RestartFailed { version, .. } = &self.state else {
-            return Err("Tasktap has no installed update waiting for a restart.".into());
+            return Err("Align52 has no installed update waiting for a restart.".into());
         };
         let version = version.clone();
         self.state = State::Restarting { version: version.clone() };
@@ -82,9 +82,9 @@ static LAST_CAPTURE: Mutex<Option<chrono::NaiveDate>> = Mutex::new(None);
 
 /// Whether the updater is on, its configuration (tauri.conf.json's `plugins.updater`) made final before the app is
 /// built: a key in place of the file's when the build was given one, and a check's own feed
-/// (`TASKTAP_UPDATE_FEED`, on this machine) in place of the release's.
+/// (`ALIGN52_UPDATE_FEED`, on this machine) in place of the release's.
 pub fn configure(config: &mut tauri::Config) -> bool {
-    // A review build (`crate::REVIEW`) never updates: it is tried beside the person's own Tasktap, which does.
+    // A review build (`crate::REVIEW`) never updates: it is tried beside the person's own Align52, which does.
     let Some(updater) = config.plugins.0.get_mut("updater").filter(|_| RELEASED && !crate::REVIEW) else {
         return false;
     };
@@ -94,7 +94,7 @@ pub fn configure(config: &mut tauri::Config) -> bool {
     if updater["pubkey"].as_str().is_none_or(|k| k.trim().is_empty()) {
         return false;
     }
-    if let Ok(feed) = std::env::var("TASKTAP_UPDATE_FEED") {
+    if let Ok(feed) = std::env::var("ALIGN52_UPDATE_FEED") {
         // Plain http on this machine only; what it names is still checked against the key.
         updater["dangerousInsecureTransportProtocol"] = json!(feed.starts_with("http://127.0.0.1:"));
         updater["endpoints"] = json!([feed]);
@@ -145,7 +145,7 @@ pub fn call(app: &AppHandle, args: &Value) -> Result<Value, String> {
         return Ok(serde_json::to_value(State::Off).unwrap_or_default());
     }
     let args: HostUpdateArgs =
-        serde_json::from_value(args.clone()).map_err(|e| format!("Tasktap could not read the update request. {e}"))?;
+        serde_json::from_value(args.clone()).map_err(|e| format!("Align52 could not read the update request. {e}"))?;
     let asked = if args.now == Some(true) { Asked::Now } else { Asked::About };
     if args.install == Some(true) {
         install(app)?;
@@ -271,7 +271,7 @@ fn install(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Starts the version just installed in this one's place. Tauri starts it through LaunchServices on a Mac, which gives
-/// it none of this run's environment: right for a person, wrong for a check (`TASKTAP_PASSIVE`), whose run would then
+/// it none of this run's environment: right for a person, wrong for a check (`ALIGN52_PASSIVE`), whose run would then
 /// start on the person's own data folder, in front. A check's run is started again as it was started.
 pub(crate) fn restart_installed(app: &AppHandle) -> Result<Value, String> {
     let version = UPDATES.lock().unwrap().retry_restart()?;
@@ -293,7 +293,7 @@ fn restart(app: &AppHandle, version: String) {
                 operation: RestartOperation::Restart,
                 version,
                 details: e.to_string(),
-                why: "The update was installed, but Tasktap could not restart.".into(),
+                why: "The update was installed, but Align52 could not restart.".into(),
             },
         ),
     }
@@ -302,7 +302,7 @@ fn restart(app: &AppHandle, version: String) {
 fn start_installed() -> io::Result<()> {
     let exe = std::env::current_exe()?;
     #[cfg(target_os = "macos")]
-    if std::env::var_os("TASKTAP_PASSIVE").is_none() {
+    if std::env::var_os("ALIGN52_PASSIVE").is_none() {
         if let Some(bundle) = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) {
             let output = std::process::Command::new("/usr/bin/open").args(["-n", "-g"]).arg(bundle).output()?;
             return if output.status.success() {
@@ -319,10 +319,10 @@ fn start_installed() -> io::Result<()> {
 fn plain(e: &Error) -> String {
     match e {
         Error::Reqwest(_) | Error::Network(_) => {
-            "Tasktap could not reach GitHub, where new versions are published".into()
+            "Align52 could not reach GitHub, where new versions are published".into()
         }
         Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) => {
-            "The new version's signature does not match Tasktap's, so it was not installed".into()
+            "The new version's signature does not match Align52's, so it was not installed".into()
         }
         Error::TargetNotFound(_) | Error::TargetsNotFound(_) => {
             format!("This release has no installer for {}.", std::env::consts::OS)
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn captures_share_one_check_per_local_date_across_restarts() {
-        let dir = tasktap_test_folder::root().join(format!("tt-update-day-{}", tasktap_proto::DeviceId::mint().uuid()));
+        let dir = align52_test_folder::root().join(format!("tt-update-day-{}", align52_proto::DeviceId::mint().uuid()));
         std::fs::create_dir(&dir).unwrap();
         let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
         std::thread::scope(|scope| {

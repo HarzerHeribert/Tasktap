@@ -87,14 +87,14 @@ footprint_of() {
 
 cd "$core"
 say "building the release binary"
-cargo build --release --bin tasktap >&2
-cp target/release/tasktap "$tmp/tasktap"
+cargo build --release --bin align52 >&2
+cp target/release/align52 "$tmp/align52"
 say "building the fixtures binary and the clients"
-cargo build --release --bin tasktap --features fixtures --target-dir target/fixtures >&2
+cargo build --release --bin align52 --features fixtures --target-dir target/fixtures >&2
 cargo build --release --example measure >&2
-cp target/fixtures/release/tasktap "$tmp/tasktap-fixtures"
-BIN=$tmp/tasktap
-FBIN=$tmp/tasktap-fixtures
+cp target/fixtures/release/align52 "$tmp/align52-fixtures"
+BIN=$tmp/align52
+FBIN=$tmp/align52-fixtures
 EX=$core/target/release/examples/measure
 
 # A build without the test fixtures has no fixture role, and refuses one as a usage error; the fixtures build runs it.

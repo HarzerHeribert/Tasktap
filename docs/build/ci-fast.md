@@ -1,6 +1,6 @@
 # A fast run of the checks
 
-`Tasktap checks` runs on every push to `main` or `rebuild*`, on pull requests and on manual runs. It requires the planner to succeed and compares each worker's result with the plan. A selected job must report `success` and an unselected job must report `skipped`. Each core platform and Mac page group reports individually. A cancelled worker, a missing result or an unexpected skip fails the required check.
+`Align52 checks` runs on every push to `main` or `rebuild*`, on pull requests and on manual runs. It requires the planner to succeed and compares each worker's result with the plan. A selected job must report `success` and an unselected job must report `skipped`. Each core platform and Mac page group reports individually. A cancelled worker, a missing result or an unexpected skip fails the required check.
 
 ## Runner budget
 
@@ -18,15 +18,15 @@ A full run uses five Mac slots. Public site → Host, Mac core → Workspace, an
 | Host on macOS (lint, release build) | macOS 26 | Format, build the release app, lint, test native menus and voice, check bundle identity, executable and ad-hoc hardened signatures. Tauri, AppKit and codesign need the Mac. | 7–10 |
 | Smoke on macOS | macOS 26 | Build production and fixture cores, speech helper and debug host. Drive the real app and its terminals, OS services and WebKit. The independent type, words and Composer suites run on the other Macs. | 9–13 |
 | Mac / Windows install line (stand-ins) | macOS 26 / Windows | The Mac test mounts images and checks signatures. The Windows test exercises both PowerShell editions and the installer refusal paths. | 1–1.5 / 0.5–1 |
-| Tasktap checks | Ubuntu | Require planner success and verify all 12 worker results, including Host and Smoke, against the plan. | 0.1–0.3 |
-| Publish GitHub Pages | Ubuntu | After Tasktap checks and Public site succeed on main, verify release assets, signing team and picture freshness, then publish the tested artifact. | 0.2–0.8 |
+| Align52 checks | Ubuntu | Require planner success and verify all 12 worker results, including Host and Smoke, against the plan. | 0.1–0.3 |
+| Publish GitHub Pages | Ubuntu | After Align52 checks and Public site succeed on main, verify release assets, signing team and picture freshness, then publish the tested artifact. | 0.2–0.8 |
 | The Mac line installs the newest release | macOS 26 | After a successful publication, run the real installer into the runner's temp folder and verify the downloaded app signature. | 0.5–2 |
 
-The target is 15 minutes wall time with warm caches. The longest paths include the Windows core, Board, Smoke and Mac core → Workspace. Mac core took 5m 25s in the baseline. Adding the estimated 5–8 minutes for Workspace puts this chain at roughly 10½–13½ minutes. Public site → Host runs alongside it. Queueing, cache transfers, Pages and downloading the live release add wall time. The first hosted run with warm caches will establish the elapsed time. A site-content edit on main has a much shorter path through the planner, site, Tasktap checks and Pages, estimated at about 2–3 minutes to publication. The live-install check follows it.
+The target is 15 minutes wall time with warm caches. The longest paths include the Windows core, Board, Smoke and Mac core → Workspace. Mac core took 5m 25s in the baseline. Adding the estimated 5–8 minutes for Workspace puts this chain at roughly 10½–13½ minutes. Public site → Host runs alongside it. Queueing, cache transfers, Pages and downloading the live release add wall time. The first hosted run with warm caches will establish the elapsed time. A site-content edit on main has a much shorter path through the planner, site, Align52 checks and Pages, estimated at about 2–3 minutes to publication. The live-install check follows it.
 
 ## What selects a job
 
-| Changed paths | Workers selected in addition to the planner and Tasktap checks |
+| Changed paths | Workers selected in addition to the planner and Align52 checks |
 | --- | --- |
 | Ordinary `site/**`, including `site/index.html` | Public site. Its asset-name check covers the landing page's download links. |
 | `site/install.sh` / `site/install.ps1` | Public site and the Mac installer. The Mac check reads both scripts. The PowerShell change also selects the Windows installer. |
@@ -36,7 +36,7 @@ The target is 15 minutes wall time with warm caches. The longest paths include t
 | `core/src/agents/**` | The core row plus both Mac page groups. Settings reads agent option copy from Rust. |
 | `host/**` | Host and Smoke, including the frame check that reads the host's scrollbar script. |
 | Workflow files, scripts directories, lock files, unclassified paths, manual dispatch or an unavailable comparison | The full set. These rules take precedence over directory ownership. |
-| Mixed or empty range | The union of the affected jobs. For identical trees, only the planner and Tasktap checks run. |
+| Mixed or empty range | The union of the affected jobs. For identical trees, only the planner and Align52 checks run. |
 
 A rebuild push compares the pushed SHA directly with `origin/main`, including the first push of a new branch. A push to main compares the event's `before` with its pushed SHA, even if a rebuild run already checked that SHA. A pull request compares its base SHA with the tested merge commit. The planner refreshes main for every rebuild push and fetches any missing base SHA with depth one. It reads NUL-delimited paths, with rename detection disabled so both sides are classified. The existing whitespace assertion still checks the tip commit.
 
@@ -80,7 +80,7 @@ On this Apple silicon Mac running macOS 27, the checks used Node 22, Playwright'
 | Release build, then host format, Clippy, tests and signature checks | 4m 14s + 1m 02s | Passed. The first release build had previously compiled whisper libraries available. |
 | Mac installer stand-ins | 55 s | Passed |
 | Release readiness | 3 s | The signing team, picture stamp and three public release assets satisfied the deployment step. |
-| Real installer into an empty temp folder | <1 s | Refused because Tasktap was already running, including on a second attempt after smoke exited. |
+| Real installer into an empty temp folder | <1 s | Refused because Align52 was already running, including on a second attempt after smoke exited. |
 | Full native smoke, first invocation | 9m 33s | The macOS 27 writing-tools check failed to observe the system emoji picker. The capture-flow check and the remaining native smoke sections passed. |
 | Full native smoke, warm targets | 5m 57s | The writing-tools check failed to retain Composer focus for five seconds. The other sections passed. |
 

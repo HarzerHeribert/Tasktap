@@ -185,12 +185,12 @@ export function Draw({ project }: { project: string }) {
       const point = page.challenges?.find(p=>p.id === intent.challengePoint);
       const text = [
         'Draw back the sketch',
-        point ? 'Correct only '+point.at+'. Read its context with tasktap project read --at '+
+        point ? 'Correct only '+point.at+'. Read its context with align52 project read --at '+
           (point.at.startsWith('pin/') ? point.at : point.part)+'.' : '',
         intent.question ? 'Your question to the person: ' + intent.question : '',
         'Draw back the scratch at ' + picture.file + ' on ' + (at ?? 'the part you draw') + '. ' + picture.sentence,
         !at
-          ? 'Choose its part and post the draw-back there. If the part is new, write it first with tasktap project part "<name>" --says "<what it does>".'
+          ? 'Choose its part and post the draw-back there. If the part is new, write it first with align52 project part "<name>" --says "<what it does>".'
           : '',
         'Original scratch file: ' + JSON.stringify(path),
         'Read the SVG paths, colour names and text labels. Draw your own clean shapes and connectors from what you understood. Never trace or reuse the input paths. Keep the person’s words. Interpret hand-drawn symbols such as a check mark, return arrow or question mark in words or redraw them cleanly. Give each tree node its own shape and put its meaning inside.',

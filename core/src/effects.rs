@@ -20,12 +20,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     AttemptId, CallId, Change, Offset, Outcome, PrefKey, PrefValue, ProjectId, QuestionId, Secret,
     SessionEvent, Settle, TerminalId, TerminalState, Thought, ThoughtId, Time, Workdir,
 };
+use serde_json::Value;
 use tokio::task::AbortHandle;
 
 use crate::calls::{Caller, Cx};
@@ -234,20 +234,20 @@ pub fn session_event(cx: &mut Cx, mut args: SessionEvent) -> Result<(), Error> {
     };
     let session = questions::session(cx.core, terminal)?;
     // Ready, the agent shows nothing more to wait on before it is.
-    if args.event == tasktap_proto::Event::Ready {
+    if args.event == align52_proto::Event::Ready {
         crate::terminal::unwatch(cx.core, terminal);
     }
-    let starts = matches!(args.event, tasktap_proto::Event::TurnStarted { .. }) && !args.subagent;
+    let starts = matches!(args.event, align52_proto::Event::TurnStarted { .. }) && !args.subagent;
     let opencode_prompt = starts
         && session.agent == "opencode"
         && matches!(
             args.event,
-            tasktap_proto::Event::TurnStarted { prompt: Some(_) }
+            align52_proto::Event::TurnStarted { prompt: Some(_) }
         );
     let finishes =
-        !args.subagent && matches!(args.event, tasktap_proto::Event::TurnFinished { .. });
+        !args.subagent && matches!(args.event, align52_proto::Event::TurnFinished { .. });
     if finishes
-        && let tasktap_proto::Event::TurnFinished { answer } = &mut args.event
+        && let align52_proto::Event::TurnFinished { answer } = &mut args.event
         && let Some(reason) = crate::plan_runs::result_note(cx.core, session.id)
     {
         *answer = Some(match answer.take() {
@@ -322,7 +322,7 @@ pub fn published(core: &mut Core, change: Option<Change>) {
     if change.sets.iter().any(|set| {
         matches!(
             set,
-            tasktap_proto::Set::Thoughts(_) | tasktap_proto::Set::Sessions(_)
+            align52_proto::Set::Thoughts(_) | align52_proto::Set::Sessions(_)
         )
     }) {
         crate::plan::record::flush_runs(core);
@@ -421,7 +421,7 @@ fn report(core: &mut Core, event: Event, first: impl FnOnce(&mut Tx) -> store::R
 /// which the next start's recovery closes as interrupted (design §3).
 pub(crate) fn stop(why: impl std::fmt::Display) -> ! {
     // Nobody may read stderr any more: a failed write must not stop the exit.
-    let what = format!("tasktap: stopping, what was done cannot be stored: {why}\n");
+    let what = format!("align52: stopping, what was done cannot be stored: {why}\n");
     let _ = std::io::Write::write_all(&mut std::io::stderr(), what.as_bytes());
     std::process::exit(1)
 }
@@ -443,7 +443,7 @@ fn launch(core: &mut Core, launch: Launch) -> Option<Outcome> {
         return Some(failed(
             core,
             attempt,
-            "the folder is no longer in Tasktap".into(),
+            "the folder is no longer in Align52".into(),
         ));
     };
     let owner = match &worktree {
@@ -515,7 +515,7 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
         && job.trial.is_none()
     {
         prepared.env.push((
-            "TASKTAP_CHALLENGE_READING",
+            "ALIGN52_CHALLENGE_READING",
             std::path::Path::new(&job.cwd)
                 .join("reading.txt")
                 .to_string_lossy()
@@ -560,7 +560,7 @@ fn begin(core: &mut Core, launch: Launch, token: Secret) -> Option<Outcome> {
 fn launched(
     core: &mut Core,
     attempt: AttemptId,
-    started: Result<tasktap_proto::Terminal, String>,
+    started: Result<align52_proto::Terminal, String>,
     token: &Secret,
 ) -> Outcome {
     match started {
@@ -577,7 +577,7 @@ fn launched(
                     ..
                 }) = tx.attempt(attempt)?
                 {
-                    use tasktap_proto::WorkerKind;
+                    use align52_proto::WorkerKind;
                     terminal.worker = if tx.package_job(id)?.is_some() {
                         Some(WorkerKind::Package)
                     } else if let Some(job) = tx.challenge_job(id)? {
@@ -588,7 +588,7 @@ fn launched(
                         })
                     } else {
                         tx.thought(id)?
-                            .filter(|t| t.source == tasktap_proto::Source::Generated)
+                            .filter(|t| t.source == align52_proto::Source::Generated)
                             .map(|t| {
                                 let words = t.text.to_ascii_lowercase();
                                 if words.starts_with("read back") || words.starts_with("draw back")
@@ -774,11 +774,11 @@ pub(crate) fn exited(core: &mut Core, terminal: TerminalId, code: Option<u32>) {
             let finished = Report {
                 session: s.id,
                 terminal,
-                id: "tasktap-plan-result".into(),
+                id: "align52-plan-result".into(),
                 turn: Some(s.turn),
                 subagent: false,
                 resume: None,
-                event: tasktap_proto::Event::TurnFinished { answer: Some(note) },
+                event: align52_proto::Event::TurnFinished { answer: Some(note) },
             };
             report(core, Event::Report(finished), |_| Ok(()));
         }
@@ -800,7 +800,7 @@ pub fn settle_call(
     cx: &mut Cx,
     args: Value,
     completed_copy: bool,
-) -> Option<tasktap_proto::Control> {
+) -> Option<align52_proto::Control> {
     let reply = |result| Some(call::ThoughtSettle::reply(cx.id, result));
     let s: Settle = match call::ThoughtSettle::args(args) {
         Ok(s) => s,
@@ -916,11 +916,11 @@ fn tell_conflict(core: &mut Core, id: ThoughtId, error: &Error) {
         );
         let _ = crate::calls::capture(
             core,
-            tasktap_proto::Capture {
+            align52_proto::Capture {
                 id: ThoughtId::mint(),
                 text,
                 strokes: vec![],
-                source: tasktap_proto::Source::Generated,
+                source: align52_proto::Source::Generated,
                 mode: None,
                 project_id: None,
                 card_id: None,
@@ -1134,7 +1134,7 @@ fn repeated(first: Option<AttemptOutcome>) -> Outcome {
         Some(AttemptOutcome::Reply(reply)) => reply,
         Some(AttemptOutcome::Interrupted) => Outcome::Err(Error::new(
             Code::Failed,
-            "Tasktap stopped during this attempt; nothing was started again",
+            "Align52 stopped during this attempt; nothing was started again",
         )),
         // A launch whose check still runs; every other reports before its call returns.
         None => Outcome::Err(Error::new(
@@ -1191,8 +1191,8 @@ fn notify(core: &mut Core, question: QuestionId) {
 
 /// What a system notification says of a question; `None` when the store
 /// lacks the question or what its words come from.
-fn words(core: &mut Core, question: QuestionId) -> Option<tasktap_proto::HostNotify> {
-    use tasktap_proto::ReplyVia;
+fn words(core: &mut Core, question: QuestionId) -> Option<align52_proto::HostNotify> {
+    use align52_proto::ReplyVia;
     let (q, session) = read(core, |tx| {
         let Some(q) = tx.question(question)? else {
             return Ok(None);
@@ -1213,7 +1213,7 @@ fn words(core: &mut Core, question: QuestionId) -> Option<tasktap_proto::HostNot
             agent.map_or("the agent", |a| a.name())
         ));
     }
-    Some(tasktap_proto::HostNotify {
+    Some(align52_proto::HostNotify {
         question: Some(question),
         thought: None,
         title,
@@ -1224,8 +1224,8 @@ fn words(core: &mut Core, question: QuestionId) -> Option<tasktap_proto::HostNot
 }
 
 /// A `host.notify` that says nothing yet.
-fn unsaid() -> tasktap_proto::HostNotify {
-    tasktap_proto::HostNotify {
+fn unsaid() -> align52_proto::HostNotify {
+    align52_proto::HostNotify {
         question: None,
         thought: None,
         title: String::new(),
@@ -1238,7 +1238,7 @@ fn unsaid() -> tasktap_proto::HostNotify {
 
 /// “No inbox”. Clear old task notifications when an older host reconnects.
 pub(crate) fn waiting(_: &mut Core, link: &crate::conn::Link) {
-    drop(link.call::<call::HostNotify>(&tasktap_proto::HostNotify {
+    drop(link.call::<call::HostNotify>(&align52_proto::HostNotify {
         waiting: Some(vec![]),
         ..unsaid()
     }));
@@ -1325,7 +1325,7 @@ fn fire(core: &mut Core, thought: ThoughtId, until: Time) {
 /// Days finished thoughts are kept: the `keep_days` preference, 0 for ever.
 fn kept(core: &mut Core) -> u16 {
     match read(core, |tx| tx.pref(PrefKey::KeepDays)) {
-        Ok(Some(tasktap_proto::Pref {
+        Ok(Some(align52_proto::Pref {
             value: PrefValue::KeepDays(days),
             ..
         })) => days,
@@ -1427,10 +1427,10 @@ pub fn close(core: &mut Core) {
 #[cfg(feature = "fixtures")]
 pub fn script(
     cx: &mut Cx,
-    args: tasktap_proto::FixtureScript,
-) -> Result<tasktap_proto::FixtureLog, Error> {
+    args: align52_proto::FixtureScript,
+) -> Result<align52_proto::FixtureLog, Error> {
+    use align52_proto::{FixtureLaunch, FixtureLog};
     use state::FixtureLauncher;
-    use tasktap_proto::{FixtureLaunch, FixtureLog};
 
     let f = cx.core.seams.fixture.get_or_insert_with(|| Fixture {
         launcher: FixtureLauncher::default(),
@@ -1467,7 +1467,7 @@ pub fn script(
 /// `fixture.clock`: the clock reads `now` from here on, and every hold that
 /// has ended by then ends, oldest first, before the reply.
 #[cfg(feature = "fixtures")]
-pub fn clock(cx: &mut Cx, args: tasktap_proto::FixtureClock) -> Result<(), Error> {
+pub fn clock(cx: &mut Cx, args: align52_proto::FixtureClock) -> Result<(), Error> {
     let core = &mut *cx.core;
     core.seams.clock = Some(args.now);
     let mut due = Vec::new();

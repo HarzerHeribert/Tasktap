@@ -1,10 +1,10 @@
 //! “The workspace” and “The code registry”: drive the same service calls as
 //! a window with Map code and ten terminals open. Count only the service.
 mod common;
+use align52_core::client::{self, Client};
+use align52_proto::*;
 use common::{Core, EXE, Folder, Scene};
 use std::{fs, path::Path, process::Command, time::Duration};
-use tasktap_core::client::{self, Client};
-use tasktap_proto::*;
 
 #[cfg(target_os = "macos")]
 fn handles(pid: u32) -> usize {
@@ -159,9 +159,9 @@ fn large_tree(root: &Path) {
             fs::write(folder.join(format!("{n}.txt")), b"x").unwrap();
         }
     }
-    fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+    fs::create_dir_all(root.join(".align52/project")).unwrap();
     fs::write(
-        root.join(".tasktap/project/parts.md"),
+        root.join(".align52/project/parts.md"),
         "## Clock\nKey: part/clock\n\nKeep time.\n",
     )
     .unwrap();
@@ -264,7 +264,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
         .unwrap();
     std::thread::sleep(Duration::from_millis(250));
     fs::write(
-        root.join(".tasktap/project/parts.md"),
+        root.join(".align52/project/parts.md"),
         "## Clock\nKey: part/clock\n\nShow time.\n",
     )
     .unwrap();
@@ -377,7 +377,7 @@ fn a_large_project_leaves_room_for_the_board_and_terminals() {
 fn optional_watches_yield_to_reads_and_the_service_recovers_after_emfile() {
     let data = Folder::new("tt-fd48");
     let root = data.0.join("app");
-    let dir = root.join(".tasktap/project");
+    let dir = root.join(".align52/project");
     fs::create_dir_all(&dir).unwrap();
     // Even on inotify (one descriptor per watcher), these independent asset
     // parents exceed half of this deliberately small service limit.
@@ -484,8 +484,8 @@ fn optional_watches_yield_to_reads_and_the_service_recovers_after_emfile() {
 #[test]
 #[ignore = "requires a named existing project and an optional baseline executable"]
 fn measure_read_only_project() {
-    let root = fs::canonicalize(std::env::var_os("TASKTAP_MEASURE_PROJECT").unwrap()).unwrap();
-    let exe = std::env::var_os("TASKTAP_MEASURE_EXE").unwrap_or_else(|| EXE.into());
+    let root = fs::canonicalize(std::env::var_os("ALIGN52_MEASURE_PROJECT").unwrap()).unwrap();
+    let exe = std::env::var_os("ALIGN52_MEASURE_EXE").unwrap_or_else(|| EXE.into());
     let data = Folder::new("tt-fdro");
     let mut cmd = Command::new("/usr/bin/sandbox-exec");
     let policy = format!(
@@ -538,7 +538,7 @@ fn measure_read_only_project() {
         listing.lines().filter(|s| *s == "tDIR").count(),
         listing.lines().filter(|s| *s == "tKQUEUE").count()
     );
-    if std::env::var_os("TASKTAP_MEASURE_EXE").is_none() {
+    if std::env::var_os("ALIGN52_MEASURE_EXE").is_none() {
         let rev = page.unwrap().rev;
         generation.unwrap();
         registry.unwrap();

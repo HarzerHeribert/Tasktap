@@ -10,13 +10,13 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use common::*;
-use serde_json::{Value, json};
-use tasktap_core::agents::{self, Agent, Heard, Run};
-use tasktap_proto::{
+use align52_core::agents::{self, Agent, Heard, Run};
+use align52_proto::{
     Answer, Event, QuestionKind, QuestionState, ReplyVia, Response, SessionEvent, SessionId,
     SessionState, Time,
 };
+use common::*;
+use serde_json::{Value, json};
 
 const SESSION: &str = "01930000-0000-7000-8000-000000000001";
 const RUN: &str = "01930000-0000-7000-8000-0000000000aa";
@@ -59,13 +59,13 @@ fn event(name: &str) -> SessionEvent {
 
 fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> Run<'a> {
     Run {
-        session: SessionId::try_from(RUN.parse::<tasktap_proto::Uuid>().unwrap()).unwrap(),
+        session: SessionId::try_from(RUN.parse::<align52_proto::Uuid>().unwrap()).unwrap(),
         cwd: Path::new("/tmp/project"),
         prompt,
         words: None,
         model,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/pi"),
         allowed: &[],
         args: &[],
@@ -100,7 +100,7 @@ fn pis_events_map_to_the_one_vocabulary() {
     let Event::TurnStarted { prompt } = &started.event else {
         panic!("{started:?}");
     };
-    assert!(prompt.as_deref().unwrap().starts_with("Tasktap test: use"));
+    assert!(prompt.as_deref().unwrap().starts_with("Align52 test: use"));
 
     let Event::Activity { text } = event("tool-call").event else {
         panic!();
@@ -210,8 +210,8 @@ fn nothing_pi_asks_is_answered_by_a_hook() {
 }
 
 #[test]
-fn pi_runs_with_tasktaps_extension_and_reads_a_projects_own_files_only_when_let() {
-    let extension = Path::new("/data/agents/pi").join("tasktap.mjs");
+fn pi_runs_with_align52s_extension_and_reads_a_projects_own_files_only_when_let() {
+    let extension = Path::new("/data/agents/pi").join("align52.mjs");
     let extension = extension.to_string_lossy();
     // What a project's `.pi` holds is that project's code: passed over,
     // with no question, until the person lets Pi load it.
@@ -263,10 +263,10 @@ fn pi_runs_with_tasktaps_extension_and_reads_a_projects_own_files_only_when_let(
     let told = pi().launch(&both).pop().unwrap();
     assert!(told.starts_with("The brief.\n\n---\n") && told.ends_with("\n\nwhat I said"));
 
-    // Typed by hand in a Tasktap shell: the extension alone. The folder's
+    // Typed by hand in a Align52 shell: the extension alone. The folder's
     // trust is the person's to give.
     let attached = pi().attach(
-        Path::new("/opt/tasktap/tasktap"),
+        Path::new("/opt/align52/align52"),
         Path::new("/data/agents/pi"),
     );
     assert_eq!(attached, ["-e", &*extension]);
@@ -280,15 +280,15 @@ fn pi_runs_with_tasktaps_extension_and_reads_a_projects_own_files_only_when_let(
 }
 
 #[test]
-fn the_extension_is_a_file_of_tasktaps_own_that_runs_its_hook() {
+fn the_extension_is_a_file_of_align52s_own_that_runs_its_hook() {
     // A path with what a string in JavaScript must escape.
-    let exe = Path::new(r#"/Applications/Task "tap"/it's\tasktap"#);
+    let exe = Path::new(r#"/Applications/Task "tap"/it's\align52"#);
     let files = pi().files(exe);
     let [(name, text)] = files.as_slice() else {
         panic!("{files:?}");
     };
-    assert_eq!(*name, "tasktap.mjs");
-    let spawned = r#"spawn("/Applications/Task \"tap\"/it's\\tasktap", ["hook", "pi"], "#;
+    assert_eq!(*name, "align52.mjs");
+    let spawned = r#"spawn("/Applications/Task \"tap\"/it's\\align52", ["hook", "pi"], "#;
     assert!(text.contains(spawned), "{text}");
     assert!(!text.contains("EXE"));
     // The events it tells of are the ones the adapter knows, and it has no
@@ -305,7 +305,7 @@ fn the_extension_is_a_file_of_tasktaps_own_that_runs_its_hook() {
     }
     assert!(text.contains("return { block: true, reason: reply.refuse }"));
     assert!(!text.contains("project_trust"));
-    // Kept in Tasktap's folder for Pi, whole, and left alone when it is there.
+    // Kept in Align52's folder for Pi, whole, and left alone when it is there.
     let data = Folder::new("pi-files");
     let home = agents::home(&data.0, pi());
     assert_eq!(home, data.0.join("agents").join("pi"));
@@ -418,8 +418,8 @@ fn a_pi_hook_tells_the_core_what_its_run_does() {
     let hook = |name: &str| {
         let mut hook = Command::new(EXE);
         hook.args(["hook", "pi"])
-            .env("TASKTAP_SOCKET", &socket)
-            .env("TASKTAP_TOKEN", token.as_str().unwrap())
+            .env("ALIGN52_SOCKET", &socket)
+            .env("ALIGN52_TOKEN", token.as_str().unwrap())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         let mut child = hook.spawn().unwrap();

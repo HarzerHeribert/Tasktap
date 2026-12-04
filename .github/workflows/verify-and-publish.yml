@@ -1,4 +1,4 @@
-name: Verify and publish Tasktap
+name: Verify and publish Align52
 on:
   pull_request:
   push:
@@ -61,12 +61,12 @@ jobs:
         run: python3 scripts/build-site.py
       - name: Verify the landing page and guide in Chromium and WebKit
         run: |
-          export TASKTAP_SCREENSHOTS="$RUNNER_TEMP/site-shots"
-          mkdir -p "$TASKTAP_SCREENSHOTS"
+          export ALIGN52_SCREENSHOTS="$RUNNER_TEMP/site-shots"
+          mkdir -p "$ALIGN52_SCREENSHOTS"
           node --test scripts/guide-check.cjs
           node scripts/verify-pages.cjs
       - name: Turn the photographed window in Chromium and WebKit
-        run: TASKTAP_SCREENSHOTS="$RUNNER_TEMP/site-shots" node scripts/story-check.cjs
+        run: ALIGN52_SCREENSHOTS="$RUNNER_TEMP/site-shots" node scripts/story-check.cjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -256,11 +256,11 @@ jobs:
         working-directory: host
       - name: The app carries its core and its identity, and seals with every program in it signed
         run: |
-          app="host/target/bundles.noindex/release/bundle/macos/Tasktap.app"
-          test -x "$app/Contents/MacOS/tasktap-app"
-          codesign --verify --strict "$app/Contents/MacOS/tasktap"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = io.github.harzerheribert.tasktap
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$app/Contents/Info.plist")" = "Tasktap"
+          app="host/target/bundles.noindex/release/bundle/macos/Align52.app"
+          test -x "$app/Contents/MacOS/align52-app"
+          codesign --verify --strict "$app/Contents/MacOS/align52"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = com.align52.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$app/Contents/Info.plist")" = "Align52"
           # Sealed ad hoc as a release seals it with the Developer ID (release.yml): the hardened runtime and each
           # program's own entitlements, no program left unsigned.
           host/scripts/sign-mac.sh "$app"
@@ -323,7 +323,7 @@ jobs:
       - run: ./scripts/install-check.ps1
 
   checks:
-    name: Tasktap checks
+    name: Align52 checks
     needs: [changes, interface, workspace_pages, board, behavior, site, core, win_core, mac_core, mac_install, win_install, host, smoke]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -338,7 +338,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: ruby scripts/ci-scope.rb verify
 
-  # Publish from main after Tasktap checks passes and Public site produces the Pages artifact.
+  # Publish from main after Align52 checks passes and Public site produces the Pages artifact.
   # At release time, publish the release before merging into main.
   deploy:
     name: Publish GitHub Pages
@@ -354,7 +354,7 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     concurrency:
-      group: tasktap-pages
+      group: align52-pages
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
@@ -368,15 +368,15 @@ jobs:
       # as it is (scripts/render-site.cjs, run on a Mac). Until all three hold, the site that is up stays up and this job
       # says why, in green; it publishes on the next push to main, or when run by hand. A range of one byte, since a
       # signed asset address may refuse HEAD.
-      - name: The newest release has what the site offers, the Mac line names Tasktap's team, and the pictures are fresh
+      - name: The newest release has what the site offers, the Mac line names Align52's team, and the pictures are fresh
         id: ready
         run: |
           why=""
           grep -Eq '^TEAM_ID="[A-Z0-9]{10}"$' site/install.sh || why="TEAM_ID in site/install.sh is empty, so the Mac line would install nothing"
           node scripts/verify-pages.cjs --fresh --stamp || why="${why:+$why, and }the site's pictures of the app are older than the app (run scripts/render-site.cjs on a Mac and commit them)"
           missing=""
-          for name in Tasktap_aarch64.dmg Tasktap_x64-setup.exe SHA256SUMS; do
-            curl -fsL --retry 3 --proto '=https' --range 0-0 -o /dev/null "https://github.com/HarzerHeribert/Tasktap/releases/latest/download/$name" || missing="$missing $name"
+          for name in Align52_aarch64.dmg Align52_x64-setup.exe SHA256SUMS; do
+            curl -fsL --retry 3 --proto '=https' --range 0-0 -o /dev/null "https://github.com/align52/align52/releases/latest/download/$name" || missing="$missing $name"
           done
           [ -z "$missing" ] || why="${why:+$why, and }the newest published release has no$missing"
           if [ -n "$why" ]; then
@@ -408,5 +408,5 @@ jobs:
       - name: The Mac line, into a folder of this run's
         run: |
           to="$RUNNER_TEMP/apps"
-          TASKTAP_INSTALL_TO="$to" TASKTAP_INSTALL_NO_START=1 sh < site/install.sh
-          codesign --verify --deep --strict --verbose=2 "$to/Tasktap.app"
+          ALIGN52_INSTALL_TO="$to" ALIGN52_INSTALL_NO_START=1 sh < site/install.sh
+          codesign --verify --deep --strict --verbose=2 "$to/Align52.app"

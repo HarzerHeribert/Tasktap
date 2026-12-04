@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // “Depth by rank”: photographs of a real plan's surfaces and of every rank of key. A copy of the plan at `--plan
-// <project root>` is served by a real service (`--core <tasktap>`, else the fixture core) on a throwaway data folder,
+// <project root>` is served by a real service (`--core <align52>`, else the fixture core) on a throwaway data folder,
 // and the built window (`ui/dist`) shows it in Chromium and WebKit at 1440 by 900, device scale 2: the project board,
 // a docked row selected with its floating key, the List with a part opened, the Rules with a rule selected, the Record
 // with a run opened, the canvases of the named parts with an entry opened from a badge, and the task field with words
 // in it. Then, at device scale 4, each rank of key and surface at rest, under the pointer and pressed, cut out with a
 // margin, into `--out <folder>/keys/`, and one sheet per engine (`keys-<engine>.png`) that lays them side by side.
 // --keys-only leaves out the views and photographs the keys alone.
-//   node scripts/depth-shots.cjs --plan ~/projects/tapped-review --out output/same-page/style/b/before
+//   node scripts/depth-shots.cjs --plan ~/projects/align52-review --out output/same-page/style/b/before
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -18,7 +18,7 @@ const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
-const plan = arg('--plan'), core = arg('--core') ?? process.env.TASKTAP_FIXTURE_CORE, out = path.resolve(arg('--out', 'output/same-page/style/b'));
+const plan = arg('--plan'), core = arg('--core') ?? process.env.ALIGN52_FIXTURE_CORE, out = path.resolve(arg('--out', 'output/same-page/style/b'));
 const engines = arg('--engines', 'chromium,webkit').split(',');
 const dist = path.resolve(arg('--dist', path.join(__dirname, '../ui/dist')));
 const PARTS = arg('--parts', 'core,board,challenges,workspace-window,site').split(',').filter(Boolean);
@@ -49,7 +49,7 @@ async function windowOf(browser, service, project, root, shown, dpr) {
       b64: bytes.toString('base64'), stamp: require('node:crypto').createHash('sha256').update(bytes).digest('hex') };
   };
   const tab = await open(browser, { label: 'workspace', records: shown, url: windowOf.url, viewport: VIEW, dpr, projectFixture: call, query: '?project=' + project + '&tab=project',
-    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ')' });
+    init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ')' });
   tab.setDefaultTimeout(20000);
   await tab.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
   await tab.locator('.project-board').waitFor();
@@ -216,16 +216,16 @@ async function keys(tab, name, project) {
 /** A fresh copy of the plan served by a fresh service, so that nothing is seen on this device yet. */
 async function served(fn) {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'dps-'));
-  const root = path.join(temp, 'tapped');
+  const root = path.join(temp, 'align52');
   fs.mkdirSync(root, { recursive: true });
-  fs.cpSync(path.join(plan, '.tasktap'), path.join(root, '.tasktap'), { recursive: true });
+  fs.cpSync(path.join(plan, '.align52'), path.join(root, '.align52'), { recursive: true });
   for (const f of ['AGENTS.md', 'CLAUDE.md']) if (fs.existsSync(path.join(plan, f))) fs.copyFileSync(path.join(plan, f), path.join(root, f));
   const records = scene('beside'), project = records.ids.projects.cuegrid;
   const service = await planService(temp, undefined, process.env, core ? path.resolve(core) : undefined);
   try {
     await service.rpc('project.add', { id: project, folder: root });
     const shown = structuredClone(records);
-    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'align52', folder: root });
     shown.pictureFiles = true;
     delete shown.projectPlan;
     await fn({ service, project, root, shown });

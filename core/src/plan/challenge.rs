@@ -136,7 +136,7 @@ pub(crate) fn validate_roles(roles: &AgentRoles) -> Result<(), String> {
     for value in [&roles.draw, &roles.challenge, &roles.build, &roles.check] {
         let agent = identity(value);
         if crate::agents::find(agent).is_none() {
-            return Err(format!("Tasktap has no agent {agent}."));
+            return Err(format!("Align52 has no agent {agent}."));
         }
         if value.ends_with("/local") && !crate::local_model::AGENTS.contains(&agent) {
             return Err(format!("{agent} cannot run on the local server."));
@@ -767,7 +767,7 @@ impl Plan {
                 expected,
                 resolution,
             } => correct_point(r, point, expected, resolution),
-            _ => Err(invalid("Start the worker in a Tasktap project terminal.")),
+            _ => Err(invalid("Start the worker in an Align52 project terminal.")),
         })?;
         Ok(raised)
     }
@@ -879,7 +879,7 @@ fn prepare(
             })
             .ok_or_else(|| invalid("Try an open assumption."))?;
         format!(
-            "Try the assumption on {name}\n\n{}\nTest just this assumption in your current disposable copy. Report what you observed with tasktap project challenge finding holds --says \"observation\" or tasktap project challenge finding fails --says \"observation\". The copy is discarded.",
+            "Try the assumption on {name}\n\n{}\nTest just this assumption in your current disposable copy. Report what you observed with align52 project challenge finding holds --says \"observation\" or align52 project challenge finding fails --says \"observation\". The copy is discarded.",
             point.words
         )
     } else {
@@ -900,7 +900,7 @@ fn prepare(
         }
         let delta = lines.join("\n\n");
         format!(
-            "Challenge {name}\n\nRead only these changed entries of {part}. Mark each specific gap, contradiction, assumption or unclear point with tasktap project challenge <kind> --at <key> --says \"sentence\" and the evidence as --detail \"text\". Use the part key for a removed entry. Finish with tasktap project challenge finish, including when nothing is open. Leave the project code alone.\n\n{delta}"
+            "Challenge {name}\n\nRead only these changed entries of {part}. Mark each specific gap, contradiction, assumption or unclear point with align52 project challenge <kind> --at <key> --says \"sentence\" and the evidence as --detail \"text\". Use the part key for a removed entry. Finish with align52 project challenge finish, including when nothing is open. Leave the project code alone.\n\n{delta}"
         )
     };
     fs::create_dir_all(cwd.parent().unwrap()).map_err(files::write_err)?;
@@ -1171,7 +1171,7 @@ pub(crate) fn report(cx: &mut Cx, report: ChallengeReport) -> Result<Empty, Erro
             return Ok(None);
         }
         let prompt = format!(
-            "Read back the challenge on {}. Read the part with tasktap project read --at {}. Answer each point with tasktap project challenge answer <point> --says <sentence>. Change the plan where the challenge found a gap.\n\n{}",
+            "Read back the challenge on {}. Read the part with align52 project read --at {}. Answer each point with align52 project challenge answer <point> --says <sentence>. Change the plan where the challenge found a gap.\n\n{}",
             job.part,
             job.part,
             points.join("\n")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the speech helper the Mac app bundles: host/binaries/tasktap-speech-<target>, from host/speech/engine.cpp and
+# Builds the speech helper the Mac app bundles: host/binaries/align52-speech-<target>, from host/speech/engine.cpp and
 # whisper.cpp (MIT), whose source is fetched once at a pinned version, checked against its SHA-256 and built as static
 # libraries with Metal into host/target/speech/. Needs cmake; where there is none, a copy of it is put into
 # host/target/speech/ with pip (the cmake project's own wheels), and nothing is installed on the system.
@@ -8,7 +8,7 @@ host="$(cd "$(dirname "$0")/.." && pwd)"
 version=1.9.5
 sum=ff1a9053feb509ff9d7729703355541ae9690073a6b1c40eb692c962e0dc1720
 triple="$(rustc -vV | sed -n 's/^host: //p')"
-out="$host/binaries/tasktap-speech-$triple"
+out="$host/binaries/align52-speech-$triple"
 work="$host/target/speech"
 src="$work/whisper.cpp-$version"
 # Nothing to do when the helper is newer than what it is made from.

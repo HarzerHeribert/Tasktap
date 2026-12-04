@@ -1,6 +1,6 @@
 {
   "bundle": {
-    "publisher": "Tasktap",
+    "publisher": "Align52",
     "resources": {
       "binaries/windows/conpty.dll": "conpty.dll",
       "binaries/windows/OpenConsole.exe": "OpenConsole.exe",

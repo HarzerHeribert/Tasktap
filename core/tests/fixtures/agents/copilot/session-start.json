@@ -3,5 +3,5 @@
   "timestamp": 1795077323027,
   "cwd": "/private/tmp/tt-live/project",
   "source": "new",
-  "initialPrompt": "Tasktap test: use your shell tool to run the command `touch tasktap-live.txt`, then reply with only this word and nothing else: started"
+  "initialPrompt": "Align52 test: use your shell tool to run the command `touch align52-live.txt`, then reply with only this word and nothing else: started"
 }

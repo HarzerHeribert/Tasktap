@@ -2,10 +2,10 @@
 // a person drives it, by real pointer and key events, on fixture records with the host's calls stood in for
 // (motion-pages.cjs): in Chromium on a Mac and on Windows (WebView2 is Chromium), and in WebKit, the Mac's own engine,
 // which gives no keyboard to a button it clicked:
-//   P2  Thoughts, Open Tasktap when the computer starts, right under the capture key: off as the system says, on by
+//   P2  Thoughts, Open Align52 when the computer starts, right under the capture key: off as the system says, on by
 //       the pointer and off again by Space, each `host.login {on}` with the state read back from the host; on a Mac,
 //       macOS waiting for the person to allow it, with Open Login Items; a copy that cannot (no signed app, not
-//       installed, Tasktap Review) says so and has no switch.
+//       installed, Align52 Review) says so and has no switch.
 //   P3  a project's details, Where its agent works: the three choices by the pointer and by the keyboard, each a
 //       `put cards {isolate}`, the call the core keeps it by, with the sentence for each; a project with no workspace
 //       yet chooses too; a folder that is no Git repository says it works in itself and offers no choice.
@@ -23,10 +23,10 @@
 //       writes `update_checks` false, after which About asks nothing, Anything else says Nothing, and Check now (by
 //       the keyboard) asks once, as the person's word (`now`); on again asks at once. A build made here says so and
 //       has no switch.
-//   P6  Agents, the command that starts each agent Tasktap brings: a row under each, empty, the agent's program in its
+//   P6  Agents, the command that starts each agent Align52 brings: a row under each, empty, the agent's program in its
 //       field, one sentence with an example of a start of the person's own (caffeinate on a Mac; on Windows an
 //       argument of Claude Code's, none for Codex); a command typed and Tab keep it as
-//       `agent_commands`; one that holds what Tasktap sets for a run, then Return, is refused in the core's sentence
+//       `agent_commands`; one that holds what Align52 sets for a run, then Return, is refused in the core's sentence
 //       under the field and the one before stays, and the sentence goes with the section, which shows the one kept
 //       again; emptied, the command goes. One whose command does not start it stays in sight, not folded away, and
 //       says why in the core's words; signing in to one that is signed out, and a terminal of it, type the agent's
@@ -88,11 +88,11 @@ async function picture(page, name, system) {
   await page.locator('.sheet').screenshot({ path: path.join(out, `${name}-${system}${ENGINE === 'webkit' ? '-webkit' : ''}-${TEXT}.png`) });
 }
 
-// ——— P2: open Tasktap when the computer starts ———
+// ——— P2: open Align52 when the computer starts ———
 async function login(browser, url, system) {
-  const at = `${system}, Open Tasktap when the computer starts`;
+  const at = `${system}, Open Align52 when the computer starts`;
   const mac = system === 'mac';
-  const NAME = 'Open Tasktap when the computer starts';
+  const NAME = 'Open Align52 when the computer starts';
   const start = async (records) => {
     const page = await open(browser, { label: 'workspace', records: { ...scene('busy'), ...records }, url, dpr: 2, system });
     await section(page, 'thoughts');
@@ -106,8 +106,8 @@ async function login(browser, url, system) {
   const asked = () => page.evaluate(() => JSON.stringify(window.__fake.logins.splice(0)));
   expect(await toggle.getAttribute('aria-checked') === 'false' && await asked() === '[{}]', `${at}: off, as the host read it from the system when Thoughts was shown`);
   const hint = await hintOf(page, row);
-  expect(mac ? hint === 'Tasktap’s menu bar icon and shortcuts become available at login.'
-    : hint === 'Tasktap’s tray icon and shortcuts become available at sign-in.', 'The login switch names the shortcuts and status icon');
+  expect(mac ? hint === 'Align52’s menu bar icon and shortcuts become available at login.'
+    : hint === 'Align52’s tray icon and shortcuts become available at sign-in.', 'The login switch names the shortcuts and status icon');
   await click(page, toggle);
   expect(await asked() === JSON.stringify([{ on: true }]) && await toggle.getAttribute('aria-checked') === 'true', `${at}: the pointer turns it on through host.login {on: true}, shown as the system then says`);
   await picture(page, 'thoughts-login-on', system);
@@ -133,7 +133,7 @@ async function login(browser, url, system) {
   for (const why of mac ? ['unsigned', 'review'] : ['uninstalled', 'review']) {
     const not = await start({ login: { state: 'unavailable', why } });
     const r = not.locator(`.set-pane .set:has(> .t:text-is("${NAME}"))`);
-    expect(await r.locator('[role=switch]').count() === 0 && await r.locator('.v').textContent() === ({review:'Unavailable in Tasktap Review', unsigned:'Requires a signed Tasktap app', uninstalled:'Requires an installed copy of Tasktap'})[why], `${at}: a copy that cannot (${why}) has no switch and says so: "${await hintOf(not, r)}}"`);
+    expect(await r.locator('[role=switch]').count() === 0 && await r.locator('.v').textContent() === ({review:'Unavailable in Align52 Review', unsigned:'Requires a signed Align52 app', uninstalled:'Requires an installed copy of Align52'})[why], `${at}: a copy that cannot (${why}) has no switch and says so: "${await hintOf(not, r)}}"`);
     if (why !== 'review') await picture(not, 'thoughts-login-not-here', system);
     await not.context().close();
   }
@@ -201,15 +201,15 @@ async function answerKeys(browser, url, system) {
   };
   await tries('KeyN', 'A shortcut needs Control, Option (Alt) or Command (the Windows key) held with its key.', 'a key with no modifier');
   await tries('Control+Alt+KeyT', 'That key is taken by the system or another app.', 'a key another app holds');
-  await tries(mac ? 'Control+Alt+Space' : 'Alt+Shift+Space', 'Tasktap already uses that combination to start a task.', 'the capture key');
-  await tries('Control+Alt+KeyK', 'Tasktap already uses that combination to answer Yes.', 'the Yes key');
-  await tries(mac ? 'Alt+Space' : 'Control+Space', 'Tasktap already uses that combination as the key to hold while you talk.', 'the key held to talk');
-  // Tasktap's own window's keys, named; and the system's command modifier alone, which every app has.
-  await tries(mac ? 'Meta+KeyJ' : 'Control+Shift+KeyJ', `Tasktap uses ${mac ? '⌘J' : 'Ctrl+Shift+J'} for Choose agent.`, `${mac ? '⌘J' : 'Ctrl+Shift+J'}`);
-  await tries(mac ? 'Meta+KeyN' : 'Control+KeyN', `Tasktap uses ${mac ? '⌘N' : 'Ctrl+N'} for New session.`, `${mac ? '⌘N' : 'Ctrl+N'}`);
-  await tries(mac ? 'Meta+Comma' : 'Control+Comma', `Tasktap uses ${mac ? '⌘,' : 'Ctrl+,'} for Settings.`, `${mac ? '⌘,' : 'Ctrl+,'}`);
-  await tries(mac ? 'Meta+Digit3' : 'Control+Digit3', `Tasktap uses ${mac ? '⌘3' : 'Ctrl+3'} for Behaviour in Settings.`, `${mac ? '⌘3' : 'Ctrl+3'}`);
-  await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Tasktap uses ${mac ? '⌘4' : 'Ctrl+4'} for Models in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
+  await tries(mac ? 'Control+Alt+Space' : 'Alt+Shift+Space', 'Align52 already uses that combination to start a task.', 'the capture key');
+  await tries('Control+Alt+KeyK', 'Align52 already uses that combination to answer Yes.', 'the Yes key');
+  await tries(mac ? 'Alt+Space' : 'Control+Space', 'Align52 already uses that combination as the key to hold while you talk.', 'the key held to talk');
+  // Align52's own window's keys, named; and the system's command modifier alone, which every app has.
+  await tries(mac ? 'Meta+KeyJ' : 'Control+Shift+KeyJ', `Align52 uses ${mac ? '⌘J' : 'Ctrl+Shift+J'} for Choose agent.`, `${mac ? '⌘J' : 'Ctrl+Shift+J'}`);
+  await tries(mac ? 'Meta+KeyN' : 'Control+KeyN', `Align52 uses ${mac ? '⌘N' : 'Ctrl+N'} for New session.`, `${mac ? '⌘N' : 'Ctrl+N'}`);
+  await tries(mac ? 'Meta+Comma' : 'Control+Comma', `Align52 uses ${mac ? '⌘,' : 'Ctrl+,'} for Settings.`, `${mac ? '⌘,' : 'Ctrl+,'}`);
+  await tries(mac ? 'Meta+Digit3' : 'Control+Digit3', `Align52 uses ${mac ? '⌘3' : 'Ctrl+3'} for Behaviour in Settings.`, `${mac ? '⌘3' : 'Ctrl+3'}`);
+  await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Align52 uses ${mac ? '⌘4' : 'Ctrl+4'} for Models in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
   await tries(mac ? 'Meta+KeyB' : 'Control+KeyB', mac ? 'Other apps use ⌘ with a single key: hold Control or Option as well.' : 'Other apps use Ctrl with a single key: hold Alt or Shift as well.', `${mac ? '⌘B' : 'Ctrl+B'}, which every app has`);
   await rec(3).focus();
   await key(page, 'Enter');
@@ -229,8 +229,8 @@ async function answerKeys(browser, url, system) {
   const line = await page.evaluate(() => document.querySelector('.asks-line [data-keys] kbd')?.textContent ?? '');
   expect(line === (mac ? '⌃⇧Q' : 'Ctrl+Shift+Q'), `${at}: the title bar's line to a waiting question names the key recorded: "${line}"`);
 
-  // The other way round: the key held to talk may be none of Tasktap's other keys either, and one another app holds
-  // is refused too (it would never reach Tasktap); each refusal leaves the key before.
+  // The other way round: the key held to talk may be none of Align52's other keys either, and one another app holds
+  // is refused too (it would never reach Align52); each refusal leaves the key before.
   await section(page, 'voice');
   const talk = page.locator('.set-pane .set:has(> .t:text-is("Key to hold while you talk"))');
   const talkTries = async (keys, why, what) => {
@@ -240,12 +240,12 @@ async function answerKeys(browser, url, system) {
     const err = ((await page.locator('.sheet .sh-hint [data-sign=refused]').textContent().catch(() => '')) ?? '').trim();
     expect(err === why && await stored('talk_key') === 'null', `${at}: as the key held to talk, ${what} is refused: "${err}"`);
   };
-  await talkTries(mac ? 'Control+Alt+KeyN' : 'Alt+Shift+KeyN', 'Tasktap already uses that combination to answer No.', 'the No key');
-  await talkTries('Control+Shift+KeyQ', 'Tasktap already uses that combination to go to an agent’s question.', 'the key recorded to go to the question');
-  await talkTries(mac ? 'Control+Alt+Space' : 'Alt+Shift+Space', 'Tasktap already uses that combination to start a task.', 'the capture key');
+  await talkTries(mac ? 'Control+Alt+KeyN' : 'Alt+Shift+KeyN', 'Align52 already uses that combination to answer No.', 'the No key');
+  await talkTries('Control+Shift+KeyQ', 'Align52 already uses that combination to go to an agent’s question.', 'the key recorded to go to the question');
+  await talkTries(mac ? 'Control+Alt+Space' : 'Alt+Shift+Space', 'Align52 already uses that combination to start a task.', 'the capture key');
   await talkTries('Control+Shift+KeyB', 'That key is taken by the system or another app.', 'a key another app holds');
-  await talkTries(mac ? 'Meta+KeyT' : 'Control+Shift+KeyT', `Tasktap uses ${mac ? '⌘T' : 'Ctrl+Shift+T'} for New terminal.`, `${mac ? '⌘T' : 'Ctrl+Shift+T'}`);
-  await talkTries(mac ? 'Meta+KeyU' : 'Control+Shift+KeyU', `Tasktap uses ${mac ? '⌘U' : 'Ctrl+Shift+U'} for Switch between Project and terminal.`, 'the Project tab key');
+  await talkTries(mac ? 'Meta+KeyT' : 'Control+Shift+KeyT', `Align52 uses ${mac ? '⌘T' : 'Ctrl+Shift+T'} for New terminal.`, `${mac ? '⌘T' : 'Ctrl+Shift+T'}`);
+  await talkTries(mac ? 'Meta+KeyU' : 'Control+Shift+KeyU', `Align52 uses ${mac ? '⌘U' : 'Ctrl+Shift+U'} for Switch between Project and terminal.`, 'the Project tab key');
   await talkTries(mac ? 'Meta+KeyA' : 'Control+KeyA', `A text field uses ${mac ? '⌘A' : 'Ctrl+A'} for Select all.`, `${mac ? '⌘A' : 'Ctrl+A'}, a text field's own`);
   await talk.locator('.rec').focus();
   await key(page, 'Enter');
@@ -274,7 +274,7 @@ async function atOnce(browser, url, system) {
   });
   await page.waitForTimeout(400);
   expect(await talk.getAttribute('aria-pressed') === 'true', `${at}: Change listens`);
-  // Control+Shift+Y is Tasktap's own on Windows (open-beside): H is a key no command and no field has.
+  // Control+Shift+Y is Align52's own on Windows (open-beside): H is a key no command and no field has.
   await key(page, 'Control+Shift+KeyH');
   const stored = await page.evaluate(() => JSON.stringify((window.__fake.records.prefs || []).find((p) => p.id === 'talk_key')?.value ?? null));
   expect(stored === JSON.stringify({ control: true, alt: false, shift: true, meta: false, code: 'KeyH' }) && await talk.getAttribute('aria-pressed') === 'false',
@@ -288,7 +288,7 @@ async function noKeys(browser, url, system) {
   const at = `${system}, a copy that takes no keys from other apps`;
   const page = await open(browser, { label: 'workspace', records: { ...scene('busy'), takes: false }, url, dpr: 2, system });
   await section(page, 'thoughts');
-  const NO = 'This copy is Tasktap Review, which takes no keys from other apps, so they stay your own Tasktap’s.';
+  const NO = 'This copy is Align52 Review, which takes no keys from other apps, so they stay your own Align52’s.';
   for (const name of ['Key to start a session, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app']) {
     const row = page.locator(`.set-pane .set:has(> .t:text-is("${name}"))`);
     const v = await row.locator('.v').textContent().catch(() => ''), hint = await hintOf(page, row).catch(() => '');
@@ -414,14 +414,14 @@ async function starts(browser, url, system) {
   expect(await stored() === kept, `${at}: a click in Claude Code's field, a command and Tab keep it (${await stored()})`);
   await key(page, 'Tab');
   expect(await page.evaluate(() => document.activeElement?.id) === 'command-codex', `${at}: Tab moves from Claude Code to Codex's start command field`);
-  // One that holds what Tasktap sets for a run, then Return: refused in the core's sentence in the row, and the one before stays.
+  // One that holds what Align52 sets for a run, then Return: refused in the core's sentence in the row, and the one before stays.
   await click(page, field);
   await field.selectText();
   await page.keyboard.type('claude --resume abc');
   await key(page, 'Enter');
   const err = agentRow('Claude Code').locator('[data-sign=refused]');
   const why = (await err.count()) ? await err.textContent() : '';
-  expect(why === 'Tasktap sets --resume itself for Claude Code: take --resume out of the command.' && await stored() === kept, `${at}: a command with --resume, then Return, is refused in the row and the one before stays: "${why}"`);
+  expect(why === 'Align52 sets --resume itself for Claude Code: take --resume out of the command.' && await stored() === kept, `${at}: a command with --resume, then Return, is refused in the row and the one before stays: "${why}"`);
   await picture(page, 'agents-refused', system);
   // Escape restores the earlier valid value, clears the refusal, and leaves Settings open.
   await key(page, 'Escape');
@@ -444,9 +444,9 @@ async function starts(browser, url, system) {
   for (const e of page.errors) failures.push(`${at}: page: ${e}`);
   await page.context().close();
 
-  // A first word Tasktap does not find: the agent stays in sight with its inline start command field and failure sentence; an uninstalled agent has no field.
+  // A first word Align52 does not find: the agent stays in sight with its inline start command field and failure sentence; an uninstalled agent has no field.
   const records = scene('busy');
-  const fails = 'Tasktap finds no program named op for the command of Codex';
+  const fails = 'Align52 finds no program named op for the command of Codex';
   records.agents = [
     ...records.agents.map((a) => (a.id === 'codex' ? { ...a, installed: false, version: null, signed_in: null, identity: null, command_fails: fails } : a)),
     { ...records.agents[0], id: 'goose', name: 'Goose', program: 'goose', installed: false, version: null, signed_in: null, identity: null, rev: 6 },
@@ -456,7 +456,7 @@ async function starts(browser, url, system) {
   await section(lost, 'agents');
   const line = lost.locator('.set-pane .line.ag[data-agent=codex]');
   const said = (await line.count()) ? await line.locator('[data-sign=failed]').first().textContent() : '';
-  expect(await line.isVisible() && said.startsWith('Tasktap finds no program named op for the command of Codex.'), `${at}: Codex, whose command starts with op, which is not found, stays in sight and says so: "${said}"`);
+  expect(await line.isVisible() && said.startsWith('Align52 finds no program named op for the command of Codex.'), `${at}: Codex, whose command starts with op, which is not found, stays in sight and says so: "${said}"`);
   expect(await line.locator('input.ag-cmd').inputValue() === 'op run -- codex', `${at}: its inline start command field holds its command`);
   await click(lost, lost.locator('.set-pane button.fold-l:has-text("Not on")'));
   expect(await lost.locator('.set-pane .line.ag[data-agent=goose] input.ag-cmd').count() === 0, `${at}: an uninstalled agent has no start command field`);
@@ -504,7 +504,7 @@ async function sweep(browser, url) {
   await key(page, 'Escape');
   expect(await page.evaluate(() => window.__ws.ui.sheet?.kind) === 'settings' && await row('Key to answer No, from any app').locator('.rec').getAttribute('aria-pressed') === 'false', `${at}: Escape after a click on Change ends the listening and leaves Settings open`);
   // A switch, then Space: the switch again.
-  const opens = row('Open Tasktap when the computer starts').locator('[role=switch]');
+  const opens = row('Open Align52 when the computer starts').locator('[role=switch]');
   await click(page, opens);
   await key(page, 'Space');
   expect(await opens.getAttribute('aria-checked') === 'false', `${at}: a click on the switch to open at login, then Space, turns it back off`);
@@ -575,6 +575,26 @@ async function behaviour(browser, url, system) {
   await page.context().close();
 }
 
+async function appearance(browser, url, system) {
+  const at = `${system}, Appearance Session rows`;
+  const page = await open(browser, { label: 'workspace', records: scene('busy'), url, dpr: 2, system });
+  await section(page, 'appearance');
+  const group = page.getByRole('radiogroup', { name: 'Session rows', exact: true });
+  const two = group.getByRole('radio', { name: 'Two lines', exact: true });
+  const one = group.getByRole('radio', { name: 'One line', exact: true });
+  expect(await two.getAttribute('aria-checked') === 'true' && await one.getAttribute('aria-checked') === 'false', `${at}: defaults to Two lines`);
+  await click(page, one);
+  expect(await one.getAttribute('aria-checked') === 'true' && await lastPut(page) === JSON.stringify({ c: 'prefs', id: 'session_rows', patch: 'one_line' }),
+    `${at}: pointer switches to One line and persists session_rows`);
+  await one.focus();
+  await key(page, 'ArrowLeft');
+  expect(await two.getAttribute('aria-checked') === 'true' && await lastPut(page) === JSON.stringify({ c: 'prefs', id: 'session_rows', patch: 'two_lines' }),
+    `${at}: keyboard switches back to Two lines and persists session_rows`);
+  await picture(page, 'appearance-session-rows', system);
+  for (const e of page.errors) failures.push(`${at}: page: ${e}`);
+  await page.context().close();
+}
+
 async function main() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   // Chromium on both systems; WebKit, the Mac's engine, on the Mac.
@@ -594,6 +614,7 @@ async function main() {
       tried.push(name);
       try {
         for (const system of systems) {
+          await appearance(browser, server.url, system);
           await behaviour(browser, server.url, system);
           await login(browser, server.url, system);
           await where(browser, server.url, system);

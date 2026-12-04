@@ -4,6 +4,7 @@
 use crate::conn::{self, Link};
 use crate::store::Store;
 use crate::sys;
+use align52_proto::{Change, When};
 use std::cell::RefCell;
 use std::fs::{File, TryLockError};
 use std::io::{self, Write};
@@ -12,7 +13,6 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::rc::Weak;
 use std::time::Duration;
-use tasktap_proto::{Change, When};
 use tokio::sync::Notify;
 use tokio::time::Sleep;
 
@@ -22,8 +22,8 @@ pub const IDLE: Duration = Duration::from_secs(60);
 pub const HELLO: Duration = Duration::from_secs(5);
 
 /// This build in `welcome` and `core.status`. A release stamps it at compile
-/// time with `TASKTAP_BUILD`.
-pub const BUILD: &str = match option_env!("TASKTAP_BUILD") {
+/// time with `ALIGN52_BUILD`.
+pub const BUILD: &str = match option_env!("ALIGN52_BUILD") {
     Some(build) => build,
     None => env!("CARGO_PKG_VERSION"),
 };
@@ -40,7 +40,7 @@ pub struct Options {
     /// The session token of a shell terminal that has a record and no
     /// process, for tests (design §13).
     #[cfg(feature = "fixtures")]
-    pub token: Option<tasktap_proto::Secret>,
+    pub token: Option<align52_proto::Secret>,
     /// How long each folder check waits first, for tests.
     #[cfg(feature = "fixtures")]
     pub check: Duration,
@@ -125,14 +125,14 @@ impl Core {
         if let Some(mut change) = change {
             crate::live::workers(self, &change);
             for set in &change.sets {
-                if let tasktap_proto::Set::Sessions(rows) = set {
+                if let align52_proto::Set::Sessions(rows) = set {
                     for s in &rows.put {
                         self.plans.session(s);
                     }
                     for id in rows
                         .put
                         .iter()
-                        .filter(|s| s.state == tasktap_proto::SessionState::Ended)
+                        .filter(|s| s.state == align52_proto::SessionState::Ended)
                         .map(|s| &s.id)
                         .chain(&rows.del)
                     {
@@ -162,7 +162,7 @@ impl Core {
     }
 }
 
-/// Runs `tasktap serve` until it retires, idles out or is stopped. Returns
+/// Runs `align52 serve` until it retires, idles out or is stopped. Returns
 /// at once, successfully, when another core holds the folder.
 pub fn run(opts: Options) -> io::Result<()> {
     #[cfg(unix)]

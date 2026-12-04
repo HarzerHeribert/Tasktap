@@ -12,7 +12,7 @@
 //! | 65 | a hook payload its agent's adapter cannot read; nothing was sent |
 //! | 69 | no core could be reached or started, or it did not answer in time |
 //! | 77 | the core refused the session token, or it is not one |
-//! | 78 | no session token: not run in a Tasktap terminal |
+//! | 78 | no session token: not run in a Align52 terminal |
 //!
 //! None is 2, which Claude Code reads as a hook blocking its tool.
 
@@ -32,12 +32,12 @@ use std::process::ExitCode;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use serde_json::{Value, json};
-use tasktap_proto::call::{self, Code};
-use tasktap_proto::{
+use align52_proto::call::{self, Code};
+use align52_proto::{
     Answer, Ask, AskKey, Auth, Hello, QuestionKind, Response, Role, Secret, SessionEvent, Uuid,
     VERSION, Versions,
 };
+use serde_json::{Value, json};
 
 use crate::agents::{self, Heard};
 use crate::client::{self, Client};
@@ -52,9 +52,9 @@ pub const OUTSIDE: u8 = 78;
 
 /// Where the core is: `<data>/core.sock`, on Windows too, where the pipe's
 /// name is made from the folder.
-pub const SOCKET: &str = "TASKTAP_SOCKET";
+pub const SOCKET: &str = "ALIGN52_SOCKET";
 /// The terminal's session token, 64 hex digits.
-pub const TOKEN: &str = "TASKTAP_TOKEN";
+pub const TOKEN: &str = "ALIGN52_TOKEN";
 
 /// Longest a role waits for the core before it gives up: a hook never
 /// holds up its agent.
@@ -85,7 +85,7 @@ pub fn exit(result: Result<(), Fail>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(Fail(code, why)) => {
-            let _ = writeln!(io::stderr(), "tasktap: {}", why.replace(['\r', '\n'], " "));
+            let _ = writeln!(io::stderr(), "align52: {}", why.replace(['\r', '\n'], " "));
             ExitCode::from(code)
         }
     }
@@ -137,7 +137,7 @@ pub fn review_driver(mut args: impl Iterator<Item = OsString>) -> ExitCode {
     })())
 }
 
-/// `tasktap event <kind> [TEXT] [--id ID] [--turn N] [--subagent]`, and for
+/// `align52 event <kind> [TEXT] [--id ID] [--turn N] [--subagent]`, and for
 /// a question also `[--request KEY] [--detail TEXT] [--choice TEXT]... [--text]`.
 /// `continued`'s text is the key of the waited question it settles.
 pub fn event(args: Vec<OsString>) -> ExitCode {
@@ -147,7 +147,7 @@ pub fn event(args: Vec<OsString>) -> ExitCode {
     }))
 }
 
-/// `tasktap hook <agent> [ARG]...`, with the agent's payload on standard input.
+/// `align52 hook <agent> [ARG]...`, with the agent's payload on standard input.
 pub fn hook(args: Vec<OsString>) -> ExitCode {
     exit((|| {
         let args = words(args)?;
@@ -175,7 +175,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
         if agent.id() == "codex" {
             returns::hook(&payload)?;
         }
-        // “Usage”: the status line Tasktap gives a run whose `get_usage`
+        // “Usage”: the status line Align52 gives a run whose `get_usage`
         // failed draws nothing and passes the limits on.
         if agent.id() == "claude" && args.first().is_some_and(|a| a == "status-line") {
             if let Some(limits) = crate::usage::from_status_line(&payload)
@@ -197,18 +197,18 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             let mut answer = answer;
             if matches!(
                 boundary.hook,
-                tasktap_proto::PlanHook::Prompt | tasktap_proto::PlanHook::Context
+                align52_proto::PlanHook::Prompt | align52_proto::PlanHook::Context
             ) && let Some(reason) = answer.as_mut().and_then(|a| a.context.as_mut())
                 && reason.lines().any(|l| l == "Changed code has no part yet:")
             {
                 // A model may take longer than the core connection deadline.
                 drop(bound.take());
                 if let Ok(Ok(Some(hints))) =
-                    client.call::<call::RegistrySuggest>(&tasktap_proto::Empty {})
+                    client.call::<call::RegistrySuggest>(&align52_proto::Empty {})
                 {
                     let mut lines = reason.lines().map(str::to_owned).collect::<Vec<_>>();
                     for hint in hints {
-                        if let tasktap_proto::CodePiece::File { path } = hint.code
+                        if let align52_proto::CodePiece::File { path } = hint.code
                             && let Some(line) = lines.iter_mut().find(|l| **l == path)
                         {
                             line.push_str(&format!(" (likely {})", hint.part));
@@ -240,7 +240,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
                     Fail(
                         FAILED,
                         format!(
-                            "{} Run tasktap project read to check the picture.",
+                            "{} Run align52 project read to check the picture.",
                             e.message
                         ),
                     )
@@ -321,7 +321,7 @@ pub(crate) fn end_of(file: &Path) -> Option<String> {
     Some(whole.to_owned())
 }
 
-/// `tasktap ask [--request KEY] [--detail TEXT] [--choice TEXT]... [--text]
+/// `align52 ask [--request KEY] [--detail TEXT] [--choice TEXT]... [--text]
 /// [PROMPT...]`; without a prompt, standard input's first line is the prompt
 /// and the rest the detail. Prints the answer: `yes` or `no`, the choice, or
 /// the text.
@@ -383,7 +383,7 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
     let outside = |name| {
         Fail(
             OUTSIDE,
-            format!("{name} is missing. Run the command in the Tasktap terminal for this task."),
+            format!("{name} is missing. Run the command in the Align52 terminal for this task."),
         )
     };
     let socket = std::env::var_os(SOCKET).ok_or_else(|| outside(SOCKET))?;
@@ -391,7 +391,7 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
     let not_token = || {
         Fail(
             REFUSED,
-            format!("{TOKEN} is invalid. Run the command in the Tasktap terminal for this task."),
+            format!("{TOKEN} is invalid. Run the command in the Align52 terminal for this task."),
         )
     };
     let token = token.into_string().map_err(|_| not_token())?;
@@ -403,13 +403,13 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
     let mut serve = client::serve_command(&exe, data);
     // The tests' way to have a core a role starts know their token.
     #[cfg(feature = "fixtures")]
-    if let Some(extra) = std::env::var_os("TASKTAP_FIXTURE_SERVE") {
+    if let Some(extra) = std::env::var_os("ALIGN52_FIXTURE_SERVE") {
         serve.args(extra.to_string_lossy().split_whitespace());
     }
     let hello = Hello {
         v: Versions(VERSION, VERSION),
         role: Role::Cli,
-        client: format!("tasktap {role}"),
+        client: format!("align52 {role}"),
         auth: Some(Auth::Session { token }),
         abilities,
     };
@@ -425,23 +425,23 @@ pub fn session(role: &str, abilities: Vec<String>) -> Result<Client, Fail> {
         Ok(Ok(c)) => Ok(c),
         Ok(Err(_)) => Err(Fail(
             REFUSED,
-            "The core refused this session. Open the task’s current Tasktap terminal and run the command again.".into(),
+            "The core refused this session. Open the task’s current Align52 terminal and run the command again.".into(),
         )),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Err(Fail(
             UNREACHABLE,
             format!(
-                "Permission to connect to Tasktap at {} was denied. Request approval for this Tasktap command and run it again.",
+                "Permission to connect to Align52 at {} was denied. Request approval for this Align52 command and run it again.",
                 data.display()
             ),
         )),
         Err(e) => Err(Fail(
             UNREACHABLE,
-            format!("Cannot reach Tasktap at {}: {e}. Retry from the task’s current Tasktap terminal.", data.display()),
+            format!("Cannot reach Align52 at {}: {e}. Retry from the task’s current Align52 terminal.", data.display()),
         )),
     }
 }
 
-/// `tasktap preview <file or address>`: shows a file, or a web address of
+/// `align52 preview <file or address>`: shows a file, or a web address of
 /// this machine, beside the terminal it is run in (design §9, "Previews").
 /// An agent says so what it made; what may be shown is the core's to
 /// decide, and its refusal is printed.
@@ -452,7 +452,7 @@ pub fn preview(args: Vec<OsString>) -> ExitCode {
             return Err(usage("preview <file or web address of this machine>"));
         };
         let cwd = std::env::current_dir().ok();
-        let open = tasktap_proto::OpenPreview {
+        let open = align52_proto::OpenPreview {
             terminal: None,
             target: target.clone(),
             cwd: cwd.and_then(|cwd| cwd.into_os_string().into_string().ok()),
@@ -468,10 +468,10 @@ pub fn preview(args: Vec<OsString>) -> ExitCode {
 
 /// This program under its own name. A shim is it named after an agent, so
 /// running it under that name would run the shim again: the shim folder
-/// holds it as `tasktap` too.
+/// holds it as `align52` too.
 pub fn program() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
-    let own = exe.with_file_name(format!("tasktap{}", std::env::consts::EXE_SUFFIX));
+    let own = exe.with_file_name(format!("align52{}", std::env::consts::EXE_SUFFIX));
     Ok(if own.is_file() { own } else { exe })
 }
 
@@ -519,7 +519,7 @@ fn deliver(c: &mut Client, request: &str, text: Option<&str>) -> Result<(), Fail
     if let Ok(Err(e)) = c.call::<call::QuestionReceived>(&key) {
         let _ = writeln!(
             io::stderr(),
-            "tasktap: the answer's receipt was refused: {}",
+            "align52: the answer's receipt was refused: {}",
             e.message
         );
     }
@@ -531,7 +531,7 @@ fn ended(e: io::Error) -> Fail {
 }
 
 fn usage(what: &str) -> Fail {
-    Fail(USAGE, format!("usage: tasktap {what}"))
+    Fail(USAGE, format!("usage: align52 {what}"))
 }
 
 fn words(args: Vec<OsString>) -> Result<Vec<String>, Fail> {
@@ -679,7 +679,7 @@ impl Bound {
                 let secs = WAIT.as_secs();
                 let _ = writeln!(
                     io::stderr(),
-                    "tasktap: the core did not answer within {secs} s"
+                    "align52: the core did not answer within {secs} s"
                 );
                 std::process::exit(code);
             }

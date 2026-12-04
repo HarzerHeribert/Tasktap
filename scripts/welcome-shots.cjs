@@ -73,7 +73,7 @@ async function main() {
     expect(!s.welcome && s.project, 'a later start restores a project');
     await page.context().close();
 
-    // ——— A person from Tasktap 2.0.0 with projects added by hand (no look), no task kept, Setup never put away ———
+    // ——— A person from Align52 2.0.0 with projects added by hand (no look), no task kept, Setup never put away ———
     const earlier = { ...scene('normal'), thoughts: [], sessions: [], terminals: [], results: [], questions: [], looks: [], prefs: [] };
     page = await open(browser, { label: 'workspace', records: speech(earlier), url: server.url, dpr: 2 });
     await ready(page);

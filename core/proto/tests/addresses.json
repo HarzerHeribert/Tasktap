@@ -64,7 +64,7 @@
   ["javascript:alert(1)","no"],
   ["data:text/html,<p>x","no"],
   ["about:blank","no"],
-  ["tasktap-preview://x/y","no"],
+  ["align52-preview://x/y","no"],
   ["report.html","no"],
   ["/work/app/report.html","no"],
   ["","no"]

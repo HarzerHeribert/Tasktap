@@ -9,12 +9,12 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use common::*;
-use serde_json::Value;
-use tasktap_core::agents::{self, Agent, Heard, Run};
-use tasktap_proto::{
+use align52_core::agents::{self, Agent, Heard, Run};
+use align52_proto::{
     Event, QuestionKind, QuestionSource, QuestionState, ReplyVia, SessionEvent, SessionId, Status,
 };
+use common::*;
+use serde_json::Value;
 
 const RUN: &str = "01930000-0000-7000-8000-0000000000aa";
 
@@ -44,13 +44,13 @@ fn event(tool: &str, name: &str) -> SessionEvent {
 
 fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> Run<'a> {
     Run {
-        session: SessionId::try_from(RUN.parse::<tasktap_proto::Uuid>().unwrap()).unwrap(),
+        session: SessionId::try_from(RUN.parse::<align52_proto::Uuid>().unwrap()).unwrap(),
         cwd: Path::new("/tmp/project"),
         prompt,
         words: None,
         model,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/x"),
         allowed: &[],
         args: &[],
@@ -68,7 +68,7 @@ fn qwen_codes_hooks_map_to_the_one_vocabulary() {
     assert_eq!(ready.id, "SessionStart:2026-11-19T02:54:10.668Z");
     assert!(!ready.subagent);
     assert_eq!(event("qwen", "SessionStart-resume").event, Event::Ready);
-    let prompt = "Tasktap test: add the comment line # hello as the first line of hello.py";
+    let prompt = "Align52 test: add the comment line # hello as the first line of hello.py";
     assert_eq!(
         event("qwen", "UserPromptSubmit").event,
         Event::TurnStarted {
@@ -94,11 +94,11 @@ fn qwen_codes_hooks_map_to_the_one_vocabulary() {
     };
     assert_eq!(
         question.prompt,
-        "Qwen Code asks to run touch tasktap-dialog.txt"
+        "Qwen Code asks to run touch align52-dialog.txt"
     );
     assert_eq!(question.kind, QuestionKind::Confirm);
     assert_eq!(question.source, Some(QuestionSource::Permission));
-    assert!(question.detail.unwrap().contains("tasktap-dialog.txt"));
+    assert!(question.detail.unwrap().contains("align52-dialog.txt"));
     // Its question tool asks through the same request: the question, to be
     // answered in its terminal; the tool's own start says nothing more.
     assert!(heard("qwen", "PreToolUse-ask_user_question").is_none());
@@ -144,7 +144,7 @@ fn qwen_codes_hooks_map_to_the_one_vocabulary() {
 }
 
 #[test]
-fn a_qwen_code_run_is_pointed_at_tasktaps_settings_and_given_its_id() {
+fn a_qwen_code_run_is_pointed_at_align52s_settings_and_given_its_id() {
     let qwen = agent("qwen");
     assert_eq!((qwen.name(), qwen.program()), ("Qwen Code", "qwen"));
     #[rustfmt::skip]
@@ -172,9 +172,9 @@ fn a_qwen_code_run_is_pointed_at_tasktaps_settings_and_given_its_id() {
         "--prompt-interactive=Task:  @anna said so"
     );
     assert_eq!(last("!important"), "--prompt-interactive=!important");
-    // Its hooks are a settings file in Tasktap's folder, which a variable
+    // Its hooks are a settings file in Align52's folder, which a variable
     // names: nothing is written to `~/.qwen` or to the project.
-    let files = qwen.files(Path::new("/Applications/Task tap/it's"));
+    let files = qwen.files(Path::new("/Applications/Align52/it's"));
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].0, "system-defaults.json");
     let settings: Value = serde_json::from_str(&files[0].1).unwrap();
@@ -184,7 +184,7 @@ fn a_qwen_code_run_is_pointed_at_tasktaps_settings_and_given_its_id() {
     #[cfg(unix)]
     assert_eq!(
         stop["hooks"][0]["command"],
-        r"'/Applications/Task tap/it'\''s' hook qwen"
+        r"'/Applications/Align52/it'\''s' hook qwen"
     );
     assert_eq!(settings["hooks"].as_object().unwrap().len(), 9);
     let env = qwen.environment(Path::new("/x"), Path::new("/data/agents/qwen"));
@@ -206,7 +206,7 @@ fn a_qwen_code_run_is_pointed_at_tasktaps_settings_and_given_its_id() {
 }
 
 #[test]
-fn goose_runs_one_task_in_a_root_of_tasktaps_and_its_hooks_say_what_it_does() {
+fn goose_runs_one_task_in_a_root_of_align52s_and_its_hooks_say_what_it_does() {
     let goose = agent("goose");
     // Its payloads carry no time and nothing that numbers a turn: the id is
     // left open for the hook that reports it (it ends in `:`).
@@ -216,7 +216,7 @@ fn goose_runs_one_task_in_a_root_of_tasktaps_and_its_hooks_say_what_it_does() {
         (Event::Ready, "SessionStart:")
     );
     assert_eq!(ready.resume.as_deref(), Some("20261119_1"));
-    let prompt = "Tasktap test: add the comment line # hello as the first line of hello.py";
+    let prompt = "Align52 test: add the comment line # hello as the first line of hello.py";
     assert_eq!(
         event("goose", "UserPromptSubmit").event,
         Event::TurnStarted {
@@ -243,7 +243,7 @@ fn goose_runs_one_task_in_a_root_of_tasktaps_and_its_hooks_say_what_it_does() {
     assert!(caps.events && caps.resume);
     assert_eq!((caps.permissions, caps.questions), (None, None));
     assert!(!goose.typed());
-    assert!(goose.note().unwrap().contains("in Tasktap's folder"));
+    assert!(goose.note().unwrap().contains("in Align52's folder"));
 
     assert_eq!(
         goose.launch(&run("Fix it", None, None)),
@@ -263,21 +263,21 @@ fn goose_runs_one_task_in_a_root_of_tasktaps_and_its_hooks_say_what_it_does() {
         "--text=Task:   /status of the build"
     );
     assert_eq!(last("-x"), "--text=-x");
-    // Its hooks are a plugin below a root of Tasktap's.
-    let files = goose.files(Path::new("/opt/tasktap/tasktap"));
+    // Its hooks are a plugin below a root of Align52's.
+    let files = goose.files(Path::new("/opt/align52/align52"));
     let names: Vec<_> = files.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         names,
         [
-            ".agents/plugins/tasktap/plugin.json",
-            ".agents/plugins/tasktap/hooks/hooks.json"
+            ".agents/plugins/align52/plugin.json",
+            ".agents/plugins/align52/hooks/hooks.json"
         ]
     );
     let hooks: Value = serde_json::from_str(&files[1].1).unwrap();
     let stop = &hooks["hooks"]["Stop"][0]["hooks"][0];
     assert_eq!(stop["type"], "command");
     #[cfg(unix)]
-    assert_eq!(stop["command"], "'/opt/tasktap/tasktap' hook goose");
+    assert_eq!(stop["command"], "'/opt/align52/align52' hook goose");
     assert_eq!(hooks["hooks"].as_object().unwrap().len(), 4);
     // The root, its mode that asks nothing, no telemetry, and the person's
     // own configuration read beside it.
@@ -303,7 +303,7 @@ fn goose_runs_one_task_in_a_root_of_tasktaps_and_its_hooks_say_what_it_does() {
 }
 
 #[test]
-fn crush_runs_one_task_with_a_data_folder_of_tasktaps_and_its_hooks_say_what_it_does() {
+fn crush_runs_one_task_with_a_data_folder_of_align52s_and_its_hooks_say_what_it_does() {
     let crush = agent("crush");
     const SESSION: &str = "2370ef69-c43c-4cd3-b3eb-e063cdded8dc";
     let ready = event("crush", "SessionStart-startup");
@@ -312,7 +312,7 @@ fn crush_runs_one_task_with_a_data_folder_of_tasktaps_and_its_hooks_say_what_it_
         (Event::Ready, "SessionStart:")
     );
     assert_eq!(ready.resume.as_deref(), Some(SESSION));
-    // Its turn's start names no prompt: it is the one Tasktap gave.
+    // Its turn's start names no prompt: it is the one Align52 gave.
     let started = event("crush", "TurnStart");
     assert_eq!(started.event, Event::TurnStarted { prompt: None });
     assert_eq!(started.id, "TurnStart:");
@@ -357,14 +357,14 @@ fn crush_runs_one_task_with_a_data_folder_of_tasktaps_and_its_hooks_say_what_it_
     );
     let last = |told: &str| crush.launch(&run(told, None, None)).pop().unwrap();
     assert_eq!(last("!make clean"), "Task: !make clean");
-    let files = crush.files(Path::new("/opt/tasktap/tasktap"));
+    let files = crush.files(Path::new("/opt/align52/align52"));
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].0, "crush.json");
     let config: Value = serde_json::from_str(&files[0].1).unwrap();
     let end = &config["hooks"]["TurnEnd"][0];
-    assert_eq!(end["name"], "tasktap");
+    assert_eq!(end["name"], "align52");
     #[cfg(unix)]
-    assert_eq!(end["command"], "'/opt/tasktap/tasktap' hook crush");
+    assert_eq!(end["command"], "'/opt/align52/align52' hook crush");
     assert_eq!(config["hooks"].as_object().unwrap().len(), 6);
     assert!(
         crush
@@ -388,11 +388,11 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
     assert_eq!(ready.resume.as_deref(), Some(SESSION));
     assert!(matches!(
         event("droid", "UserPromptSubmit").event,
-        Event::TurnStarted { prompt: Some(prompt) } if prompt.starts_with("Tasktap test: add the comment line")
+        Event::TurnStarted { prompt: Some(prompt) } if prompt.starts_with("Align52 test: add the comment line")
     ));
     assert!(matches!(
         event("droid", "PreToolUse-Execute").event,
-        Event::Activity { text } if text == "Execute: echo hi && cd /work && git add hello.py && git commit -m tasktap-test"
+        Event::Activity { text } if text == "Execute: echo hi && cd /work && git add hello.py && git commit -m align52-test"
     ));
     assert!(matches!(
         event("droid", "PreToolUse-Edit").event,
@@ -455,7 +455,7 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
     assert_eq!((caps.permissions, caps.questions), (None, None));
     let settings = Path::new("/data/agents/x").join("settings.json");
     let settings = settings.to_string_lossy();
-    // A settings file of Tasktap's, merged for the one run; edits in the
+    // A settings file of Align52's, merged for the one run; edits in the
     // project and no more, until the person lets it run more.
     #[rustfmt::skip]
     assert_eq!(
@@ -475,7 +475,7 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
          "custom:DeepSeek-Chat-0", "--auto", "medium", "-s", SESSION, "--", "Go on"]
     );
     assert!(droid.options().is_empty());
-    let files = droid.files(Path::new("/opt/tasktap/tasktap"));
+    let files = droid.files(Path::new("/opt/align52/align52"));
     assert_eq!(files[0].0, "settings.json");
     let settings: Value = serde_json::from_str(&files[0].1).unwrap();
     let stop = &settings["hooks"]["Stop"][0]["hooks"][0];
@@ -484,7 +484,7 @@ fn droid_runs_one_task_and_the_end_of_its_turn_is_read_from_its_transcript() {
         (&Value::from("command"), &Value::from(120))
     );
     #[cfg(unix)]
-    assert_eq!(stop["command"], "'/opt/tasktap/tasktap' hook droid");
+    assert_eq!(stop["command"], "'/opt/align52/align52' hook droid");
     assert_eq!(settings["hooks"].as_object().unwrap().len(), 4);
     let detect = droid.detect();
     assert_eq!((detect.version_of)("1.14.0\n").as_deref(), Some("1.14.0"));
@@ -504,8 +504,8 @@ fn a_crush_hook_tells_the_core_what_its_run_does() {
     let hook = |socket: &Path, token: &str, name: &str| {
         let mut hook = Command::new(EXE);
         hook.args(["hook", "crush"])
-            .env("TASKTAP_SOCKET", socket)
-            .env("TASKTAP_TOKEN", token)
+            .env("ALIGN52_SOCKET", socket)
+            .env("ALIGN52_TOKEN", token)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         let mut child = hook.spawn().unwrap();
@@ -560,7 +560,7 @@ fn a_crush_hook_tells_the_core_what_its_run_does() {
     );
     assert_eq!(
         s.w.model.thought(failed).reason,
-        Some(tasktap_proto::Reason::TurnFailed)
+        Some(align52_proto::Reason::TurnFailed)
     );
     assert_eq!(s.w.model.status(thought), Status::Done);
     let open = |m: &Model| m.questions.values().any(|q| q.state == QuestionState::Open);

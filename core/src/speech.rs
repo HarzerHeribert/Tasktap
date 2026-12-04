@@ -18,13 +18,13 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use serde_json::Value;
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     CloseWhy, Control, DictationId, DictationPhase, DictationTarget, Empty, Listening, MAX_CREDIT,
     MAX_TEXT, PrefKey, PrefValue, Ref, ReportDictation, Server, SetKey, Source, SpeechBy,
     SpeechTerms, StartDictation, json_len,
 };
+use serde_json::Value;
 use tokio::task::AbortHandle;
 
 use crate::calls::Cx;
@@ -298,7 +298,7 @@ fn carry(core: &mut Core, effect: Heard) {
             // A project name spoken on its own switches the window in “Routing”. Give the transcript
             // back to its Composer, which opens that project without creating a task.
             if capture.session_id.is_none()
-                && capture.mode != Some(tasktap_proto::Mode::Note)
+                && capture.mode != Some(align52_proto::Mode::Note)
                 && effects::read(core, |tx| tx.projects()).is_ok_and(|projects| {
                     crate::route::named(&projects, &text).is_some_and(|id| {
                         projects
@@ -308,13 +308,13 @@ fn carry(core: &mut Core, effect: Heard) {
                 })
             {
                 if let Some(d) = core.speech.all.iter_mut().find(|d| d.row.id == id) {
-                    d.row.phase = tasktap_proto::DictationPhase::Heard;
+                    d.row.phase = align52_proto::DictationPhase::Heard;
                 }
                 carry(core, Heard::Put(id));
                 carry(core, Heard::End(id));
                 return;
             }
-            let capture = tasktap_proto::Capture { text, ..*capture };
+            let capture = align52_proto::Capture { text, ..*capture };
             let refused = (crate::calls::capture(core, capture).err()).map(|e| e.message);
             let _ = apply(core, Spoken::Delivered { id, refused });
         }
@@ -423,7 +423,7 @@ pub fn report(cx: &mut Cx, args: ReportDictation) -> Result<(), Error> {
 
 /// `dictation.finish`: only on the recorder's connection, where it comes
 /// after the last of the audio.
-pub fn finish(cx: &mut Cx, args: tasktap_proto::FinishDictation) -> Result<(), Error> {
+pub fn finish(cx: &mut Cx, args: align52_proto::FinishDictation) -> Result<(), Error> {
     let id = args.id;
     let Some(live) = cx.core.speech.live.get(&id) else {
         return Err(Error::new(Code::Gone, "no such dictation"));
@@ -438,7 +438,7 @@ pub fn finish(cx: &mut Cx, args: tasktap_proto::FinishDictation) -> Result<(), E
         audio.heard()
     });
     let words = match args.words {
-        Some(tasktap_proto::FinishAs::Text) => apply(cx.core, Spoken::Words { id }),
+        Some(align52_proto::FinishAs::Text) => apply(cx.core, Spoken::Words { id }),
         None => Ok(()),
     };
     words
@@ -785,7 +785,7 @@ fn read(
 ) -> Result<String, String> {
     use http::Failed;
     let answer = answer.map_err(|e| match e {
-        Failed::Missing => "This system has no curl, which Tasktap makes web calls with".into(),
+        Failed::Missing => "This system has no curl, which Align52 makes web calls with".into(),
         Failed::Stopped => "The dictation was cancelled".into(),
         Failed::Slow => format!("The speech service did not answer within {CALL} s"),
         Failed::Unreachable(_) => "No network: the speech service could not be reached".into(),

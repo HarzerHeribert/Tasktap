@@ -2,9 +2,9 @@
 //! usable by another package as a stand-in (“Working in parallel”).
 
 use super::{id, rev, round_trip, time};
+use align52_proto::*;
 use std::fmt::Debug;
 use std::path::Path;
-use tasktap_proto::*;
 
 fn example<C: Call>(args: C::Args, result: C::Result, seen: &mut Vec<Name>)
 where
@@ -105,7 +105,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     let part = "part/project-surface";
     let picture = PlanPicture {
         view: None,
-        file: ".tasktap/project/scratch/agreement.svg".into(),
+        file: ".align52/project/scratch/agreement.svg".into(),
         sentence: "The agent draws, the person points and both work from the agreed picture."
             .into(),
     };
@@ -162,7 +162,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     let mut items = vec![item(
         "purpose",
         "Purpose",
-        "Tasktap gives a person and their coding agents a shared picture of what to build.",
+        "Align52 gives a person and their coding agents a shared picture of what to build.",
         ElementBody::Purpose,
     )];
     for (key, name, text) in [
@@ -217,7 +217,7 @@ pub fn calls(seen: &mut Vec<Name>) {
         item(
             "look/theme",
             "Instrument",
-            "Tasktap uses a dark surface.",
+            "Align52 uses a dark surface.",
             ElementBody::Look {
                 at: None,
                 tokens: Some("ui/src/tokens.css".into()),
@@ -842,7 +842,7 @@ pub fn calls(seen: &mut Vec<Name>) {
     );
     let shown = PlanPicture {
         view: Some(DrawingView::Flow),
-        file: ".tasktap/project/scratch/timer.svg".into(),
+        file: ".align52/project/scratch/timer.svg".into(),
         sentence: "The timer rings once.".into(),
     };
     example::<call::PictureWrite>(

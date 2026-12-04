@@ -2,7 +2,7 @@
 
 ## Built
 
-Claude Code and Codex each completed the seven steps on a disposable copy of Tasktap’s own project, using `qwen3-coder:30b` on Ollama. Each recording follows two hand-drawn boxes through the agent’s drawing, the question about the unnamed green box, agreement, package, build, comparison and Keep. Both worker drawings were absent from the project before Keep. Both kept files decoded as SVGs with two drawn shapes. [Claude Code, 7 min 27 s](/Users/eneas/projects/tapped-work/p9/output/rebuild/claude-whole-loop.webm) and [Codex, 3 min 56 s](/Users/eneas/projects/tapped-work/p9/output/rebuild/codex-whole-loop.webm)
+Claude Code and Codex each completed the seven steps on a disposable copy of Align52’s own project, using `qwen3-coder:30b` on Ollama. Each recording follows two hand-drawn boxes through the agent’s drawing, the question about the unnamed green box, agreement, package, build, comparison and Keep. Both worker drawings were absent from the project before Keep. Both kept files decoded as SVGs with two drawn shapes. [Claude Code, 7 min 27 s](~/projects/align52-work/p9/output/rebuild/claude-whole-loop.webm) and [Codex, 3 min 56 s](~/projects/align52-work/p9/output/rebuild/codex-whole-loop.webm)
 
 Closing Draw keeps the project destination. A sandboxed agent can post its drawing. A malformed numbered question leaves the drawing visible and identifies what needs correcting. Build gives the worker the most recently agreed drawing. Opening the result puts the report beside that picture. Project follows the completed Git checkout. File reads see a completed editor save, and updating the managed part of `AGENTS.md` preserves a concurrent personal edit.
 
@@ -10,9 +10,9 @@ Reviewed the screens against boards 00–17, corrected the local-model sidebar r
 
 ## Learned
 
-Claude Code received the new accessible description before its next tool call. Its kept SVG omitted the requested wording. Codex put the wording in the SVG title. In a separate trial it also applied a new title between commands, although its box layout differed from the sketch. [Codex’s kept SVG from the title trial](/Users/eneas/projects/tapped-work/p9/output/rebuild/codex-plan-change.svg)
+Claude Code received the new accessible description before its next tool call. Its kept SVG omitted the requested wording. Codex put the wording in the SVG title. In a separate trial it also applied a new title between commands, although its box layout differed from the sketch. [Codex’s kept SVG from the title trial](~/projects/align52-work/p9/output/rebuild/codex-plan-change.svg)
 
-Pi and Aider also finished real tasks on Ollama, alongside Claude Code and Codex. The local helper answered all five jobs. Reconcile proposed changing the mapped Core text from a 12-hour to a 24-hour clock after an outside edit. The marked picture identified LOW TIDE in the drawing and HIGH TIDE in its caption. The Codex recording shows an earlier false mark on the two-box caption. Checking the same drawing with the revised helper cleared it. Two independent readers returned marks at Ready and again after Build, alongside a one-line result. [Local caption check](/Users/eneas/projects/tapped-work/p9/output/rebuild/picture-local-mark.png)
+Pi and Aider also finished real tasks on Ollama, alongside Claude Code and Codex. The local helper answered all five jobs. Reconcile proposed changing the mapped Core text from a 12-hour to a 24-hour clock after an outside edit. The marked picture identified LOW TIDE in the drawing and HIGH TIDE in its caption. The Codex recording shows an earlier false mark on the two-box caption. Checking the same drawing with the revised helper cleared it. Two independent readers returned marks at Ready and again after Build, alongside a one-line result. [Local caption check](~/projects/align52-work/p9/output/rebuild/picture-local-mark.png)
 
 ## Turned
 
@@ -44,7 +44,7 @@ The shipped paths use the joined implementations. Test-only substitutes remain i
 | 4. Models | Capture, name matching, helper Off, the five local jobs and all four local agents passed. ChatGPT and ordinary hosted completions remain under Waits. |
 | 5. Pictures | Holds on the local model. Both recordings and `project-picture-check.cjs` in Chromium, WebKit and the native host covered drawing, agreement, sealed HTML, media, Look and keyboard focus. |
 | 6. Packages | Holds locally. Both real workers returned from isolated copies. `packages`, `own_model` and `packages-check.cjs` covered dependencies, independent review, comparison, and Keep applying code and plan together. |
-| 7. Registry | Holds. `registry` and `project-registry-check.cjs` covered attribution across three parts, the unmapped-code hold and outside reconciliation. Tasktap opened with 467 unmapped sources and remained usable. |
+| 7. Registry | Holds. `registry` and `project-registry-check.cjs` covered attribution across three parts, the unmapped-code hold and outside reconciliation. Align52 opened with 467 unmapped sources and remained usable. |
 | 8. Home | Cross-project needs, dispatch from For later, usage decoding and result totals passed `home_numbers`, `packages` and `home-shots.cjs`. Live provider comparisons remain under Waits. |
 
 On macOS, 517 core tests, 58 host tests and 86 UI tests passed. Rust formatting and Clippy, the UI type check and production build, the full Mac host smoke run, and the site and guide checks passed. The release bundle passed deep signature verification with the repository’s ad-hoc test identity. The plan suite passed five consecutive runs with three branch switches per run. The speech helper transcribed the German and English test recordings with the real Whisper model.

@@ -1,7 +1,8 @@
 //! “Proofs”: a proof runs as its own process and its outcome is known. Only a press (`plan.prove` from a device) or an
-//! agent's explicit `tasktap project prove` runs one; the command comes from the proof's entry as it stands then; the
+//! agent's explicit `align52 project prove` runs one; the command comes from the proof's entry as it stands then; the
 //! outcome is one line of the plan's record and the proof carries it in what `plan.read` returns.
 mod common;
+use align52_proto::*;
 use common::{Core, EXE, Folder, Watch};
 use std::{
     fs,
@@ -9,9 +10,8 @@ use std::{
     process::Command,
     time::{Duration, Instant},
 };
-use tasktap_proto::*;
 
-/// An outside agent's command in the project's folder, as Codex runs it outside Tasktap.
+/// An outside agent's command in the project's folder, as Codex runs it outside Align52.
 fn outside(root: &Path, args: &[&str]) -> String {
     let out = Command::new(EXE)
         .arg("project")
@@ -20,8 +20,8 @@ fn outside(root: &Path, args: &[&str]) -> String {
         .env_remove("CURSOR_AGENT")
         .env_remove("GEMINI_CLI")
         .env_remove("OPENCODE")
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .args(args)
         .current_dir(root)
         .output()
@@ -47,9 +47,9 @@ impl Bench {
     fn new(prefix: &str, proofs: &[(&str, &str)]) -> Bench {
         let data = Folder::new(prefix);
         let root = data.0.join("app");
-        fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+        fs::create_dir_all(root.join(".align52/project")).unwrap();
         fs::write(
-            root.join(".tasktap/project/parts.md"),
+            root.join(".align52/project/parts.md"),
             "# Parts\n\n## Clock\nKey: part/clock\n\nShows the hours.\n",
         )
         .unwrap();
@@ -133,7 +133,7 @@ impl Bench {
 
     /// The proof's run lines in the project's record, newest first.
     fn lines(&self, key: &str) -> Vec<ProjectRecord> {
-        let folder = self.root.join(".tasktap/project/record");
+        let folder = self.root.join(".align52/project/record");
         let mut lines: Vec<ProjectRecord> = fs::read_dir(folder)
             .map(|d| d.flatten().collect::<Vec<_>>())
             .unwrap_or_default()
@@ -279,7 +279,7 @@ fn a_changed_command_says_so_and_no_write_runs_a_proof() {
             after: None,
         },
     });
-    // And an agent changes its sentence only, outside Tasktap: the command stays the person's.
+    // And an agent changes its sentence only, outside Align52: the command stays the person's.
     outside(
         &b.root,
         &["change", "Ticks", "--says", "It ticks once a second."],
@@ -435,15 +435,15 @@ fn a_signal_ends_a_run_without_a_status() {
     assert!(read.contains("Last run: ended by a signal at "), "{read}");
 }
 
-/// An agent in a Tasktap terminal runs a proof only by its explicit command, and its run names it; writing a proof
-/// runs nothing; outside Tasktap the command refuses.
+/// An agent in a Align52 terminal runs a proof only by its explicit command, and its run names it; writing a proof
+/// runs nothing; outside Align52 the command refuses.
 #[test]
 fn an_agent_runs_a_proof_only_by_its_explicit_command() {
     let mut s = common::Scene::new("tt-proof-agent");
     let root = s.data.0.join("app");
-    fs::create_dir_all(root.join(".tasktap/project")).unwrap();
+    fs::create_dir_all(root.join(".align52/project")).unwrap();
     fs::write(
-        root.join(".tasktap/project/parts.md"),
+        root.join(".align52/project/parts.md"),
         "# Parts\n\n## Clock\nKey: part/clock\n\nShow the hours.\n",
     )
     .unwrap();
@@ -457,9 +457,9 @@ fn an_agent_runs_a_proof_only_by_its_explicit_command() {
         .token;
     let agent = |args: &[&str]| {
         Command::new(EXE)
-            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&token).unwrap().as_str().unwrap(),
             )
             .arg("project")
@@ -529,19 +529,19 @@ fn an_agent_runs_a_proof_only_by_its_explicit_command() {
         terminal,
         "the proof ran in a terminal of its own"
     );
-    // Outside Tasktap the command refuses and nothing runs.
+    // Outside Align52 the command refuses and nothing runs.
     let out = Command::new(EXE)
         .arg("project")
         .env("CODEX_THREAD_ID", "fixture-drawer")
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .args(["prove", "Ticks"])
         .current_dir(&root)
         .output()
         .unwrap();
     assert!(!out.status.success());
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("A proof runs from a Tasktap terminal"),
+        String::from_utf8_lossy(&out.stderr).contains("A proof runs from an Align52 terminal"),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );

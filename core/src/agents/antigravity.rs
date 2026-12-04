@@ -1,7 +1,7 @@
 //! Antigravity (design §7), Google's `agy`, as 1.5 runs it.
 //!
 //! It has hooks, but none a run can be given for itself: it reads them from
-//! the person's own `~/.gemini`, which Tasktap never writes, and from the
+//! the person's own `~/.gemini`, which Align52 never writes, and from the
 //! run's folders, of which the one first in the alphabet is where it works
 //! (`--settings` refuses `hooks`). What does travel as an argument is its
 //! title script: `--settings {"title": {"command": …}}` has it run
@@ -31,8 +31,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use align52_proto::{Ask, Event, MAX_LINE, QuestionKind, QuestionSource, ReplyVia, SessionEvent};
 use serde_json::{Value, json};
-use tasktap_proto::{Ask, Event, MAX_LINE, QuestionKind, QuestionSource, ReplyVia, SessionEvent};
 
 use super::rules::Rules;
 use super::{
@@ -381,7 +381,7 @@ impl Agent for Antigravity {
     }
 
     /// Nothing it asks is answered through a hook.
-    fn reply(&self, _: &[String], _: &[u8], _: &tasktap_proto::Answer) -> Option<String> {
+    fn reply(&self, _: &[String], _: &[u8], _: &align52_proto::Answer) -> Option<String> {
         None
     }
 }

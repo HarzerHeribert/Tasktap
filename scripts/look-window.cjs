@@ -10,7 +10,7 @@ const { states } = require('./craft-scenes.cjs');
 const screens = 'startup welcome-projects welcome-agents welcome-voice later terminal find session reply send capture speech agent-menu move close-tab close-workspace stop preview picture pad result settle'.split(' ');
 const sizes = ['default','small','large'];
 const widths = [1280,720,360];
-const directory = (screen,engine) => path.join(process.env.TASKTAP_STATE_OUT || 'output/rebuild/states', screen, 'window', engine);
+const directory = (screen,engine) => path.join(process.env.ALIGN52_STATE_OUT || 'output/rebuild/states', screen, 'window', engine);
 async function photograph(page,screen,state,engine) {
   const dir = directory(screen,engine);
   fs.mkdirSync(dir, {recursive:true});
@@ -29,9 +29,9 @@ async function photograph(page,screen,state,engine) {
   }
 }
 async function capture() {
-  const server = await serve(path.resolve(process.env.TASKTAP_SURFACE_DIST || 'ui/dist'));
+  const server = await serve(path.resolve(process.env.ALIGN52_SURFACE_DIST || 'ui/dist'));
   const engine = process.argv.includes('--webkit') ? webkit : chromium;
-  const selected = process.env.TASKTAP_SCREENS?.split(',') || screens;
+  const selected = process.env.ALIGN52_SCREENS?.split(',') || screens;
   const failures = [];
   try {
     for (const state of states) {

@@ -1,4 +1,4 @@
-The default sandbox refused local sockets. The full Rust suites and native smoke ran in the approved local test environment with disposable Tasktap data and agent homes.
+The default sandbox refused local sockets. The full Rust suites and native smoke ran in the approved local test environment with disposable Align52 data and agent homes.
 
 ## Built
 
@@ -64,4 +64,4 @@ None in production. Automated agent, updater and speech checks use the repositor
 
 ## Not checked
 
-No machine power cut, signed release installation, physical microphone or personal agent sign-in was exercised. Windows installer packaging and native execution were outside this run. Windows runtime evidence for the earlier lifetime repairs is in `faults-core.md`. An outside process can keep writing through a previously opened file descriptor after an atomic exchange. On filesystems without atomic exchange, readers may briefly see the filename absent while Tasktap checks the displaced file. Windows’ standard file API does not supply the Unix parent-directory sync used here.
+No machine power cut, signed release installation, physical microphone or personal agent sign-in was exercised. Windows installer packaging and native execution were outside this run. Windows runtime evidence for the earlier lifetime repairs is in `faults-core.md`. An outside process can keep writing through a previously opened file descriptor after an atomic exchange. On filesystems without atomic exchange, readers may briefly see the filename absent while Align52 checks the displaced file. Windows’ standard file API does not supply the Unix parent-directory sync used here.

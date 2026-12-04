@@ -39,8 +39,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use align52_proto::{Answer, Ask, Event, MAX_TEXT, QuestionKind, ReplyVia, Response};
 use serde_json::{Value, json};
-use tasktap_proto::{Answer, Ask, Event, MAX_TEXT, QuestionKind, ReplyVia, Response};
 
 use super::rules::Rules;
 use super::{
@@ -130,7 +130,7 @@ fn trusted(line: &str, command: &str) -> Option<Result<Vec<String>, String>> {
     }
     if ours != HOOKS.len() {
         return Some(Err(format!(
-            "Codex listed {ours} of the {} hooks Tasktap attaches, so none was trusted",
+            "Codex listed {ours} of the {} hooks Align52 attaches, so none was trusted",
             HOOKS.len()
         )));
     }
@@ -223,7 +223,7 @@ impl Agent for Codex {
                 .map(|a| a.to_string_lossy().into_owned()),
         );
         argv.extend(["app-server".into(), "--listen".into(), "stdio://".into()]);
-        let client = json!({ "name": "tasktap", "version": env!("CARGO_PKG_VERSION") });
+        let client = json!({ "name": "align52", "version": env!("CARGO_PKG_VERSION") });
         let lines = [
             json!({ "id": 1, "method": "initialize",
                     "params": { "clientInfo": client, "capabilities": { "experimentalApi": true } } }),
@@ -359,7 +359,7 @@ impl Agent for Codex {
         let deny = |message: &str| json!({ "behavior": "deny", "message": message });
         let decision = match &answer.response {
             Response::Affirm => json!({ "behavior": "allow" }),
-            Response::Deny => deny("The person denied this in Tasktap."),
+            Response::Deny => deny("The person denied this in Align52."),
             Response::Text { text } => deny(text),
             Response::Choice { .. } | Response::Terminal => return None,
         };

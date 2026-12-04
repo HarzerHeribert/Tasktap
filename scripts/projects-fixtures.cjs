@@ -1,4 +1,4 @@
-// Fixture records for what Tasktap knows of a person's projects (ui/src/workspace/projects.tsx), rendered without the
+// Fixture records for what Align52 knows of a person's projects (ui/src/workspace/projects.tsx), rendered without the
 // host by motion-pages.cjs: the first run on Home (the agents' history offered, what was found filling in, the folder
 // most of them are in suggested, a person with no agent history) and Settings › Projects (every project, one opened
 // with its copies and a folder inside it, a folder that is gone, one with too many folders, the ones set aside).
@@ -81,13 +81,13 @@ function projects(name, { now = Date.now(), end, some = 0 } = {}) {
       found: WORLD.slice(0, 9).map((w, i) => card(i + 1, now, w)) };
   }
   if (name === 'first-many') {
-    // Thirty-five, most kept in ~/projects, which Tasktap has not looked in: it is suggested once they are in.
+    // Thirty-five, most kept in ~/projects, which Align52 has not looked in: it is suggested once they are in.
     const found = WORLD.map((w, i) => card(i + 1, now, w));
     return { ...bare(now), offer: { agents: AGENTS, places: [{ folder: `${HOME}/projects`, projects: found.filter((c) => c.folder.startsWith(`${HOME}/projects/`)).length }] }, found };
   }
   if (name === 'first-searched') {
     // No agent's history; the person searches ~/git, and the search ends as `end` says (core/src/map.rs): nothing
-    // found, the system keeps Tasktap out, a read error, too many folders, not there, or `some` found before it stopped.
+    // found, the system keeps Align52 out, a read error, too many folders, not there, or `some` found before it stopped.
     const found = WORLD.slice(0, some).map((w, i) => card(i + 1, now, w, { folder: `${HOME}/git/${w[0]}`, why: ['git'], agents: [] }));
     return { ...bare(now), offer: { agents: [], places: [{ folder: `${HOME}/git`, projects: 0 }] }, found, lookEnds: end };
   }

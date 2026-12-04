@@ -4,26 +4,26 @@
 //!
 //! The shims run without a terminal process: the core's fixture token names
 //! a shell terminal that has only its record, the shim takes the test's pipes
-//! for a terminal (`TASKTAP_FIXTURE_TTY`), and the fixture launcher plays the
+//! for a terminal (`ALIGN52_FIXTURE_TTY`), and the fixture launcher plays the
 //! terminal a follow-up is typed into.
 
 mod common;
 
-use common::*;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
-use std::time::{Duration, Instant};
-use tasktap_core::client::{self, Client};
-use tasktap_core::roles::{self, shim};
-use tasktap_proto::call::{self, Call, Code};
-use tasktap_proto::{
+use align52_core::client::{self, Client};
+use align52_core::roles::{self, shim};
+use align52_proto::call::{self, Call, Code};
+use align52_proto::{
     Adopt, AnswerQuestion, Auth, Capture, Control, Event as Said, Frame, Hello, Mode, QuestionId,
     QuestionKind, QuestionState, Reason, Ref, Response, Role, Secret, Session, SessionEvent,
     SessionId, SessionState, ShimHold, Status, TerminalKind, ThoughtId, VERSION, Versions,
 };
 #[cfg(unix)]
-use tasktap_proto::{OpenTerminal, StartTerminal, TerminalId, TerminalState};
+use align52_proto::{OpenTerminal, StartTerminal, TerminalId, TerminalState};
+use common::*;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 /// The fixture shell's token.
 const SHELL: Secret = Secret([7; 32]);
@@ -37,7 +37,7 @@ fn hex(token: &Secret) -> String {
 }
 
 /// The binary run as a role with the token of a terminal of `data`'s core,
-/// and nothing else of Tasktap's in its environment.
+/// and nothing else of Align52's in its environment.
 fn role(data: &Path, token: &Secret, args: &[&str]) -> Command {
     in_terminal(Path::new(EXE), data, token, args)
 }
@@ -50,12 +50,12 @@ fn in_terminal(program: &Path, data: &Path, token: &Secret, args: &[&str]) -> Co
     c
 }
 
-/// `program` with no Tasktap environment at all, as outside its terminals.
+/// `program` with no Align52 environment at all, as outside its terminals.
 fn bare(program: &Path, args: &[&str]) -> Command {
     let mut c = Command::new(program);
     c.args(args);
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("TASKTAP_") {
+        if name.to_string_lossy().starts_with("ALIGN52_") {
             c.env_remove(name);
         }
     }
@@ -81,15 +81,15 @@ fn a_picture_receipt_for_a_missing_file_reports_the_next_step() {
     let (_, _, token) = started(&mut s, "Show a picture");
     let event = serde_json::json!({
         "hook_event_name":"PostToolUse", "tool_name":"Bash",
-        "tool_input":{"command":"tasktap project show sketch.svg --at part/clock --says Dial"},
-        "tool_response":"Placed .tasktap/project/scratch/missing/sketch.svg on part/clock."
+        "tool_input":{"command":"align52 project show sketch.svg --at part/clock --says Dial"},
+        "tool_response":"Placed .align52/project/scratch/missing/sketch.svg on part/clock."
     });
     let out = run(
         role(&s.data.0, &token, &["hook", "codex"]),
         &event.to_string(),
     );
     assert_eq!(out.status.code(), Some(1));
-    assert!(text(&out.stderr).contains("tasktap project read"));
+    assert!(text(&out.stderr).contains("align52 project read"));
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -163,7 +163,7 @@ fn event_reports_to_the_session_of_its_terminal() {
     assert_eq!(s.w.model.session(session).thought_id, Some(t));
     event(&["activity", "Editing", "src/login.ts"]);
     s.w.until("the activity", |m| {
-        m.session(session).activity == [tasktap_core::state::TURN_STARTED, "Editing src/login.ts"]
+        m.session(session).activity == [align52_core::state::TURN_STARTED, "Editing src/login.ts"]
     });
     event(&["turn_finished", "Fixed.\nThe login works again."]);
     s.w.until("the result", |m| m.status(t) == Status::Done);
@@ -459,7 +459,7 @@ fn a_role_without_a_good_token_or_a_core_fails_fast_with_one_line() {
         assert_eq!(text(&out.stderr).lines().count(), 1);
         if matches!(code, roles::OUTSIDE | roles::REFUSED | roles::UNREACHABLE) {
             assert!(
-                text(&out.stderr).contains("Tasktap terminal"),
+                text(&out.stderr).contains("Align52 terminal"),
                 "{}",
                 text(&out.stderr)
             );
@@ -557,7 +557,7 @@ fn typed_in(data: &Path, shims: &Path, real: &Path, args: &[&str]) -> Command {
         .join("fixture")
         .with_extension(std::env::consts::EXE_EXTENSION);
     let mut c = in_terminal(&program, data, &SHELL, args);
-    c.env("TASKTAP_FIXTURE_TTY", "1");
+    c.env("ALIGN52_FIXTURE_TTY", "1");
     c.env("PATH", std::env::join_paths([shims, real]).unwrap());
     c
 }
@@ -584,7 +584,7 @@ fn a_shim_adopts_its_agent_attaches_its_hooks_and_reports_its_exit() {
         "",
     );
     assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
-    // The hooks run `tasktap` from the shim folder, the policy comes before
+    // The hooks run `align52` from the shim folder, the policy comes before
     // the person's own arguments.
     let line = got(&out);
     let (hook, rest) = line
@@ -592,7 +592,7 @@ fn a_shim_adopts_its_agent_attaches_its_hooks_and_reports_its_exit() {
         .and_then(|rest| rest.split_once(" --approve "))
         .unwrap_or_else(|| panic!("{line}"));
     let hook = Path::new(hook);
-    assert_eq!(hook.file_stem().unwrap(), "tasktap");
+    assert_eq!(hook.file_stem().unwrap(), "align52");
     assert_eq!(
         std::fs::canonicalize(hook.parent().unwrap()).unwrap(),
         std::fs::canonicalize(&sh.shims).unwrap()
@@ -676,7 +676,7 @@ fn an_agent_typed_in_a_shell_of_the_core_is_adopted() {
     let opened = c.opened::<call::TerminalOpen>(&open, 1 << 20, true);
     let shell = opened.unwrap().unwrap().s;
     // The first shell filled the shim folder: a shim for each agent with an
-    // adapter, and tasktap; any other agent runs as typed.
+    // adapter, and align52; any other agent runs as typed.
     let mut shims: Vec<String> = std::fs::read_dir(s.data.0.join("shims"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -686,14 +686,14 @@ fn an_agent_typed_in_a_shell_of_the_core_is_adopted() {
         shims,
         [
             "agy",
+            "align52",
             "claude",
             "codex",
             "copilot",
             "cursor-agent",
             "fixture",
             "opencode",
-            "pi",
-            "tasktap"
+            "pi"
         ]
     );
     let typed = b"fixture event:ready event:turn_started:tidy exit:4\r";
@@ -713,7 +713,7 @@ fn an_agent_typed_in_a_shell_of_the_core_is_adopted() {
 #[test]
 fn a_shim_steps_aside_where_no_one_types_or_an_agent_runs_already() {
     let mut sh = Shell::new("rx");
-    // What `tasktap_shell.py` ran untouched still runs untouched.
+    // What `align52_shell.py` ran untouched still runs untouched.
     for args in [
         &["--version"][..],
         &["-h"],
@@ -724,9 +724,9 @@ fn a_shim_steps_aside_where_no_one_types_or_an_agent_runs_already() {
         assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
         assert_eq!(got(&out), format!("fixture-agent {}", args.join(" ")));
     }
-    // Not a terminal, or not a Tasktap shell.
+    // Not a terminal, or not a Align52 shell.
     let mut piped = sh.shim(&["print:x"]);
-    piped.env_remove("TASKTAP_FIXTURE_TTY");
+    piped.env_remove("ALIGN52_FIXTURE_TTY");
     let mut outside = sh.shim(&["print:x"]);
     outside.env_remove(roles::TOKEN);
     for c in [piped, outside] {
@@ -841,7 +841,7 @@ fn a_follow_up_is_typed_while_the_shim_holds_and_never_after_its_agent_left() {
     sh.ended(session.id);
 
     // After the agent's exit a follow-up to its session is never typed.
-    let late = tasktap_proto::ThoughtId::mint();
+    let late = align52_proto::ThoughtId::mint();
     let mut c = typed(late, "and the readme");
     c.session_id = Some(session.id);
     sh.s.w.refused::<call::ThoughtCapture>(&c);
@@ -898,7 +898,7 @@ fn a_follow_up_the_shim_cannot_hold_for_fails_and_is_never_typed() {
             stop: false
         }
     );
-    let gone = tasktap_proto::Error::new(Code::Gone, "the agent has exited");
+    let gone = align52_proto::Error::new(Code::Gone, "the agent has exited");
     shim.send(&call::ShimHold::reply(request.id, Err(gone)))
         .unwrap();
     sh.s.w.until("failed", |m| m.status(f) == Status::Failed);
@@ -967,7 +967,7 @@ fn two_hundred_roles_started_at_once_start_one_core_and_all_get_through() {
     let commands = (0..200)
         .map(|i| {
             let mut c = typed_in(&data.0, &shims, &real, &[&format!("print:{i}")]);
-            c.env("TASKTAP_FIXTURE_SERVE", &serve);
+            c.env("ALIGN52_FIXTURE_SERVE", &serve);
             c
         })
         .collect();
@@ -1022,10 +1022,10 @@ fn shims_start_while_other_shim_folders_come_and_go() {
                 for _ in 0..12 {
                     let data = Folder::new("rk");
                     let shims = shim::install(&data.0, Path::new(EXE)).unwrap();
-                    let tasktap = shims.join("tasktap");
+                    let align52 = shims.join("align52");
                     let runs: Vec<Child> = (0..80)
                         .map(|i| {
-                            let program = if i % 2 == 0 { &tasktap } else { Path::new(EXE) };
+                            let program = if i % 2 == 0 { &align52 } else { Path::new(EXE) };
                             let mut c = Command::new(program);
                             c.stdout(Stdio::null()).stderr(Stdio::null());
                             c.spawn().unwrap()
@@ -1050,9 +1050,9 @@ struct Started<'a>(&'a Path);
 
 impl Drop for Started<'_> {
     fn drop(&mut self) {
-        let retire = tasktap_proto::Retire {
+        let retire = align52_proto::Retire {
             expected_terminal_set: None,
-            when: tasktap_proto::When::Now,
+            when: align52_proto::When::Now,
         };
         // No panic here: it would abort the test that is already failing.
         if let Some(mut c) = device(self.0) {
@@ -1068,9 +1068,9 @@ fn device(data: &Path) -> Option<Client> {
         role: Role::Cli,
         client: "test".into(),
         auth: Some(Auth::Device {
-            device: tasktap_proto::DeviceId::mint(),
+            device: align52_proto::DeviceId::mint(),
             key: Secret([1; 32]),
-            register: Some(tasktap_proto::Register {
+            register: Some(align52_proto::Register {
                 name: "test".into(),
             }),
         }),
@@ -1082,7 +1082,7 @@ fn device(data: &Path) -> Option<Client> {
 // Speed
 
 /// `cargo test --release --test roles -- --ignored --nocapture`: start to
-/// exit of `tasktap event` against a running core (design §10: 10 ms).
+/// exit of `align52 event` against a running core (design §10: 10 ms).
 #[test]
 #[ignore]
 fn event_start_to_exit() {
@@ -1105,7 +1105,7 @@ fn event_start_to_exit() {
     times.sort();
     let ms = |d: Duration| d.as_secs_f64() * 1000.0;
     println!(
-        "tasktap event, {} runs: median {:.2} ms, p90 {:.2} ms, max {:.2} ms (target 10 ms)",
+        "align52 event, {} runs: median {:.2} ms, p90 {:.2} ms, max {:.2} ms (target 10 ms)",
         times.len(),
         ms(times[times.len() / 2]),
         ms(times[times.len() * 9 / 10]),

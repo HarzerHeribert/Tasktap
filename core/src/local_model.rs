@@ -131,16 +131,16 @@ pub fn configure(
                 argv.splice(index..=index, ["--ask-for-approval".into(), "never".into()]);
             }
             for setting in [
-                "model_provider=\"tasktap\"".into(),
-                "model_providers.tasktap.name=\"Local\"".into(),
-                format!("model_providers.tasktap.base_url={}", json!(to.address)),
-                "model_providers.tasktap.wire_api=\"responses\"".into(),
-                "model_providers.tasktap.env_key=\"TASKTAP_MODEL_KEY\"".into(),
+                "model_provider=\"align52\"".into(),
+                "model_providers.align52.name=\"Local\"".into(),
+                format!("model_providers.align52.base_url={}", json!(to.address)),
+                "model_providers.align52.wire_api=\"responses\"".into(),
+                "model_providers.align52.env_key=\"ALIGN52_MODEL_KEY\"".into(),
                 format!("model={}", json!(to.model)),
             ] {
                 args.extend(["-c".into(), setting]);
             }
-            env.push(("TASKTAP_MODEL_KEY", key));
+            env.push(("ALIGN52_MODEL_KEY", key));
         }
         "claude" => {
             // “Agents on a local model”: Claude's auto classifier needs its hosted service.
@@ -166,21 +166,21 @@ pub fn configure(
             ]);
         }
         "opencode" => {
-            let config = json!({"provider":{"tasktap":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":to.address,"apiKey":key},"models":{&to.model:{"name":to.model}}}}});
+            let config = json!({"provider":{"align52":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":to.address,"apiKey":key},"models":{&to.model:{"name":to.model}}}}});
             env.push(("OPENCODE_CONFIG_CONTENT", config.to_string()));
-            args.extend(["--model".into(), format!("tasktap/{}", to.model)]);
+            args.extend(["--model".into(), format!("align52/{}", to.model)]);
         }
         "pi" => {
             args.extend([
                 "--provider".into(),
-                "tasktap".into(),
+                "align52".into(),
                 "--model".into(),
                 to.model.clone(),
             ]);
             env.extend([
-                ("TASKTAP_PI_URL", to.address.clone()),
-                ("TASKTAP_PI_MODEL", to.model.clone()),
-                ("TASKTAP_MODEL_KEY", key),
+                ("ALIGN52_PI_URL", to.address.clone()),
+                ("ALIGN52_PI_MODEL", to.model.clone()),
+                ("ALIGN52_MODEL_KEY", key),
             ]);
         }
         "aider" => {
@@ -208,9 +208,9 @@ pub fn configure(
 }
 pub fn available(
     cx: &mut crate::calls::Cx,
-    _: tasktap_proto::Empty,
-) -> Option<tasktap_proto::Control> {
-    use tasktap_proto::{Call, Code, Error, call};
+    _: align52_proto::Empty,
+) -> Option<align52_proto::Control> {
+    use align52_proto::{Call, Code, Error, call};
     let to = match crate::effects::read(cx.core, crate::own::connection) {
         Ok(Some(to)) => to,
         Ok(None) => return Some(call::LocalAgents::reply(cx.id, Ok(vec![]))),

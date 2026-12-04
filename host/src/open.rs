@@ -2,8 +2,8 @@
 //! the page, which only passes on what a terminal printed:
 //!
 //! - a web address, `http` or `https`: in the default browser;
-//! - something that exists inside a folder the person opened in Tasktap, or inside a copy of one
-//!   that Tasktap made for a run, after every link on the way to it is followed: a file of text
+//! - something that exists inside a folder the person opened in Align52, or inside a copy of one
+//!   that Align52 made for a run, after every link on the way to it is followed: a file of text
 //!   in the default text editor (on Windows in Notepad, which every Windows has and which runs
 //!   nothing); anything else, any folder, and anything with `reveal`, shown in Finder (on Windows
 //!   in File Explorer, selected).
@@ -14,10 +14,10 @@
 //! What a web address is, which whole path a target names and whether that is inside a folder the
 //! person opened are the protocol crate's rules (`rules.rs`), the same ones the core applies to what
 //! it reads and shows beside a terminal (design §12).
+use align52_proto::{inside, web, whole, Web};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tasktap_proto::{inside, web, whole, Web};
 
 #[derive(Debug, PartialEq)]
 pub enum Target {
@@ -37,11 +37,11 @@ pub fn target(
 ) -> Result<Target, String> {
     match web(target) {
         Web::Local | Web::Remote => return Ok(Target::Web(target.to_owned())),
-        Web::Broken => return Err(format!("Tasktap could not open the address {target}.")),
+        Web::Broken => return Err(format!("Align52 could not open the address {target}.")),
         Web::No => {}
     }
     if target.is_empty() || target.contains("://") || target.chars().any(char::is_control) {
-        return Err(format!("Tasktap could not open {target} as a project file or web address."));
+        return Err(format!("Align52 could not open {target} as a project file or web address."));
     }
     let asked = whole(target, cwd, home)
         .ok_or_else(|| format!("{target} is not a whole path, and its terminal's folder is not known"))?;
@@ -58,8 +58,8 @@ fn text(file: &Path) -> bool {
 
 /// The call. With `probe` nothing is opened: the reply is what would be, or nothing. Otherwise the
 /// reply is what was opened, and a refusal is the error. `quiet`: a check runs the app, so
-/// without an opener of the check's own (`TASKTAP_OPEN`) nothing leaves it.
-pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, tasktap_proto::Error> {
+/// without an opener of the check's own (`ALIGN52_OPEN`) nothing leaves it.
+pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, align52_proto::Error> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     let (probe, reveal) = (args["probe"].as_bool() == Some(true), args["reveal"].as_bool() == Some(true));
     let found =
@@ -73,7 +73,7 @@ pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, taskt
         Target::Text(path) => ("-t", path.display().to_string()),
         Target::Show(path) => ("-R", path.display().to_string()),
     };
-    let opener = std::env::var_os("TASKTAP_OPEN");
+    let opener = std::env::var_os("ALIGN52_OPEN");
     if !probe && (opener.is_some() || !quiet) {
         let mut command = match opener {
             Some(opener) => {
@@ -88,9 +88,9 @@ pub fn open(args: &Value, roots: &[PathBuf], quiet: bool) -> Result<Value, taskt
     Ok(json!(what))
 }
 
-fn launch(command: &mut std::process::Command, what: &str) -> Result<(), tasktap_proto::Error> {
-    let mut child = command.spawn().map_err(|e| tasktap_proto::Error {
-        code: tasktap_proto::Code::Failed,
+fn launch(command: &mut std::process::Command, what: &str) -> Result<(), align52_proto::Error> {
+    let mut child = command.spawn().map_err(|e| align52_proto::Error {
+        code: align52_proto::Code::Failed,
         message: format!("The system could not open {what}."),
         details: Some(e.to_string()),
     })?;
@@ -142,8 +142,8 @@ mod tests {
     use std::fs;
 
     fn folders() -> (PathBuf, PathBuf, PathBuf) {
-        let base = tasktap_test_folder::root().join(format!(
-            "tasktap-open-{}-{:?}",
+        let base = align52_test_folder::root().join(format!(
+            "align52-open-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));

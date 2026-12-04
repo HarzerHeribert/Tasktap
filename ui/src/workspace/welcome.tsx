@@ -181,7 +181,7 @@ function Voice4() {
         <dt>Speech recognition</dt>
         <dd>
           {!readError && (failure ? <Failed as="span" class="warn">{failure}</Failed> : <span>{state}</span>)}
-          {readError && <Failed>Tasktap could not read speech recognition. {readError} <button class="btn" onClick={read}>Read speech settings again</button></Failed>}
+          {readError && <Failed>Align52 could not read speech recognition. {readError} <button class="btn" onClick={read}>Read speech settings again</button></Failed>}
           {l?.model === 'fetching' && <span class="x">{share(l.have, l.of)}</span>}
           {!readError && !service && l?.supported && l.model !== 'ready' && l.model !== 'fetching' && <button type="button" class="btn" onClick={install}>Download {size(l.of)}</button>}
           {l?.model === 'fetching' && <Loading local label="Speech model download" transfer={{ have: l.have, total: l.of, stop: () => void model('stop').catch(fail) }} />}

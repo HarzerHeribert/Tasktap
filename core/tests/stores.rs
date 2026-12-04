@@ -1,4 +1,4 @@
-//! The agents' own stores (design §7): Tasktap never writes the tools' own
+//! The agents' own stores (design §7): Align52 never writes the tools' own
 //! configuration. Hooks and settings go on each command line; nothing of
 //! `~/.claude`, `~/.codex` or anything else of the person's home outside
 //! the core's own data folder is made, changed or removed by the core, its
@@ -19,12 +19,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use common::*;
-use tasktap_proto::{
+use align52_proto::{
     AddProject, AnswerQuestion, Capture, PrefPatch, ProjectId, Put, PutTarget, QuestionId, Ref,
     Response, SessionState, StartTerminal, Status, TerminalId, TerminalKind, TerminalState,
     ThoughtId, call,
 };
+use common::*;
 
 /// A file, folder or link of the home, as it is on disk.
 #[derive(Debug, PartialEq, Eq)]
@@ -183,7 +183,7 @@ hook=$(printf '%s\n' "$*" | sed -n "s/.*\('[^']*' hook {name}\).*/\1/p" | head -
 case " $* " in
 *" app-server "*)
   echo '{{"id":1,"result":{{}}}}'
-  sed "s|'/tmp/tasktap' hook codex|$hook|g" '{fixtures}/codex/hooks-list.json'
+  sed "s|'/tmp/align52' hook codex|$hook|g" '{fixtures}/codex/hooks-list.json'
   echo
   cat > /dev/null
   exit 0 ;;
@@ -291,7 +291,7 @@ fn only_the_project_record_and_core_data_change_in_the_persons_home() {
     std::fs::create_dir_all(&data).unwrap();
     populate(&home);
     stand_ins(&home);
-    let record = Path::new("projects/shop/.tasktap/project/record");
+    let record = Path::new("projects/shop/.align52/project/record");
     std::fs::create_dir_all(home.join(record)).unwrap();
     let before = snapshot(&home, &data);
     assert!(before.len() > 20, "the home is populated: {}", before.len());
@@ -435,7 +435,7 @@ fn only_the_project_record_and_core_data_change_in_the_persons_home() {
         assert_eq!(path.extension().unwrap(), "jsonl");
         let raw = std::fs::read_to_string(path).unwrap();
         assert_eq!(raw.lines().count(), 1);
-        let line: tasktap_proto::ProjectRecord = serde_json::from_str(&raw).unwrap();
+        let line: align52_proto::ProjectRecord = serde_json::from_str(&raw).unwrap();
         agents.push(line.who);
     }
     agents.sort();

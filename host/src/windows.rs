@@ -35,7 +35,7 @@ struct Shared {
     closed: AtomicBool,
 }
 
-/// One end of the core's pipe (`\\.\pipe\tasktap-<digest of the data folder>`, as
+/// One end of the core's pipe (`\\.\pipe\align52-<digest of the data folder>`, as
 /// core/src/sys.rs names it). A pipe opened the plain way lets one operation run at a time, so a
 /// thread waiting to read would hold up every write; this one is opened for overlapped I/O and
 /// each call waits for its own operation. A clone is the same pipe with an event of its own.
@@ -70,7 +70,7 @@ impl Pipe {
         let folder = std::fs::canonicalize(data)?;
         let digest = Sha256::digest(folder.as_os_str().as_encoded_bytes());
         let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-        let name = format!(r"\\.\pipe\tasktap-{hex}");
+        let name = format!(r"\\.\pipe\align52-{hex}");
         let file = loop {
             match OpenOptions::new().read(true).write(true).custom_flags(FILE_FLAG_OVERLAPPED).open(&name) {
                 // Every instance is taken this moment: wait until the core offers the next.
@@ -372,7 +372,7 @@ pub fn pick_folder(owner: Option<isize>, at: Option<&str>) -> Result<Option<Path
             Err(e) => return Err(said(e)),
         }
         let name = dialog.GetResult().and_then(|item| item.GetDisplayName(SIGDN_FILESYSPATH)).map_err(said)?;
-        let folder = name.to_string().map_err(|_| "The folder's name is not one Tasktap can keep".to_owned());
+        let folder = name.to_string().map_err(|_| "The folder's name is not one Align52 can keep".to_owned());
         CoTaskMemFree(Some(name.0.cast()));
         folder.map(|folder| Some(PathBuf::from(folder)))
     }
@@ -515,7 +515,7 @@ mod tests {
         use std::os::windows::io::FromRawHandle;
         use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
         use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_TYPE_BYTE};
-        let name = format!(r"\\.\pipe\tasktap-host-test-{}", std::process::id());
+        let name = format!(r"\\.\pipe\align52-host-test-{}", std::process::id());
         let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         // SAFETY: a NUL-terminated name, default security, one instance; the handle is checked.
         let server =

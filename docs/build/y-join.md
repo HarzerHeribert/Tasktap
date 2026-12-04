@@ -2,7 +2,7 @@
 
 ## Built
 
-A refused drag returns the card to its saved position and puts “Tasktap could not save the board change. Try again.” directly below it. **Details** opens the system diagnosis in place. Other failed board actions use the same disclosure above the board’s lower edge. The tool hints, temporary zoom control, drawing bar and Composer from `build/y-board` are included. [Card and board-edge photographs](../../output/rebuild/y-join-sheet-1.jpg)
+A refused drag returns the card to its saved position and puts “Align52 could not save the board change. Try again.” directly below it. **Details** opens the system diagnosis in place. Other failed board actions use the same disclosure above the board’s lower edge. The tool hints, temporary zoom control, drawing bar and Composer from `build/y-board` are included. [Card and board-edge photographs](../../output/rebuild/y-join-sheet-1.jpg)
 
 The sidebar gives the time its measured width. “Draft from folder” fits at both 1:59 AM and 12:59 PM. Resizing a split also keeps a live terminal countdown visible when its row moves between the pane and the window.
 
@@ -44,7 +44,7 @@ No requested Mac or browser check remains open. Cargo’s 26 ignored tests staye
 | --- | ---: | ---: | ---: |
 | Matching folders in `/private/tmp` | 1 | 1 | 0 |
 | Matching folders in the user’s temporary directory | 14 | 14 | 0 |
-| Tasktap bundle paths in `lsregister -dump` | 5 | 5 | 0 |
+| Align52 bundle paths in `lsregister -dump` | 5 | 5 | 0 |
 
 | Checks | Result |
 | --- | --- |

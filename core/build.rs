@@ -2,13 +2,13 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=TASKTAP_BUILD");
-    println!("cargo:rerun-if-env-changed=TASKTAP_VERSION");
+    println!("cargo:rerun-if-env-changed=ALIGN52_BUILD");
+    println!("cargo:rerun-if-env-changed=ALIGN52_VERSION");
     let tauri_conf = Path::new("../host/tauri.conf.json");
     if tauri_conf.exists() {
         println!("cargo:rerun-if-changed=../host/tauri.conf.json");
     }
-    let version = std::env::var("TASKTAP_BUILD")
+    let version = std::env::var("ALIGN52_BUILD")
         .ok()
         .and_then(|b| {
             b.split('+')
@@ -18,14 +18,14 @@ fn main() {
                 .map(str::to_owned)
         })
         .or_else(|| {
-            std::env::var("TASKTAP_VERSION")
+            std::env::var("ALIGN52_VERSION")
                 .ok()
                 .map(|s| s.trim().to_owned())
                 .filter(|s| !s.is_empty())
         })
         .or_else(|| read_tauri_version(tauri_conf))
         .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
-    println!("cargo:rustc-env=TASKTAP_APP_VERSION={version}");
+    println!("cargo:rustc-env=ALIGN52_APP_VERSION={version}");
 }
 
 fn read_tauri_version(path: &Path) -> Option<String> {

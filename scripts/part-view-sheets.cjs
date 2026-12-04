@@ -36,11 +36,11 @@ function crop(width,state) {
   if(state==='record' || state==='vision') return width+'x245+0+36';
   return width+'x'+(state==='part'?450:540)+'+0+36';
 }
-const work=fs.mkdtempSync(path.join(os.tmpdir(),'tasktap-part-sheets-'));
+const work=fs.mkdtempSync(path.join(os.tmpdir(),'align52-part-sheets-'));
 const magick=(...args)=>execFileSync('magick',args,{stdio:'inherit'});
 const bg='#121317',fg='#e6e7eb',ink='#0a0a0b';
 const col=440,pad=14;
-const font=process.env.TASKTAP_SHEET_FONT || (process.platform==='darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
+const font=process.env.ALIGN52_SHEET_FONT || (process.platform==='darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
 try {
   for (const [index,[title,states]] of sheets.entries()) {
     const cell=index===4?202:index===5?218:index===0?390:284;

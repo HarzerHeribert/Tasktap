@@ -6,9 +6,9 @@
   host/scripts/check-signed.sh fails a bundle in which any program carries other than its own.
 
   - The microphone: hold to talk and Appearance's trial record in the app's web view, and macOS counts that as the
-    app's. A program run in one of Tasktap's terminals is also counted as Tasktap's, as in any terminal app.
-  - Apple Events: a program or an agent run in one of Tasktap's terminals (osascript, `tell application …`) is counted
-    as Tasktap's too; without this, macOS refuses it without asking. Info.plist says why when macOS asks.
+    app's. A program run in one of Align52's terminals is also counted as Align52's, as in any terminal app.
+  - Apple Events: a program or an agent run in one of Align52's terminals (osascript, `tell application …`) is counted
+    as Align52's too; without this, macOS refuses it without asking. Info.plist says why when macOS asks.
 
   Left out on purpose: the camera, contacts, calendars, photos and location (a program in a terminal that asks for
   one is refused), and every code-signing exception (JIT, unsigned memory, library validation, DYLD variables):

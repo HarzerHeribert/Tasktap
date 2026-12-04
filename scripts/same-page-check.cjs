@@ -1,7 +1,7 @@
-// “Same page”, the whole round against a real service (tapped-work/briefs/same-page.md, section 3). A Tasktap service
+// “Same page”, the whole round against a real service (align52-work/briefs/same-page.md, section 3). A Align52 service
 // runs on a throwaway data folder, as in same-page-service.cjs and project-surface-check.cjs. The person types a task;
 // the service launches two fixture sessions, Claude Code and Codex, and Claude Code's session writes with the real
-// `tasktap project` command: a backend part with components and their ties, states with transitions, a proof, a text
+// `align52 project` command: a backend part with components and their ties, states with transitions, a proof, a text
 // file docked under its architecture, a rule on a file line, a rule on a proof, an assumption and a point; the whole
 // project's rules on the person's own typed words; then a part with mocks in named groups, a flow, a tie between two
 // boards, a rule on the person's words and an assumption. Codex draws in a third part. Then the built window, beside
@@ -38,7 +38,7 @@ const MOCKS = {
   'mark-waits.svg': svg('<rect x="40" y="40" width="160" height="40" rx="8" fill="#26272b"/><path d="M146 70l8-20" stroke="#fff" stroke-width="5"/><circle cx="157" cy="49" r="5" fill="#f5a524"/><circle cx="176" cy="60" r="6" fill="none" stroke="#999" stroke-width="2"/>'),
   'mark-idle.svg': svg('<rect x="40" y="40" width="160" height="40" rx="8" fill="#26272b"/><path d="M146 70l8-20" stroke="#fff" stroke-width="5"/><circle cx="176" cy="60" r="6" fill="none" stroke="#999" stroke-width="2"/>'),
   'mark-level.svg': svg('<rect x="40" y="40" width="160" height="40" rx="8" fill="#26272b"/><path d="M134 56v8M140 52v16M146 48v24M152 54v12" stroke="#fff" stroke-width="3"/><circle cx="176" cy="60" r="6" fill="none" stroke="#999" stroke-width="2"/>'),
-  'menu.svg': svg('<circle cx="30" cy="26" r="5" fill="#f5a524"/><text x="44" y="31" fill="#fff" font-size="14" font-family="sans-serif">Claude Code</text><path d="M20 50h200M20 96h200" stroke="#333"/><text x="20" y="74" fill="#ddd" font-size="13" font-family="sans-serif">Open Tasktap</text><text x="20" y="114" fill="#ddd" font-size="13" font-family="sans-serif">Quit Tasktap</text>'),
+  'menu.svg': svg('<circle cx="30" cy="26" r="5" fill="#f5a524"/><text x="44" y="31" fill="#fff" font-size="14" font-family="sans-serif">Claude Code</text><path d="M20 50h200M20 96h200" stroke="#333"/><text x="20" y="74" fill="#ddd" font-size="13" font-family="sans-serif">Open Align52</text><text x="20" y="114" fill="#ddd" font-size="13" font-family="sans-serif">Quit Align52</text>'),
   'board.svg': svg('<rect x="20" y="20" width="90" height="50" rx="6" fill="#26272b"/><rect x="130" y="20" width="90" height="80" rx="6" fill="#26272b"/>'),
   'part.svg': svg('<rect x="20" y="20" width="200" height="24" rx="6" fill="#26272b"/><rect x="20" y="56" width="140" height="12" rx="4" fill="#333"/>'),
   'list.svg': svg('<path d="M20 30h200M20 60h200M20 90h200" stroke="#444" stroke-width="6"/>'),
@@ -49,7 +49,7 @@ const COPILOT = Array.from({ length: 200 }, (_, i) => i === 182 ? '    // Only C
 
 /** The plan as the project folder holds it before any agent writes: six parts and one rule from before this round. */
 function folder(root) {
-  const plan = path.join(root, '.tasktap/project');
+  const plan = path.join(root, '.align52/project');
   fs.mkdirSync(plan, { recursive: true });
   const part = (n, key, text) => '## ' + n + '\nKey: part/' + key + '\n\n' + text + '\n';
   fs.writeFileSync(path.join(plan, 'parts.md'), '# Parts\n\n' + [
@@ -182,7 +182,7 @@ main().catch((e) => { console.error(e); process.exitCode = 1; });
 
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'spc-'));
-  const root = path.join(temp, 'tapped');
+  const root = path.join(temp, 'align52');
   folder(root);
   const records = scene('beside'), ids = records.ids, project = ids.projects.cuegrid;
   const core = await planService(temp);
@@ -207,7 +207,7 @@ async function main() {
     const claude = await launch('claude', TYPED);
     const codex = await launch('codex', 'split panes on windows');
     const cli = (who) => {
-      const env = { PATH: process.env.PATH, TASKTAP_SOCKET: core.address, TASKTAP_TOKEN: who.token, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
+      const env = { PATH: process.env.PATH, ALIGN52_SOCKET: core.address, ALIGN52_TOKEN: who.token, HOME: path.join(temp, 'home'), USERPROFILE: path.join(temp, 'home') };
       return (...args) => {
         const out = spawnSync(core.exe, ['project', ...args], { cwd: root, env, encoding: 'utf8' });
         assert.equal(out.status, 0, args.join(' ') + ': ' + out.stderr);
@@ -298,12 +298,12 @@ async function main() {
       [ids.cues.session, codex.session], [ids.cues.terminal, B_t], [ids.cues.thought, codex.thought],
       ['Make the rehearsal timer readable on mobile', 'Waiting state of the menu bar icon'], ['Export the cue sheet as PDF', 'Split panes on Windows']]) json = json.split(from).join(to);
     const shown = JSON.parse(json);
-    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'align52', folder: root });
     shown.screens[A_t] = SCREEN_A.join('\n');
     shown.screens[B_t] = SCREEN_B.join('\n');
     shown.pictureFiles = true;
     delete shown.projectPlan;
-    const nameOf = (key) => key ? page.items.find((i) => i.element.key === key)?.element.name ?? key : 'tapped';
+    const nameOf = (key) => key ? page.items.find((i) => i.element.key === key)?.element.name ?? key : 'align52';
     const ctx = { shown, project, page, root, device, core, claude, codex, A_t, B_t, newest, waits, menu, amber, flowName, proof, protocol, onLine, onProof, canvasRule, waiting,
       words: { A: putSentence('Claude Code', putsOf(claude), nameOf), B: putSentence('Codex', putsOf(codex), nameOf) } };
 
@@ -335,7 +335,7 @@ async function windowPage(browser, url, ctx, query = '') {
     return { kind: a.path.endsWith('.svg') ? 'svg' : 'text', text: fs.readFileSync(a.path, 'utf8') };
   };
   const page = await open(browser, { label: 'workspace', records: ctx.shown, url, viewport: VIEW, dpr: pictures ? 2 : 1, projectFixture: call, query,
-    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(ctx.project) + ')' });
+    init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(ctx.project) + ')' });
   page.setDefaultTimeout(20000);
   await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
   return page;
@@ -454,7 +454,7 @@ async function terminalAndBeside(browser, url, ctx) {
       else await new Promise((ok) => setTimeout(ok, 100));
     }
     assert.ok(delivered, 'the follow-up reached the session');
-    assert.equal(delivered.brief, 'show the level and keep the amber point beside it\n\nAbout "A terminal waits" in Menu bar icon (tasktap project read --at "' + ctx.waits + '").',
+    assert.equal(delivered.brief, 'show the level and keep the amber point beside it\n\nAbout "A terminal waits" in Menu bar icon (align52 project read --at "' + ctx.waits + '").',
       'the session receives the person\'s words and one reference line');
     step('a follow-up about the selected board reaches Claude Code\'s session as the person\'s words and one reference line');
     assert.deepEqual(page.errors, []);

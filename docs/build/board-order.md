@@ -7,7 +7,7 @@
 - **The List's pins and notes** are one-sentence rows (`entryOf(item).sentence`, the speaker's mark by `writerOf`), and the selected row opens `EntryDetail` with the pinned words, the address, the file's name or the picture. A drawing's detail is its strokes, without the caption that repeats the sentence.
 - **Show on board for a docked entry.** `boardTarget` returns a docked pin's own key while its part has a card on the board (no key otherwise); `showOnBoard` frames the part's card, the board selects the entry, and the ring stands on `[data-dock-key=…]` (on the row, or on its opened face while the detail shows). A free entry and a part ring on their card; a point and a plan entry go to their part's card.
 - **The part view's pin editor** shows the sentence in a field with the hint "Sentence" and, for a note, its detail in a second light field with the hint "Detail", only while the note is edited. Keeping a changed sentence keeps the detail; an emptied detail makes the note its sentence.
-- **A pinned text file keeps its name.** `tasktap project pin --file notes.md …` stores `PinBody::Note { words, file: "notes.md" }`; `read` prints the name above the text; the window's detail shows the name and then the text.
+- **A pinned text file keeps its name.** `align52 project pin --file notes.md …` stores `PinBody::Note { words, file: "notes.md" }`; `read` prints the name above the text; the window's detail shows the name and then the text.
 - **The opened face waits for the press to end.** Selecting an unselected entry by a press opens its detail when the press is released, and the opened line drags like the row beneath it, so a docked row or a free entry with detail drags onto the board, a terminal or the Composer again (found by `board-hands-check`: the opened picture lay over the row the drag started from).
 - **Checks.** `board-hands-check`, `connection-check` and `look-project-check` follow the docked design and now run on GitHub: `both board-hands-check` and `both connection-check` in the board lane (group `integration`, real core), `check look-project-check` in the workspace lane (group `workspace-pages`); `workflows-test.rb` lists them, each exactly once per engine, on the same five Macs. `outline-check` now also drives Show on board for a docked note and asserts the ring on its row, the part in view, and the detail under its sentence; `entries-check` asserts that the part view's editor keeps a note's detail; `points-sheets` reads the shared block.
 - **The site's frozen demo** is photographed again from the joined window (`render-site.cjs`, stamp checked by `verify-pages.cjs --fresh --stamp`). The landing page's note plane is now the timer's dock: the note made at the timer is a row under its card, so the plane is that row, cut after the card so its place takes the board's ground.
@@ -71,13 +71,13 @@ The owner's seven complaints against the join sheets:
 
 ## The command's round trip
 
-A throwaway project (the frozen sample plan of `core/tests/fixtures/project-plan` copied into `/private/tmp/claude-501/rt/proj`), a throwaway `HOME` and `TASKTAP_DATA`, no Tasktap terminal (`env -i`, no `TASKTAP_SOCKET`), the debug core of this branch. The move is the window's: a person's drag writes the place through the core (`plan.board_write`), which the command cannot do without the plan's revision.
+A throwaway project (the frozen sample plan of `core/tests/fixtures/project-plan` copied into `/private/tmp/claude-501/rt/proj`), a throwaway `HOME` and `ALIGN52_DATA`, no Align52 terminal (`env -i`, no `ALIGN52_SOCKET`), the debug core of this branch. The move is the window's: a person's drag writes the place through the core (`plan.board_write`), which the command cannot do without the plan's revision.
 
 ```
-$ tasktap project --as codex challenge gap --at Core --says "Taking back a creation fails after a taken-back move." --detail-file /private/tmp/claude-501/rt/evidence.md
+$ align52 project --as codex challenge gap --at Core --says "Taking back a creation fails after a taken-back move." --detail-file /private/tmp/claude-501/rt/evidence.md
 Raised the point 01a22fb4-21d8-76bf-a3d1-f87147fed72d.
 [exit 0]
-$ tasktap project read --at part/core
+$ align52 project read --at part/core
 part/core — Sketched true, Drawn false, Tested false, Building false, Built false, Agreed false
 part/core — The Rust service keeps the plan, runs agents and terminals, and serves the windows over a local connection.
 [the part's questions and its package, unchanged, left out here]
@@ -86,67 +86,67 @@ part/core — codex raised gap at part/core: Taking back a creation fails after 
   - core/src/plan/writes.rs:212 compares the whole file.
   - A move that was taken back still counts as a change.
 [exit 0]
-$ tasktap project --as codex change 01a22fb4-21d8-76bf-a3d1-f87147fed72d --detail "The digests compare the whole file; core/src/plan/writes.rs:212 needs the entry's own state."
+$ align52 project --as codex change 01a22fb4-21d8-76bf-a3d1-f87147fed72d --detail "The digests compare the whole file; core/src/plan/writes.rs:212 needs the entry's own state."
 Recorded the challenge action.
 [exit 0]
-$ tasktap project read --at part/core
+$ align52 project read --at part/core
 [the part's two lines, questions and package left out here]
 part/core — codex raised gap at part/core: Taking back a creation fails after a taken-back move. — Open (01a22fb4-21d8-76bf-a3d1-f87147fed72d)
   The digests compare the whole file; core/src/plan/writes.rs:212 needs the entry's own state.
 [exit 0]
-$ tasktap project --as claude pin --text "Three rows show; the rest fold into the count." --at Core --says "A dock shows three rows."
+$ align52 project --as claude pin --text "Three rows show; the rest fold into the count." --at Core --says "A dock shows three rows."
 pin/01a22fb4-2247-72aa-a1e2-fe2b77036f9f
 [exit 0]
-$ tasktap project read --at part/core
+$ align52 project read --at part/core
 [the part's two lines left out here]
-pin/01a22fb4-2247-72aa-a1e2-fe2b77036f9f — A dock shows three rows. — Three rows show; the rest fold into the count. — From claude (.tasktap/project/board/pins/01a22fb4-2247-72aa-a1e2-fe2b77036f9f.json)
+pin/01a22fb4-2247-72aa-a1e2-fe2b77036f9f — A dock shows three rows. — Three rows show; the rest fold into the count. — From claude (.align52/project/board/pins/01a22fb4-2247-72aa-a1e2-fe2b77036f9f.json)
 [the part's questions, package and point left out here]
 [exit 0]
-$ tasktap project --as claude remove pin/01a22fb4-2247-72aa-a1e2-fe2b77036f9f
+$ align52 project --as claude remove pin/01a22fb4-2247-72aa-a1e2-fe2b77036f9f
 Removed pin/01a22fb4-2247-72aa-a1e2-fe2b77036f9f.
 [exit 0]
-$ tasktap project read --at part/core
+$ align52 project read --at part/core
 [the part's two lines, questions and package left out here; no pin line]
 part/core — codex raised gap at part/core: Taking back a creation fails after a taken-back move. — Open (01a22fb4-21d8-76bf-a3d1-f87147fed72d)
   The digests compare the whole file; core/src/plan/writes.rs:212 needs the entry's own state.
 [exit 0]
-$ tasktap project --as claude pin --text "The scheduler keeps no state of its own." --at Core --says "The scheduler holds no state."
+$ align52 project --as claude pin --text "The scheduler keeps no state of its own." --at Core --says "The scheduler holds no state."
 pin/01a22fb5-247c-7691-b419-688fd3e9f8e8
 [exit 0]
 $ node move.cjs   (the window's move of the pin through the core: plan.read, then plan.board_write with x + 400 and no part)
 Moved pin/01a22fb5-247c-7691-b419-688fd3e9f8e8 (0001796096730627-01a22fb5-2603-73f2-a2a7-d690abeea270).
 [exit 0]
-$ tasktap project record
+$ align52 project record
 [newest first; the two newest lines, shortened to id, who, action and place:]
 {"id":"0001796096730627-01a22fb5-2603-73f2-a2a7-d690abeea270","who":"you","tool":"Note","action":"moved","place":"pin/01a22fb5-247c-7691-b419-688fd3e9f8e8", …}
 {"id":"0001796096730236-01a22fb5-247c-7691-b419-6890a7f66a30","who":"claude","tool":"Note","action":"added","place":"pin/01a22fb5-247c-7691-b419-688fd3e9f8e8", …}
 [exit 0]
-$ tasktap project --as claude take-back 0001796096730236-01a22fb5-247c-7691-b419-6890a7f66a30
-tasktap: The entry changed after this write. Read its record.
+$ align52 project --as claude take-back 0001796096730236-01a22fb5-247c-7691-b419-6890a7f66a30
+align52: The entry changed after this write. Read its record.
 [exit 1]
-$ tasktap project --as claude take-back 0001796096730627-01a22fb5-2603-73f2-a2a7-d690abeea270
+$ align52 project --as claude take-back 0001796096730627-01a22fb5-2603-73f2-a2a7-d690abeea270
 Took back 0001796096730627-01a22fb5-2603-73f2-a2a7-d690abeea270 (pin/01a22fb5-247c-7691-b419-688fd3e9f8e8).
 [exit 0]
-$ tasktap project --as claude take-back 0001796096730236-01a22fb5-247c-7691-b419-6890a7f66a30
+$ align52 project --as claude take-back 0001796096730236-01a22fb5-247c-7691-b419-6890a7f66a30
 Took back 0001796096730236-01a22fb5-247c-7691-b419-6890a7f66a30 (pin/01a22fb5-247c-7691-b419-688fd3e9f8e8).
 [exit 0]
-$ tasktap project read --at part/core
+$ align52 project read --at part/core
 [the part's two lines, questions and package left out here; no pin line]
 part/core — codex raised gap at part/core: Taking back a creation fails after a taken-back move. — Open (01a22fb4-21d8-76bf-a3d1-f87147fed72d)
   The digests compare the whole file; core/src/plan/writes.rs:212 needs the entry's own state.
 [exit 0]
-$ tasktap project --as claude pin --file /private/tmp/claude-501/rt/notes.md --at Core --says "The take-back stack in a few words."
+$ align52 project --as claude pin --file /private/tmp/claude-501/rt/notes.md --at Core --says "The take-back stack in a few words."
 pin/01a22fb5-2772-7663-9101-2543313881f8
 [exit 0]
-$ tasktap project read --at pin/01a22fb5-2772-7663-9101-2543313881f8
+$ align52 project read --at pin/01a22fb5-2772-7663-9101-2543313881f8
 pin/01a22fb5-2772-7663-9101-2543313881f8 — The take-back stack in a few words. — notes.md
 
 # Notes
 
 The take-back stack pairs each change with its own take-back.
- — From claude (.tasktap/project/board/pins/01a22fb5-2772-7663-9101-2543313881f8.json)
+ — From claude (.align52/project/board/pins/01a22fb5-2772-7663-9101-2543313881f8.json)
 [exit 0]
-$ cat .tasktap/project/board/pins/01a22fb5-2772-7663-9101-2543313881f8.json
+$ cat .align52/project/board/pins/01a22fb5-2772-7663-9101-2543313881f8.json
 {
   "author": {
     "kind": "agent",
@@ -164,7 +164,7 @@ $ cat .tasktap/project/board/pins/01a22fb5-2772-7663-9101-2543313881f8.json
 
 ## Faults found in the real project
 
-Photographed on 1 December against the plan copy `tapped-review` with a throwaway core (`/Applications/Tasktap Review.app`), WebKit at 1440 by 900 at double density: the photographer's pictures in `tapped-work/morning/`, the repaired states in `tapped-work/morning/after/` under the same names (`-chromium` for Chromium), plus `06a-board-0.3s`, `09-purpose-selected` and `10-purpose-framed`.
+Photographed on 1 December against the plan copy `align52-review` with a throwaway core (`/Applications/Align52 Review.app`), WebKit at 1440 by 900 at double density: the photographer's pictures in `align52-work/morning/`, the repaired states in `align52-work/morning/after/` under the same names (`-chromium` for Chromium), plus `06a-board-0.3s`, `09-purpose-selected` and `10-purpose-framed`.
 
 1. **An opaque box over a card's name, in WebKit only** (`02-board-core.png`, the name "Core"). Cause: a lit writer's mark glowed with `filter: drop-shadow(0 0 4px …)` (`.author-mark[data-new]`, `project.css`). WebKit paints an element with a CSS filter inside the board's scaled plane as a transparent square, the filter's region (24 by 24 world px), at the plane's origin; in the real project world (0, 0) lies on Core's name. The square is transparent through every layer, which the photograph shows as white; it stands at every zoom while any lit mark is on the board, whichever card the mark is on. Found by hiding the plane's elements one at a time: the square went only with every lit mark's filter. Repair: the lit glow is a soft disc drawn by a radial gradient behind the glyph (`.author-mark[data-new]::before`), with no filter. Check: `entries-check` (both engines, three widths) asserts that no box in the plane carries a CSS filter, then at the zooms 0.5, 1, 1.5, 2.5 and 5 brings the plane's origin and then every part's name to the board's middle and photographs the page: no pixel of the board is transparent, and with the name's letters and mark taken away its place shows the card's ground alone. With the old glow the check fails in WebKit on 234 transparent pixels at the origin, and in both engines on the filter. Photographs: `after/02-board-core.png` and `-chromium`.
 2. **A point in the part view out of the house style** (`07-part-core.png`). Causes: the challenger's line ("Claude Code, Dec 1") was a flex row of its own with its mark at the section's edge; an open point's reply line carried the drawer's mark and "Open"; the answer field was a two-row `textarea` with a dark edge and the system's grip, hint "Your answer", its keys `.plan-actions` buttons with outlines. Repair (`challenges.tsx`, `challenges.css`): the challenger's line is a row in the points' columns (its mark in the 16 px mark column, its words where the sentences start); an open point has no reply line and no state word; a settled point has its state ("Answered", "Set aside", "Holds", "Does not hold") at its row's end, where its delivery ring stands, and under its sentence what the settler said with the settler's mark (the result button keeps "Set aside: <reason>" as its accessible name). The selected point's field is `textarea.challenge-answer`, the house's light field (4.5 % tint, 6 % edge, radius 6 px, `field-sizing: content`, no resize), hint "Answer" or "Reason", its words starting at the sentence's column; its keys are `.row-keys`, borderless and tinted. Each key does what it did; the field and keys stand for the selected point only. Check: `points-sheets` asserts the columns of every row, the state words, the field's look, hints and growth, the keys' look, order and column, and that only the selected point has a field, in both engines at three widths, and photographs an answered row (`output/board-order/points-sheet-1.jpg`); `challenge-check` reads a trial's state at the row's end; `join-surface-check` follows the new reply (it runs in no group). Photograph: `after/07-part-core.png`.

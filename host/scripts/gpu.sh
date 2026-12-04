@@ -1,5 +1,5 @@
 #!/bin/bash
-# host/scripts/gpu.sh: what Tasktap costs the graphics processor on this Mac (README.md, "What the graphics processor
+# host/scripts/gpu.sh: what Align52 costs the graphics processor on this Mac (README.md, "What the graphics processor
 # costs"), as scripts/winvm/gpu.sh measures it on Windows: the built app run as a person runs it, its window in front
 # and uncovered, a minute in each state, read each second; a floor with no app before and after. It takes over the
 # screen for about a quarter of an hour; nobody may touch the Mac meanwhile. scripts/gpu-round.cjs runs it.
@@ -21,7 +21,7 @@
 #                                              program's WebKit (Playwright's) is not counted as the app's
 # --app measures another build (its core with the fixture agent is found beside it, or named with --core), so that
 # two builds can be compared. The table, samples.csv and what the app said go to --out/<time>
-# (~/Library/Logs/tasktap-gpu-rounds by default), never into the repository.
+# (~/Library/Logs/align52-gpu-rounds by default), never into the repository.
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 exec node "$root/scripts/gpu-round.cjs" "$@"

@@ -125,7 +125,7 @@ export class PlanReader {
   readonly project: string;
   constructor(project: string) {
     this.project = project;
-    this.agentRequest = localStorage.getItem('tasktap.draft-request.' + project) ?? '';
+    this.agentRequest = localStorage.getItem('align52.draft-request.' + project) ?? '';
   }
   listen() {
     this.readers++;

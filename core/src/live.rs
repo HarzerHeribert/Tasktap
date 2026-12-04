@@ -6,12 +6,12 @@ use crate::{
     effects, plan,
     serve::Core,
 };
+use align52_proto::*;
 use std::{
     collections::HashMap,
     rc::Rc,
     time::{Duration, Instant},
 };
-use tasktap_proto::*;
 
 const LINGER: Duration = Duration::from_secs(3);
 

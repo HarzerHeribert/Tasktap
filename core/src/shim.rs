@@ -1,4 +1,4 @@
-//! Agents a person started by hand in a Tasktap shell (design §4, §7), as the
+//! Agents a person started by hand in a Align52 shell (design §4, §7), as the
 //! core sees them; the shim itself is `roles::shim`.
 //!
 //! `session.adopt` makes such an agent a session of the shell's terminal. The
@@ -11,8 +11,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use tasktap_proto::call::{self, Code, Error};
-use tasktap_proto::{Adopt, Outcome, SessionId, ShimHold};
+use align52_proto::call::{self, Code, Error};
+use align52_proto::{Adopt, Outcome, SessionId, ShimHold};
 
 use crate::calls::{Caller, Cx};
 use crate::conn::Link;
@@ -157,7 +157,7 @@ pub fn plan_line(core: &mut Core, id: SessionId, prompt: bool) {
                 let mut core = core.borrow_mut();
                 let session = effects::read(&mut core, |tx| tx.session(id)).ok().flatten();
                 session
-                    .filter(|s| s.state == tasktap_proto::SessionState::Working)
+                    .filter(|s| s.state == align52_proto::SessionState::Working)
                     .filter(|_| {
                         effects::read(&mut core, |tx| tx.open_asked(id))
                             .is_ok_and(|(mine, _)| mine == 0)
@@ -235,7 +235,7 @@ pub fn pause(core: &mut Core, pause: bool) {
 
 /// The follow-ups waiting while paused.
 #[cfg(feature = "fixtures")]
-pub fn held(core: &Core) -> Vec<tasktap_proto::ThoughtId> {
+pub fn held(core: &Core) -> Vec<align52_proto::ThoughtId> {
     let paused = core.shims.paused.iter().flatten();
     paused.map(|(d, _)| d.thought).collect()
 }
@@ -245,10 +245,10 @@ pub fn held(core: &Core) -> Vec<tasktap_proto::ThoughtId> {
 #[cfg(feature = "fixtures")]
 pub fn fixture_shell(
     store: &mut crate::store::Store,
-    token: &tasktap_proto::Secret,
-    now: tasktap_proto::Time,
+    token: &align52_proto::Secret,
+    now: align52_proto::Time,
 ) -> crate::store::Result<()> {
-    use tasktap_proto::{Offset, Rev, Terminal, TerminalKind, TerminalState};
+    use align52_proto::{Offset, Rev, Terminal, TerminalKind, TerminalState};
     let hash = crate::handshake::hash(token);
     let mut tx = store.begin()?;
     match tx.terminal_by_token(&hash)? {

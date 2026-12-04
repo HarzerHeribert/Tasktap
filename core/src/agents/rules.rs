@@ -1,6 +1,6 @@
 //! What the shim (design §4) knows about each agent a person may type in a
-//! Tasktap shell: when to step aside, and which approval policy to add.
-//! The rules are those of `scripts/tasktap_shell.py`, carried over as they
+//! Align52 shell: when to step aside, and which approval policy to add.
+//! The rules are those of `scripts/align52_shell.py`, carried over as they
 //! were. The adapters keep their own and add the same default policy to the
 //! runs the core launches. Only an agent with an adapter has a shim: one
 //! without runs as typed, with no shim on its way; its adapter brings its
@@ -9,7 +9,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-/// What `scripts/tasktap_shell.py` knew about one agent.
+/// What `scripts/align52_shell.py` knew about one agent.
 pub struct Rules {
     pub agent: &'static str,
     /// Subcommands that run without a session.
@@ -21,7 +21,7 @@ pub struct Rules {
     pub policy: &'static [&'static str],
     /// The policy added when the person stated none.
     pub default: &'static [&'static str],
-    /// Flags, and words, that set what a run Tasktap starts sets itself: a
+    /// Flags, and words, that set what a run Align52 starts sets itself: a
     /// session it names or continues, the file its hooks are in, where its
     /// task goes, its folder, its model. The person's command for the agent
     /// may not hold them (`agents::judge`); typed in a shell they are the
@@ -164,7 +164,7 @@ impl Rules {
     }
 
     /// What in the person's own arguments of their command for this agent
-    /// sets what a run Tasktap starts sets itself, read as it is kept
+    /// sets what a run Align52 starts sets itself, read as it is kept
     /// ([`at_save`]): what makes nobody type to it, or one of
     /// [`Rules::taken`]. A start typed in a shell is read as before.
     pub fn refused(&self, args: &[String]) -> Option<String> {

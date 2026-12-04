@@ -105,7 +105,7 @@ function Source({project, code, entries}: {project:string; code: CodePiece; entr
     let current = true;
     void call('registry.show', {project_id:project, code}).then(result => {
       if (current) { show(result); say(''); }
-    }, e => { if (current) { show(null); say('Tasktap could not read ' + code.path + '. ' + message(e)); } });
+    }, e => { if (current) { show(null); say('Align52 could not read ' + code.path + '. ' + message(e)); } });
     return () => { current = false; };
   }, [project, key(code), entries, attempt]);
   if (error) return <Failed>{error} <button class="btn" onClick={() => retry(n => n+1)}>Read code again</button></Failed>;
@@ -132,7 +132,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
   useEffect(() => {
     if (loose && expanded && entries.length) void registry.suggest();
   }, [project, loose, expanded, entries, helperOn()]);
-  const heading = all ? 'Files' : part ? 'Code' : changes ? 'Changed outside Tasktap' : 'No part yet';
+  const heading = all ? 'Files' : part ? 'Code' : changes ? 'Changed outside Align52' : 'No part yet';
   const rows = all ? entries : part ? ownedBy(entries, page, part.key) : entries.filter(e => changes ? e.ownership.kind === 'changed_outside' : !owner(e));
   const outside = rows.filter(r => r.ownership.kind === 'changed_outside');
   const parts = page.items.map(i => i.element).filter(e => e.body.kind === 'part');
@@ -141,8 +141,8 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     const changed = outside.filter(r => owner(r) === at);
     const folder = JSON.stringify(records.projects.get(project)?.folder);
     const prompt = at
-      ? 'Review the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Write the revised text with tasktap project change <element> --says <sentence>. The change holds at once.'
-      : 'Read the project plan and run tasktap project unmapped. Map these files to their elements with tasktap project map <path> --at <element>. Map a shared folder with a trailing slash.';
+      ? 'Review the plan element ' + JSON.stringify(at) + ' with the current code in ' + changed.map(r => name(r.code)).join(', ') + '. Read the plan, the current source in the main project folder ' + folder + ' and its uncommitted changes. Write the revised text with align52 project change <element> --says <sentence>. The change holds at once.'
+      : 'Read the project plan and run align52 project unmapped. Map these files to their elements with align52 project map <path> --at <element>. Map a shared folder with a trailing slash.';
     const task = at ? 'Review ' + (page.items.find(i => i.element.key === at)?.element.name ?? at) : 'Map code to parts';
     const start = (agent: string, local?: ReturnType<typeof localChoice>) => act('agent', () => call('thought.capture', {id:uuid7(), project_id:project, source:'generated', work_at:at ? {at,word:'reading'} : undefined, strokes:[], text:task + '\n' + prompt, agent, ...local}));
     const items: {text:string; do:()=>void}[] = [];
@@ -170,7 +170,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
     <header>{part && <Drawing name="connection"/>}<h2>{heading}</h2>{rows.length > 0 && <span>{rows.length}</span>}
       {rows.length > 0 && <button class="btn" aria-expanded={expanded} onClick={() => open(!expanded)}>{expanded ? 'Hide code' : loose ? 'Map code' : 'Show code'}</button>}
     </header>
-    {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Tasktap</span>}
+    {owners.map(at => <div key={at} class="plan-actions">{!changes && <span class="plan-status">Changed outside Align52</span>}
       {!busy && agentMenu(owners.length > 1 ? 'Review ' + (page.items.find(i=>i.element.key===at)?.element.name ?? at) : 'Review',at)}</div>)}
     {registry.error && <Failed>{registry.error} <button class="btn" onClick={registry.again}>Read code again</button></Failed>}
     {issue && <Failed>{issue}</Failed>}
@@ -184,7 +184,7 @@ export function RegistryRows({registry, page, part, all = false, changes = false
           <div class="registry-columns"><button class="btn registry-path" title={name(code)} aria-label={name(code)} onClick={() => read(excerpt === id ? '' : id)}><span class="dir">{name(code).slice(0,name(code).lastIndexOf('/')+1)}</span><span class="leaf">{name(code).slice(name(code).lastIndexOf('/')+1)}</span></button>
           {!allUnmapped && <><span title={ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}>{ownership.kind === 'no_part_yet' ? 'No part yet' : page.items.find(i => i.element.key === ownership.at)?.element.name}</span>
           <span class={ownership.kind === 'changed_outside' ? 'plan-status' : ''}>{ownership.kind === 'changed_outside' ? 'Outside edit'
-            : ownership.kind === 'with_part' && ownership.last_session ? (records.sessions.has(ownership.last_session) ? 'By ' + agentName(records.sessions.get(ownership.last_session)!.agent) : 'In Tasktap')
+            : ownership.kind === 'with_part' && ownership.last_session ? (records.sessions.has(ownership.last_session) ? 'By ' + agentName(records.sessions.get(ownership.last_session)!.agent) : 'In Align52')
             : ownership.kind === 'with_part' && ownership.agreed_hash ? 'As agreed' : ''}</span></>}</div>
           <div class="plan-actions">
           {loose && !owner({code,ownership}) && <>{likely && title && <button class="key" disabled={!!busy} onClick={() => void map(code,likely)}>Use {title}</button>}

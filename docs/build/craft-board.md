@@ -68,7 +68,7 @@ entry on a part's canvas keeps its form until the canvas's package takes it up (
 
 ## Writer's marks (`workspace/writer-mark.tsx`)
 
-`WriterMark` is the window's one writer's mark: an agent's own mark, the terminal prompt of an agent outside Tasktap that
+`WriterMark` is the window's one writer's mark: an agent's own mark, the terminal prompt of an agent outside Align52 that
 gave no name, and a figure for the person, as the study draws them; quiet when read, lit when new. It takes the writer
 as a plan author or as a Record line's speaker (`who`). On a surface (a part's card, the purpose, an opened note, the
 Record's runs, an entry on a part's canvas) it is the 16 px glyph in the colour it stands in; in a row (`row`: the
@@ -87,7 +87,7 @@ challenger.
 - The purpose is 600 px wide, not the reference's 640, and its statement is set in `--f-question` (16 px on 22), not
   17 on 25: the type check holds every page to the app's roles.
 - A note written by an agent the plan knows names it in its facts (“Note Claude Code Nov 28”); the sketch's note was
-  written outside Tasktap and names no one.
+  written outside Align52 and names no one.
 
 ## Proven by
 

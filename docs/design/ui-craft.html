@@ -1,5 +1,5 @@
 <meta name="claude:viewport-fit-sides" content="cover">
-<title>Tasktap UI Craft</title>
+<title>Align52 UI Craft</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a drafting sheet. Each rule is one numbered strip: the rule, then "left to chance" beside "by rule", measured with dimension lines. */
@@ -8,7 +8,7 @@
   --display:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
   --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
-  /* Tasktap's own tokens, the same in both themes, used only inside .app */
+  /* Align52's own tokens, the same in both themes, used only inside .app */
   --a-bg:#0a0a0b; --a-raised:#131316; --a-fg:#f2f2f3; --a-fg2:#a3a4aa; --a-fg3:#7c7d84; --a-line:#1f2024; --a-line2:#33343a; --a-amber:#e9a23b; --a-measure:#7fb0ff; --a-bad:#ff7b72;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#0d0f12; --panel:#15181c; --fg:#eef0f2; --fg2:#9aa3ae; --line:#2a2f36; --measure:#7fb0ff; --bad:#ff7b72; --good:#4cc79a; color-scheme:dark } }
@@ -48,7 +48,7 @@ figcaption em{font-style:normal;letter-spacing:.02em;text-transform:none}
 .src{font-size:13px;color:var(--fg2);max-width:76ch}
 .src b{font-weight:500;color:var(--fg)}
 
-/* ---------- drawn in Tasktap's own look ---------- */
+/* ---------- drawn in Align52's own look ---------- */
 .app{position:relative;background:var(--a-bg);color:var(--a-fg);font:400 13px/18px var(--body);border:1px solid var(--a-line2);border-radius:8px;overflow:hidden;--measure:var(--a-measure)}
 .spec{padding:16px;min-height:150px}
 .key{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:3px;background:linear-gradient(180deg,#eceef1,#dde0e5);color:#101114;font-weight:600;font-size:12px;white-space:nowrap;flex:none}
@@ -312,12 +312,12 @@ button.smp{appearance:none;cursor:pointer}
 
 <div class="page">
   <header class="top">
-    <p class="eyebrow">Research for Tasktap, 27 November, extended</p>
+    <p class="eyebrow">Research for Align52, 27 November, extended</p>
     <h1>What makes a screen look made by hand, and how agents get there</h1>
-    <p class="lede">The guides written for human designers agree on a small set of measurable rules. A screen looks machine-made when those rules were left to chance, or when every choice is the most common one. This sheet draws the rules, then the way I would have agents keep them and still make choices of their own. The second part is new: how Apple animates, which sign says what, and where a drawing of Tasktap's own does a job. The last part is the plan for building all of it onto the list of UI changes.</p>
+    <p class="lede">The guides written for human designers agree on a small set of measurable rules. A screen looks machine-made when those rules were left to chance, or when every choice is the most common one. This sheet draws the rules, then the way I would have agents keep them and still make choices of their own. The second part is new: how Apple animates, which sign says what, and where a drawing of Align52's own does a job. The last part is the plan for building all of it onto the list of UI changes.</p>
   </header>
 
-  <header class="part"><p class="eyebrow">First part</p><h2>Eight rules the guides agree on</h2><p>Each rule is drawn twice in Tasktap's own look: left to chance, and by rule. Blue lines are measurements in pixels.</p></header>
+  <header class="part"><p class="eyebrow">First part</p><h2>Eight rules the guides agree on</h2><p>Each rule is drawn twice in Align52's own look: left to chance, and by rule. Blue lines are measurements in pixels.</p></header>
 
   <div class="rules">
     <section class="rule" id="rows">
@@ -393,7 +393,7 @@ button.smp{appearance:none;cursor:pointer}
         <figure class="good"><figcaption>✓ By rule</figcaption><div class="app zs" style="min-height:214px">
           <div style="--i:0;background:#0a0a0b"><b>0</b>Page</div><div style="--i:1;background:#111113"><b>1</b>Row, card</div><div style="--i:2;background:#16161a"><b>2</b>Sticky bar</div><div style="--i:3;background:#1b1b20"><b>3</b>Menu, popover</div><div style="--i:4;background:#202026"><b>4</b>Sheet with veil</div><div style="--i:5;background:#26262d"><b>5</b>Toast</div></div><p class="note">Higher is lighter. Six levels cover a whole app.</p></figure>
       </div>
-      <p class="src"><b>Material:</b> the system of heights is deliberately limited to a handful of levels (six in Material 3). The naming of the six layers here is my own proposal for Tasktap; the guides give the principle and not these names.</p>
+      <p class="src"><b>Material:</b> the system of heights is deliberately limited to a handful of levels (six in Material 3). The naming of the six layers here is my own proposal for Align52; the guides give the principle and not these names.</p>
     </section>
 
     <section class="rule" id="size">
@@ -403,7 +403,7 @@ button.smp{appearance:none;cursor:pointer}
         <figure class="bad"><figcaption>✕ Left to chance</figcaption><div class="app"><div class="hit"><span class="tgt" style="--t:14px;--c:var(--a-bad)"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="dim h" style="left:0;top:18px;width:14px"><b>14</b></span></span></div>
           <div class="sizes"><span style="font-size:11px">11</span><span style="font-size:12px">12</span><span style="font-size:13px">13</span><span style="font-size:14px">14</span><span style="font-size:15px">15</span><span style="font-size:16px">16</span><span style="font-size:18px">18</span></div></div><p class="note">The press must land on the drawing itself. Seven sizes of type, none clearly a title.</p></figure>
         <figure class="good"><figcaption>✓ By rule</figcaption><div class="app"><div class="hit"><span class="tgt" style="--t:24px;--c:var(--a-measure)"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="dim h" style="left:0;top:28px;width:24px"><b>24</b></span></span></div>
-          <div class="sizes"><span style="font-size:11px;font-weight:600;color:var(--a-fg2)">Label 11</span><span style="font-size:13px">Text 13</span><span style="font:600 18px/22px var(--display)">Title 18</span></div></div><p class="note">Tasktap's own control height is already 24, the floor the guides name.</p></figure>
+          <div class="sizes"><span style="font-size:11px;font-weight:600;color:var(--a-fg2)">Label 11</span><span style="font-size:13px">Text 13</span><span style="font:600 18px/22px var(--display)">Title 18</span></div></div><p class="note">Align52's own control height is already 24, the floor the guides name.</p></figure>
       </div>
       <p class="src"><b>Vercel:</b> "Hit target ≥24px (mobile ≥44px); if visual &lt;24px, expand hit area" and "font-variant-numeric: tabular-nums for number comparisons". <b>Refactoring UI:</b> two or three type sizes per component.</p>
     </section>
@@ -503,7 +503,7 @@ button.smp{appearance:none;cursor:pointer}
         </div>
         <p class="note">My recommendation for a work tool: bounce 0 everywhere, and a small bounce only for a card that a hand dropped on the board.</p>
       </div>
-      <p class="src"><b>Nielsen Norman Group:</b> "the duration of most animations should be in the range of 100–500 ms"; a checkbox or switch "should be roughly 100 ms"; a popup "may take 300ms to appear, but only 200 or 250ms to disappear"; "the more frequent the animation, the more subtle and shorter you'll want it to be." <b>Apple:</b> "Let people cancel motion." On bounce: around 15% is "not very bouncy yet", and "you should be cautious about using values higher than around 0.4." Also: "Think about what kind of character your app has. Is it serious or playful?" <b>Vercel:</b> "Animations interruptible and input-driven". <b>Tasktap today</b> has seven named durations and three named curves, and beside them 18 other durations written as bare numbers, from 90 ms to 36 s.</p>
+      <p class="src"><b>Nielsen Norman Group:</b> "the duration of most animations should be in the range of 100–500 ms"; a checkbox or switch "should be roughly 100 ms"; a popup "may take 300ms to appear, but only 200 or 250ms to disappear"; "the more frequent the animation, the more subtle and shorter you'll want it to be." <b>Apple:</b> "Let people cancel motion." On bounce: around 15% is "not very bouncy yet", and "you should be cautious about using values higher than around 0.4." Also: "Think about what kind of character your app has. Is it serious or playful?" <b>Vercel:</b> "Animations interruptible and input-driven". <b>Align52 today</b> has seven named durations and three named curves, and beside them 18 other durations written as bare numbers, from 90 ms to 36 s.</p>
     </section>
 
     <section class="rule" id="signals">
@@ -512,7 +512,7 @@ button.smp{appearance:none;cursor:pointer}
       <div class="draw">
         <div class="ctl"><span>Press a sample with a blue arrow to play it.</span><label class="swt" for="still"><input type="checkbox" id="still">Show with motion reduced</label></div>
         <div class="sig" id="sig">
-          <div class="hd"><span>Drawn in Tasktap</span><span>What happened</span><span>What you see</span><span>How long</span><span>With motion reduced</span></div>
+          <div class="hd"><span>Drawn in Align52</span><span>What happened</span><span>What you see</span><span>How long</span><span>With motion reduced</span></div>
           <div><div class="app smp"><span class="mk w"></span><span class="nm">Codex</span><span class="mut el">building Tea picker</span></div><p><b>An agent is working</b></p><p>The agent's mark breathes at the place where the agent works.</p><p data-l="How long">While the work runs</p><p data-l="With motion reduced">The mark stands still. The words stay.</p></div>
           <div><div class="app smp col"><i class="sk sh" style="width:72%"></i><i class="sk sh" style="width:46%"></i></div><p><b>A page loads for more than a second</b></p><p>Grey lines where the text will stand, and a light passing over them.</p><p data-l="How long">Until the page is there</p><p data-l="With motion reduced">The lines without the light.</p></div>
           <div><button type="button" class="app smp" data-play="arrive"><span class="dot"></span><span class="nm">Sounds</span><span class="mut el">Challenge from Claude Code</span><i class="pl r"></i></button><p><b>Something arrived that you did not do</b></p><p>An agent pinned a card, or a result came back. The place lights once and fades. A mark stays.</p><p data-l="How long">1.6 s, once</p><p data-l="With motion reduced">No light. The mark stays.</p></div>
@@ -534,7 +534,7 @@ button.smp{appearance:none;cursor:pointer}
 
     <section class="rule" id="drawings">
       <span class="n">12</span>
-      <div class="say"><h2>A drawing has a job, and one hand draws them all</h2><p>A drawing earns its place where it does a job a word does worse: naming a tool, showing how far a thing is, explaining an empty pane once. Drawn by one hand, the set is also what makes Tasktap look like Tasktap, because no other product has these drawings. A drawing that only fills space goes.</p></div>
+      <div class="say"><h2>A drawing has a job, and one hand draws them all</h2><p>A drawing earns its place where it does a job a word does worse: naming a tool, showing how far a thing is, explaining an empty pane once. Drawn by one hand, the set is also what makes Align52 look like Align52, because no other product has these drawings. A drawing that only fills space goes.</p></div>
       <div class="draw blk">
         <div>
           <div class="ctl"><button class="go" id="play12" type="button">Play the drawings</button><span>Each drawing shows what its tool makes.</span></div>
@@ -577,7 +577,7 @@ button.smp{appearance:none;cursor:pointer}
           <p class="note" style="margin-top:8px">These three only show the kind of choice. The real three come from a design agent after you have pinned your reference pictures.</p>
         </div>
       </div>
-      <p class="src"><b>Apple:</b> an icon "expresses a single concept in ways people instantly understand"; a set keeps "a consistent size, level of detail, stroke thickness (or weight), and perspective"; "In general, match the weights of interface icons and adjacent text." For drawings that move: "Make sure that animations serve a clear purpose in communicating a symbol's intent." <b>Atlassian:</b> drawings "should always support the goal and context for the user, rather than being purely decorative", and "Consider icons, copy, ambient pattern, or other affordances before using illustrations." <b>IBM Carbon:</b> "If space is limited, use just text." <b>Nielsen Norman Group:</b> an empty place should "Tell the user what could be displayed, and how to populate the area with that content." Tasktap goes one step further on your word: a section with nothing in it is not shown.</p>
+      <p class="src"><b>Apple:</b> an icon "expresses a single concept in ways people instantly understand"; a set keeps "a consistent size, level of detail, stroke thickness (or weight), and perspective"; "In general, match the weights of interface icons and adjacent text." For drawings that move: "Make sure that animations serve a clear purpose in communicating a symbol's intent." <b>Atlassian:</b> drawings "should always support the goal and context for the user, rather than being purely decorative", and "Consider icons, copy, ambient pattern, or other affordances before using illustrations." <b>IBM Carbon:</b> "If space is limited, use just text." <b>Nielsen Norman Group:</b> an empty place should "Tell the user what could be displayed, and how to populate the area with that content." Align52 goes one step further on your word: a section with nothing in it is not shown.</p>
     </section>
   </div>
 
@@ -618,14 +618,14 @@ button.smp{appearance:none;cursor:pointer}
     <div class="lanes">
       <div class="lane"><h3>Lane one: taste</h3><p class="note">You and one design agent, once per new screen.</p>
         <ol>
-          <li><b>References on Tasktap's own board.</b> You pin pictures of interfaces you find mature. Agents read them with the Look tool. I cannot choose your taste for you, and a pinned picture says more than a paragraph.</li>
+          <li><b>References on Align52's own board.</b> You pin pictures of interfaces you find mature. Agents read them with the Look tool. I cannot choose your taste for you, and a pinned picture says more than a paragraph.</li>
           <li><b>A direction in one paragraph,</b> written at the right height (drawn below).</li>
           <li><b>Three directions as pictures,</b> each asked to differ in one named thing: layout, density or type. For drawings and motion the three directions come as one page that moves.</li>
           <li><b>Boldness in few places.</b> For a work tool I would allow it on the board, in the tools' drawings and in motion. Everything around them stays quiet.</li>
         </ol></div>
       <div class="lane"><h3>Lane two: rules</h3><p class="note">Every agent, every build, with no judgment needed.</p>
         <ol>
-          <li><b>One rules file in every brief:</b> Tasktap's tokens and about 25 rules with numbers, written as MUST, SHOULD and NEVER. Vercel publishes its own guidelines in this form, about 107 rules in a file agents can read.</li>
+          <li><b>One rules file in every brief:</b> Align52's tokens and about 25 rules with numbers, written as MUST, SHOULD and NEVER. Vercel publishes its own guidelines in this form, about 107 rules in a file agents can read.</li>
           <li><b>Checks that fail the build.</b> The check for a box inside a box exists. I would add four: every row is one row-height tall at three widths with the longest text; every gap, radius and layer is a named value; every motion uses a named duration and has a still twin; every screen has its five pictures.</li>
           <li><b>Pictures at the extremes:</b> the narrowest pane, the longest text, empty, 200 rows, failing. Every motion gets a short recording, because a still picture cannot show one.</li>
           <li><b>A reviewer agent looks at those pictures</b> against the rules file before anyone says done.</li>
@@ -637,7 +637,7 @@ button.smp{appearance:none;cursor:pointer}
     <h3>How to ask an agent for a direction: the right height</h3>
     <div class="alt">
       <div><h3>✕ Too low</h3><blockquote>Background #111113, radius 6px, Inter 13px, padding 12px, border #33343a.</blockquote><p class="note">The agent copies numbers and makes no choice. Numbers belong in the rules file, after the pick.</p></div>
-      <div class="mid"><h3>✓ The right height</h3><blockquote>Tasktap is a drafting table for software plans. Quiet and tabular like an instrument panel: rows between hairlines, numbers in columns, one bright thing per screen. Set things apart with space, not with boxes. Amber only where the person is needed. The board and the tools' drawings may be bold.</blockquote><p class="note">A world to draw from, what to do in place of each thing to avoid, and room to choose. This paragraph is my proposal; you would rewrite it.</p></div>
+      <div class="mid"><h3>✓ The right height</h3><blockquote>Align52 is a drafting table for software plans. Quiet and tabular like an instrument panel: rows between hairlines, numbers in columns, one bright thing per screen. Set things apart with space, not with boxes. Amber only where the person is needed. The board and the tools' drawings may be bold.</blockquote><p class="note">A world to draw from, what to do in place of each thing to avoid, and room to choose. This paragraph is my proposal; you would rewrite it.</p></div>
       <div><h3>✕ Too high</h3><blockquote>Make it modern, clean and professional.</blockquote><p class="note">Every word is true of the most common screen, so the most common screen comes back.</p></div>
     </div>
     <ul class="pts">
@@ -653,7 +653,7 @@ button.smp{appearance:none;cursor:pointer}
   <header class="part"><p class="eyebrow">Fifth part, new</p><h2>Putting it together: building this onto the UI changes</h2><p>The <a href="https://claude.ai/artifact/FbGEFi3YcqYvG8iMQAGXqT">list of 23 UI changes</a> says what changes. This sheet says how each change is built and judged. The plan below joins the two. Numbers in the third column are the numbers of that list.</p></header>
 
   <div class="blk" id="plan">
-    <h3>What Tasktap has today</h3>
+    <h3>What Align52 has today</h3>
     <ul class="pts">
       <li><b>Motion:</b> seven named durations and three named curves, and beside them 18 other durations and 20 named animations written by hand. No rule says which motion means what.</li>
       <li><b>Signs:</b> amber, the working mark and the loaders exist, each built where it was needed. No table like rule 11 exists.</li>
@@ -665,14 +665,14 @@ button.smp{appearance:none;cursor:pointer}
         <thead><tr><th>Step</th><th>What gets built</th><th>UI changes</th><th>What the step takes from this sheet</th><th>What you get</th></tr></thead>
         <tbody>
           <tr class="you"><td>Pick<small>you and one design agent</small></td><td>One page that moves, with three drawing hands for the eleven tools and three characters of motion, drawn from your reference pictures.</td><td class="nums">none yet</td><td>Rules 10 and 12.</td><td>You pick one hand and one character.</td></tr>
-          <tr><td>Foundation<small>one worker</small></td><td>The rules file: the twelve rules with numbers. Named values for gaps, layers, durations and curves. The eight signs of rule 11 as ready parts. The drawing set in the hand you picked: eleven tools, the stage mark, the board. The four checks.</td><td class="nums">prepares all 23</td><td>All twelve rules.</td><td>A sheet like this one, made of Tasktap's real parts, and a recording of every sign.</td></tr>
+          <tr><td>Foundation<small>one worker</small></td><td>The rules file: the twelve rules with numbers. Named values for gaps, layers, durations and curves. The eight signs of rule 11 as ready parts. The drawing set in the hand you picked: eleven tools, the stage mark, the board. The four checks.</td><td class="nums">prepares all 23</td><td>All twelve rules.</td><td>A sheet like this one, made of Align52's real parts, and a recording of every sign.</td></tr>
           <tr><td>Frames<small>worker, first wave</small></td><td>Centred popups, the folder picker, Find in its pane, the empty Home, the path line, the fitted board, the notch as a count, the sidebar without shapes, the stage line.</td><td class="nums">1 2 3 4 8 12 15 16 17</td><td>Rules 02 to 05 for popups and layers. Rule 09: a popup grows from the middle of the window, a menu from its key. Rule 10: no motion on pressing and selecting.</td><td rowspan="3">Three packages built side by side. All three touch the project page, so a join step follows.</td></tr>
           <tr><td>Rows<small>worker, first wave</small></td><td>Home's rows, the plainer labels, a package edited in place, the Composer, the stage mark and the list view.</td><td class="nums">5 6 7 10 11 13 14 20</td><td>Rule 01: one line at every width. Rule 06: numbers in columns. Rule 07: grey lines while Home loads. Rule 11: the working mark in a row, one light when a row starts to need you.</td></tr>
           <tr><td>Tools<small>worker, first wave</small></td><td>The tray with the tools' drawings. Using a tool on the board or on a part. An agent's use lights the tool and the place.</td><td class="nums">9</td><td>Rule 12: a drawing plays once when the pointer rests on its tool and when an agent uses the tool. Rule 11: the light at the place on the board.</td></tr>
-          <tr class="you"><td>Join and try<small>me, then you</small></td><td>The three packages joined. I look at five pictures per screen and at the recordings. Tasktap Review is rebuilt and installed.</td><td class="nums"></td><td>Rule 08.</td><td>You use the app and say what feels wrong.</td></tr>
-          <tr><td>Challenge<small>second wave</small></td><td>Challenge on the board with answer, set aside and "Try it". The four roles in Settings.</td><td class="nums">19 23</td><td>Rule 11: a challenge arrives with one light. "Try it" runs with a bar, an estimate and Stop. A failed trial says what failed at its place.</td><td>Tasktap Review, rebuilt.</td></tr>
-          <tr><td>Vision and Build<small>third wave</small></td><td>The four vision lines edited in place. The table of all packages.</td><td class="nums">18 21</td><td>Rules 01 and 06 for the table. Rule 11: a working mark and a bar per package, one light where a drafted line arrives.</td><td>Tasktap Review, rebuilt.</td></tr>
-          <tr><td>Record<small>fourth wave</small></td><td>Who did what with which tool, day by day.</td><td class="nums">22</td><td>Rules 01, 07 and 08. Each entry carries its tool's drawing.</td><td>Tasktap Review, rebuilt.</td></tr>
+          <tr class="you"><td>Join and try<small>me, then you</small></td><td>The three packages joined. I look at five pictures per screen and at the recordings. Align52 Review is rebuilt and installed.</td><td class="nums"></td><td>Rule 08.</td><td>You use the app and say what feels wrong.</td></tr>
+          <tr><td>Challenge<small>second wave</small></td><td>Challenge on the board with answer, set aside and "Try it". The four roles in Settings.</td><td class="nums">19 23</td><td>Rule 11: a challenge arrives with one light. "Try it" runs with a bar, an estimate and Stop. A failed trial says what failed at its place.</td><td>Align52 Review, rebuilt.</td></tr>
+          <tr><td>Vision and Build<small>third wave</small></td><td>The four vision lines edited in place. The table of all packages.</td><td class="nums">18 21</td><td>Rules 01 and 06 for the table. Rule 11: a working mark and a bar per package, one light where a drafted line arrives.</td><td>Align52 Review, rebuilt.</td></tr>
+          <tr><td>Record<small>fourth wave</small></td><td>Who did what with which tool, day by day.</td><td class="nums">22</td><td>Rules 01, 07 and 08. Each entry carries its tool's drawing.</td><td>Align52 Review, rebuilt.</td></tr>
         </tbody>
       </table>
     </div>
@@ -683,8 +683,8 @@ button.smp{appearance:none;cursor:pointer}
     <p><b>What I need from you</b></p>
     <ol>
       <li>Does the table of signs in rule 11 say the right things? The three I am least sure you share: nothing blinks, "needs you" stands still, a refused entry shakes once.</li>
-      <li>Serious or playful: play rule 10 and tell me which card moves like Tasktap.</li>
-      <li>Five to ten pictures of interfaces and drawings you find mature, pinned on the Tasktap board or sent here.</li>
+      <li>Serious or playful: play rule 10 and tell me which card moves like Align52.</li>
+      <li>Five to ten pictures of interfaces and drawings you find mature, pinned on the Align52 board or sent here.</li>
       <li>Your word to start with Pick and Foundation.</li>
     </ol>
   </div>

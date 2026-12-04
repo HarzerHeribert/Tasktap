@@ -1,4 +1,4 @@
-//! The Tasktap core protocol: the wire types that exist in Phase 1.
+//! The Align52 core protocol: the wire types that exist in Phase 1.
 //!
 //! Three mechanisms on one channel (design §1): records a client watches,
 //! calls any side can make, and streams of raw bytes. The specification is

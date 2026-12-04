@@ -378,8 +378,8 @@ export function show(view: string) {
   ui.peek = false;
   if (view === 'empty') page.focus = '.empty-window .key';
   if (records.projects.get(view)?.kind === 'folder') {
-    localStorage.setItem('tasktap.lastProject', view);
-    localStorage.setItem('tasktap.visited.' + view, String(Date.now()));
+    localStorage.setItem('align52.lastProject', view);
+    localStorage.setItem('align52.visited.' + view, String(Date.now()));
   }
   ui.view = view;
   if (view !== 'empty' && view !== 'statistics') {
@@ -400,13 +400,13 @@ function terminalTab(project: string) {
 export function openPad(target?: string, provided: DrawIntent = cap) {
   const { draft, agent, local, current: from } = provided;
   const folder = (id?: string | null) => id && records.projects.get(id)?.kind === 'folder' && records.projects.get(id)?.open ? id : undefined;
-  const project = (provided.face || provided.question ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
+  const project = (provided.face || provided.question ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('align52.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
   if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,current:from}});
   if (ui.sheet) dismiss();
   const intent = { draft, agent, local, current: from, face: provided.face, challengePoint:provided.challengePoint, boardPin: provided.boardPin, question: provided.question };
   const out = ui.drawsOut.has(project);
   if (!drawWindow && (out || ui.out.has(project) || planWindow)) {
-    const key = 'tasktap.draw.' + uuid7();
+    const key = 'align52.draw.' + uuid7();
     localStorage.setItem(key, JSON.stringify({project, intent}));
     const at = 'draw:' + key;
     return void (out || ui.out.has(project) ? call('host.window',{do:'front', project, ...(out ? {tab:'draw'} : {}), at}) :

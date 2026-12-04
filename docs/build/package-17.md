@@ -15,11 +15,11 @@ The full seven-part Project page went from **29 resting controls to 10**. Eight 
 
 The check fitted the board, then alternated pan and pointer-centred zoom on successive animation frames. The board has no idle animation loop. Both engines recorded zero board attribute changes during the 300 ms idle check.
 
-The default empty-project brief grew from **314 to 370 tokens** with one added sentence, measured with the same local Llama tokenizer and the user’s task excluded. A selected task carries the parts’ and pins’ paths and words. Other board contents stay available through `tasktap project read --at <part>`.
+The default empty-project brief grew from **314 to 370 tokens** with one added sentence, measured with the same local Llama tokenizer and the user’s task excluded. A selected task carries the parts’ and pins’ paths and words. Other board contents stay available through `align52 project read --at <part>`.
 
 ## Turned
 
-The first signed-in take exposed overlapping cards because their stored coordinates lacked CSS units. The second take selected Page shell through a sentence mentioning Tea picker. Haiku built the mock and pointed at the part, without making a pin. I fixed the selection to match the card’s name and changed the brief sentence to tell the agent to point at the key returned by `tasktap project pin`. On the third take Haiku read both selected pin files before making the mock, also used the scoped read, and supplied its own pin and pointer.
+The first signed-in take exposed overlapping cards because their stored coordinates lacked CSS units. The second take selected Page shell through a sentence mentioning Tea picker. Haiku built the mock and pointed at the part, without making a pin. I fixed the selection to match the card’s name and changed the brief sentence to tell the agent to point at the key returned by `align52 project pin`. On the third take Haiku read both selected pin files before making the mock, also used the scoped read, and supplied its own pin and pointer.
 
 One press selects a card. Double-click or Enter opens its part. Option-drag selects text, arrow keys move the selection and F fits the board. Delete and Command-Z remove and restore pins and lines while preserving parts. The plan service stores one sorted position line per thing and one file per pin. Attached positions are relative to the part, so moving it leaves its pins’ files untouched.
 
@@ -36,4 +36,4 @@ The movie uses signed-in `claude-haiku-5-5` and driver-supplied human input. In 
 - All **524 core, 58 host and 88 UI tests passed**. TypeScript, the production UI build, Rust formatting and all-target Clippy passed.
 - The board, surface, start and picture checks passed in Chromium and WebKit. They covered deferred writes, selection and text copying, pin attachment and removal, undo, persisted positions, the Composer brief and the fixture agent’s pin and pointer.
 - I inspected all eleven requested 1200 × 760 pictures in each engine and the native Mac picture. The user guide and site first steps describe the board. [Chromium pictures](../../output/rebuild/surface/) and [WebKit pictures](../../output/rebuild/surface/webkit/).
-- Package 17 was committed locally on `build/p17`. The core and host target directories were removed. The owner’s installed Tasktap and its running core were left alone.
+- Package 17 was committed locally on `build/p17`. The core and host target directories were removed. The owner’s installed Align52 and its running core were left alone.

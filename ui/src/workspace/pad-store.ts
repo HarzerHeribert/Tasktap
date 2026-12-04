@@ -16,7 +16,7 @@ export const blankPad = (caption = '', version = 0): ScratchPad => ({
   strokes: [],
   labels: [],
 });
-const recoveryKey = (project: string) => 'tasktap.unsaved-pad.' + project;
+const recoveryKey = (project: string) => 'align52.unsaved-pad.' + project;
 // Compare the content of a write independently of the version the core assigned.
 const content = (pad: ScratchPad) => JSON.stringify([
   pad.drawing, pad.part, pad.caption, pad.names, pad.colors, pad.strokes.map((s) => (s.weight ? [s.color, s.points, s.weight] : [s.color, s.points])),
@@ -192,7 +192,7 @@ export class PadStore {
           project_id: this.project,
           set: { ...next, version: this.saved?.version ?? 0 },
         });
-        if (!result) throw new Error('Tasktap could not save the scratch.');
+        if (!result) throw new Error('Align52 could not save the scratch.');
         this.saved = result;
         if (this.value === next) this.value = result;
       }

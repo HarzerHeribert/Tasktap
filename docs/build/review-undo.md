@@ -19,7 +19,7 @@ Review now routes the Edit menu command to the focused drawing surface or to Web
 
 ## Photographs
 
-The evidence folder is `tapped-work/shots/review-1203/built/undo/`. It holds 36 full-window drawing photographs at device scale 2, two Record photographs, the two approved stages, five side-by-side comparison sheets and the native and browser measurements. The three states for each surface and engine are `drawn`, `undo` and `redo`.
+The evidence folder is `align52-work/shots/review-1203/built/undo/`. It holds 36 full-window drawing photographs at device scale 2, two Record photographs, the two approved stages, five side-by-side comparison sheets and the native and browser measurements. The three states for each surface and engine are `drawn`, `undo` and `redo`.
 
 The approved page has no dedicated Undo stage. Stage 9 shows the Pen tray and stage 8 shows a removal in the Record. The built photographs use the owner's copied plan. The toolbar and board content stay aligned throughout the sequence. Restored board ink is ice while selected, the scratch pad retains the existing violet shape, and the saved pin retains its original three strokes. The live Record groups the actual undo and redo entries. The native run used a locally built Review window, a temporary home and process-local key events addressed to that window. Photographs came from its web view.
 

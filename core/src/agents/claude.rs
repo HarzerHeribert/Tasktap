@@ -33,8 +33,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use align52_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response};
 use serde_json::{Value, json};
-use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response};
 
 use super::rules::Rules;
 use super::{
@@ -80,7 +80,7 @@ impl Claude {
     /// `--settings` with the hooks. When Claude Code did not answer
     /// `get_usage` (`usage.rs`), also a status line that passes its limits
     /// on, unless the person has a status line of their own in their
-    /// settings or the project's (`home` is Tasktap's folder for it, `cwd`
+    /// settings or the project's (`home` is Align52's folder for it, `cwd`
     /// where it runs).
     fn settings(exe: &Path, home: &Path, cwd: Option<&Path>) -> String {
         let command = format!("{} hook claude", quoted(exe));
@@ -403,7 +403,7 @@ impl Agent for Claude {
         } else {
             match &answer.response {
                 Response::Affirm => json!({ "behavior": "allow" }),
-                Response::Deny => deny("The person denied this in Tasktap."),
+                Response::Deny => deny("The person denied this in Align52."),
                 // "No, and tell Claude what to do differently".
                 Response::Text { text } => deny(text),
                 Response::Choice { .. } | Response::Terminal => return None,

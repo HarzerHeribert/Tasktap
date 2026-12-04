@@ -3,8 +3,8 @@
 # feed served on this machine. Needs the app built as the release workflow builds it, with the throwaway key's public
 # half in place of tauri.conf.json's:
 #   ui/node_modules/.bin/tauri signer generate --ci -w <scratch>/throwaway.key
-#   TASKTAP_VERSION=2.1.0 TASKTAP_UPDATES=1 TASKTAP_UPDATE_KEY="$(cat <scratch>/throwaway.key.pub)" host/scripts/build.sh
-#   host/scripts/sign-mac.sh host/target/bundles.noindex/release/bundle/macos/Tasktap.app
+#   ALIGN52_VERSION=2.1.0 ALIGN52_UPDATES=1 ALIGN52_UPDATE_KEY="$(cat <scratch>/throwaway.key.pub)" host/scripts/build.sh
+#   host/scripts/sign-mac.sh host/target/bundles.noindex/release/bundle/macos/Align52.app
 # A copy of that app runs passive on a temporary data folder; a second copy, called 2.2.0 and signed with the key, is
 # what the feed offers. Then: a look finds 2.2.0 and the rail says so; nothing is installed until install is asked;
 # asked, the download is checked and the copy is replaced in place, and the new version starts. PASS or FAIL lines.
@@ -12,7 +12,7 @@ set -u
 host="$(cd "$(dirname "$0")/.." && pwd)"
 root="$(cd "$host/.." && pwd)"
 key="${1:?usage: update-check.sh <updater key file (its password empty)>}"
-built="$host/target/bundles.noindex/release/bundle/macos/Tasktap.app"
+built="$host/target/bundles.noindex/release/bundle/macos/Align52.app"
 [ -d "$built" ] || { echo "Build the app first (see the head of this script)"; exit 1; }
 # Its real path: the updater refuses to run from a path that passes through a link (/var is one).
 . "$host/../scripts/test-folder.sh"
@@ -31,26 +31,26 @@ fixture_stop() {
   sleep 1
   pkill -9 -f "$tmp/" 2>/dev/null
   # Relaunching the updated bundle can register it. Remove only this fixture's registration.
-  if [ -d "$tmp/apps/Tasktap.app" ]; then
-    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$tmp/apps/Tasktap.app" >/dev/null
+  if [ -d "$tmp/apps/Align52.app" ]; then
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$tmp/apps/Align52.app" >/dev/null
   fi
 }
 
 
 mkdir -p "$tmp/apps" "$tmp/new" "$tmp/feed"
-ditto "$built" "$tmp/apps/Tasktap.app"
-ditto "$built" "$tmp/new/Tasktap.app"
-/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 2.2.0' -c 'Set :CFBundleVersion 2.2.0' "$tmp/new/Tasktap.app/Contents/Info.plist"
-"$host/scripts/sign-mac.sh" "$tmp/new/Tasktap.app" > /dev/null
-pack="$tmp/feed/Tasktap_2.2.0_aarch64.app.tar.gz"
-COPYFILE_DISABLE=1 tar -czf "$pack" -C "$tmp/new" Tasktap.app
+ditto "$built" "$tmp/apps/Align52.app"
+ditto "$built" "$tmp/new/Align52.app"
+/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 2.2.0' -c 'Set :CFBundleVersion 2.2.0' "$tmp/new/Align52.app/Contents/Info.plist"
+"$host/scripts/sign-mac.sh" "$tmp/new/Align52.app" > /dev/null
+pack="$tmp/feed/Align52_2.2.0_aarch64.app.tar.gz"
+COPYFILE_DISABLE=1 tar -czf "$pack" -C "$tmp/new" Align52.app
 TAURI_SIGNING_PRIVATE_KEY="$(tr -d '[:space:]' < "$key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
   "$root/ui/node_modules/.bin/tauri" signer sign "$pack" > /dev/null 2>&1 || { echo "FAIL the pack could not be signed"; exit 1; }
 port=$((20000 + RANDOM % 20000))
 python3 - "$pack.sig" "$port" > "$tmp/feed/latest.json" <<'PY'
 import json, sys, datetime
 sig = open(sys.argv[1]).read().strip()
-url = f"http://127.0.0.1:{sys.argv[2]}/Tasktap_2.2.0_aarch64.app.tar.gz"
+url = f"http://127.0.0.1:{sys.argv[2]}/Align52_2.2.0_aarch64.app.tar.gz"
 print(json.dumps({"version": "2.2.0", "notes": "A version made by the check.", "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "platforms": {"darwin-aarch64": {"signature": sig, "url": url}}}))
 PY
@@ -59,8 +59,8 @@ server=$!
 
 mkfifo "$tmp/in"
 log="$tmp/app.log"
-TASKTAP_DEBUG=1 TASKTAP_PASSIVE=1 TASKTAP_DATA="$tmp/data" TASKTAP_UPDATE_FEED="http://127.0.0.1:$port/latest.json" \
-  "$tmp/apps/Tasktap.app/Contents/MacOS/tasktap-app" < "$tmp/in" >> "$log" 2>&1 &
+ALIGN52_DEBUG=1 ALIGN52_PASSIVE=1 ALIGN52_DATA="$tmp/data" ALIGN52_UPDATE_FEED="http://127.0.0.1:$port/latest.json" \
+  "$tmp/apps/Align52.app/Contents/MacOS/align52-app" < "$tmp/in" >> "$log" 2>&1 &
 exec 3>"$tmp/in"
 send() { echo "$1" >&3; }
 waitfor() { for _ in $(seq 1 "$2"); do grep -q "$1" "$log" && return 0; sleep 0.2; done; return 1; }
@@ -88,15 +88,15 @@ case "$said" in *'"state":"available"'*'"version":"2.2.0"'*) pass "a look finds 
 line="$(ask "document.querySelector('.rail .newer')?.textContent ?? null")"
 [ "$line" = "Version 2.2.0 is ready" ] && pass "the rail says so in one line: $line" || fail "the rail says: $line"
 sleep 3
-grep -q 'GET /Tasktap_2.2.0' "$tmp/server.log" && fail "it downloaded before it was asked" || pass "nothing is downloaded until install is asked"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Tasktap.app/Contents/Info.plist")" = 2.1.0 ] && pass "the app is still 2.1.0" || fail "the app changed before it was asked"
+grep -q 'GET /Align52_2.2.0' "$tmp/server.log" && fail "it downloaded before it was asked" || pass "nothing is downloaded until install is asked"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Align52.app/Contents/Info.plist")" = 2.1.0 ] && pass "the app is still 2.1.0" || fail "the app changed before it was asked"
 host_update '{"install":true}' > /dev/null
 # The new version starts in the old one's place and says it is ready a second time.
 for _ in $(seq 1 150); do [ "$(grep -c '"event":"ready"' "$log")" -ge 2 ] && break; sleep 0.2; done
-grep -q 'GET /Tasktap_2.2.0_aarch64.app.tar.gz' "$tmp/server.log" && pass "asked, it downloaded the pack" || fail "nothing was downloaded"
-[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Tasktap.app/Contents/Info.plist")" = 2.2.0 ] && pass "the app in its place is now 2.2.0" || fail "the app was not replaced"
+grep -q 'GET /Align52_2.2.0_aarch64.app.tar.gz' "$tmp/server.log" && pass "asked, it downloaded the pack" || fail "nothing was downloaded"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$tmp/apps/Align52.app/Contents/Info.plist")" = 2.2.0 ] && pass "the app in its place is now 2.2.0" || fail "the app was not replaced"
 [ "$(grep -c '"event":"ready"' "$log")" -ge 2 ] && pass "the new version started by itself" || fail "the new version did not start: $(tail -3 "$log")"
-codesign --verify --deep --strict "$tmp/apps/Tasktap.app" 2>/dev/null && pass "the app in its place verifies" || fail "the app in its place does not verify"
+codesign --verify --deep --strict "$tmp/apps/Align52.app" 2>/dev/null && pass "the app in its place verifies" || fail "the app in its place does not verify"
 send quit
 sleep 2
 echo "$fails failed"

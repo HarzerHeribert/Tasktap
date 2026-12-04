@@ -36,13 +36,13 @@ struct State {
 }
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 #[cfg(not(target_os = "macos"))]
-const ID: &str = "tasktap-status";
+const ID: &str = "align52-status";
 
 fn description(waits: bool, level: Option<u8>) -> &'static str {
     match (level, waits) {
-        (Some(_), _) => "Tasktap recording",
-        (_, true) => "Tasktap — a terminal waits",
-        _ => "Tasktap",
+        (Some(_), _) => "Align52 recording",
+        (_, true) => "Align52 — a terminal waits",
+        _ => "Align52",
     }
 }
 
@@ -50,9 +50,9 @@ fn picture(waits: bool, level: Option<u8>, light: bool) -> Image<'static> {
     const SIDE: usize = 32;
     fn decode(bytes: &[u8]) -> Vec<u8> {
         let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-        let mut reader = decoder.read_info().expect("Tasktap mark");
+        let mut reader = decoder.read_info().expect("Align52 mark");
         let mut rgba = vec![0; reader.output_buffer_size().expect("32 px mark")];
-        reader.next_frame(&mut rgba).expect("Tasktap mark pixels");
+        reader.next_frame(&mut rgba).expect("Align52 mark pixels");
         rgba
     }
     static DARK: LazyLock<Vec<u8>> = LazyLock::new(|| decode(include_bytes!("../icons/tray/dark-32.png")));
@@ -95,13 +95,13 @@ struct StatusMenu(Menu<tauri::Wry>);
 
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::new(app)?;
-    for (id, label) in [("tray-open", "Open Tasktap"), ("tray-settings", "Settings…")] {
+    for (id, label) in [("tray-open", "Open Align52"), ("tray-settings", "Settings…")] {
         menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "tray-quit", "Quit Tasktap", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "tray-quit", "Quit Align52", true, None::<&str>)?)?;
     #[cfg(not(target_os = "macos"))]
-    TrayIconBuilder::with_id(ID).menu(&menu).icon(picture(false, None, false)).tooltip("Tasktap").build(app)?;
+    TrayIconBuilder::with_id(ID).menu(&menu).icon(picture(false, None, false)).tooltip("Align52").build(app)?;
     #[cfg(target_os = "macos")]
     mac::start(&menu);
     app.manage(StatusMenu(menu));
@@ -141,7 +141,7 @@ pub fn redraw(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Err(e) = refresh(&handle) {
-            eprintln!("Tasktap status menu: {e}");
+            eprintln!("Align52 status menu: {e}");
         }
     });
 }
@@ -283,14 +283,14 @@ mod tests {
     fn waiting_names_the_prompt_and_only_its_first_line() {
         let q = Prompt::new("t".into(), "Codex", "Tea", "\n Which tea?\n1. Green");
         assert_eq!(q.label, "Codex — Tea — Which tea?");
-        assert_eq!(description(true, None), "Tasktap — a terminal waits");
-        assert_eq!(description(false, None), "Tasktap");
+        assert_eq!(description(true, None), "Align52 — a terminal waits");
+        assert_eq!(description(false, None), "Align52");
     }
 
     // The product page uses the same RGBA images delivered to the system tray.
     #[test]
     fn render_status_pictures() {
-        let Some(dir) = std::env::var_os("TASKTAP_STATUS_PICTURES") else { return };
+        let Some(dir) = std::env::var_os("ALIGN52_STATUS_PICTURES") else { return };
         for (name, waits, level) in [("rest", false, None), ("waiting", true, None), ("recording", false, Some(76))] {
             let image = picture(waits, level, false);
             let file = std::fs::File::create(std::path::Path::new(&dir).join(format!("status-{name}.png"))).unwrap();

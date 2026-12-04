@@ -1,21 +1,21 @@
-// Exercise the published files at their GitHub Pages prefix. --stamp needs neither a build nor a browser.
+// Exercise the published files at the site root. --stamp needs neither a build nor a browser.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createServer } = require('node:http');
-const root = path.resolve(process.env.TASKTAP_PAGES || path.join(__dirname, '../build/pages'));
-const prefix = '/Tasktap/';
+const root = path.resolve(process.env.ALIGN52_PAGES || path.join(__dirname, '../build/pages'));
+const prefix = '/';
 const screens = [[1440, 860], [1180, 720], [390, 800]];
 const words = [
-  'Tasktap is a desktop app where your coding agents show you their plans as pictures.',
-  'Nothing about the agents changes. Claude Code, Codex and ten others run in their own terminals, on the subscriptions you already pay for. Tasktap puts a board beside the terminals.',
+  'Align52 is a desktop app where your coding agents show you their plans as pictures.',
+  'Nothing about the agents changes. Claude Code, Codex and ten others run in their own terminals, on the subscriptions you already pay for. Align52 puts a board beside the terminals.',
   'On the board an agent draws what it is about to build: the steps of a feature, a screen before the screen exists, the whole project. A wrong plan shows in seconds. You change the drawing, and the agent works from your change. Nothing waits for your approval.',
   'The plan is saved in your project as plain files, so the next session, or a different agent, starts from the plan and not from zero.',
 ];
 const small = 'macOS 13 or later on Apple silicon, Windows on x64. Free with the agent subscriptions you have.';
-const release = 'https://github.com/HarzerHeribert/Tasktap/releases/latest/download/';
-const mac = ['Mac', release + 'Tasktap_aarch64.dmg', 'curl -fsSL https://harzerheribert.github.io/Tasktap/install.sh | sh'];
-const win = ['Windows', release + 'Tasktap_x64-setup.exe', 'irm https://harzerheribert.github.io/Tasktap/install.ps1 | iex'];
+const release = 'https://github.com/align52/align52/releases/latest/download/';
+const mac = ['Mac', release + 'Align52_aarch64.dmg', 'curl -fsSL https://align52.com/install.sh | sh'];
+const win = ['Windows', release + 'Align52_x64-setup.exe', 'irm https://align52.com/install.ps1 | iex'];
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain', '.woff2': 'font/woff2' };
 
 async function exercise(check) {
@@ -32,7 +32,7 @@ async function exercise(check) {
   const url = 'http://127.0.0.1:' + server.address().port + prefix;
   try {
     const checkEngines = require('./check-engines.cjs');
-    const shots = process.env.TASKTAP_SCREENSHOTS;
+    const shots = process.env.ALIGN52_SCREENSHOTS;
     if (shots) await fs.mkdir(shots, { recursive: true });
     for (const engine of checkEngines()) {
       const browser = await engine.launch();
@@ -139,7 +139,7 @@ async function pages(browser, url, save) {
   }
   await page.goto(url);
   assert.equal((await page.locator('body').innerText()).replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').trim(),
-    ['Skip to content Tasktap Guide Download for Mac', ...words, 'Download for Mac Windows', mac[2],
+    ['Skip to content Align52 Guide Download for Mac', ...words, 'Download for Mac Windows', mac[2],
       'Copy', small, 'Guide Source Full license'].join(' '), 'the complete landing page copy');
   for (const name of ['install.sh', 'install.ps1']) {
     const source = await fs.readFile(path.resolve(__dirname, '../site', name));

@@ -4,11 +4,11 @@ The repaired service used **103 file descriptors** on the owner’s project, dow
 
 The plan watches its documents, pins, referenced assets and checkout HEAD. Map code prioritizes mapped code and source folders. It excludes generated output, Git data, agent folders, Git-ignored directories and nested working copies.
 
-If a watcher cannot start, Tasktap releases its registrations, logs the fallback once and reads on demand. A failed board save gives a recovery step. **Details** holds the OS diagnosis, including when the window receives an older core’s error format.
+If a watcher cannot start, Align52 releases its registrations, logs the fallback once and reads on demand. A failed board save gives a recovery step. **Details** holds the OS diagnosis, including when the window receives an older core’s error format.
 
 ## Learned
 
-| Read-only measurement on `/Users/eneas/projects/tapped` | Original core | Repaired core |
+| Read-only measurement on `~/projects/align52` | Original core | Repaired core |
 | --- | ---: | ---: |
 | Open descriptors | 256 | 103 |
 | All entries reported by `lsof` | 260 | 107 |
@@ -46,8 +46,8 @@ None in the shipped repair. The load test uses the repository’s fixture agent 
 
 - **Large-project workload holds.** `cargo test --test file_handles -- --nocapture` completed 200 board moves, ten terminals and one agent in a project with 20,000 files in 3,000 generated folders. Outside saves woke the plan reader and marked mapped source as changed. A write inside a Git-ignored folder caused zero registry wakeups and zero additional resting handles. The asserted bounds are below 160 Unix descriptors and 400 Windows handles.
 - **Exhaustion and recovery hold.** With both Unix limits fixed at 48, the suite saved a move after watch setup failed. It then exhausted the remaining descriptors with sockets, checked the failure sentence and OS details, released the sockets and read the saved move through a new connection.
-- **Real-project comparison holds.** `TASKTAP_MEASURE_PROJECT=/Users/eneas/projects/tapped cargo test --test file_handles measure_read_only_project -- --ignored --nocapture` ran against the repaired core and, with `TASKTAP_MEASURE_EXE`, the executable from starting revision `14666fea`.
-- **Build and platform checks hold.** Both `core` and `host` passed `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --no-fail-fast` on macOS. The core suite passed on Linux ARM64 in a disposable offline container and on Windows 11 ARM64 in a temporary checkout on `tasktap-win`. Windows also passed formatting and strict Clippy. Its build folders were removed. An intermediate Windows run timed out in the terminal echo test. The final full run passed it.
+- **Real-project comparison holds.** `ALIGN52_MEASURE_PROJECT=~/projects/align52 cargo test --test file_handles measure_read_only_project -- --ignored --nocapture` ran against the repaired core and, with `ALIGN52_MEASURE_EXE`, the executable from starting revision `14666fea`.
+- **Build and platform checks hold.** Both `core` and `host` passed `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --no-fail-fast` on macOS. The core suite passed on Linux ARM64 in a disposable offline container and on Windows 11 ARM64 in a temporary checkout on `align52-win`. Windows also passed formatting and strict Clippy. Its build folders were removed. An intermediate Windows run timed out in the terminal echo test. The final full run passed it.
 - **Window and guide checks hold.** The UI passed `npm run check` and `npm run build`. `node scripts/window-join-check.cjs` and `node scripts/board-hands-check.cjs` passed both with and without `--webkit`, including a refused drag with the old OS error and expandable Details. The words, guide, project-surface and project-registry scripts passed.
 - **Native smoke holds.** The first run timed out during capture timing and missed the slow-start paint deadline. The isolated startup check and full `host/scripts/smoke.sh` rerun passed. The page reported its first paint in 1,991 ms with the core delayed ten seconds.
 - **Local delivery holds.** `build/y-core` is committed and clean. Both `core/target` and `host/target` have been deleted.

@@ -5,8 +5,8 @@
 //! a turn.
 //!
 //! It reads hooks from the person's `~/.cursor/hooks.json` and from the
-//! project's `.cursor/hooks.json`, neither of which Tasktap writes, and
-//! from plugins. A run is given a plugin of Tasktap's own, a folder below
+//! project's `.cursor/hooks.json`, neither of which Align52 writes, and
+//! from plugins. A run is given a plugin of Align52's own, a folder below
 //! its folder in the data folder ([`Agent::files`]), with `--plugin-dir`:
 //! its `hooks/hooks.json` has the tool run `<exe> hook cursor-agent` with
 //! the payload on standard input.
@@ -41,8 +41,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use align52_proto::{Answer, Event, MAX_TEXT, SessionEvent};
 use serde_json::{Value, json};
-use tasktap_proto::{Answer, Event, MAX_TEXT, SessionEvent};
 
 use super::rules::Rules;
 use super::{Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, activity, digest, fit, said};
@@ -162,9 +162,9 @@ impl Agent for Cursor {
             })
             .collect();
         let manifest = json!({
-            "name": "tasktap",
+            "name": "align52",
             "version": "1.0.0",
-            "description": "Tells Tasktap what a run it started is doing.",
+            "description": "Tells Align52 what a run it started is doing.",
         });
         vec![
             (
@@ -185,7 +185,7 @@ impl Agent for Cursor {
 
     /// Its sign-in is in the system's keyring; a key signs in the one who
     /// set it. Keep the configuration and session directories the person chose
-    /// when starting Tasktap, just as Cursor does outside it.
+    /// when starting Align52, just as Cursor does outside it.
     fn variables(&self) -> &'static [&'static str] {
         &["CURSOR_API_KEY", "CURSOR_CONFIG_DIR", "CURSOR_DATA_DIR"]
     }

@@ -1,5 +1,5 @@
 /* The parts both pages share (ui.tsx, question.tsx, capture.tsx): the reset, the focus ring, icons, the state mark,
-   Tasktap's mark, key caps, answers, buttons, the reply field, the capture field and a question. Values come from tokens.css. */
+   Align52's mark, key caps, answers, buttons, the reply field, the capture field and a question. Values come from tokens.css. */
 *,::before,::after{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden}
 body{font:var(--f-text);color:var(--fg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-user-select:none;user-select:none;cursor:default}
@@ -207,7 +207,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 /* A row's dim words, each a phrase of its own, set apart by a gap, no dot. */
 .cap-list button em{margin-left:var(--sp1)}
 .cap-none{margin:0;height:var(--row-h);display:flex;align-items:center;font:var(--f-small);color:var(--fg3)}
-/* A thought on its way to a project Tasktap knows and opens when it starts. */
+/* A thought on its way to a project Align52 knows and opens when it starts. */
 .way-new{font-style:normal;color:var(--fg3);white-space:nowrap}
 .qa.elsewhere{display:grid;gap:0}
 .cap-row .key{margin-left:auto}
@@ -226,7 +226,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .qp{font:var(--f-question);letter-spacing:var(--ls-question);text-wrap:pretty;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .qa{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp1) var(--sp3);margin-left:calc(-1 * var(--sp2))}
 .q-detail{margin-top:var(--sp1);font:var(--f-small);color:var(--fg2);text-wrap:pretty;overflow-wrap:anywhere}
-/* Tasktap's own question (question.tsx Ask, the owner's of 2026-11-21): the person's words lead, in the size a question
+/* Align52's own question (question.tsx Ask, the owner's of 2026-11-21): the person's words lead, in the size a question
    has, three lines at most and the rest in the tooltip; under them, quietly, what it asks. */
 .q-words{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:var(--f-question);letter-spacing:var(--ls-question);color:var(--fg);white-space:pre-line;text-wrap:pretty;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .q-asks{display:flex;align-items:center;gap:var(--sp2);margin-top:var(--sp1);font:var(--f-text);color:var(--fg3)}

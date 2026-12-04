@@ -8,7 +8,7 @@ function Start-App([string]$Exe, [hashtable]$Environment, [int]$Seconds) {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.Environment['TASKTAP_DEBUG'] = '1'
+    $start.Environment['ALIGN52_DEBUG'] = '1'
     foreach ($name in $Environment.Keys) { $start.Environment[$name] = $Environment[$name] }
     $script:lines = [Collections.Concurrent.ConcurrentQueue[string]]::new()
     $script:proc = [Diagnostics.Process]::new()

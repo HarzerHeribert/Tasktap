@@ -43,7 +43,7 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
         element.name +
           ' (' +
           key +
-          ', .tasktap/project/' +
+          ', .align52/project/' +
           (key === 'purpose' ? 'purpose.md' : 'parts.md') +
           ') — ' +
           element.text,
@@ -55,7 +55,7 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
     const partName = (part: string) => page.items.find((i) => i.element.key === part)?.element.name ?? part;
     const about = (name: string, part?: string) => {
       parts.push(name);
-      details.push('About "' + name + '"' + (part ? ' in ' + partName(part) : '') + ' (tasktap project read --at "' + key + '").');
+      details.push('About "' + name + '"' + (part ? ' in ' + partName(part) : '') + ' (align52 project read --at "' + key + '").');
     };
     const board = canvasName(page, key);
     if (board) { about(board.name, page.canvases?.find((c) => c.boards.some((b) => b.key === key))?.part); continue; }
@@ -68,7 +68,7 @@ export function selectionBrief(page?: PlanPage, selected?: string[]) {
     const body = pin.body;
     if (body.kind === 'line') connections++;
     else pins++;
-    const file = '.tasktap/project/board/pins/' + key.slice(4) + '.json';
+    const file = '.align52/project/board/pins/' + key.slice(4) + '.json';
     details.push(
       [
         key,

@@ -9,7 +9,7 @@ mod core;
 mod frames;
 mod keys;
 mod picture;
-// Opening Tasktap when the computer starts: the system's own login item, or Run entry on Windows.
+// Opening Align52 when the computer starts: the system's own login item, or Run entry on Windows.
 // Linux has no packaged login integration. Its reply is shared with the tested login model.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 mod login;
@@ -22,19 +22,18 @@ mod speech;
 #[rustfmt::skip] // The core owns this shared file and formats it with its rules.
 #[path = "../../core/src/move_gate.rs"]
 mod move_gate;
-mod takeover;
 mod tray;
 mod update;
 mod workspace;
 
 use crate::core::{Core, Link, Stream};
+use align52_proto::{QuestionId, Role};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
 use std::net::Shutdown;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
-use tasktap_proto::{QuestionId, Role};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody};
 use tauri::webview::{PermissionKind, PermissionResponse};
 #[cfg(target_os = "macos")]
@@ -54,11 +53,11 @@ struct Host {
 }
 
 /// Which app this is. A build with the `review` feature (only `scripts/build-review.sh` sets it, with
-/// `tauri.review.conf.json` for the bundle's name and identifier) is Tasktap Review: the same app, to try beside the
-/// person's own Tasktap while it runs. It has a data folder of its own, and with it its own core, socket or pipe,
+/// `tauri.review.conf.json` for the bundle's name and identifier) is Align52 Review: the same app, to try beside the
+/// person's own Align52 while it runs. It has a data folder of its own, and with it its own core, socket or pipe,
 /// copy of the core and device key. It leaves the installed app’s global keys available.
 pub(crate) const REVIEW: bool = cfg!(feature = "review");
-pub(crate) const NAME: &str = if REVIEW { "Tasktap Review" } else { "Tasktap" };
+pub(crate) const NAME: &str = if REVIEW { "Align52 Review" } else { "Align52" };
 
 fn log(value: Value) {
     println!("{value}");
@@ -140,7 +139,7 @@ fn bridge_open(webview: tauri::Webview, frames: Channel<InvokeResponseBody>, app
     let asked = app.state::<Host>().pages.lock().unwrap().ask(&label);
     std::thread::spawn(move || {
         let host = app.state::<Host>();
-        let opened = host.core.wait().connect(Role::Page, &format!("tasktap-app {label}"));
+        let opened = host.core.wait().connect(Role::Page, &format!("align52-app {label}"));
         let Ok((stream, first)) = opened else {
             // As a refused connection always ended: the page starts over a moment later.
             let _ = frames.send(InvokeResponseBody::Raw(Vec::new()));
@@ -244,7 +243,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         }
         // The system's own folder panel, or the folder a check names instead. `at`: the folder it opens in, where the
         // person keeps their projects.
-        "host.pick" => match std::env::var("TASKTAP_PICK") {
+        "host.pick" => match std::env::var("ALIGN52_PICK") {
             Ok(folder) => Ok(json!(folder)),
             // The window's own folder panel: while it is open the window counts as in front still.
             #[cfg(not(windows))]
@@ -273,7 +272,7 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         // `watchLayout`); on Windows the page asks its own web view.
         #[cfg(target_os = "macos")]
         "host.layout" => Ok(Value::Object(native::layout())),
-        // A web address, or what is inside a folder the person opened or a copy Tasktap made of one (open.rs).
+        // A web address, or what is inside a folder the person opened or a copy Align52 made of one (open.rs).
         "host.open" => match started(app) {
             Some((core, link)) => {
                 let mut roots: Vec<_> = link.folders.lock().unwrap().iter().map(|(_, folder)| folder.clone()).collect();
@@ -287,13 +286,13 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
         "host.answer_key" => keys::answer_call(app, args),
         // The key held to talk: asked of the system as it is recorded, so that one another app holds is refused.
         "host.talk_key" => keys::talk_call(app, args),
-        // Whether Tasktap opens when the computer starts, as the system says; or set (login.rs).
+        // Whether Align52 opens when the computer starts, as the system says; or set (login.rs).
         "host.login" => login::call(args),
-        // Where Tasktap shows itself; with `shows`, what the workspace window shows now (presence.rs).
+        // Where Align52 shows itself; with `shows`, what the workspace window shows now (presence.rs).
         "host.where" => Ok(presence::call(app, page, args)),
         // New versions: what is known, a look (About is shown), or the install the person asked for (update.rs).
-        tasktap_proto::HOST_UPDATE => update::call(app, args),
-        tasktap_proto::HOST_RESTART => update::restart_installed(app),
+        align52_proto::HOST_UPDATE => update::call(app, args),
+        align52_proto::HOST_RESTART => update::restart_installed(app),
         // Where a preview's frame loads a file from (frames.rs): given only once the web view is held to this
         // machine's own addresses.
         "host.frame" if !workspace::confined(page) => Err("The preview frame is unavailable.".into()),
@@ -319,10 +318,10 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
 
 /// What a page's `host.*` call is answered with, as a frame.
 fn reply_to(id: &Value, outcome: Result<Value, String>) -> String {
-    reply_frame(id, outcome.map_err(|message| tasktap_proto::Error::new(tasktap_proto::Code::Unknown, message)))
+    reply_frame(id, outcome.map_err(|message| align52_proto::Error::new(align52_proto::Code::Unknown, message)))
 }
 
-fn reply_frame(id: &Value, outcome: Result<Value, tasktap_proto::Error>) -> String {
+fn reply_frame(id: &Value, outcome: Result<Value, align52_proto::Error>) -> String {
     match outcome {
         Ok(ok) => json!({"t": "reply", "id": id, "ok": ok}),
         Err(error) => json!({"t": "reply", "id": id, "err": error}),
@@ -342,7 +341,7 @@ fn started(app: &AppHandle) -> Option<(Arc<Core>, Arc<Link>)> {
 }
 
 /// What a call that needs the core is told while it starts.
-const STARTING: &str = "Tasktap's core is still starting";
+const STARTING: &str = "Align52's core is still starting";
 
 /// Affirm and deny act on the question `glance` names, from any app.
 fn input(app: &AppHandle, action: &str) {
@@ -376,19 +375,19 @@ fn heard(app: &AppHandle, heard: core::Heard) {
 
 /// The answer keys are registered only while a question waits, so they take no keys from other
 /// apps the rest of the time (keys.rs). On Windows the icon in the notification area follows the counts.
-fn glance(app: &AppHandle, g: tasktap_proto::Glance) {
+fn glance(app: &AppHandle, g: align52_proto::Glance) {
     let question = g.question;
     let host = app.state::<Host>();
     let before = std::mem::replace(&mut *host.question.lock().unwrap(), question);
     presence::question(app, asks(app));
-    // A review build has none of them (keys.rs `TAKES`): they are the person's own Tasktap's.
+    // A review build has none of them (keys.rs `TAKES`): they are the person's own Align52's.
     if before.is_some() != question.is_some() {
         keys::asking(app, question.is_some());
     }
 }
 
 fn passive_run() -> bool {
-    std::env::var_os("TASKTAP_PASSIVE").is_some()
+    std::env::var_os("ALIGN52_PASSIVE").is_some()
 }
 
 /// The global shortcut either opens a terminal prompt or starts a task.
@@ -449,14 +448,14 @@ fn shortcut(app: &AppHandle, shortcut: &Shortcut) {
         return pressed(app, presence::Key::Capture);
     }
     match keys::answering(shortcut) {
-        Some(tasktap_proto::AnswerKey::Question) => pressed(app, presence::Key::Answer),
-        Some(tasktap_proto::AnswerKey::Yes) => pressed(app, presence::Key::Yes),
-        Some(tasktap_proto::AnswerKey::No) => pressed(app, presence::Key::No),
+        Some(align52_proto::AnswerKey::Question) => pressed(app, presence::Key::Answer),
+        Some(align52_proto::AnswerKey::Yes) => pressed(app, presence::Key::Yes),
+        Some(align52_proto::AnswerKey::No) => pressed(app, presence::Key::No),
         None => {}
     }
 }
 
-/// The debug channel (TASKTAP_DEBUG=1): one command per line on standard input, so a check can
+/// The debug channel (ALIGN52_DEBUG=1): one command per line on standard input, so a check can
 /// drive this app through its own process, never through the keyboard or pointer.
 fn command(app: &AppHandle, line: &str) {
     let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -488,7 +487,7 @@ fn command(app: &AppHandle, line: &str) {
         "deny" => input(app, "answer.deny"),
         "show" => drop(workspace::show(app, (!rest.is_empty()).then_some(rest))),
         // Size the disposable Review window even when macOS has no active display for restoring its frame.
-        "resize" if REVIEW || std::env::var_os("TASKTAP_PASSIVE").is_some() => {
+        "resize" if REVIEW || std::env::var_os("ALIGN52_PASSIVE").is_some() => {
             let size = arg.split_once(' ').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
             if let (Some((width, height)), Some(window)) = (size, app.get_webview_window(label)) {
                 let _ = window.set_size(tauri::LogicalSize::new(width, height));
@@ -509,7 +508,7 @@ fn command(app: &AppHandle, line: &str) {
                 native::order_back(window as usize)
             }
         }
-        // `where`: where Tasktap shows itself now. A check's run is never put in front by the system, so it says where
+        // `where`: where Align52 shows itself now. A check's run is never put in front by the system, so it says where
         // the window is instead, as the system would: `where front|behind|system`, `where full on|off|system`.
         "where" => match (label, arg) {
             ("front" | "behind", _) => presence::tell(app, Some(label == "front")),
@@ -637,7 +636,7 @@ fn tell_power(app: &AppHandle) {
 }
 
 fn data_folder() -> std::path::PathBuf {
-    match std::env::var_os("TASKTAP_DATA") {
+    match std::env::var_os("ALIGN52_DATA") {
         Some(dir) => dir.into(),
         #[cfg(target_os = "macos")]
         None => std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default())
@@ -657,7 +656,7 @@ fn data_folder() -> std::path::PathBuf {
 }
 
 /// Whether a page is given what its web view asks the system for. The microphone, and nothing else a web view can
-/// ask for; and in a passive run (the checks: `TASKTAP_PASSIVE`) not the microphone either, whatever a check does:
+/// ask for; and in a passive run (the checks: `ALIGN52_PASSIVE`) not the microphone either, whatever a check does:
 /// one that forgot its stand-in for the microphone is refused and hears nothing.
 fn granted(passive: bool, kind: PermissionKind) -> bool {
     !passive && kind == PermissionKind::Microphone
@@ -665,34 +664,17 @@ fn granted(passive: bool, kind: PermissionKind) -> bool {
 
 fn main() {
     START.get_or_init(Instant::now);
-    let passive = std::env::var_os("TASKTAP_PASSIVE").is_some();
     // The core this app bundles, next to its own program; a check may name another.
     let (exe, build): (std::path::PathBuf, String) =
-        match (std::env::var_os("TASKTAP_CORE_EXE"), std::env::var("TASKTAP_CORE_BUILD")) {
+        match (std::env::var_os("ALIGN52_CORE_EXE"), std::env::var("ALIGN52_CORE_BUILD")) {
             (Some(exe), Ok(build)) => (exe.into(), build),
             _ => (
                 std::env::current_exe()
                     .unwrap_or_default()
-                    .with_file_name(format!("tasktap{}", std::env::consts::EXE_SUFFIX)),
-                env!("TASKTAP_CORE_BUILD").to_owned(),
+                    .with_file_name(format!("align52{}", std::env::consts::EXE_SUFFIX)),
+                env!("ALIGN52_CORE_BUILD").to_owned(),
             ),
         };
-    // The first start after the rename takes over Tasktap Next's folder, before anything is made in this app's own
-    // (two looks at the disk when there is nothing to take over). While Tasktap Next runs, the app does not start.
-    let moved = match takeover::before_start(&data_folder(), &exe) {
-        takeover::Outcome::Nothing => None,
-        takeover::Outcome::Moved(words) => {
-            log(json!({"event": "takeover", "moved": words.body}));
-            Some(words)
-        }
-        takeover::Outcome::Stopped(words) => {
-            log(json!({"event": "takeover", "stopped": words.title, "why": words.body}));
-            if !passive {
-                takeover::tell(&words);
-            }
-            return;
-        }
-    };
     // The core starts while the app and its windows are made: macOS takes a tenth of a second over the first run of
     // a new copy of it, and nothing needs it before a page asks.
     let starting = std::thread::spawn(move || -> std::io::Result<(Arc<Core>, Arc<Link>)> {
@@ -751,13 +733,13 @@ fn main() {
         ])
         // The person can start dictation, the microphone test or a voice effect in
         // Appearance. macOS shows the reason from Info.plist before granting access.
-        .on_permission_request(|_, kind| match granted(std::env::var_os("TASKTAP_PASSIVE").is_some(), kind) {
+        .on_permission_request(|_, kind| match granted(std::env::var_os("ALIGN52_PASSIVE").is_some(), kind) {
             true => PermissionResponse::Allow,
             false => PermissionResponse::Deny,
         })
         .on_menu_event(|app, event| tray::menu_event(app, event.id().as_ref()))
         .setup(move |app| {
-            let passive = std::env::var_os("TASKTAP_PASSIVE").is_some();
+            let passive = std::env::var_os("ALIGN52_PASSIVE").is_some();
             // In the Dock with a menu, as 1.2 was; a passive run (the checks) stays out of both.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(if passive {
@@ -787,7 +769,7 @@ fn main() {
                 native::watch_power(move || tell_power(&handle));
             }
 
-            if std::env::var_os("TASKTAP_DEBUG").is_some() {
+            if std::env::var_os("ALIGN52_DEBUG").is_some() {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -821,27 +803,23 @@ fn main() {
                     let host = handle.state::<Host>();
                     let _ = host.link.set(link);
                     let _ = host.core.set(core);
-                    // Said once the window is there: what the first start did with Tasktap Next's folder.
-                    if let Some(words) = moved.filter(|_| !passive) {
-                        let _ = handle.run_on_main_thread(move || takeover::tell(&words));
-                    }
                 }
                 // Why, and then out through the app's own exit, as a quit goes: the window's frame is kept and, on
                 // Windows, the icon taken away.
                 Ok(Err(e)) if !core::abandoned() => {
-                    eprintln!("Tasktap failed to start: {e}");
+                    eprintln!("Align52 failed to start: {e}");
                     handle.exit(101);
                 }
                 Ok(Err(_)) => {}
                 Err(_) => {
-                    eprintln!("Tasktap failed to start: the core's start panicked");
+                    eprintln!("Align52 failed to start: the core's start panicked");
                     handle.exit(101);
                 }
             });
             Ok(())
         })
         .build(context)
-        .expect("Tasktap failed to start");
+        .expect("Align52 failed to start");
     // The status menu stays available after the last workspace closes.
     #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     app.run(|app, event| match event {

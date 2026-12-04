@@ -195,7 +195,7 @@ export function useConnectionEdit(
       },
     );
   }
-  const preference = 'tasktap.connection-kind.' + page.project_id;
+  const preference = 'align52.connection-kind.' + page.project_id;
   const kindFor = (key: string): ConnectionKind => {
     const last = localStorage.getItem(preference);
     if (

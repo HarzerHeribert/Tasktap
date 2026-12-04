@@ -70,7 +70,7 @@ On the unmodified base branch (`a7111981`, `build/rv-repair`), `standingOffer` i
 
 | Command | Exit | Result |
 | --- | ---: | --- |
-| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 4` | 0 | Built fixture service |
+| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 4` | 0 | Built fixture service |
 | `cd ui && npm run check && npm test && npm run build` | 0 | TypeScript, 141 unit tests, Vite bundle |
 | `node --check scripts/outline-check.cjs` | 0 | Syntax valid |
 | `ruby scripts/workflows-test.rb` | 0 | 13 runs, 409 assertions, 0 failures |

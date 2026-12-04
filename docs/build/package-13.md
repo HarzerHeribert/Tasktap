@@ -20,7 +20,7 @@ Ollama’s first drawing labelled a two-condition fork as Flow. The revised draw
 
 ## Turned
 
-- The core watches the existing folder. Before the first entry, it stores proposals in Tasktap’s device data. Taking an entry writes it and moves the remaining proposals into the project together. Writing a replacement purpose requests fresh parts. Device drafts survive a core restart.
+- The core watches the existing folder. Before the first entry, it stores proposals in Align52’s device data. Taking an entry writes it and moves the remaining proposals into the project together. Writing a replacement purpose requests fresh parts. Device drafts survive a core restart.
 - The folder inventory supplies both the visible evidence and the helper’s input. An empty folder makes zero model requests on opening. With code, the enabled helper makes one inference. The agent starts only on the drafting key.
 - The Mac host sizes a fresh Workspace to 90 percent of the main display width and 86 percent of its height, capped at 1920 by 1200. A detached Project page preserves terminal focus. Popping out Draw activates the pad, and returning it restores the workspace terminal.
 
@@ -30,7 +30,7 @@ The Mac and Ollama observations are complete. The core suite retains its 25 inte
 
 ## Stand-ins
 
-Chromium and WebKit used the built UI, an isolated core, temporary folders, a scripted CLI agent and a provider whose inference calls could be counted or refused. The automated picker supplied the disposable directory. The native observations used the packaged app and its production sidecar with a temporary home and data folder. The check measured AppKit window order and activation, inspected the WKWebView’s focused terminal input, and sent the calculation through xterm. The helper screenshot and the returned tree both came from `qwen3-coder:30b` on Ollama. The Mac pictures are captures of Tasktap’s own on-screen windows, fitted to 1200 by 760.
+Chromium and WebKit used the built UI, an isolated core, temporary folders, a scripted CLI agent and a provider whose inference calls could be counted or refused. The automated picker supplied the disposable directory. The native observations used the packaged app and its production sidecar with a temporary home and data folder. The check measured AppKit window order and activation, inspected the WKWebView’s focused terminal input, and sent the calculation through xterm. The helper screenshot and the returned tree both came from `qwen3-coder:30b` on Ollama. The Mac pictures are captures of Align52’s own on-screen windows, fitted to 1200 by 760.
 
 To repeat the model checks with Ollama serving locally, run `node scripts/project-start-check.cjs --ollama-repo <repo> --pictures <folder>` and `node scripts/project-picture-check.cjs --ollama-tree --pictures <folder>`. To repeat the window observations on an unlocked Mac, build the app with `host/scripts/build.sh` and run `node scripts/native-project-start.cjs <folder>`.
 

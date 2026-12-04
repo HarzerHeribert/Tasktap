@@ -4,7 +4,7 @@
 //! and removes worktrees as `effects.rs` asks, on threads of their own.
 //!
 //! What it promises is the design's, in three tiers. Nothing outside
-//! `<data>/worktrees` and the `tasktap/` branches is deleted or rewritten.
+//! `<data>/worktrees` and the `align52/` branches is deleted or rewritten.
 //! The person's folder and branches are written by nothing but a Keep, by
 //! the fast-forward the person would run and as safe as that: every
 //! command that writes outside `<data>/worktrees` is listed there. Nothing
@@ -27,7 +27,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Condvar, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
-use tasktap_proto::{ChangedFile, Changes, FileChange, MAX_DIFF, ThoughtId, Workdir};
+use align52_proto::{ChangedFile, Changes, FileChange, MAX_DIFF, ThoughtId, Workdir};
 
 use crate::state::{Found, Worktree};
 
@@ -42,14 +42,14 @@ const OUTPUT: usize = 16 << 20;
 /// Most bytes kept of what a command says went wrong.
 const ERRORS: usize = 16 << 10;
 /// The prefix of every branch this module makes.
-pub const PREFIX: &str = "tasktap/";
+pub const PREFIX: &str = "align52/";
 /// The folder of the data folder that holds the worktrees.
 pub const FOLDER: &str = "worktrees";
 /// Hex digits of a worktree's name.
 pub const NAME: usize = 12;
-/// Who Tasktap commits as where the person configured nobody.
-const AUTHOR: &str = "Tasktap";
-const EMAIL: &str = "tasktap@localhost";
+/// Who Align52 commits as where the person configured nobody.
+const AUTHOR: &str = "Align52";
+const EMAIL: &str = "align52@localhost";
 const NO_COMMITS: &str = "the repository has no commits yet, so the run cannot start from one \
      in its own copy of the project: commit once, or set the project to never isolate";
 
@@ -92,9 +92,9 @@ fn kept_result(path: &Path) -> Result<KeptResult, String> {
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
-fn merge_conflict(files: Vec<String>) -> tasktap_proto::Error {
-    let mut error = tasktap_proto::Error::new(
-        tasktap_proto::Code::Conflict,
+fn merge_conflict(files: Vec<String>) -> align52_proto::Error {
+    let mut error = align52_proto::Error::new(
+        align52_proto::Code::Conflict,
         format!("The result conflicts in {}.", shown(&files)),
     );
     error.details = serde_json::to_string(&files).ok();
@@ -212,7 +212,7 @@ impl Git {
         // files are made and removed in it by name.
         if !real || root != data.join(FOLDER) {
             return Err(format!(
-                "{} is a link, or is not in Tasktap's data folder, so nothing is done there",
+                "{} is a link, or is not in Align52's data folder, so nothing is done there",
                 root.display()
             ));
         }
@@ -230,7 +230,7 @@ impl Git {
     /// branch of that name. Anything else is refused before git runs.
     fn own(&self, w: &Workdir) -> Result<Own, String> {
         let path = PathBuf::from(&w.path);
-        let bad = || format!("{} is not a copy Tasktap made, so it is left alone", w.path);
+        let bad = || format!("{} is not a copy Align52 made, so it is left alone", w.path);
         let name = path
             .file_name()
             .and_then(OsStr::to_str)
@@ -272,7 +272,7 @@ impl Git {
     pub fn prepare(&self, repo: &Path, worktree: &Worktree) -> Result<Workdir, String> {
         match worktree {
             Worktree::New { name } if named(name) => self.make(repo, &self.mine(name)),
-            Worktree::New { name } => Err(format!("{name} is no name Tasktap gives a copy")),
+            Worktree::New { name } => Err(format!("{name} is no name Align52 gives a copy")),
             Worktree::Again { workdir, .. } => self.again(repo, workdir),
         }
     }
@@ -333,7 +333,7 @@ impl Git {
             "--untracked-files=all",
             "--",
             ".",
-            ":(exclude).tasktap/project/record",
+            ":(exclude).align52/project/record",
         ];
         let left_out = !self.ok(repo, &status, LOOK)?.is_empty();
         // Made only where no branch of that name is, nor a symbolic ref
@@ -341,10 +341,10 @@ impl Git {
         // removed when this attempt fails.
         self.tip(repo, own)?;
         let at = format!("refs/heads/{}", own.branch);
-        let note = "tasktap: new worktree";
+        let note = "align52: new worktree";
         let create = ["update-ref", "--no-deref", "-m", note, &at, &base, ""];
         self.ok(repo, &create, LOOK).map_err(|e| {
-            format!("a branch {} exists already, and Tasktap does not take over a branch it did not make: {e}", own.branch)
+            format!("a branch {} exists already, and Align52 does not take over a branch it did not make: {e}", own.branch)
         })?;
         *branched = Some(base.clone());
         let add = os(&["worktree", "add", "--quiet"], &own.path, &[&own.branch]);
@@ -518,7 +518,7 @@ impl Git {
         if w.changes == Changes::Kept {
             let receipt = own.path.with_extension("kept-result");
             if !receipt.is_file() {
-                return Err("Tasktap has no saved commit for this result.".into());
+                return Err("Align52 has no saved commit for this result.".into());
             }
             let saved = kept_result(&receipt)?;
             return self.diffs(repo, &[&saved.before, &saved.after], diff, None);
@@ -632,7 +632,7 @@ impl Git {
         w: &Workdir,
         title: &str,
         plan: Option<&crate::packages::PlanChangeset>,
-    ) -> Result<KeepOutcome, tasktap_proto::Error> {
+    ) -> Result<KeepOutcome, align52_proto::Error> {
         let own = self.own(w)?;
         self.recover_plan(repo, &own)?;
         if !repo.is_dir() {
@@ -726,7 +726,7 @@ impl Git {
             if target != head {
                 let diff = self.run(
                     repo,
-                    &["diff", "--quiet", &head, &target, "--", ".tasktap/project"],
+                    &["diff", "--quiet", &head, &target, "--", ".align52/project"],
                     LOOK,
                     &[],
                     ERRORS,
@@ -777,7 +777,7 @@ impl Git {
         if added.code != Some(0) {
             return Err(failed("add", &added));
         }
-        let message = format!("{title}\n\nCommitted by Tasktap when its changes were kept.\n");
+        let message = format!("{title}\n\nCommitted by Align52 when its changes were kept.\n");
         env.extend(self.identity(&own.path));
         let commit = ["commit", "--quiet", "--no-verify", "-m", &message];
         let ran = self.run(&own.path, &commit, WRITE, &env, ERRORS)?;
@@ -798,7 +798,7 @@ impl Git {
         head: &str,
         tip: &str,
         message: &str,
-    ) -> Result<String, tasktap_proto::Error> {
+    ) -> Result<String, align52_proto::Error> {
         let check = [
             "merge-tree",
             "--write-tree",
@@ -862,7 +862,7 @@ impl Git {
         head: &str,
         target: &str,
         by_hand: &str,
-    ) -> Result<(), tasktap_proto::Error> {
+    ) -> Result<(), align52_proto::Error> {
         let branch = format!("refs/heads/{to}");
         let folder = match &self.holding(repo, &branch)?[..] {
             [] => None,
@@ -871,7 +871,7 @@ impl Git {
         };
         pause("keep");
         let Some(folder) = folder else {
-            let note = format!("tasktap: keep into {to}");
+            let note = format!("align52: keep into {to}");
             let update = ["update-ref", "-m", &note, &branch, target, head];
             self.ok(repo, &update, LOOK).map_err(|e| {
                 format!("{to} moved at that moment and was left alone ({e}). The work stays in the session for its next turn.")
@@ -881,8 +881,8 @@ impl Git {
             for folder in self.holding(repo, &branch)? {
                 let index = ["diff-index", "--cached", "--quiet", head, "--"];
                 if self.run(&folder, &index, LOOK, &[], 0)?.code == Some(0) {
-                    return Err(tasktap_proto::Error::new(
-                        tasktap_proto::Code::KeptCheckoutChanged,
+                    return Err(align52_proto::Error::new(
+                        align52_proto::Code::KeptCheckoutChanged,
                         format!(
                             "The changes are in {to}, but {} checked {to} out at that moment and still holds the files from before: `git read-tree -m -u {head} {target}` there brings them in and touches nothing you changed. The session cleans up the copy at the end of its next turn",
                             folder.display()
@@ -949,8 +949,8 @@ impl Git {
         // The folder went to another branch at that moment. Nothing is undone.
         let on = self.line(&folder, &["rev-parse", "--abbrev-ref", "HEAD"]);
         let on = on.unwrap_or_else(|_| "another branch".into());
-        Err(tasktap_proto::Error::new(
-            tasktap_proto::Code::KeptOtherBranch,
+        Err(align52_proto::Error::new(
+            align52_proto::Code::KeptOtherBranch,
             format!(
                 "{} was no longer on {to} when git merged there: it merged into {on}, which the folder had switched to, and {to} is as it was. Nothing was undone: `git reset --keep ORIG_HEAD` there takes the changes out of {on} again, if it gained them. {by_hand}",
                 folder.display()
@@ -962,7 +962,7 @@ impl Git {
     /// and its branch, commits that are nowhere else too. The project
     /// folder's files are never touched. Returns whether all of it was in
     /// its destination already, which is then a Keep that only tidied up.
-    pub fn discard(&self, repo: &Path, w: &Workdir) -> Result<bool, tasktap_proto::Error> {
+    pub fn discard(&self, repo: &Path, w: &Workdir) -> Result<bool, align52_proto::Error> {
         let own = self.own(w)?;
         self.recover_plan(repo, &own)?;
         if w.changes == Changes::Kept {
@@ -1010,7 +1010,7 @@ impl Git {
         repo: &Path,
         w: &Workdir,
         own: &Own,
-    ) -> Result<(), tasktap_proto::Error> {
+    ) -> Result<(), align52_proto::Error> {
         let receipt = own.path.with_extension("kept-result");
         let mut kept = kept_result(&receipt)?;
         let to = w
@@ -1043,7 +1043,7 @@ impl Git {
                     "-p",
                     &kept.after,
                     "-m",
-                    "Discard Tasktap result",
+                    "Discard Align52 result",
                 ],
                 LOOK,
                 &identity,
@@ -1056,7 +1056,7 @@ impl Git {
             if head == kept.after {
                 inverse
             } else {
-                self.merged(repo, &head, &inverse, "Discard Tasktap result")?
+                self.merged(repo, &head, &inverse, "Discard Align52 result")?
             }
         };
         let plan_record = kept.record.clone();
@@ -1118,15 +1118,15 @@ impl Git {
     /// Refuses while a process works in the worktree or below it. Where the
     /// system does not say, a removal the person asked for goes on, and one
     /// they did not ask for does not.
-    fn free(&self, own: &Own, asked: bool) -> Result<(), tasktap_proto::Error> {
+    fn free(&self, own: &Own, asked: bool) -> Result<(), align52_proto::Error> {
         if own.path.symlink_metadata().is_err() {
             return Ok(());
         }
         match crate::sys::in_use(&own.path, &self.sessions) {
             Some(false) => Ok(()),
             None if asked => Ok(()),
-            _ => Err(tasktap_proto::Error::new(
-                tasktap_proto::Code::CopyInUse,
+            _ => Err(align52_proto::Error::new(
+                align52_proto::Code::CopyInUse,
                 format!(
                     "{} is in use by a process working there",
                     own.path.display()
@@ -1197,7 +1197,7 @@ impl Git {
         match ran.code {
             Some(1) => self.commit_of(repo, &own.branch),
             Some(0) => Err(format!(
-                "{} is a symbolic ref to {}, no branch of Tasktap's, and is left alone: remove it yourself",
+                "{} is a symbolic ref to {}, no branch of Align52's, and is left alone: remove it yourself",
                 own.branch,
                 text(&ran.out)
             )),
@@ -1247,8 +1247,8 @@ impl Git {
         Ok(all)
     }
 
-    /// The identity a commit of Tasktap's is made with: none to add when
-    /// the person configured one, Tasktap's otherwise.
+    /// The identity a commit of Align52's is made with: none to add when
+    /// the person configured one, Align52's otherwise.
     fn identity(&self, dir: &Path) -> Vec<(&'static str, &'static OsStr)> {
         let ask = [
             "-c",
@@ -1330,7 +1330,7 @@ impl Git {
 
     /// A file of this core's for a moment: a look's index, a command's output.
     fn temporary(&self, kind: &str) -> PathBuf {
-        let tag: String = (tasktap_proto::Secret::mint().0[..6].iter())
+        let tag: String = (align52_proto::Secret::mint().0[..6].iter())
             .map(|b| format!("{b:02x}"))
             .collect();
         self.root.join(format!(".tmp-{tag}.{kind}"))
@@ -1575,11 +1575,11 @@ fn midway(git_dir: &Path) -> Option<&'static str> {
 }
 
 /// In a build with the test fixtures, waits where a test asked it to:
-/// `TASKTAP_FIXTURE_PAUSE` names a folder; with `<step>.wait` there, it
+/// `ALIGN52_FIXTURE_PAUSE` names a folder; with `<step>.wait` there, it
 /// writes `<step>.ready` and goes on once `<step>.go` is there, or after 30 s.
 #[cfg(feature = "fixtures")]
 fn pause(step: &str) {
-    let Some(dir) = std::env::var_os("TASKTAP_FIXTURE_PAUSE").map(PathBuf::from) else {
+    let Some(dir) = std::env::var_os("ALIGN52_FIXTURE_PAUSE").map(PathBuf::from) else {
         return;
     };
     if !dir.join(format!("{step}.wait")).exists() {

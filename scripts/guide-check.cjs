@@ -1,5 +1,5 @@
 // Check the directions people follow, including the controls and examples they can actually use, and that every
-// document a person or an agent reads says what Tasktap does now (docs/rebuild-plan.md, "Terminals first: the surface
+// document a person or an agent reads says what Align52 does now (docs/rebuild-plan.md, "Terminals first: the surface
 // shows, it never asks"): agents work in terminals, the board shows what they write, the person changes anything and
 // takes any change back, agents check each other, workers run in panes the person can see, and nothing waits for the
 // person. No sentence tells the person to take, leave, agree, answer, keep or confirm as a step that work waits for.
@@ -31,7 +31,7 @@ const GATES = [
   [/\bpropos(?:e|es|ed|al|als)\b/i, 'a proposal'],
   [/\bAgree\b|agreement key|[Aa]greed picture|until you agree|agree on or leave/, 'Agree as a step'],
   [/\bNeeds? you\b|\bneeds? you\b|what needs the person/, 'Needs you'],
-  [/Answer opens|Answer in Tasktap|answer the question on Home|Answer a mark to record|Read answer back/, 'Answer on a plan question'],
+  [/Answer opens|Answer in Align52|answer the question on Home|Answer a mark to record|Read answer back/, 'Answer on a plan question'],
   [/\b(?:choose|press|Choose|Press) Keep\b|\bKeep (?:brings|merges|advances|takes|succeeds|names)\b|Stop and keep|Keep or discard|until you choose Keep|changes to keep|\d+ to keep/, 'Keep as a step'],
   [/Show the plan first|Do the task and leave a note|Sending off work|Before ending a running session|Build without asking|Count down 10 s|Ask for confirmation|End at once/, 'an asking choice in Settings'],
   [/\bEarlier\b|Back to Home|\bWaits\b|Mark ready and review any marks/, 'a screen or heading that waited'],
@@ -55,7 +55,7 @@ test('no sentence tells the person to take, leave, agree, answer, keep or confir
   assert.doesNotMatch(guide, /<b>(?:Keep|Take|Leave|Agree|Take draft|Propose draft|Change proposal|Point|Decide|Try|Pin)<\/b>/, 'a gate or word key named as a key in the guide');
 });
 
-test('the guide says what a person does with Tasktap now', () => {
+test('the guide says what a person does with Align52 now', () => {
   const how = section('terminals-first');
   for (const name of ['Agents work in terminals', 'The board shows their plan', 'You change anything', 'Take back any change',
     'Agents check each other', 'Workers in plain sight', 'Nothing waits for you']) assert.ok(how.includes(name), name);
@@ -65,7 +65,7 @@ test('the guide says what a person does with Tasktap now', () => {
   assert.match(section('workspace'), /Undo with the writer’s name restores the previous wording, and Remove takes away an added entry/);
   assert.match(how, /Remove this rule takes back an entry an agent added, and Undo Codex’s change restores the previous wording/);
   assert.match(section('workspace'), /Amber marks a terminal that waits at its agent’s prompt, and nothing else/);
-  assert.match(section('questions'), /<code>tasktap project question<\/code>|tasktap project question/);
+  assert.match(section('questions'), /<code>align52 project question<\/code>|align52 project question/);
   assert.match(section('questions'), /waits for nobody/);
   assert.match(guide, /<a href="#terminals-first">How work goes<\/a>/);
 });
@@ -116,7 +116,7 @@ test('an instruction to edit a plan entry says how the edit is saved', () => {
 });
 
 test('the plan command example includes the program, command and argument value', () => {
-  assert.match(guide, /<code>tasktap project read --at "Clock"<\/code>/);
+  assert.match(guide, /<code>align52 project read --at "Clock"<\/code>/);
 });
 
 test('About names the update key for each platform', () => {
@@ -165,14 +165,14 @@ test('the window, guide and overview use the same names for plan work', () => {
 
 test('the project command manual lists the write verbs and no gate', () => {
   const block = manual.split('```text\n')[1].split('\n```')[0].split('\n');
-  for (const line of block.filter(l => !l.startsWith('  '))) assert.match(line, /^tasktap project /, line);
-  assert.doesNotMatch(block.join('\n'), /tasktap project (?:propose|ask|wait)\b/);
+  for (const line of block.filter(l => !l.startsWith('  '))) assert.match(line, /^align52 project /, line);
+  assert.doesNotMatch(block.join('\n'), /align52 project (?:propose|ask|wait)\b/);
   for (const verb of ['purpose', 'vision', 'part', 'step', 'state', 'look', 'change', 'decide', 'question', 'remove', 'agree', 'take-back',
     'challenge start', 'challenge answer', 'challenge aside', 'challenge try', 'challenge reopen', 'package', 'ready', 'board', '--as'])
-    assert.ok(block.some(l => l.startsWith('tasktap project ' + verb + ' ')), verb);
+    assert.ok(block.some(l => l.startsWith('align52 project ' + verb + ' ')), verb);
   for (const said of ['Wrote <name> (<key>).', 'Took back <record-id> (<key>).', 'Removed <key>.', 'Marked agreed on <key>.', 'Cleared agreement on <key>.',
     'Recorded the challenge action.', 'This record has no write to take back.', 'The entry changed after this write. Read its record.',
-    'Name the outside agent with tasktap project --as <agent> <command>.', 'Placed <file> on <key>.'])
+    'Name the outside agent with align52 project --as <agent> <command>.', 'Placed <file> on <key>.'])
     assert.ok(manual.includes(said), said);
   assert.doesNotMatch(manual, /Pass the printed picture path to wait|pending proposal|until Take|Take or Leave|waits for Take|The project question ended without an answer|Ask the person|under Waits/);
   assert.match(manual, /Nothing the command does waits for the person/);
@@ -209,6 +209,6 @@ test('the rule books say amber means a terminal waits and name the rules of the 
 test('the guide describes a live mark and the current selection command', () => {
   assert.match(words(guide), /Press a terminal agent’s mark to open its pane/);
   assert.match(words(guide), /three seconds after the work ends/);
-  assert.match(manual,/tasktap project where/);
-  assert.match(words(guide),/tasktap project where/);
+  assert.match(manual,/align52 project where/);
+  assert.match(words(guide),/align52 project where/);
 });

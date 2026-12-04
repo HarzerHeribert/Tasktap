@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What Tasktap costs the graphics processor on this Mac (host/README.md, "What the graphics processor costs"), as
+// What Align52 costs the graphics processor on this Mac (host/README.md, "What the graphics processor costs"), as
 // scripts/winvm/gpu.ps1 measures it on Windows: the built app run as a person runs it (not passive: a passive app's
 // light rests whatever it shows), on a temporary data folder with the core that has the fixture agent, its window in
 // front and uncovered, a minute in each state, everything read each second; a floor first (a minute with no app) and
@@ -103,8 +103,8 @@ const catalogue = {
 
 // ——— Options and the plan.
 function options(argv) {
-  const o = { seconds: 60, effects: ['full'], size: 'window', states: null, app: path.join(host, 'target/bundles.noindex/release/tasktap-app'),
-    core: '', out: path.join(os.homedir(), 'Library/Logs/tasktap-gpu-rounds'), force: false, mode: 'round' };
+  const o = { seconds: 60, effects: ['full'], size: 'window', states: null, app: path.join(host, 'target/bundles.noindex/release/align52-app'),
+    core: '', out: path.join(os.homedir(), 'Library/Logs/align52-gpu-rounds'), force: false, mode: 'round' };
   for (let i = 0; i < argv.length; i++) {
     const next = () => (i + 1 < argv.length ? argv[++i] : fail(usage));
     switch (argv[i]) {
@@ -250,7 +250,7 @@ async function selfTest() {
     ['battery', 'the Mac on battery', 'before'],
     ['locked', 'the screen locked', 'before'],
     ['pointer', 'the pointer where the window will be', 'before'],
-    ['other', 'another Tasktap running', 'before'],
+    ['other', 'another Align52 running', 'before'],
     ['busy', 'WindowServer busy with no app, refused after the floor', 'after'],
     ['locks', 'the screen locking during the floor', 'during'],
     ['sigint', 'Control-C during the floor', 'during'],
@@ -309,15 +309,15 @@ async function strangers(check) {
 async function wayOut(scenario) {
   const dir = temporaryFolder(path.join(os.tmpdir(), 'gpu-round-test-'));
   fs.mkdirSync(path.join(dir, 'core'));
-  for (const f of ['app', 'core/tasktap']) fs.writeFileSync(path.join(dir, f), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  for (const f of ['app', 'core/align52']) fs.writeFileSync(path.join(dir, f), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'core/build.txt'), 'test\n');
-  // Another Tasktap, as the round looks for one there: a process whose command line names such an app.
-  const other = scenario === 'other' ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', path.join(dir, 'Tasktap.app/Contents/MacOS/Tasktap')], { stdio: 'ignore' }) : null;
+  // Another Align52, as the round looks for one there: a process whose command line names such an app.
+  const other = scenario === 'other' ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', path.join(dir, 'Align52.app/Contents/MacOS/Align52')], { stdio: 'ignore' }) : null;
   if (other) await sleep(200);
   const env = { ...process.env, GPU_ROUND_FAKE: scenario };
   delete env.GPU_ROUND_PASSIVE;
   const t0 = Date.now();
-  const round = spawn(process.execPath, [__filename, '--out', dir, '--app', path.join(dir, 'app'), '--core', path.join(dir, 'core/tasktap')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const round = spawn(process.execPath, [__filename, '--out', dir, '--app', path.join(dir, 'app'), '--core', path.join(dir, 'core/align52')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let text = '', interrupted = false;
   round.stdout.on('data', (d) => {
     text += d;
@@ -472,7 +472,7 @@ async function workspaceRuns() {
   }
 }
 
-// The window in front, as a person brings it there (Tasktap's own `show`, which makes it the active app's key
+// The window in front, as a person brings it there (Align52's own `show`, which makes it the active app's key
 // window), and seen; closed, as a person closes it, while the status menu stays available.
 let upNote = '';
 async function up() {
@@ -580,7 +580,7 @@ async function main() {
   if (!plan.length) fail('Nothing to measure.');
   const exe = o.app.endsWith('.app') ? path.join(o.app, 'Contents/MacOS', execFileSync('plutil', ['-extract', 'CFBundleExecutable', 'raw', path.join(o.app, 'Contents/Info.plist')], { encoding: 'utf8' }).trim()) : o.app;
   let core = o.core;
-  for (let d = path.dirname(exe); !core && d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, 'binaries/fixtures/tasktap'))) core = path.join(d, 'binaries/fixtures/tasktap');
+  for (let d = path.dirname(exe); !core && d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, 'binaries/fixtures/align52'))) core = path.join(d, 'binaries/fixtures/align52');
   if (!fs.existsSync(exe)) fail(`No app at ${o.app}: build it first (host/scripts/build.sh and FIXTURES=1 host/scripts/build-core.sh), or name one with --app.`);
   if (!core || !fs.existsSync(core) || !fs.existsSync(path.join(path.dirname(core), 'build.txt'))) fail(`No core with the fixture agent beside ${o.app} (FIXTURES=1 host/scripts/build-core.sh), or name one with --core.`);
 
@@ -597,13 +597,13 @@ async function main() {
   const hard = [], soft = [];
   if (first.display.asleep || first.locked || !first.console) hard.push('the display is asleep or the screen is locked: nothing drawn can be measured. Wake and unlock the Mac first');
   if (!first.ac) hard.push('the Mac is on battery: its graphics processor and its power are managed otherwise there. Plug it in');
-  if (first.lowPower) hard.push("the Mac is in Low Power Mode: Tasktap's effects rest there. Turn it off (System Settings › Battery)");
+  if (first.lowPower) hard.push("the Mac is in Low Power Mode: Align52's effects rest there. Turn it off (System Settings › Battery)");
   if (first.thermal >= 2) hard.push(`the Mac is hot (thermal state ${first.thermal}): it slows itself. Let it cool`);
   let others = '';
   // (The self-test's made-up round looks for one in its own folder alone.)
-  const tasktaps = process.env.GPU_ROUND_FAKE ? `${o.out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/Tasktap\\.app/Contents/MacOS/` : '/Tasktap( Next| Review)?\\.app/Contents/MacOS/';
-  try { others = execFileSync('pgrep', ['-fl', tasktaps], { encoding: 'utf8' }).trim(); } catch {}
-  if (others) hard.push(`another Tasktap is running (${others.split('\n').map((l) => l.split(' ').slice(1).join(' ').replace(/.*\/([^/]+\.app)\/.*/, '$1')).join(', ')}): its window would lie over this one's. Quit it first`);
+  const align52s = process.env.GPU_ROUND_FAKE ? `${o.out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/Align52\\.app/Contents/MacOS/` : '/Align52( Review)?\\.app/Contents/MacOS/';
+  try { others = execFileSync('pgrep', ['-fl', align52s], { encoding: 'utf8' }).trim(); } catch {}
+  if (others) hard.push(`another Align52 is running (${others.split('\n').map((l) => l.split(' ').slice(1).join(' ').replace(/.*\/([^/]+\.app)\/.*/, '$1')).join(', ')}): its window would lie over this one's. Quit it first`);
   const [px, py] = first.pointer;
   const inside = (x, y, [fx, fy, fw, fh]) => x >= fx && x < fx + fw && y >= fy && y < fy + fh;
   if (inside(px, py, frame) || inside(px, py, [builtin.x + builtin.width / 2 - 250, builtin.y, 500, 80])) soft.push("the pointer is where the app's window will be: move it to a corner of the screen");
@@ -617,7 +617,7 @@ async function main() {
   const pm = () => { try { const s = fs.statSync(pmLog); return Date.now() - s.mtimeMs < 5000 ? s.size : 0; } catch { return 0; } };
   console.log('');
   say('INFO', `The graphics round on ${head.model} (${head.cores} graphics cores, ${head.accelerator}), ${label}`);
-  if (!o.rehearse && o.mode !== 'dry-run') say('INFO', "Please don't touch the Mac until the round says it is done. It brings Tasktap's window in front and keeps it there; a key pressed or the pointer moved spoils that second's figures (the round notes it). It never presses a key or clicks in another app, never moves the pointer and never uses the microphone.");
+  if (!o.rehearse && o.mode !== 'dry-run') say('INFO', "Please don't touch the Mac until the round says it is done. It brings Align52's window in front and keeps it there; a key pressed or the pointer moved spoils that second's figures (the round notes it). It never presses a key or clicks in another app, never moves the pointer and never uses the microphone.");
   say('INFO', `the display: ${builtin.width} x ${builtin.height} at ${builtin.scale}x, ${builtin.hz} Hz (at most ${builtin.maxfps} frames a second); the window: ${frame[2]} x ${frame[3]} at ${frame[0]},${frame[1]} (${o.size === 'full' ? 'the display less its menu bar and Dock' : "the app's default size, in the middle"})`);
   say('INFO', pm() ? `powermetrics' log is being written (${pmLog}): the graphics power is read from it at the end` : `no powermetrics log is being written at ${pmLog}: only the figures read without a password. For the graphics power, start host/scripts/gpu.sh --print-powermetrics's command in a second window first`);
   for (const s of skipped) say('SKIP', `${s} at full size: the window is closed for it, so its size changes nothing`);
@@ -701,7 +701,7 @@ async function main() {
     if (refused.length && !o.rehearse && !o.force) return nothing();
 
     // The app as a person runs it, on folders of the round's own (`tmp`), with the core that has the fixture agent.
-    tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-gpu-'));
+    tmp = temporaryFolder(path.join(os.tmpdir(), 'align52-gpu-'));
     for (const d of ['data', 'Tea card', 'home', 'agents', 'no-history/claude', 'no-history/codex']) fs.mkdirSync(path.join(tmp, d), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'home/.zshrc'), '');
     fs.writeFileSync(path.join(tmp, 'data/host.json'), JSON.stringify({ frame }));
@@ -709,12 +709,12 @@ async function main() {
     fs.writeFileSync(path.join(tmp, 'opener'), `#!/bin/sh\necho "$@" >> '${tmp}/opened'\n`, { mode: 0o755 });
     for (const name of ['fixture-agent', 'fixture']) { try { fs.linkSync(core, path.join(tmp, 'agents', name)); } catch { fs.copyFileSync(core, path.join(tmp, 'agents', name)); fs.chmodSync(path.join(tmp, 'agents', name), 0o755); } }
     const env = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, HOME: path.join(tmp, 'home'), PATH: `${path.join(tmp, 'agents')}:${process.env.PATH}`,
-      TASKTAP_DEBUG: '1', TASKTAP_DATA: path.join(tmp, 'data'), TASKTAP_PICK: path.join(tmp, 'Tea card'), TASKTAP_OPEN: path.join(tmp, 'opener'),
+      ALIGN52_DEBUG: '1', ALIGN52_DATA: path.join(tmp, 'data'), ALIGN52_PICK: path.join(tmp, 'Tea card'), ALIGN52_OPEN: path.join(tmp, 'opener'),
       CLAUDE_CONFIG_DIR: path.join(tmp, 'no-history/claude'), CODEX_HOME: path.join(tmp, 'no-history/codex'),
       GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
-      TASKTAP_CORE_EXE: core, TASKTAP_CORE_BUILD: fs.readFileSync(path.join(path.dirname(core), 'build.txt'), 'utf8').trim() };
-    delete env.TASKTAP_PASSIVE;
-    if (PASSIVE) env.TASKTAP_PASSIVE = '1';
+      ALIGN52_CORE_EXE: core, ALIGN52_CORE_BUILD: fs.readFileSync(path.join(path.dirname(core), 'build.txt'), 'utf8').trim() };
+    delete env.ALIGN52_PASSIVE;
+    if (PASSIVE) env.ALIGN52_PASSIVE = '1';
     // Measuring a supplied bundle needs its executable and sidecars. Launch them
     // outside the bundle so Launch Services has no test app to register.
     let launchExe = exe;

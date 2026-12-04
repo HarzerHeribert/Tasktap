@@ -375,7 +375,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (t) push({ t: 'change', rev: ++rev, sets: [{ c: 'thoughts', put: [{ ...t, rev, workdir: { ...t.workdir, changes: said ? 'kept' : 'discarded' } }] }] });
       return reply(id, null);
     }
-    // What Tasktap knows of the person's projects (docs/projects-design.md): `offer` is what `projects.offer` finds;
+    // What Align52 knows of the person's projects (docs/projects-design.md): `offer` is what `projects.offer` finds;
     // a look added or switched on puts its row and then, one by one as a look fills in, the cards of `found`;
     // `projects.find` is the core's own answer (`FIND` below), or `finds` by its text where a picture wants one.
     // `offerHeld`: the answer waits until the check calls window.__fake.offer() (the first start, at a moment it chooses).
@@ -448,7 +448,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
       if (args.stop) (records.terminals || []).filter((t) => t.project_id === args.id && t.state === 'running').forEach(end);
       return reply(id, null);
     }
-    // A command of an agent that holds what Tasktap sets for its runs is refused in the core's sentence, and nothing is
+    // A command of an agent that holds what Align52 sets for its runs is refused in the core's sentence, and nothing is
     // stored.
     if (name === 'put' && args.c === 'prefs' && args.id === 'agent_commands' && startRefused(args.patch)) return toCore({ t: 'reply', id, err: { code: 'invalid', message: startRefused(args.patch) } });
     // A key the rule of a shortcut refuses is refused in the core's sentence, and nothing is stored.
@@ -489,7 +489,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   const opened = [];
   // The keys a person records, as the host keeps them (host/src/keys.rs): each the scene's preference or this
   // system's own. A call changes one unless the rule refuses it, the scene says another app holds it (`taken`, by its
-  // code), or another of Tasktap's keys has it already, in the core's sentence that names which. The capture key is
+  // code), or another of Align52's keys has it already, in the core's sentence that names which. The capture key is
   // the one registered (`capture`: the system's own unless the scene says another, or none). A scene with
   // `takes: false` is a copy that takes no global key (a review build): it names none and refuses every one.
   const win = /Windows/.test(navigator.userAgent), takes = records.takes !== false;
@@ -506,21 +506,21 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   const same = (x, y) => !!x && !!y && ['control', 'alt', 'shift', 'meta', 'code'].every((k) => x[k] === y[k]);
   const answers = () => ({ question: keyOf('question'), yes: keyOf('yes'), no: keyOf('no'), takes });
   /** Why the commands that start Claude Code and Codex cannot be, as the core's `agents::judge` says it, in small: an
-   *  argument after the last word that is the agent's program that Tasktap sets itself, alone or with its value. */
+   *  argument after the last word that is the agent's program that Align52 sets itself, alone or with its value. */
   const startRefused = (all) => {
     const sets = { claude: ['Claude Code', ['-p', '--print', '-c', '--continue', '-r', '--resume', '--session-id', '--settings', '--model', '--']], codex: ['Codex', ['-C', '--cd', 'e', 'exec', 'review', 'resume', '-m', '--model', '--']] };
     for (const { agent, command } of all) {
       const [name, flags] = sets[agent] ?? [agent, []], words = command.split(/\s+/), at = words.lastIndexOf(agent);
       const flag = at < 0 ? null : flags.find((f) => words.slice(at + 1).some((w) => w === f || (f.length > 2 && f.startsWith('--') && w.startsWith(`${f}=`))));
-      if (flag) return `Tasktap sets ${flag} itself for ${name}: take ${flag} out of the command`;
+      if (flag) return `Align52 sets ${flag} itself for ${name}: take ${flag} out of the command`;
     }
     return null;
   };
-  /** Why `key` cannot be the key `which` beside Tasktap's own window, as the core's `own_key` says it. */
+  /** Why `key` cannot be the key `which` beside Align52's own window, as the core's `own_key` says it. */
   const sys = win ? 'windows' : 'mac';
   const own = (which, key) => {
     const c = ownKeys.app.find((x) => same(x[sys], key));
-    if (c) return `Tasktap uses ${c.says[sys]} for ${c.name}`;
+    if (c) return `Align52 uses ${c.says[sys]} for ${c.name}`;
     if (which === 'talk') {
       const f = ownKeys.field.find((x) => same(x[sys], key));
       return f && `A text field uses ${f.says[sys]} for ${f.name}`;
@@ -535,10 +535,10 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
   };
   /** Tries `key` as the key `which`, and stores it: the reply's sentence when refused. */
   const record = (which, given) => {
-    if (which !== 'talk' && !takes) throw 'Tasktap Review takes no keys from other apps';
+    if (which !== 'talk' && !takes) throw 'Align52 Review takes no keys from other apps';
     const key = given || (which === 'capture' ? usual : OWN_KEYS[which]);
     const other = Object.keys(PREF).find((w) => w !== which && same(keyOf(w), key));
-    const why = refused(key) || (given && own(which, key)) || (other && `Tasktap already uses that combination ${DOES[other]}`) || (given && everyApp(which, key))
+    const why = refused(key) || (given && own(which, key)) || (other && `Align52 already uses that combination ${DOES[other]}`) || (given && everyApp(which, key))
       || ((records.taken || []).includes(key.code) && 'That key is taken by the system or another app');
     if (why) throw why;
     if (which === 'capture') capture = key;
@@ -567,7 +567,7 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     if (name === 'host.login') {
       window.__fake.logins.push(a);
       if (records.login && a.on !== undefined) {
-        if (records.login.state === 'unavailable') throw 'macOS can open only a signed Tasktap app when you log in';
+        if (records.login.state === 'unavailable') throw 'macOS can open only a signed Align52 app when you log in';
         records.login = { state: a.on ? (records.approve ? 'approve' : 'on') : 'off' };
       }
       return records.login ?? null;
@@ -687,7 +687,7 @@ const EARLIER = {
 /** Records as a core of 2.0.0 sends them: an agent names no program and no failing command. */
 const asEarlier = (records) => ({ ...records, agents: (records.agents || []).map(({ program, command_fails, ...a }) => a) });
 // What the core's `route.terms` and `speech.terms` answer: the instructions are the core's own file.
-/** Tasktap's own window's keys and a text field's, as the core has them (core/proto/src/keys.rs, generated into
+/** Align52's own window's keys and a text field's, as the core has them (core/proto/src/keys.rs, generated into
  *  protocol.ts): the fake host refuses them as the core does (`own_key`). */
 const OWN_KEYS = (() => {
   const ts = fs.readFileSync(path.join(root, 'core/proto/protocol.ts'), 'utf8');
@@ -700,15 +700,15 @@ const TERMS = {
     instructions: '',
     // As core/src/route.rs says them (`SENDS`, `TERMS`).
     sends: [
-      "the task in your words, and the project or session open in Tasktap's window",
-      "up to 8 likely projects, each with its names, one line about the project, 5 earlier tasks, which include requests you gave an agent outside Tasktap, and the folder names at the project's top",
+      "the task in your words, and the project or session open in Align52's window",
+      "up to 8 likely projects, each with its names, one line about the project, 5 earlier tasks, which include requests you gave an agent outside Align52, and the folder names at the project's top",
       "the sessions in those projects, each with its name, first and last request, its agent, the agent's state, how long ago it last ran and the start of the agent's last answer",
       'your 3 most recent tasks in those sessions and how each ended',
       'a text that looks like a key, a token or a password is left out, also from the task',
       'While you write or speak a task, the words so far are sent to find the target before you send the task.',
     ],
     cuts: "How much of each text is sent at most: a name 100 characters, a line about a project 160, an earlier task 80, a request 180, an agent's last answer 160, a recent task 320 and how it ended 160.",
-    // In Tasktap's order, as core/src/route.rs proposes it (`COSTS`): ChatGPT first, listed whether or not it is signed in.
+    // In Align52's order, as core/src/route.rs proposes it (`COSTS`): ChatGPT first, listed whether or not it is signed in.
     terms: 5,
     tools: [
       { agent: 'chatgpt', model: 'gpt-6.2-sol', pays: 'plan', ms: 4000 },
@@ -754,8 +754,8 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
   // function, or its text).
   if (fixed) await page.clock.setFixedTime(fixed);
   if (init) await page.addInitScript(typeof init === 'string' ? { content: init } : init);
-  // TASKTAP_SLOW=<n>: the page's processor n times slower (Chromium only), as a loaded runner's is.
-  if (+process.env.TASKTAP_SLOW > 1 && browser.browserType().name() === 'chromium') await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.TASKTAP_SLOW });
+  // ALIGN52_SLOW=<n>: the page's processor n times slower (Chromium only), as a loaded runner's is.
+  if (+process.env.ALIGN52_SLOW > 1 && browser.browserType().name() === 'chromium') await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.ALIGN52_SLOW });
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
@@ -773,7 +773,7 @@ async function open(browser, { label, records = {}, viewport, dpr = 2, url, vide
 }
 
 const NOW = 1790000000;
-const P1 = 'p-tasktap', P2 = 'p-scratch';
+const P1 = 'p-align52', P2 = 'p-scratch';
 const id = (n) => `019a8b6c-7d10-7000-8000-${String(n).padStart(12, '0')}`;
 const THOUGHT = (n, status, text, o = {}) => ({
   id: id(n), rev: n, text, strokes: [], source: 'typed', mode: 'ask', phase: status === 'needs_you' ? 'working' : status, status,
@@ -782,7 +782,7 @@ const THOUGHT = (n, status, text, o = {}) => ({
 });
 const SESSION = (n, state, activity, o = {}) => ({
   id: id(200 + n), rev: n, project_id: P1, agent: 'claude', terminal_id: null, adopted: false, state, thought_id: id(n), turn: 1,
-  resume: null, name: null, named_at: null, model: null, cwd: '/Users/example/projects/tasktap', exit: null, error: null, activity, ...o,
+  resume: null, name: null, named_at: null, model: null, cwd: '/Users/example/projects/align52', exit: null, error: null, activity, ...o,
 });
 
 // Realistic records, keyed by collection. `question: false` leaves the open question out.
@@ -803,7 +803,7 @@ function fixtures({ question = true } = {}) {
     SESSION(3, 'working', ['Searching for "export" in docs/', 'Edit docs/cli.md'], { agent: 'codex' }),
     SESSION(4, 'working', ['Read core/src/store/schema.rs', question ? 'Waiting for an answer' : 'Edit core/src/store/schema.rs']),
     SESSION(5, 'idle', ['Edit tests/terminal.rs', 'Ran cargo test terminal (ok)']),
-    SESSION(6, 'idle', ['Ran time tasktap --version'], { agent: 'codex' }),
+    SESSION(6, 'idle', ['Ran time align52 --version'], { agent: 'codex' }),
     SESSION(7, 'ended', ['Ran npm install', 'npm error ERESOLVE could not resolve'], { error: 'turn failed' }),
   ];
   const questions = question ? [{
@@ -822,7 +822,7 @@ function fixtures({ question = true } = {}) {
   return {
     thoughts, sessions, questions, results,
     projects: [
-      { id: P1, rev: 1, name: 'tasktap', folder: '/Users/example/projects/tasktap', kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true },
+      { id: P1, rev: 1, name: 'align52', folder: '/Users/example/projects/align52', kind: 'folder', color: '#7aa2f7', aliases: [], git: true, isolate: 'busy', open: true, available: true },
       { id: P2, rev: 1, name: 'Scratch', folder: '/Users/example/Scratch', kind: 'scratch', color: '#9aa5b1', aliases: [], git: false, isolate: 'never', open: false, available: true },
     ],
     terminals: [], layouts: [], prefs: [], devices: [],

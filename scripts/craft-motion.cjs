@@ -10,7 +10,7 @@ async function specimen() {
   const { build } = await import(
     require('node:url').pathToFileURL(require.resolve('../ui/node_modules/vite/dist/node/index.js'))
   );
-  const dir = temporaryFolder(path.join(os.tmpdir(), 'tasktap-craft-'));
+  const dir = temporaryFolder(path.join(os.tmpdir(), 'align52-craft-'));
   try {
     await build({
       root: ui,

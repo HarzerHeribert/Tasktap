@@ -13,9 +13,9 @@ use std::sync::Arc;
 /// The service the core's keys are stored under: another for a build made
 /// to try beside the person's own app (`host/scripts/build-review.sh`), so
 /// that it never reads or replaces that app's keys.
-pub const SERVICE: &str = match option_env!("TASKTAP_KEY_SERVICE") {
+pub const SERVICE: &str = match option_env!("ALIGN52_KEY_SERVICE") {
     Some(service) => service,
-    None => "Tasktap",
+    None => "Align52",
 };
 
 /// A store of keys by name.
@@ -47,7 +47,7 @@ pub fn vault() -> Arc<dyn Vault> {
 }
 
 /// Keys in memory, gone with the process: what the tests use. It keeps
-/// nothing while the file `TASKTAP_VAULT_REFUSES` names is there, as a
+/// nothing while the file `ALIGN52_VAULT_REFUSES` names is there, as a
 /// store that is locked or full.
 #[cfg(feature = "fixtures")]
 #[derive(Default)]
@@ -56,7 +56,7 @@ pub struct Memory(std::sync::Mutex<std::collections::HashMap<String, String>>);
 #[cfg(feature = "fixtures")]
 impl Vault for Memory {
     fn set(&self, name: &str, key: &str) -> Result<(), String> {
-        let refuses = std::env::var_os("TASKTAP_VAULT_REFUSES");
+        let refuses = std::env::var_os("ALIGN52_VAULT_REFUSES");
         if refuses.is_some_and(|file| std::path::Path::new(&file).exists()) {
             return Err("the credential store refused to keep it (a test's refusal)".into());
         }
@@ -128,7 +128,7 @@ fn tool(program: &str, args: &[&str], input: String) -> Result<(Option<i32>, Str
     ) {
         Ok(ran) => credential_reply(program, ran),
         Err(Failed::Missing) => Err(format!(
-            "This system has no credential store Tasktap can use ({program} is not installed)"
+            "This system has no credential store Align52 can use ({program} is not installed)"
         )),
         Err(Failed::Slow) => Err("The system's credential store did not answer within 10 s; \
              it may be locked or waiting for you"

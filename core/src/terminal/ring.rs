@@ -9,6 +9,9 @@
 use super::process::Input;
 use super::queries::Queries;
 use crate::stream::{Endpoint, Handle, Next, Room};
+use align52_proto::{
+    CloseWhy, MAX_SAFE, MAX_TERMINAL_CLIENTS, Mark, Offset, Size, Terminal, TerminalState,
+};
 use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -17,9 +20,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc as plain;
-use tasktap_proto::{
-    CloseWhy, MAX_SAFE, MAX_TERMINAL_CLIENTS, Mark, Offset, Size, Terminal, TerminalState,
-};
 use tokio::sync::oneshot;
 
 /// Whether what the core typed was written: `Err` says why not.
@@ -768,7 +768,7 @@ mod tests {
         // What a client types meanwhile waits for it, but not the answer to
         // what the first asked as it ended, nor anything else with an
         // escape: that is dropped and granted back.
-        let client = Handle::detached(tasktap_proto::StreamId(1));
+        let client = Handle::detached(align52_proto::StreamId(1));
         term.attach(client.clone(), INPUT);
         term.take(&client, b"ls\r");
         term.take(&client, b"\x1b[?62;22c");

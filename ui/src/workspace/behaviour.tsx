@@ -105,6 +105,6 @@ export function BehaviourPane() {
     {saveError && <FailedRow keys={<>
       <button type="button" class="btn" onClick={() => retrySave.current?.()}>Save again</button>
       <button type="button" class="btn" onClick={() => { report(''); show(null); retry(n => n + 1); }}>Read settings again</button>
-    </>}>Tasktap could not save Behaviour. {saveError}</FailedRow>}
+    </>}>Align52 could not save Behaviour. {saveError}</FailedRow>}
   </>;
 }

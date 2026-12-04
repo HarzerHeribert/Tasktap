@@ -9,7 +9,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use tasktap_proto::{
+use align52_proto::{
     Code, Encoding, Error, FileKind, MAX_FILE, MAX_FILE_TEXT, Outside, inside, whole,
 };
 
@@ -104,7 +104,7 @@ pub fn read(path: &str, roots: &[PathBuf], unless: Option<&str>) -> Result<Found
     let failed = |e: io::Error| {
         Error::diagnostic(
             format!(
-                "Tasktap could not read {}. Reopen the preview.",
+                "Align52 could not read {}. Reopen the preview.",
                 found.display()
             ),
             e,

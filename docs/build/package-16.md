@@ -12,13 +12,13 @@ The pause during the first draft was Claude Code’s folder-trust question. A fi
 | --- | --- |
 | Claude Code, Pi, Qwen Code | `--append-system-prompt` |
 | Codex, GitHub Copilot, Crush, Droid | Additional context returned by the run’s hook |
-| Cursor | A rule in the run’s Tasktap plugin |
+| Cursor | A rule in the run’s Align52 plugin |
 | OpenCode | The standalone server plugin’s system context |
 | Goose | `goose run --system` |
 | Aider | A read-only instructions file passed with `--read` |
 | Antigravity’s interactive CLI and user-defined commands with only a prompt slot | In the message, after the task |
 
-New drafting, drawing and package terminals use the short task name as their message wherever a separate channel is available. The full request travels with the brief. Cursor and Aider keep their per-run files under Tasktap’s data folder. [Cursor plugin rules](https://prod.cursor.com/docs/reference/plugins) · [Goose CLI](https://goose-docs.ai/docs/guides/goose-cli-commands/) · [Aider conventions](https://aider.chat/docs/usage/conventions.html)
+New drafting, drawing and package terminals use the short task name as their message wherever a separate channel is available. The full request travels with the brief. Cursor and Aider keep their per-run files under Align52’s data folder. [Cursor plugin rules](https://prod.cursor.com/docs/reference/plugins) · [Goose CLI](https://goose-docs.ai/docs/guides/goose-cli-commands/) · [Aider conventions](https://aider.chat/docs/usage/conventions.html)
 
 ## Turned
 
@@ -26,7 +26,7 @@ On the first Codex run, Luna proposed a purpose and part the project already had
 
 ## Waits
 
-Both signed-in checks finished. The driver answered Claude’s trust question only for the exact disposable folder. No operating-system prompt was answered. The Review windows closed and their disposable folders were removed. The owner’s installed Tasktap and core were left alone.
+Both signed-in checks finished. The driver answered Claude’s trust question only for the exact disposable folder. No operating-system prompt was answered. The Review windows closed and their disposable folders were removed. The owner’s installed Align52 and core were left alone.
 
 Of the 39 files watched in package 15, 38 retained their checksums. Only `~/.claude.json` changed, from `8654eeef860c` to `be2a5700cd30` by SHA-256 prefix. That change was left in place. [Before](../../output/rebuild/first-run-check/package-16-before.sha256) · [After](../../output/rebuild/first-run-check/package-16-after.sha256)
 

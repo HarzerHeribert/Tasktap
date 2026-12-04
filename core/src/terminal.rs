@@ -25,6 +25,11 @@ use crate::serve::{self, Core};
 use crate::state::{self, Error as Refused};
 use crate::store::AttemptKind;
 use crate::stream;
+use align52_proto::{
+    CloseProject, Code, Error, MAX_TERMINAL_CLIENTS, MAX_TERMINAL_SIZE, Offset, OpenTerminal,
+    Opened, ProjectId, Ref, ResizeTerminal, Rev, RunState, Runs, Secret, Size, StartTerminal,
+    Terminal, TerminalId, TerminalKind, TerminalState,
+};
 use process::{Plan, Process, Report};
 use ring::{Attachment, Feed, Saved, Term};
 use std::cell::RefCell;
@@ -32,11 +37,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
-use tasktap_proto::{
-    CloseProject, Code, Error, MAX_TERMINAL_CLIENTS, MAX_TERMINAL_SIZE, Offset, OpenTerminal,
-    Opened, ProjectId, Ref, ResizeTerminal, Rev, RunState, Runs, Secret, Size, StartTerminal,
-    Terminal, TerminalId, TerminalKind, TerminalState,
-};
 use tokio::sync::mpsc;
 
 /// How long a stopped process tree has after hang-up before it is killed.
@@ -174,7 +174,7 @@ pub(crate) fn reviewer(core: &Core, project: ProjectId, at: String, agent: Strin
         while let Some(request) = requests.recv().await {
             let Some(core) = weak.upgrade() else { break };
             let row = Terminal {
-                worker: Some(tasktap_proto::WorkerKind::Reviewer),
+                worker: Some(align52_proto::WorkerKind::Reviewer),
                 agent: Some(agent.clone()),
                 id: TerminalId::mint(),
                 rev: Rev::ZERO,
@@ -212,7 +212,7 @@ pub(crate) fn reviewer(core: &Core, project: ProjectId, at: String, agent: Strin
                 id,
                 agent.clone(),
                 at.clone(),
-                tasktap_proto::LiveWord::Reading,
+                align52_proto::LiveWord::Reading,
             );
             let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
             let result = loop {
@@ -373,7 +373,7 @@ fn start_once(
             (Some(record), None) => record,
         };
         if closing {
-            return Err(Error::new(Code::Failed, "Tasktap is shutting down"));
+            return Err(Error::new(Code::Failed, "Align52 is shutting down"));
         }
         let (project_id, cwd) = match start.project {
             Some(p) => {
@@ -441,7 +441,7 @@ pub fn spawn_with(
 ) -> std::io::Result<()> {
     let terminals = &mut core.terminals;
     if terminals.closing {
-        return Err(std::io::Error::other("Tasktap is shutting down"));
+        return Err(std::io::Error::other("Align52 is shutting down"));
     }
     let size = Size(t.cols, t.rows);
     let plan = terminals.plan(t, token, more, size);
@@ -500,7 +500,7 @@ impl Terminals {
     ) -> Plan {
         let shell = t.kind == TerminalKind::Shell;
         // A shell finds the shims first, so that an agent typed there is
-        // adopted; any other child finds `tasktap`, for `tasktap ask`, in the
+        // adopted; any other child finds `align52`, for `align52 ask`, in the
         // core's own folder, last, with no shim on its PATH at all.
         let own = crate::roles::program().ok();
         let own = own.as_deref().and_then(Path::parent);
@@ -637,7 +637,7 @@ async fn run(core: Weak<RefCell<Core>>, id: TerminalId, mut reports: mpsc::Recei
                 continue;
             }
             Some(Report::Failed(why)) => {
-                let says = format!("tasktap: cannot start this terminal: {why}\r\n");
+                let says = format!("align52: cannot start this terminal: {why}\r\n");
                 live.term.borrow_mut().push(says.as_bytes());
                 if let Some(proof) = live.proof.take() {
                     crate::plan::prove::ended(&mut core, proof, Ended::NotStarted);
@@ -719,7 +719,7 @@ fn end(core: &mut Core, id: TerminalId, exit: Option<u32>) {
     let write = move || {
         if let Err(e) = ring::write(&path, &history) {
             crate::serve::say(format_args!(
-                "tasktap: cannot save scrollback to {}: {e}",
+                "align52: cannot save scrollback to {}: {e}",
                 path.display()
             ));
         }
@@ -843,7 +843,7 @@ fn attach(
         None => {
             let path = terminals.history(t.id);
             let saved = Saved::open(&path, t).map_err(|e| {
-                Error::diagnostic("Tasktap could not read the terminal scrollback. Check the history file and reopen the terminal.", format!("{}: {e}", path.display()))
+                Error::diagnostic("Align52 could not read the terminal scrollback. Check the history file and reopen the terminal.", format!("{}: {e}", path.display()))
             })?;
             Feed::Saved(saved)
         }

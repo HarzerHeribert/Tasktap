@@ -49,7 +49,7 @@ module.exports = async ({app,ask,until,click,type,win,dest}) => {
   const img = path.join(evidence,'draw-tree-window.png');
   execFileSync('screencapture',['-x','-o','-l',String(win.number),img]);
   const file = await ask("document.querySelector('.scratch-answer figure').dataset.picture");
-  const scratch = path.join(app.project,'.tasktap/project/scratch');
+  const scratch = path.join(app.project,'.align52/project/scratch');
   const inputs = fs.readdirSync(scratch,{recursive:true})
     .filter(file => /^scratch-.*\.svg$/.test(path.basename(file)))
     .map(file => path.join(scratch,file))

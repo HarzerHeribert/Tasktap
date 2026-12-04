@@ -1,4 +1,4 @@
-// “Many views”, Statistics: the two windows (ui/src/workspace/statistics.tsx) on a real Tasktap service built with its
+// “Many views”, Statistics: the two windows (ui/src/workspace/statistics.tsx) on a real Align52 service built with its
 // test fixtures, given its figures through `fixture.usage` (docs/build/many-views-statistics-service.md). Across
 // projects, at the top of the sidebar: what runs now and where, each session a statement on one surface with its agent
 // as the subject (the one that waits on the person first, still, in amber, with the key to its terminal; the working
@@ -61,7 +61,7 @@ function checkout(root) {
 }
 
 function plan(root, parts) {
-  const dir = path.join(root, '.tasktap/project');
+  const dir = path.join(root, '.align52/project');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'parts.md'), '# Parts\n\n' + parts.map(([n, key]) => '## ' + n + '\nKey: part/' + key + '\n\n' + n + ' does its part.\n').join('\n'));
   checkout(root);
@@ -162,12 +162,12 @@ const WATCH = `(() => {
 
 async function main() {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'stv-'));
-  const root = path.join(temp, 'tapped'), notes = path.join(temp, 'notes'), ledger = path.join(temp, 'ledger');
+  const root = path.join(temp, 'align52'), notes = path.join(temp, 'notes'), ledger = path.join(temp, 'ledger');
   plan(root, [['Board', 'board'], ['Core', 'core'], ['Record', 'record'], ['Site', 'site'], ['Workspace window', 'workspace-window']]);
   plan(notes, [['Notes', 'notes']]);
   plan(ledger, [['Ledger', 'ledger']]);
   // A code registry that maps a folder no commit touched.
-  fs.writeFileSync(path.join(ledger, '.tasktap/project/code.json'), '{"bindings":[{"code":{"kind":"folder","path":"src/"},"at":"part/ledger","samples":{}}]}');
+  fs.writeFileSync(path.join(ledger, '.align52/project/code.json'), '{"bindings":[{"code":{"kind":"folder","path":"src/"},"at":"part/ledger","samples":{}}]}');
   const records = scene('beside'), P = records.ids.projects.cuegrid, Q = records.ids.projects.fieldnotes, L = records.ids.projects.ledger;
   const T = new Date().setHours(14, 40, 0, 0);
   const zone = -new Date(T).getTimezoneOffset();
@@ -196,7 +196,7 @@ async function main() {
     step('the service holds the figures');
 
     const shown = structuredClone(records);
-    Object.assign(shown.projects.find((p) => p.id === P), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === P), { name: 'align52', folder: root });
     Object.assign(shown.projects.find((p) => p.id === Q), { folder: notes });
     Object.assign(shown.projects.find((p) => p.id === L), { folder: ledger });
     for (const [id, name] of [['agy', 'Antigravity'], ['copilot', 'Copilot'], ['cursor-agent', 'Cursor']]) {
@@ -208,7 +208,7 @@ async function main() {
     // The overview in the workspace window, a project's statistics in the window of its plan.
     const openPage = async (query) => {
       const p = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: await core.connect(), fixed: T,
-        query, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(P) + ');' });
+        query, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(P) + ');' });
       p.setDefaultTimeout(20000);
       await p.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
       pages.push(p);
@@ -259,8 +259,8 @@ async function main() {
     assert.equal(nowRows[0].waits, asks, 'the wait is said in the amber');
     assert.equal(nowRows[0].tone, 'asks', 'the waiting agent’s mark is amber');
     assert.ok(!nowRows[0].working && nowRows[0].shimmer === null, 'a waiting agent’s mark and words stand still');
-    assert.deepEqual([nowRows[1].statement, nowRows[1].shimmer, nowRows[1].facts, nowRows[1].keys], ['Claude Code writes in Workspace window', 'writes in Workspace window', ['tapped', 'since ' + await hm(F.h(14, 10)), '72 M tokens'], []]);
-    assert.deepEqual([nowRows[2].statement, nowRows[2].shimmer, nowRows[2].facts], ['Codex builds the package Board order', 'builds the package Board order', ['tapped', 'since ' + await hm(F.h(11, 40)), '121 M tokens']]);
+    assert.deepEqual([nowRows[1].statement, nowRows[1].shimmer, nowRows[1].facts, nowRows[1].keys], ['Claude Code writes in Workspace window', 'writes in Workspace window', ['align52', 'since ' + await hm(F.h(14, 10)), '72 M tokens'], []]);
+    assert.deepEqual([nowRows[2].statement, nowRows[2].shimmer, nowRows[2].facts], ['Codex builds the package Board order', 'builds the package Board order', ['align52', 'since ' + await hm(F.h(11, 40)), '121 M tokens']]);
     assert.ok(nowRows[1].working && nowRows[2].working, 'a working agent’s tile carries its work sign');
     assert.deepEqual([nowRows[3].statement, nowRows[3].facts, nowRows[3].working, nowRows[3].shimmer], ['Antigravity is at its prompt', ['ledger-api', 'tokens unknown'], false, null], 'what the service did not see is unknown, never a zero or a time');
     assert.equal(nowRows[3].tokens, '');
@@ -324,7 +324,7 @@ async function main() {
       [['claude', 'measured', false], ['codex', 'measured', false], ['agy', 'unknown', true], ['copilot', 'unknown', true]]);
     // Which project took what, and the sub-agents' part.
     const shares = await page.locator('.stat-days-block ~ section .stat-share-row').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent)));
-    assert.deepEqual(shares, [['tapped', '', '92 %', '1,999 M'], ['fieldnotes', '', '5 %', '99 M'], ['ledger-api', '', '1 %', '25 M'], ['in no project', '', '2 %', '40 M']]);
+    assert.deepEqual(shares, [['align52', '', '92 %', '1,999 M'], ['fieldnotes', '', '5 %', '99 M'], ['ledger-api', '', '1 %', '25 M'], ['in no project', '', '2 %', '40 M']]);
     const subs = await page.locator('.stat-sub-row').evaluateAll((rows) => rows.map((r) => [r.dataset.agent, r.querySelector('[data-figure=sub]')?.textContent ?? r.querySelector('.stat-sub-figure').textContent, r.querySelector('.stat-known')?.textContent]));
     assert.deepEqual(subs, [['claude', '506 million', 'measured'], ['codex', '80 million', 'measured'], ['agy', 'not reported', 'unknown']]);
     const provider = await page.locator('.stat-provider-row').evaluateAll((rows) => rows.map((r) => [r.children[0].textContent, r.children[1].textContent]));
@@ -359,7 +359,7 @@ async function main() {
     await scrollShots('project', scroller);
     if (out) { const lanesBand = page.locator('.stat-band[aria-label="Who did what today"]'); await lanesBand.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await lanesBand.screenshot({ path: path.join(out, name + '-lanes.png') }); }
     const kpi = await page.locator('.stat-kpis > div').evaluateAll((ds) => ds.map((d) => d.textContent.replace(/\s+/g, ' ').trim()));
-    // A real session is a worker when it runs in one of Tasktap's worker panes; a fixture session keeps the value it is given.
+    // A real session is a worker when it runs in one of Align52's worker panes; a fixture session keeps the value it is given.
     assert.deepEqual(served.project.sessions.filter((s) => s.worker).map((s) => s.session), ['cx-1'], 'the service counts the fixture’s one worker');
     assert.deepEqual(kpi, ['1,999 Mtokens, 92 % of all your projects’', '6sessions, 1 of them a worker in a pane', '29 %of the tokens here went to sub-agents',
       '11plan writes by agents, 10 tied to their session, 1 by time']);

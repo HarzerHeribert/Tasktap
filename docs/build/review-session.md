@@ -20,13 +20,13 @@
 | --- | --- |
 | Top bar and dismissal | Done. The labelled key and platform shortcut open one anchored picker. Escape restores keyboard focus. A press outside dismisses it. |
 | Project and agent selection | Done. The front project comes first, followed by last use. The project row shows the folder name. Installed, supported agents have their maker marks. The most recently started available agent has focus. Arrows, Enter, type-to-filter and Backspace work in the active list. |
-| Start | Done. Choosing another project brings its workspace forward. Enter opens a new terminal tab in its selected pane. Tasktap uses its shell observer for supported commands and its existing empty-text adapter route for configured commands and agents without a shell observer. The terminal receives keyboard focus. |
+| Start | Done. Choosing another project brings its workspace forward. Enter opens a new terminal tab in its selected pane. Align52 uses its shell observer for supported commands and its existing empty-text adapter route for configured commands and agents without a shell observer. The terminal receives keyboard focus. |
 | Empty state | Done. A machine without an available agent shows only “No agent command found on this machine”. With an installed agent and no known folder, the menu says “No project available”. |
 | Direct sketch comparison | Unavailable. The supplied proposal page ends at item 20 and has no session stage. Stage 12 was photographed before coding. It supplies the nearest top-bar reference. The live composer picker supplies the menu reference named in the brief. |
 
 The five final states are **rest, menu, projects, filter and terminal**. Each has a Chromium and a WebKit photograph at device scale 2 in `../shots/review-1203/built/session/`. The `references/` and `comparisons/` subfolders contain the references and unscaled pairs. The menu matches the composer’s 300 px width, 34 px rows and 8 px outer inset. It adds the project row and hairlines and uses the specified surface fill. A project named after its folder displays the same word twice, with the folder in the quiet tone. All names, the filter and the key fit in the photographed states.
 
-The production UI used a real service and PTY with disposable copies of the owner’s plan. Stand-in executables in temporary homes exercised Tasktap’s Codex adapter and hook probe. The configured-command check also verified its extra argument and terminal focus. The cross-platform key checks ran in Chromium and WebKit on macOS. Installed Windows and Linux hosts and the native detached-window handoff were not exercised.
+The production UI used a real service and PTY with disposable copies of the owner’s plan. Stand-in executables in temporary homes exercised Align52’s Codex adapter and hook probe. The configured-command check also verified its extra argument and terminal focus. The cross-platform key checks ran in Chromium and WebKit on macOS. Installed Windows and Linux hosts and the native detached-window handoff were not exercised.
 
 ## Outside the launcher
 
@@ -45,7 +45,7 @@ Each named page check ran separately. Commands in the page-check rows mean `node
 | `ruby scripts/workflows-test.rb` | 0, 13 tests and 409 assertions |
 | `cargo fmt --manifest-path core/Cargo.toml --all --check` | 0 |
 | Offline Cargo tests for `committed_typescript_is_current`, the complete protocol `wire` test and `the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_delete` | 0 each, 24 wire tests |
-| `cargo build --offline --manifest-path core/Cargo.toml --features fixtures --bin tasktap -j 2` | 0 |
+| `cargo build --offline --manifest-path core/Cargo.toml --features fixtures --bin align52 -j 2` | 0 |
 | `popup-check` and `window-join-check`, each in Chromium and with `--webkit` | 0 each |
 | `starting-check`, `windows-check`, `frames-check`, `models-check`, `late-cleanup-check`, `earlier-check`, `type-check`, `voice-check` | 0 each |
 | `flat-check --sheets`, `project-start-check`, `project-picture-check --webkit` | 0 each |

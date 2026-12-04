@@ -1,10 +1,10 @@
-//! “How agents use the surface”: a Tasktap Codex run gets one private return
+//! “How agents use the surface”: a Align52 Codex run gets one private return
 //! folder. The authenticated hook delivers only these three session calls.
 use super::*;
+use align52_proto::{BoardId, BuildReport, ChallengeReport, ProjectPointer};
 use std::fs;
-use tasktap_proto::{BoardId, BuildReport, ChallengeReport, ProjectPointer};
 
-pub(crate) const ROUTE: &str = "TASKTAP_RETURN_ROUTE";
+pub(crate) const ROUTE: &str = "ALIGN52_RETURN_ROUTE";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) enum Return {
@@ -14,7 +14,7 @@ pub(super) enum Return {
 }
 
 pub(crate) fn route() -> (String, String) {
-    let path = std::env::temp_dir().join(format!("tasktap-returns-{}", BoardId::mint().uuid()));
+    let path = std::env::temp_dir().join(format!("align52-returns-{}", BoardId::mint().uuid()));
     let name = path.to_string_lossy().into_owned();
     let setting = format!("shell_environment_policy.set.{ROUTE}={}", json!(name));
     (name, setting)
@@ -24,7 +24,7 @@ fn failed(e: impl std::fmt::Display) -> Fail {
     Fail(
         FAILED,
         format!(
-            "The task return could not be queued or delivered. Run the command again in the Tasktap task. {e}"
+            "The task return could not be queued or delivered. Run the command again in the Align52 task. {e}"
         ),
     )
 }
@@ -33,7 +33,7 @@ fn directory() -> Option<PathBuf> {
     std::env::var_os(ROUTE).map(PathBuf::from)
 }
 
-/// A Tasktap hook is listening for this shell's returns.
+/// A Align52 hook is listening for this shell's returns.
 pub(super) fn queued() -> bool {
     directory().is_some_and(|d| d.join("listening").is_file())
 }
@@ -74,7 +74,7 @@ pub(super) fn send(value: Return) -> Result<(), Fail> {
         }
         let id = BoardId::mint().uuid().to_string();
         let bytes = serde_json::to_vec(&value).map_err(failed)?;
-        if bytes.len() > tasktap_proto::MAX_FRAME {
+        if bytes.len() > align52_proto::MAX_FRAME {
             return Err(failed("Shorten the task return."));
         }
         crate::agents::checks::whole(&dir.join(&id), &bytes).map_err(failed)?;
@@ -84,7 +84,7 @@ pub(super) fn send(value: Return) -> Result<(), Fail> {
                 "The task ended before its hook could accept the return.",
             ));
         }
-        println!("Task return queued for the Tasktap hook.");
+        println!("Task return queued for the Align52 hook.");
     } else {
         let _bound = Bound::new(i32::from(UNREACHABLE));
         let mut c = session("project", vec![])?;
@@ -94,7 +94,7 @@ pub(super) fn send(value: Return) -> Result<(), Fail> {
     Ok(())
 }
 
-fn deliver(client: &mut Client, value: &Return) -> Result<Result<(), tasktap_proto::Error>, Fail> {
+fn deliver(client: &mut Client, value: &Return) -> Result<Result<(), align52_proto::Error>, Fail> {
     let result = match value {
         Return::Point(point) => client
             .call::<call::ProjectPoint>(point)
@@ -112,16 +112,16 @@ fn deliver(client: &mut Client, value: &Return) -> Result<Result<(), tasktap_pro
 fn deliver_queued(
     client: &mut Client,
     value: &Return,
-) -> Result<Result<(), tasktap_proto::Error>, Fail> {
+) -> Result<Result<(), align52_proto::Error>, Fail> {
     // A sandboxed command may have queued its return. Its authenticated hook
     // now knows whether the core accepted it and can show the actual refusal.
     let (word, at) = match value {
-        Return::Point(p) => (tasktap_proto::LiveWord::Reading, p.place.as_str()),
+        Return::Point(p) => (align52_proto::LiveWord::Reading, p.place.as_str()),
         Return::Challenge(ChallengeReport::Raise { at, .. }) => {
-            (tasktap_proto::LiveWord::Testing, at.as_str())
+            (align52_proto::LiveWord::Testing, at.as_str())
         }
-        Return::Challenge(_) => (tasktap_proto::LiveWord::Testing, "@worker"),
-        Return::Package(_) => (tasktap_proto::LiveWord::Writing, "@worker"),
+        Return::Challenge(_) => (align52_proto::LiveWord::Testing, "@worker"),
+        Return::Package(_) => (align52_proto::LiveWord::Writing, "@worker"),
     };
     let mut signal = super::passing::Signal::new(word, vec![at.into()], None);
     let result = deliver(client, value);
@@ -204,7 +204,7 @@ pub(super) fn hook(payload: &[u8]) -> Result<(), Fail> {
                     continue;
                 }
                 let value =
-                    serde_json::from_reader((&file).take(tasktap_proto::MAX_FRAME as u64 + 1));
+                    serde_json::from_reader((&file).take(align52_proto::MAX_FRAME as u64 + 1));
                 match value {
                     Ok(value) => {
                         if let Err(e) = deliver_queued(&mut c, &value)? {

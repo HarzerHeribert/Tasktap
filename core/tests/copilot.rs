@@ -9,12 +9,12 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
-use tasktap_core::agents::{self, Agent, Heard, Run};
-use tasktap_proto::{
+use align52_core::agents::{self, Agent, Heard, Run};
+use align52_proto::{
     AgentHealth, Answer, Event, QuestionKind, QuestionSource, ReplyVia, Response, SessionEvent,
     SessionId, Time, Uuid,
 };
+use serde_json::{Value, json};
 
 const ID: &str = "copilot";
 const SESSION: &str = "e4af4090-8156-45c1-9003-6e53a49e3f8e";
@@ -60,7 +60,7 @@ fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> 
         words: None,
         model,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/copilot"),
         allowed: &[],
         args: &[],
@@ -81,7 +81,7 @@ fn its_hooks_map_to_the_one_vocabulary() {
     assert_eq!(again.event, Event::Ready);
     assert_ne!(again.id, ready.id);
 
-    let prompt = "Tasktap test: use your shell tool to run the command `touch tasktap-live.txt`, \
+    let prompt = "Align52 test: use your shell tool to run the command `touch align52-live.txt`, \
                   then reply with only this word and nothing else: started";
     assert_eq!(
         event("userPromptSubmitted", "user-prompt-submitted").event,
@@ -93,7 +93,7 @@ fn its_hooks_map_to_the_one_vocabulary() {
     assert_eq!(
         shell.event,
         Event::Activity {
-            text: "bash: Create tasktap-live.txt file".into()
+            text: "bash: Create align52-live.txt file".into()
         }
     );
     assert!(shell.id.starts_with("preToolUse:call_"), "{}", shell.id);
@@ -156,11 +156,11 @@ fn its_permission_request_is_answered_from_the_core() {
     let Some(Heard::Wait(ask)) = heard("permissionRequest", "permission-request-bash") else {
         panic!("its permission request waits")
     };
-    assert_eq!(ask.prompt, "Copilot asks to run touch tasktap-live.txt");
+    assert_eq!(ask.prompt, "Copilot asks to run touch align52-live.txt");
     assert_eq!(ask.kind, QuestionKind::Confirm);
     assert_eq!(ask.source, Some(QuestionSource::Permission));
     assert!(ask.request.starts_with("permissionRequest:1795077324768:"));
-    assert!(ask.detail.unwrap().contains("touch tasktap-live.txt"));
+    assert!(ask.detail.unwrap().contains("touch align52-live.txt"));
     let args = ["permissionRequest".to_owned()];
     let reply = |response| {
         let answer = Answer {
@@ -175,7 +175,7 @@ fn its_permission_request_is_answered_from_the_core() {
     assert_eq!(printed(Response::Affirm), json!({ "behavior": "allow" }));
     assert_eq!(
         printed(Response::Deny),
-        json!({ "behavior": "deny", "message": "The person denied this in Tasktap." })
+        json!({ "behavior": "deny", "message": "The person denied this in Align52." })
     );
     // "No, and tell Copilot what to do differently".
     let text = Response::Text {
@@ -316,7 +316,7 @@ fn a_repeat_has_the_same_id_and_the_next_one_another() {
 }
 
 #[test]
-fn it_runs_with_tasktaps_plugin_and_the_persons_own_approvals() {
+fn it_runs_with_align52s_plugin_and_the_persons_own_approvals() {
     // Below its folder, joined as this system joins a path.
     let plugin = Path::new("/data/agents/copilot").join("plugin");
     let plugin = plugin.to_str().unwrap();
@@ -356,13 +356,13 @@ fn it_runs_with_tasktaps_plugin_and_the_persons_own_approvals() {
 }
 
 #[test]
-fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
-    let exe = Path::new("/opt/tasktap/tasktap");
+fn its_plugin_is_kept_in_align52s_folder_and_runs_the_hook() {
+    let exe = Path::new("/opt/align52/align52");
     let files = copilot().files(exe);
     let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, ["plugin/plugin.json", "plugin/hooks/hooks.json"]);
     let manifest: Value = serde_json::from_str(&files[0].1).unwrap();
-    assert_eq!(manifest["name"], "tasktap");
+    assert_eq!(manifest["name"], "align52");
     let hooks: Value = serde_json::from_str(&files[1].1).unwrap();
     assert_eq!(hooks["version"], 1);
     let named: Vec<&String> = hooks["hooks"].as_object().unwrap().keys().collect();
@@ -387,14 +387,14 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
         let command = hook["bash"].as_str().unwrap();
         // Quoted as every agent's hook is on this system (`agents::quoted`).
         let exe = match cfg!(windows) {
-            true => r#""/opt/tasktap/tasktap""#,
-            false => "'/opt/tasktap/tasktap'",
+            true => r#""/opt/align52/align52""#,
+            false => "'/opt/align52/align52'",
         };
         assert!(
             command.starts_with(&format!("{exe} hook copilot {name}")),
             "{command}"
         );
-        // Tasktap's hook never denies a tool, whatever happens to it.
+        // Align52's hook never denies a tool, whatever happens to it.
         assert!(command.ends_with(" || true"), "{command}");
         let wait = if name == "permissionRequest" { 600 } else { 30 };
         assert_eq!(hook["timeoutSec"], wait, "{name}");
@@ -402,7 +402,7 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
     // Written below its folder in the data folder, where `--plugin-dir`
     // points, and written again only when it differs.
     let home =
-        tasktap_test_folder::root().join(format!("tasktap-copilot-test-{}", std::process::id()));
+        align52_test_folder::root().join(format!("align52-copilot-test-{}", std::process::id()));
     agents::checks::keep(&home, &files).unwrap();
     let plugin = PathBuf::from(&copilot().attach(exe, &home)[1]);
     for (name, content) in &files {
@@ -416,7 +416,7 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-/// The commands as bash runs them, with a program in place of Tasktap's
+/// The commands as bash runs them, with a program in place of Align52's
 /// that says what it was given and fails: the hook of an error is told where
 /// Copilot keeps its sessions, and a failing hook exits 0.
 #[cfg(unix)]
@@ -424,9 +424,9 @@ fn its_plugin_is_kept_in_tasktaps_folder_and_runs_the_hook() {
 fn its_hook_commands_are_told_where_its_sessions_are_and_never_fail() {
     use std::os::unix::fs::PermissionsExt;
     let dir =
-        tasktap_test_folder::root().join(format!("tasktap-copilot-sh-{}", std::process::id()));
+        align52_test_folder::root().join(format!("align52-copilot-sh-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let exe = dir.join("it's tasktap");
+    let exe = dir.join("it's align52");
     std::fs::write(&exe, "#!/bin/sh\nprintf '%s|' \"$@\"\nexit 69\n").unwrap();
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     let files = copilot().files(&exe);

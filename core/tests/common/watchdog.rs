@@ -1,9 +1,9 @@
 //! Kills a test's core when the test holds it too long.
 
+use align52_core::client::Said;
 use std::process::Child;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;
-use tasktap_core::client::Said;
 
 /// Longest a test may hold a core.
 pub const PATIENCE: Duration = Duration::from_secs(60);

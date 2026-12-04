@@ -213,7 +213,7 @@ export function Speech() {
       : l?.model === 'failed' ? `The download did not finish: try again${by ? `; until then ${svc} goes on turning your speech into text` : ', or choose a speech service meanwhile'}.`
         : l?.supported ? `Its model is downloaded once from huggingface.co; ${by ? `until it is here, ${svc} goes on turning your speech into text` : `after that, what you say becomes text on ${HERE} and is sent nowhere`}.`
           : l ? 'The speech service receives the recording when you stop dictation.'
-            : `Tasktap is checking what ${HERE} needs to turn your speech into text.`;
+            : `Align52 is checking what ${HERE} needs to turn your speech into text.`;
   return (
     <>
       <Row name={WHERE} hint={hint}>
@@ -221,7 +221,7 @@ export function Speech() {
         {here ? <OnThisMac l={l} used={!by} /> : <><span class="v">By {svc}, {by.model}</span><button type="button" class="btn" onClick={() => open({ kind: 'speech' })}>Change…</button></>}
       </Row>
       {by && !here && <Row name={`Key for ${svc}`} hint={`Sent only to ${svc}, with each recording, and never shown again.`}><Key server={by.server} /></Row>}
-      <Row name={SPOKEN} hint={!languages.length ? 'Any language is listened for; choosing yours, up to four, helps Tasktap write down the right words.'
+      <Row name={SPOKEN} hint={!languages.length ? 'Any language is listened for; choosing yours, up to four, helps Align52 write down the right words.'
         : `What you say is written in whichever of these you speak${languages.length >= 4 ? '; turn one off to choose another' : ', up to four'}.`}>
         <MenuChip name={SPOKEN} value="" label={LANGUAGES.filter(([k])=>languages.includes(k)).map(([,v])=>v).join(', ') || 'Any language'} checked={languages}
           options={LANGUAGES.map(([value,label])=>({value,label}))} choose={toggle} disabled={k=>!languages.includes(k) && languages.length>=4}/>
@@ -273,7 +273,7 @@ export function SpeechSheet() {
   return (
     <Frame size="md" title={by ? 'The speech service' : 'Use a speech service'} acts={acts}>
       <div class="terms">
-        <p>The speech service receives the recording when you stop dictation and returns the text. Tasktap keeps no recording.</p>
+        <p>The speech service receives the recording when you stop dictation and returns the text. Align52 keeps no recording.</p>
         <Row name="Service">
           <Choice name="Service" value={!other && SERVICES.some(s => s.server === at) ? at : ''}
             all={[...SERVICES.map(s => [s.server, s.name] as [string, string]), ['', 'Another server']]} set={selectService} />

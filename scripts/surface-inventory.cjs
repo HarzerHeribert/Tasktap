@@ -2,7 +2,7 @@
 // alongside the surface so a repeated Composer or pane key is visible in the audit.
 module.exports = async (page, name) => {
   await require('./flat-check.cjs').checkpoint(page,name);
-  const file = process.env.TASKTAP_KEY_INVENTORY;
+  const file = process.env.ALIGN52_KEY_INVENTORY;
   if (!file) return;
   const controls = await page.evaluate(() => {
     const surface = [], chrome = [];

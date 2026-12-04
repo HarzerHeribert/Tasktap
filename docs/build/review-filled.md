@@ -28,7 +28,7 @@ The shared-file hunks are in `board-view.ts` (camera detail), `board.tsx` (group
 
 | Command | Exit and result |
 | --- | --- |
-| `cargo build --offline --locked --features fixtures --bin tasktap --manifest-path core/Cargo.toml -j 3` | 0. One service build. |
+| `cargo build --offline --locked --features fixtures --bin align52 --manifest-path core/Cargo.toml -j 3` | 0. One service build. |
 | In `ui`, `npm run check && npm test && npm run build` | 0 each. Both unit runs passed all 139 tests. |
 | `node --check` on each changed page script, `ruby scripts/workflows-test.rb`, `git diff --cached --check` | 0 each. Ruby passed 13 tests and 409 assertions. |
 | `same-page-look.cjs` with temporary capture instrumentation, before and after | 0 in both engines. Sixteen final full-window photographs, sixteen matching baseline views and detail crops. |

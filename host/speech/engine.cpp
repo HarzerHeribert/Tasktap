@@ -1,9 +1,9 @@
-// tasktap-speech: speech into text on this machine (design §8, "On this device"). Whisper, through whisper.cpp, in a
+// align52-speech: speech into text on this machine (design §8, "On this device"). Whisper, through whisper.cpp, in a
 // process of its own that lives exactly as long as one dictation: the host starts it when the person begins to speak,
 // writes what the page records to its standard input, and it is gone when it has printed the transcript. Nothing is
 // loaded before and nothing stays after. It opens no microphone, no file but its model, and no connection.
 //
-//   tasktap-speech <model.bin> [language ...]      languages as ISO 639-1, the person's (`speech_languages`)
+//   align52-speech <model.bin> [language ...]      languages as ISO 639-1, the person's (`speech_languages`)
 //   in:   16 kHz, one channel, signed 16-bit little-endian, until the end of input (the person let go)
 //   out:  one JSON object a line: {"ready":true}, then {"partial":"the transcript so far"} as it grows,
 //         then {"final":"the whole transcript"}; or {"error":"model"} / {"error":"engine"}

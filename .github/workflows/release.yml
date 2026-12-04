@@ -1,13 +1,13 @@
-name: Release Tasktap
+name: Release Align52
 # A tag v<x.y.z> makes a release: the Mac app (Apple silicon) signed with the Developer ID, notarised and stapled, as a
 # disk image and as the updater's pack; Windows (x64) as an installer and a zip, not code-signed; the updater's feed,
 # latest.json, with every package's signature checked against the updater's public key; copies of the disk image and
-# the installer by names without the version (Tasktap_aarch64.dmg, Tasktap_x64-setup.exe), which the install lines on
+# the installer by names without the version (Align52_aarch64.dmg, Align52_x64-setup.exe), which the install lines on
 # the site (site/install.sh, site/install.ps1) take through releases/latest/download/, and SHA256SUMS, the SHA-256 of
 # every file of the release. All of it goes to a draft GitHub Release of that tag, which the owner publishes; until
 # then the app's updater and the install lines do not see it.
 #
-# Run by hand (Actions > Release Tasktap > Run workflow, or `gh workflow run release.yml --ref <branch>`), or by a
+# Run by hand (Actions > Release Align52 > Run workflow, or `gh workflow run release.yml --ref <branch>`), or by a
 # push to the branch release-dry-run, it is a dry run: every step that needs no secret runs as in a release, signed ad
 # hoc, with an updater key pair made for the run and thrown away, not notarised, and nothing is published; what it
 # made is kept as the run's artifacts for a week. With "rehearse" it signs and notarises with the secrets and still
@@ -84,11 +84,11 @@ jobs:
         with:
           persist-credentials: false
       # The Mac's install line installs nothing while it names no team, and a release is what it installs.
-      - name: The Mac line names Tasktap's team
+      - name: The Mac line names Align52's team
         if: (github.event_name == 'push' && github.ref_type == 'tag')
         run: |
           grep -Eq '^TEAM_ID="[A-Z0-9]{10}"$' site/install.sh || {
-            echo "::error::Nothing was built, because TEAM_ID in site/install.sh is empty, so this release's Mac line would install nothing; set it to the team that signs Tasktap."
+            echo "::error::Nothing was built, because TEAM_ID in site/install.sh is empty, so this release's Mac line would install nothing; set it to the team that signs Align52."
             exit 1
           }
       # The site published with this release shows the app it is: its pictures are made from these sources.
@@ -136,7 +136,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 120
     env:
-      TASKTAP_VERSION: ${{ needs.plan.outputs.version }}
+      ALIGN52_VERSION: ${{ needs.plan.outputs.version }}
       SIGN: ${{ needs.plan.outputs.sign }}
     steps:
       - uses: actions/checkout@v6
@@ -154,8 +154,8 @@ jobs:
       # A build of this workflow updates itself; a dry run's with the run's own key in place of tauri.conf.json's.
       - name: Build the app
         env:
-          TASKTAP_UPDATES: '1'
-          TASKTAP_UPDATE_KEY: ${{ needs.plan.outputs.dry_pub }}
+          ALIGN52_UPDATES: '1'
+          ALIGN52_UPDATE_KEY: ${{ needs.plan.outputs.dry_pub }}
         run: host/scripts/build.sh
       # On this runner only, in a keychain of the run's own, removed at its end.
       - name: Import the Developer ID certificate
@@ -165,7 +165,7 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          keychain="$RUNNER_TEMP/tasktap.keychain-db"
+          keychain="$RUNNER_TEMP/align52.keychain-db"
           password="$(openssl rand -hex 24)"
           echo "::add-mask::$password"
           security create-keychain -p "$password" "$keychain"
@@ -232,8 +232,8 @@ jobs:
         run: |
           from="$RUNNER_TEMP/install-from"; to="$RUNNER_TEMP/install-to"
           mkdir -p "$from" "$to"
-          cp host/target/release/dist/*_aarch64.dmg "$from/Tasktap_aarch64.dmg"
-          (cd "$from" && shasum -a 256 Tasktap_aarch64.dmg > SHA256SUMS)
+          cp host/target/release/dist/*_aarch64.dmg "$from/Align52_aarch64.dmg"
+          (cd "$from" && shasum -a 256 Align52_aarch64.dmg > SHA256SUMS)
           team="$(sed -n 's/^TEAM_ID="\(.*\)"$/\1/p' site/install.sh)"
           if [ -n "$team" ] && [ "$team" != "$APPLE_TEAM_ID" ]; then
             echo "::error::TEAM_ID in site/install.sh is not the team APPLE_TEAM_ID names."; exit 1
@@ -243,16 +243,16 @@ jobs:
           fi
           sed -E 's/^TEAM_ID="[A-Z0-9]*"$/TEAM_ID="AAAAAAAAAA"/' site/install.sh > "$RUNNER_TEMP/install-other.sh"
           grep -q '^TEAM_ID="AAAAAAAAAA"$' "$RUNNER_TEMP/install-other.sh" || { echo "::error::TEAM_ID in site/install.sh could not be replaced for the other team's trial."; exit 1; }
-          if TASKTAP_INSTALL_FROM="$from" TASKTAP_INSTALL_TO="$to" TASKTAP_INSTALL_NO_START=1 sh < "$RUNNER_TEMP/install-other.sh" 2> "$RUNNER_TEMP/other.txt"; then
+          if ALIGN52_INSTALL_FROM="$from" ALIGN52_INSTALL_TO="$to" ALIGN52_INSTALL_NO_START=1 sh < "$RUNNER_TEMP/install-other.sh" 2> "$RUNNER_TEMP/other.txt"; then
             echo "::error::The Mac line installed an image whose team is not the one it names."; exit 1
           fi
           cat "$RUNNER_TEMP/other.txt"
-          grep -q "not signed with a Developer ID of Tasktap's team (AAAAAAAAAA)" "$RUNNER_TEMP/other.txt" || { echo "::error::The Mac line refused another team's image for another reason."; exit 1; }
+          grep -q "not signed with a Developer ID of Align52's team (AAAAAAAAAA)" "$RUNNER_TEMP/other.txt" || { echo "::error::The Mac line refused another team's image for another reason."; exit 1; }
           [ -z "$(ls -A "$to")" ] || { echo "::error::The Mac line left something in $to after refusing."; exit 1; }
           if [ -n "$team" ]; then cp site/install.sh "$RUNNER_TEMP/install.sh"
           else sed "s/^TEAM_ID=\"\"$/TEAM_ID=\"$APPLE_TEAM_ID\"/" site/install.sh > "$RUNNER_TEMP/install.sh"; fi
-          TASKTAP_INSTALL_FROM="$from" TASKTAP_INSTALL_TO="$to" TASKTAP_INSTALL_NO_START=1 sh < "$RUNNER_TEMP/install.sh"
-          codesign --verify --deep --strict "$to/Tasktap.app"
+          ALIGN52_INSTALL_FROM="$from" ALIGN52_INSTALL_TO="$to" ALIGN52_INSTALL_NO_START=1 sh < "$RUNNER_TEMP/install.sh"
+          codesign --verify --deep --strict "$to/Align52.app"
           if [ -z "$team" ]; then
             if [ "$PUBLISH" = true ]; then echo "::error::TEAM_ID in site/install.sh is empty, so the Mac line of the release this run publishes would install nothing."; exit 1; fi
             echo "::warning::TEAM_ID in site/install.sh is empty, so the Mac's install line installs nothing until it names this team."
@@ -264,7 +264,7 @@ jobs:
       - name: Forget the keychain and the key
         if: always()
         run: |
-          [ -f "$RUNNER_TEMP/tasktap.keychain-db" ] && security delete-keychain "$RUNNER_TEMP/tasktap.keychain-db" || true
+          [ -f "$RUNNER_TEMP/align52.keychain-db" ] && security delete-keychain "$RUNNER_TEMP/align52.keychain-db" || true
           rm -rf "$RUNNER_TEMP/private_keys"
       - uses: actions/upload-artifact@v4
         with:
@@ -279,7 +279,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     env:
-      TASKTAP_VERSION: ${{ needs.plan.outputs.version }}
+      ALIGN52_VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -294,8 +294,8 @@ jobs:
       - name: Build the folder, its zip and the installer
         shell: pwsh
         env:
-          TASKTAP_UPDATES: '1'
-          TASKTAP_UPDATE_KEY: ${{ needs.plan.outputs.dry_pub }}
+          ALIGN52_UPDATES: '1'
+          ALIGN52_UPDATE_KEY: ${{ needs.plan.outputs.dry_pub }}
         run: ./host/scripts/build.ps1 -Target x86_64 -Installer
       - name: The installer holds the app, the core, Microsoft's console and the licences
         shell: pwsh
@@ -303,7 +303,7 @@ jobs:
           $setup = Get-ChildItem host/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           $listing = & 7z l $setup.FullName
           $listing | Out-String | Write-Host
-          foreach ($want in @('tasktap-app.exe', 'tasktap.exe', 'conpty.dll', 'OpenConsole.exe', 'Tasktap-LICENSE.txt')) {
+          foreach ($want in @('align52-app.exe', 'align52.exe', 'conpty.dll', 'OpenConsole.exe', 'Align52-LICENSE.txt')) {
             if (-not ($listing | Select-String -SimpleMatch $want)) { throw "the installer has no $want" }
           }
       - name: Sign the installer for the updater, and gather what is published
@@ -354,7 +354,7 @@ jobs:
         env:
           DRY_KEY: ${{ needs.plan.outputs.dry_pub }}
         run: |
-          export TASKTAP_UPDATE_KEY="${DRY_KEY:-$(node -p "require('./host/tauri.conf.json').plugins?.updater?.pubkey?.trim() || ''")}"
+          export ALIGN52_UPDATE_KEY="${DRY_KEY:-$(node -p "require('./host/tauri.conf.json').plugins?.updater?.pubkey?.trim() || ''")}"
           # The notes are the tag's message, when the tag has one of its own (an annotated tag).
           git fetch --depth=1 origin "+refs/tags/v$VERSION:refs/tags/v$VERSION" 2>/dev/null || true
           : > "$RUNNER_TEMP/notes.md"
@@ -367,8 +367,8 @@ jobs:
       - name: Copies by fixed names, and SHA256SUMS over every file
         working-directory: release
         run: |
-          cp "Tasktap_${VERSION}_aarch64.dmg" Tasktap_aarch64.dmg
-          cp "Tasktap_${VERSION}_x64-setup.exe" Tasktap_x64-setup.exe
+          cp "Align52_${VERSION}_aarch64.dmg" Align52_aarch64.dmg
+          cp "Align52_${VERSION}_x64-setup.exe" Align52_x64-setup.exe
           sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
           sha256sum --check --strict SHA256SUMS
@@ -380,7 +380,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Tasktap $VERSION" \
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Align52 $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" release/*
           echo "A draft release v$VERSION is waiting to be published: https://github.com/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"
       - name: A dry run publishes nothing

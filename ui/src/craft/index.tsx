@@ -5,7 +5,7 @@
 import type { ButtonHTMLAttributes, ComponentChildren, HTMLAttributes } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Glyph } from '../ui.tsx';
-import { count, installWork } from './clock.ts';
+import { count, installWork, type ClockForm } from './clock.ts';
 import { installReveal } from './cut.ts';
 import { Dots } from './sign.tsx';
 import '../draw/draw.css';
@@ -15,7 +15,7 @@ installWork();
 installReveal();
 
 export { Dots } from './sign.tsx';
-export { clockWords } from './clock.ts';
+export { clockWords, elapsedWords } from './clock.ts';
 export { fontOf, roomBeside, wholeWords } from './cut.ts';
 
 type Div = Omit<HTMLAttributes<HTMLDivElement>, 'class'>;
@@ -134,8 +134,8 @@ export function Shimmer({ children }: { children: string }) {
 
 /** The running clock: the time since `since` (ms since the epoch), “0:42”, counted on the window's one timer while it
  *  is on screen. */
-export function Clock({ since }: { since: number }) {
+export function Clock({ since, form = 'clock' }: { since: number; form?: ClockForm }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => (ref.current ? count(ref.current, since) : undefined), [since]);
+  useLayoutEffect(() => (ref.current ? count(ref.current, since, form) : undefined), [since, form]);
   return <span class="craft-clock" data-since={since} ref={ref} />;
 }

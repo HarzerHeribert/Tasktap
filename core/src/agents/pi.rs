@@ -1,8 +1,8 @@
 //! Pi (design §7), the `pi` coding agent, as 1.5 runs it.
 //!
 //! Pi has no hooks a run is given as commands; it has extensions, modules it
-//! loads and calls on its events. A run is given one of Tasktap's own with
-//! `-e <home>/tasktap.mjs`, a file the core keeps in its own folder
+//! loads and calls on its events. A run is given one of Align52's own with
+//! `-e <home>/align52.mjs`, a file the core keeps in its own folder
 //! ([`Agent::files`]), so nothing is written to `~/.pi` or to the project.
 //! The extension runs `<exe> hook pi` once for each event, one after the
 //! other, with a payload of its own making on standard input:
@@ -34,8 +34,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use align52_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia};
 use serde_json::Value;
-use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia};
 
 use super::rules::Rules;
 use super::{Agent, Caps, Choice, Detect, Heard, Payload, Prompt, Run, WORDS, activity};
@@ -59,23 +59,23 @@ pub const RULES: Rules = Rules {
 /// The option that lets a run read its project's own `.pi`.
 const PROJECT: &str = "project";
 
-/// The extension, below Tasktap's folder for Pi.
-const FILE: &str = "tasktap.mjs";
+/// The extension, below Align52's folder for Pi.
+const FILE: &str = "align52.mjs";
 
 /// The extension. `EXE` is this program, as a JSON string.
-const EXTENSION: &str = r#"// Tasktap's extension for Pi: it tells Tasktap what this run does, by running
-// Tasktap's hook once for each thing that happens, one after the other. It
-// answers only the plan checks for this run. Tasktap writes this file.
+const EXTENSION: &str = r#"// Align52's extension for Pi: it tells Align52 what this run does, by running
+// Align52's hook once for each thing that happens, one after the other. It
+// answers only the plan checks for this run. Align52 writes this file.
 import { spawn } from "node:child_process";
 
 const BORN = Date.now().toString(36);
 
 export default function (pi) {
   // “Agents on a local model”: register this provider only in the selected run.
-  const model = process.env.TASKTAP_PI_MODEL;
-  if (model && process.env.TASKTAP_PI_URL) {
-    pi.registerProvider("tasktap", {
-      baseUrl: process.env.TASKTAP_PI_URL, apiKey: "$TASKTAP_MODEL_KEY", api: "openai-completions",
+  const model = process.env.ALIGN52_PI_MODEL;
+  if (model && process.env.ALIGN52_PI_URL) {
+    pi.registerProvider("align52", {
+      baseUrl: process.env.ALIGN52_PI_URL, apiKey: "$ALIGN52_MODEL_KEY", api: "openai-completions",
       models: [{ id: model, name: model, reasoning: false, input: ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32768, maxTokens: 4096 }],
     });
@@ -103,16 +103,16 @@ export default function (pi) {
   });
   pi.on("before_agent_start", async (event, ctx) => {
     const reply = await tell("before_agent_start", ctx, { prompt: event.prompt });
-    if (reply.context) return { message: { customType: "tasktap-plan", content: reply.context, display: false } };
+    if (reply.context) return { message: { customType: "align52-plan", content: reply.context, display: false } };
   });
   pi.on("tool_call", async (event, ctx) => {
     const reply = await tell("tool_call", ctx, { tool: event.toolName, input: event.input, cwd: ctx.cwd });
-    if (reply.context) pi.sendMessage({ customType: "tasktap-plan", content: reply.context, display: false }, { deliverAs: "steer" });
+    if (reply.context) pi.sendMessage({ customType: "align52-plan", content: reply.context, display: false }, { deliverAs: "steer" });
     if (reply.refuse) return { block: true, reason: reply.refuse };
   });
   pi.on("tool_result", async (event, ctx) => {
     const reply = await tell("tool_result", ctx, { tool: event.toolName, input: event.input, isError: event.isError, cwd: ctx.cwd });
-    if (reply.context) pi.sendMessage({ customType: "tasktap-plan", content: reply.context, display: false }, { deliverAs: "steer" });
+    if (reply.context) pi.sendMessage({ customType: "align52-plan", content: reply.context, display: false }, { deliverAs: "steer" });
   });
   pi.on("ui_prompt_start", (event, ctx) => tell("ui_prompt_start", ctx, { kind: event.kind, title: event.title }));
   pi.on("ui_prompt_end", (_event, ctx) => tell("ui_prompt_end", ctx));
@@ -250,7 +250,7 @@ impl Agent for Pi {
     /// person who signs it in that way and not with `/login`; the two
     /// folders it keeps its settings and its sessions in when moved; and
     /// the three with which a person keeps it from the network as it
-    /// starts, so that what they turned off is not on again in Tasktap.
+    /// starts, so that what they turned off is not on again in Align52.
     /// Providers that need several variables (Azure, Bedrock, Cloudflare)
     /// are signed in through its own files.
     #[rustfmt::skip]

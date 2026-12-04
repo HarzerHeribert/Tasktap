@@ -7,15 +7,19 @@
 //! OpenAI's pages ask and writes down what it finds wrong, as
 //! `trials/siwc/standin.mjs` does, and hands out tokens of the length
 //! OpenAI's are (an access token of about 2,000 characters, a signed JWT as
-//! OpenAI's is). The core is pointed at it with `TASKTAP_CHATGPT`, which only
+//! OpenAI's is). The core is pointed at it with `ALIGN52_CHATGPT`, which only
 //! a build with the test fixtures reads. No test touches the real
 //! credential store: a core built with its fixtures keeps the sign-in in
-//! memory, which refuses to keep anything while the file `TASKTAP_VAULT_REFUSES`
+//! memory, which refuses to keep anything while the file `ALIGN52_VAULT_REFUSES`
 //! names is there. The test is the browser: it follows the address the core
 //! answers with.
 
 mod common;
 
+use align52_proto::{
+    AddProject, ChatGpt, Code, Empty, FixtureClock, PrefKey, PrefValue, ProjectId, SignIn,
+    ThoughtId, call,
+};
 use common::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -24,10 +28,6 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tasktap_proto::{
-    AddProject, ChatGpt, Code, Empty, FixtureClock, PrefKey, PrefValue, ProjectId, SignIn,
-    ThoughtId, call,
-};
 
 /// What the stand-in answers a placing call with.
 #[derive(Clone)]
@@ -286,7 +286,7 @@ fn serve(mut conn: TcpStream, base: &str, st: &Mutex<State>) {
             let client = q.get("client_id").cloned().unwrap_or_default();
             let first = client == "dynamic_agent_client";
             match first {
-                true if q.get("agent_name_hint").map(String::as_str) != Some("Tasktap") => {
+                true if q.get("agent_name_hint").map(String::as_str) != Some("Align52") => {
                     found.push("authorize: agent_name_hint".into())
                 }
                 false if q.contains_key("agent_name_hint") => {
@@ -678,8 +678,8 @@ impl Placing {
         let refuses = data.0.join("vault-refuses");
         let env = [
             ("PATH", path.as_str()),
-            ("TASKTAP_CHATGPT", &openai.base),
-            ("TASKTAP_VAULT_REFUSES", refuses.to_str().unwrap()),
+            ("ALIGN52_CHATGPT", &openai.base),
+            ("ALIGN52_VAULT_REFUSES", refuses.to_str().unwrap()),
         ];
         Core::start_env(&data.0, extra, &env)
     }
@@ -731,7 +731,7 @@ impl Placing {
         let address = self.start();
         let (status, page) = self.browse(&address);
         assert_eq!(status, 200);
-        assert!(page.contains("Tasktap finishes the sign-in"), "{page}");
+        assert!(page.contains("Align52 finishes the sign-in"), "{page}");
         assert_eq!(self.ended().state, SignIn::SignedIn);
     }
 
@@ -886,7 +886,7 @@ fn a_sign_in_that_does_not_finish_says_why_and_keeps_nothing() {
     assert_eq!(p.openai.with(|s| s.clients.len()), clients + 1);
     p.sign_out();
     // Only the core writes the sign-in's record.
-    let refused = p.w.refused::<call::Delete>(&tasktap_proto::Delete::Prefs {
+    let refused = p.w.refused::<call::Delete>(&align52_proto::Delete::Prefs {
         id: PrefKey::Chatgpt,
     });
     assert_eq!(refused.code, Code::Invalid);
@@ -925,7 +925,7 @@ fn a_client_id_openai_no_longer_knows_is_forgotten_when_the_browser_never_comes_
     p.sign_out();
     let host = p.openai.with(|s| s.opened[0]["ext_agent_host_id"].clone());
     for cancelled in [true, false] {
-        // The person removed Tasktap in ChatGPT's settings: OpenAI's page
+        // The person removed Align52 in ChatGPT's settings: OpenAI's page
         // says so, and sends the browser nowhere.
         p.openai.with(|s| s.reject_client = true);
         let address = p.start();
@@ -987,7 +987,7 @@ fn a_helper_provider_refusal_or_a_failed_stream_returns_no_suggestion() {
         p.openai.answers(reply);
         assert!(!matches!(
             p.w.raw("helper.draft", json!({"id":p.app})),
-            tasktap_proto::Outcome::Ok(_)
+            align52_proto::Outcome::Ok(_)
         ));
     }
 }

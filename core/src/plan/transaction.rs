@@ -89,7 +89,7 @@ pub(super) fn recover(project: &Path, root: &Path) -> Result<(), Error> {
                         fs::rename(
                             &displaced,
                             path.with_file_name(format!(
-                                ".tasktap-recovered-{}",
+                                ".align52-recovered-{}",
                                 BoardId::mint().uuid()
                             )),
                         )

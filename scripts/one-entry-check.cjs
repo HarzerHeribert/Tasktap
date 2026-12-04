@@ -35,7 +35,7 @@ async function waitFor(fn, what, tries = 150) {
     browser = await engine.launch();
     const scene = documentScene(), project = scene.id;
     page = await open(browser, { label: 'workspace', records: scene.records, url: server.url, query: '?project=' + project + '&tab=project', projectFixture: scene.fixtureCall,
-      dpr: 2, viewport: { width: 1440, height: 900 }, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ')' });
+      dpr: 2, viewport: { width: 1440, height: 900 }, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ')' });
     page.setDefaultTimeout(15000);
     const view = (label) => require('./part-list.cjs').chooseView(page, label);
     const toBoard = async () => {

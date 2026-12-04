@@ -1,5 +1,5 @@
 //! The shim (design §4): this program named after an agent, in the shim
-//! folder a Tasktap shell puts first on its PATH. When a person types the
+//! folder a Align52 shell puts first on its PATH. When a person types the
 //! agent's name it finds the real agent and either steps aside, running it
 //! untouched, or adopts it: the core makes it a session of the shell's
 //! terminal, and the shim runs it as its child with its hooks attached,
@@ -7,7 +7,7 @@
 //! parent of the shell only. Until the agent exits it answers `shim.hold`.
 //!
 //! The rules of when to step aside and which approval policy to add are
-//! those of `scripts/tasktap_shell.py`, carried over as they were; they
+//! those of `scripts/align52_shell.py`, carried over as they were; they
 //! live with the agents (`agents::rules`).
 
 use std::ffi::{OsStr, OsString};
@@ -17,8 +17,8 @@ use std::process::{Command, ExitCode};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Instant;
 
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{Adopt, Control, Event, Frame, Outcome, Reply, SessionEvent, Uuid};
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{Adopt, Control, Event, Frame, Outcome, Reply, SessionEvent, Uuid};
 
 use super::{Bound, FAILED, Fail, SOCKET, TOKEN, WAIT};
 pub use crate::agents::rules::{Rules, named};
@@ -68,7 +68,7 @@ fn load_command(data: &Path, agent: &str) -> Vec<String> {
 }
 
 /// Makes `<data>/shims` hold this program under each agent's name and as
-/// `tasktap`, which hooks and `tasktap ask` run; a link where the system
+/// `align52`, which hooks and `align52 ask` run; a link where the system
 /// allows one. The core's shells put the folder first on their PATH.
 ///
 /// On macOS the link is symbolic. A hard link gives the program a second
@@ -84,7 +84,7 @@ pub fn install(data: &Path, exe: &Path) -> io::Result<PathBuf> {
         return Ok(folder);
     }
     std::fs::create_dir_all(&folder)?;
-    for name in agents::rules::shimmed().chain(["tasktap"]) {
+    for name in agents::rules::shimmed().chain(["align52"]) {
         let shim = folder
             .join(name)
             .with_extension(std::env::consts::EXE_EXTENSION);
@@ -118,7 +118,7 @@ pub fn run(rules: &'static Rules, args: Vec<OsString>) -> ExitCode {
     if real_bin.is_none() && configured.is_empty() {
         let _ = writeln!(
             io::stderr(),
-            "tasktap: {} is not installed on this shell's PATH",
+            "align52: {} is not installed on this shell's PATH",
             rules.agent
         );
         return ExitCode::from(127);
@@ -148,7 +148,7 @@ pub fn run(rules: &'static Rules, args: Vec<OsString>) -> ExitCode {
         Err(Some(Fail(_, why))) => {
             let _ = writeln!(
                 io::stderr(),
-                "tasktap: {} runs unobserved: {why}",
+                "align52: {} runs unobserved: {why}",
                 rules.agent
             );
             pass_or_missing(rules.agent, real_bin.as_deref(), args)
@@ -257,7 +257,7 @@ fn pass(real: &Path, args: Vec<OsString>) -> ExitCode {
         let e = std::os::unix::process::CommandExt::exec(&mut agent);
         let _ = writeln!(
             io::stderr(),
-            "tasktap: {} could not run: {e}",
+            "align52: {} could not run: {e}",
             real.display()
         );
         ExitCode::from(126)
@@ -269,7 +269,7 @@ fn pass(real: &Path, args: Vec<OsString>) -> ExitCode {
         Err(e) => {
             let _ = writeln!(
                 io::stderr(),
-                "tasktap: {} could not run: {e}",
+                "align52: {} could not run: {e}",
                 real.display()
             );
             ExitCode::from(126)
@@ -296,7 +296,7 @@ fn adopt(agent: &'static dyn Agent) -> Result<Client, Option<Fail>> {
 }
 
 fn data_dir() -> PathBuf {
-    std::env::var_os("TASKTAP_DATA")
+    std::env::var_os("ALIGN52_DATA")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
@@ -311,7 +311,7 @@ fn pass_or_missing(name: &str, real: Option<&Path>, args: Vec<OsString>) -> Exit
         None => {
             let _ = writeln!(
                 io::stderr(),
-                "tasktap: {name} is not installed on this shell's PATH"
+                "align52: {name} is not installed on this shell's PATH"
             );
             ExitCode::from(127)
         }
@@ -365,7 +365,7 @@ fn observe(
     words: &[String],
     mut link: Client,
 ) -> ExitCode {
-    let exe = super::program().unwrap_or_else(|_| "tasktap".into());
+    let exe = super::program().unwrap_or_else(|_| "align52".into());
     let Some((start_exe, lead, theirs)) = resolve_start(agent.program(), real_bin, configured)
     else {
         drop(link);
@@ -384,7 +384,7 @@ fn observe(
     if let Err(why) = agents::checks::keep(&home, &agent.files(&exe)) {
         let _ = writeln!(
             io::stderr(),
-            "tasktap: {} runs unobserved: {why}",
+            "align52: {} runs unobserved: {why}",
             rules.agent
         );
         drop(link);
@@ -426,7 +426,7 @@ fn observe(
             Err(why) => {
                 let _ = writeln!(
                     io::stderr(),
-                    "tasktap: {} runs unobserved: {why}",
+                    "align52: {} runs unobserved: {why}",
                     rules.agent
                 );
                 drop(link);
@@ -446,7 +446,7 @@ fn observe(
         Err(e) => {
             let _ = writeln!(
                 io::stderr(),
-                "tasktap: {} could not run: {e}",
+                "align52: {} could not run: {e}",
                 start_exe.display()
             );
             return ExitCode::from(126);
@@ -523,7 +523,7 @@ fn report(code: i32) {
     };
     let sent = super::session("shim", Vec::new()).and_then(|mut c| {
         match c.call::<call::SessionEvent>(&exited) {
-            // Its session ended before, as when the person stopped it in Tasktap.
+            // Its session ended before, as when the person stopped it in Align52.
             Ok(Ok(()))
             | Ok(Err(Error {
                 code: Code::Gone, ..
@@ -535,7 +535,7 @@ fn report(code: i32) {
     if let Err(Fail(_, why)) = sent {
         let _ = writeln!(
             io::stderr(),
-            "tasktap: the agent's exit was not reported: {why}"
+            "align52: the agent's exit was not reported: {why}"
         );
     }
 }

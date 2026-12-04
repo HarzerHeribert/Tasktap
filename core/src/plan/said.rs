@@ -5,8 +5,8 @@
 //! segments that must follow in order inside one message; every quoted word must be found and no typed word may
 //! be skipped inside a segment; and a quote has at least five words of which three carry content. The rule is
 //! never loosened. What matched is returned as the person's original words, as whole sentences.
+use align52_proto::{ThoughtId, Time};
 use std::collections::HashSet;
-use tasktap_proto::{ThoughtId, Time};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 const MIN_TOKENS: usize = 5;
@@ -286,7 +286,7 @@ fn long_enough(segs: &[Vec<String>]) -> bool {
     total >= MIN_TOKENS && content >= MIN_CONTENT && segs.iter().all(|s| s.len() >= MIN_SEG)
 }
 
-/// The person's words in a message: only what stands inside Tasktap's `<persons_words>` wrapper where the message
+/// The person's words in a message: only what stands inside Align52's `<persons_words>` wrapper where the message
 /// has one, never a `<pasted_content>` block. Each wrapper is a message of its own.
 pub(crate) fn persons_words(text: &str) -> Vec<String> {
     const OPEN: &str = "<persons_words>";

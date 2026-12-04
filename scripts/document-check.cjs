@@ -50,7 +50,7 @@ async function start(browser, url, { width = 1440, height = 900, reduced = false
   // An arrival moves at the full level of effects (the fixtures hold them still); with reduced motion it does not.
   if (!reduced) scene.records.prefs = scene.records.prefs.map((p) => (p.id === 'motion_ambient' ? { ...p, value: 'breathing' } : p));
   const page = await open(browser, { label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: scene.fixtureCall,
-    dpr: 2, viewport: { width, height }, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')' });
+    dpr: 2, viewport: { width, height }, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(scene.id) + ')' });
   page.setDefaultTimeout(15000);
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   await require('./part-list.cjs').chooseView(page, 'Document');

@@ -12,7 +12,7 @@ function toDataURI(filePath, mime) {
 
 const studioStage = toDataURI(path.join(mockupAssets, 'studio-stage.jpg'), 'image/jpeg');
 const terminalMonolith = toDataURI(path.join(mockupAssets, 'terminal-monolith.jpg'), 'image/jpeg');
-const iconPng = toDataURI(path.join(root, 'site/assets/tasktap-icon.png'), 'image/png');
+const iconPng = toDataURI(path.join(root, 'site/assets/align52-icon.png'), 'image/png');
 const workspacePng = toDataURI(path.join(root, 'site/assets/product/workspace.png'), 'image/png');
 const questionPng = toDataURI(path.join(root, 'site/assets/product/question.png'), 'image/png');
 
@@ -230,7 +230,7 @@ const heroHtml = `<!doctype html>
       <div class="top-row">
         <div class="brand">
           <img src="${iconPng}" alt="">
-          <span class="brand-name">Tasktap</span>
+          <span class="brand-name">Align52</span>
           <span class="brand-tag">v1.0 RELEASE</span>
         </div>
         <div class="meta-pills">
@@ -255,7 +255,7 @@ const heroHtml = `<!doctype html>
         </div>
         <div class="cli-pill">
           <span class="cli-badge">Verified CLI Install</span>
-          <span class="cli-cmd"><em>$</em> curl -fL https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh &amp;&amp; bash tasktap-install.sh</span>
+          <span class="cli-cmd"><em>$</em> curl -fL https://align52.com/install.sh -o align52-install.sh &amp;&amp; bash align52-install.sh</span>
         </div>
       </div>
     </div>
@@ -423,15 +423,15 @@ const installerHtml = `<!doctype html>
         </div>
       </div>
       <div class="term">
-        <div class="term-head"><i></i><i></i><i></i><span>zsh — tasktap-install.sh</span></div>
+        <div class="term-head"><i></i><i></i><i></i><span>zsh — align52-install.sh</span></div>
         <div class="term-body">
           <div class="cmd"><span class="prompt">$</span> curl -fL --proto '=https' --tlsv1.2 \\</div>
-          <div class="indent">https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh</div>
-          <div class="cmd"><span class="prompt">$</span> bash tasktap-install.sh</div>
-          <div class="dim">Installing Tasktap 1.0.0…</div>
-          <div><span class="ok">✔</span> Tasktap-1.0.0-arm64.zip: OK (SHA-256)</div>
+          <div class="indent">https://align52.com/install.sh -o align52-install.sh</div>
+          <div class="cmd"><span class="prompt">$</span> bash align52-install.sh</div>
+          <div class="dim">Installing Align52 1.0.0…</div>
+          <div><span class="ok">✔</span> Align52-1.0.0-arm64.zip: OK (SHA-256)</div>
           <div><span class="ok">✔</span> Validated strict signature &amp; bundle v1.0.0</div>
-          <div><span class="ok">✔</span> Installed ~/Applications/Tasktap.app</div>
+          <div><span class="ok">✔</span> Installed ~/Applications/Align52.app</div>
         </div>
       </div>
     </div>

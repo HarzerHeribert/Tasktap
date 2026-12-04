@@ -7,7 +7,7 @@ const {visit} = require('./state-pictures.cjs');
 const {serve} = require('./motion-pages.cjs');
 const engine = require('./check-browser.cjs');
 
-const output = process.env.TASKTAP_TERMINAL_PICTURES;
+const output = process.env.ALIGN52_TERMINAL_PICTURES;
 const frame = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 async function sample(browser, url, width, size) {
   const page = await visit(browser,url,'terminal','many',scene => {

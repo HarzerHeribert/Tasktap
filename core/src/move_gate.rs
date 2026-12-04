@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 pub(crate) fn lock_path() -> io::Result<PathBuf> {
     // SAFETY: geteuid takes no arguments and returns this process's user.
     let uid = unsafe { libc::geteuid() };
-    Ok(Path::new("/tmp").join(format!("tasktap-move-{uid}.lock")))
+    Ok(Path::new("/tmp").join(format!("align52-move-{uid}.lock")))
 }
 
 #[cfg(unix)]
@@ -66,7 +66,7 @@ pub(crate) fn lock_path() -> io::Result<PathBuf> {
         let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
         PathBuf::from(std::ffi::OsString::from_wide(&buf[..end]))
     };
-    Ok(profile.join(".tasktap-move.lock"))
+    Ok(profile.join(".align52-move.lock"))
 }
 
 #[cfg(windows)]
@@ -85,7 +85,7 @@ pub fn journal(data: &Path) -> io::Result<PathBuf> {
         data.file_name()
             .ok_or_else(|| io::Error::other("The data folder needs a name."))?,
     );
-    name.push(".tasktap-moving");
+    name.push(".align52-moving");
     Ok(data.with_file_name(name))
 }
 
@@ -109,7 +109,7 @@ fn check(data: &Path) -> io::Result<()> {
                 .first()
                 .ok_or_else(|| io::Error::other("The data move journal is empty."))?;
             Err(io::Error::other(format!(
-                "Finish the interrupted data move with tasktap move-data --from \"{}\" --data \"{}\".",
+                "Finish the interrupted data move with align52 move-data --from \"{}\" --data \"{}\".",
                 from.display(),
                 to.display()
             )))

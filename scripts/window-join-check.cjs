@@ -9,7 +9,7 @@ const { visit } = require('./state-pictures.cjs');
 const viewport = {width:360,height:760};
 const button = (page, name) => page.getByRole('button',{name,exact:true});
 async function picture(page, name) {
-  const dir = process.env.TASKTAP_JOIN_PICTURES;
+  const dir = process.env.ALIGN52_JOIN_PICTURES;
   if (!dir) return;
   fs.mkdirSync(dir,{recursive:true});
   await page.screenshot({path:path.join(dir,engine.name()+'-'+name+'.jpg'),animations:'disabled'});
@@ -96,7 +96,7 @@ async function run(browser, url) {
   } finally {await p.context().close();}
   p=await boot({records:{...records,protocolVersion:0,coreStatus:{v:[4,5],build:'newer build',terminals:2}}});
   try {
-    await p.getByText('The running core needs a newer version of Tasktap').waitFor();
+    await p.getByText('The running core needs a newer version of Align52').waitFor();
     assert.equal(await p.locator('.core-update button').count(),0);
   } finally {await p.context().close();}
   await screen('startup','many',async p => {
@@ -163,7 +163,7 @@ async function run(browser, url) {
     });
   }
   await screen('settings-about','one',async p=>{
-    await p.getByText('Tasktap could not check for updates.').waitFor();
+    await p.getByText('Align52 could not check for updates.').waitFor();
     await p.evaluate(()=>{delete __fake.records.faults['host.update'];__fake.records.checked={state:'current',version:'4.1'};});
     await button(p,'Check again').click();
     await p.getByText('Up to date').waitFor();
@@ -176,10 +176,10 @@ async function run(browser, url) {
     await p.getByText('Up to date').waitFor();
     await p.evaluate(()=>{
       __fake.records.faults['host.restart']='This host has no restart operation';
-      __fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'4.2',details:'Could not start the installed app.',why:'The update was installed, but Tasktap could not restart.'});
+      __fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'4.2',details:'Could not start the installed app.',why:'The update was installed, but Align52 could not restart.'});
     });
-    await button(p,'Restart Tasktap').click();
-    await p.getByText('Quit Tasktap and open Tasktap again to finish the update.').waitFor();
+    await button(p,'Restart Align52').click();
+    await p.getByText('Quit Align52 and open Align52 again to finish the update.').waitFor();
     assert.equal(await p.evaluate(()=>__fake.updates.filter(a=>a.install).length),0);
   },({records})=>{records.faults={'host.update':'Update service unavailable'};});
   await screen('capture','empty',async p=>{

@@ -42,7 +42,7 @@ function cleanup() {
   }
 }
 
-function temporaryFolder(prefix = path.join(os.tmpdir(), 'tasktap-test-')) {
+function temporaryFolder(prefix = path.join(os.tmpdir(), 'align52-test-')) {
   if (!listening) {
     listening = true;
     process.once('exit', cleanup);
@@ -60,7 +60,7 @@ function temporaryFolder(prefix = path.join(os.tmpdir(), 'tasktap-test-')) {
   // fixtures. A short Mac prefix still leaves room for a Unix socket below it.
   const parent = fs.realpathSync(path.dirname(prefix));
   const shared = parent === fs.realpathSync(os.tmpdir()) || (process.platform === 'darwin' && parent === '/private/tmp');
-  if (shared && !/^(tasktap-|ttup\.)/.test(path.basename(prefix))) {
+  if (shared && !/^(align52-|ttup\.)/.test(path.basename(prefix))) {
     prefix = path.join(process.platform === 'darwin' ? '/private/tmp' : parent, 'ttup.' + path.basename(prefix));
   }
   const folder = fs.mkdtempSync(prefix);

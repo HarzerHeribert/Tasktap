@@ -39,7 +39,7 @@ function detector() {
       const text = String(callback).replace(/\s+/g, ' ').slice(0, 140);
       let first = true;
       this.native = new Native((entries) => {
-        // TASKTAP_RO_SEEN: which observers a check reaches.
+        // ALIGN52_RO_SEEN: which observers a check reaches.
         if (first && window.__resizeGuardSeen) { first = false; window.__resizeGuardSeen(text); }
         const before = sizes();
         delivering++;
@@ -72,7 +72,7 @@ function detector() {
 
 const found = [];
 const seen = new WeakSet();
-const reached = process.env.TASKTAP_RO_SEEN;
+const reached = process.env.ALIGN52_RO_SEEN;
 async function guard(context) {
   if (seen.has(context)) return context;
   seen.add(context);

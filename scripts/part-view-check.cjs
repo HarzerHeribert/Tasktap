@@ -283,7 +283,7 @@ async function check(core, temp, browser, engine, width, url, out) {
       // Opening the saved drawing restores this Draw route, including in a detached window.
       const pinned = await open(browser, {url,records,label:'workspace',viewport:{width,height:820},
         query:'?project='+id+'&tab=draw',projectFixture:await core.connect(),
-        init:'localStorage.setItem('+JSON.stringify('tasktap.draw-route.'+id)+','+
+        init:'localStorage.setItem('+JSON.stringify('align52.draw-route.'+id)+','+
           JSON.stringify(JSON.stringify({intent:{boardPin:key}}))+')'});
       try {
         await pinned.locator('.scratch-ink > path').first().waitFor();
@@ -306,7 +306,7 @@ async function check(core, temp, browser, engine, width, url, out) {
       if (historyOnly) return;
     }
     // The drawing-history visit acknowledges existing writes. Create the three rules for the subsequent first reading.
-    for (const [i,words] of decisions.entries()) cli('--as',i === 2 ? 'claude' : 'codex','decide','--at',part,words,'--because','.tasktap/project/parts.md:1');
+    for (const [i,words] of decisions.entries()) cli('--as',i === 2 ? 'claude' : 'codex','decide','--at',part,words,'--because','.align52/project/parts.md:1');
     await byPerson(decisions[0]);
     const ground = board.locator('.board-lit-dots');
     const rect = await board.boundingBox();

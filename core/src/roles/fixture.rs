@@ -1,10 +1,10 @@
-//! `tasktap fixture-agent`: the scripted stand-in agent of the tests (design
+//! `align52 fixture-agent`: the scripted stand-in agent of the tests (design
 //! §13), in a build with the test fixtures only. It behaves as a real agent
 //! does in any terminal, on every system, with no shell script: it reports
 //! through its hooks, which a launch or a shim attaches as `--hook <exe>`,
 //! by running `<exe> hook fixture` with the payload on standard input.
 //!
-//! `tasktap fixture-agent [--hook EXE] [STEP]...`, or the same program named
+//! `align52 fixture-agent [--hook EXE] [STEP]...`, or the same program named
 //! `fixture-agent` as the core launches it, first prints `fixture-agent` and
 //! its arguments, then runs the steps in order; with none among its
 //! arguments, it reads them one per line from standard input. Other
@@ -47,15 +47,15 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-/// The test agent's name: its shim and `tasktap hook fixture`.
+/// The test agent's name: its shim and `align52 hook fixture`.
 pub const AGENT: &str = "fixture";
 /// The program the core launches for it: this binary under that name.
 pub const PROGRAM: &str = "fixture-agent";
 /// Set by a shim on the agent it runs: the program named [`AGENT`] that sees
 /// it is the agent itself, not another shim.
-pub const REAL: &str = "TASKTAP_FIXTURE_AGENT";
+pub const REAL: &str = "ALIGN52_FIXTURE_AGENT";
 /// Set by a test: a shim takes pipes for a terminal a person types in.
-pub const TTY: &str = "TASKTAP_FIXTURE_TTY";
+pub const TTY: &str = "ALIGN52_FIXTURE_TTY";
 
 const STEPS: [&str; 24] = [
     "print",
@@ -275,7 +275,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
                 println!("report accepted");
             }
             "plan-hook" | "usage" => {
-                use tasktap_proto::call;
+                use align52_proto::call;
                 let mut client = super::session("fixture-agent", vec![])
                     .unwrap_or_else(|e| panic!("fixture session: {}", e.1));
                 if verb == "usage" {

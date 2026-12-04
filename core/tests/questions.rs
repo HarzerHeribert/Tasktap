@@ -5,20 +5,20 @@
 
 mod common;
 
-use common::*;
-use serde_json::{Value, json};
-use std::fmt::Debug;
-#[cfg(unix)]
-use std::time::Duration;
-use tasktap_core::client::{self, Client};
-use tasktap_proto::call::{self, Call, Code, Error};
-use tasktap_proto::{
+use align52_core::client::{self, Client};
+use align52_proto::call::{self, Call, Code, Error};
+use align52_proto::{
     Action, AddProject, AnswerQuestion, Ask, AttemptId, CallId, Capture, Changes, Control,
     Event as Said, Frame, History, Input, Limit, Mode, Outcome, Phase, PrefPatch, ProjectId, Put,
     PutTarget, QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, Ref, ReplyVia,
     Response, ResultKind, Retire, Rev, Role, Route, Secret, SessionState, Settle, Source, Start,
     Status, TerminalState, Thought, ThoughtId, VERSION, Versions, When, Workdir,
 };
+use common::*;
+use serde_json::{Value, json};
+use std::fmt::Debug;
+#[cfg(unix)]
+use std::time::Duration;
 
 fn code<T: Debug>(result: Result<T, Error>) -> Code {
     match result {
@@ -250,7 +250,7 @@ fn settling_keeps_or_discards_pending_changes_through_the_launcher() {
         workdir: Some(Workdir {
             conflict_files: None,
             path: "/worktrees/one".into(),
-            branch: "tasktap/one".into(),
+            branch: "align52/one".into(),
             destination: Some("main".into()),
             base: "0123abc".into(),
             left_out: false,
@@ -386,7 +386,7 @@ fn without_its_fixtures_a_build_routes_by_name_and_runs_only_agents_it_has() {
     let e = w.call::<call::ThoughtCapture>(&unknown).unwrap_err();
     assert_eq!(
         (e.code, e.message.as_str()),
-        (Code::Invalid, "Tasktap has no agent nobody")
+        (Code::Invalid, "Align52 has no agent nobody")
     );
     let picked = ThoughtId::mint();
     let capture = Capture {
@@ -450,7 +450,7 @@ fn session_events_come_from_the_token_and_drive_its_session() {
     // Activity is kept in memory, sent with the session, and stays on it.
     // The turn's start is its first line, so a turn that uses no tool
     // still shows it is under way.
-    let started = tasktap_core::state::TURN_STARTED;
+    let started = align52_core::state::TURN_STARTED;
     assert_eq!(s.w.model.session(session).activity, [started]);
     let line = "Editing src/lib.rs";
     agent.say(Said::Activity { text: line.into() });
@@ -928,7 +928,7 @@ fn a_waited_question_the_agent_goes_on_from_was_answered_in_the_terminal() {
 
 #[test]
 fn open_questions_are_bounded_per_session_and_in_all() {
-    use tasktap_proto::{MAX_OPEN_QUESTIONS, MAX_SESSION_QUESTIONS};
+    use align52_proto::{MAX_OPEN_QUESTIONS, MAX_SESSION_QUESTIONS};
     let mut s = Scene::new("qm");
     let hook = |n: usize| Said::Question {
         question: confirm(&format!("call-{n}"), "Allow?"),
@@ -1147,7 +1147,7 @@ fn projects_are_added_once_per_folder_and_scanned_when_asked() {
     // A new core has one project: the built-in scratch, with its own folder.
     let scratch = w.model.projects.values().next().unwrap().clone();
     assert_eq!(w.model.projects.len(), 1);
-    assert_eq!(scratch.kind, tasktap_proto::ProjectKind::Scratch);
+    assert_eq!(scratch.kind, align52_proto::ProjectKind::Scratch);
     assert!(std::path::Path::new(&scratch.folder).is_dir());
     let folder = data.0.join("site");
     std::fs::create_dir_all(folder.join(".git")).unwrap();
@@ -1200,15 +1200,15 @@ fn projects_are_added_once_per_folder_and_scanned_when_asked() {
 
     // Scanning finds the folder gone, then back without git.
     std::fs::remove_dir_all(&folder).unwrap();
-    w.ok::<call::ProjectScan>(&tasktap_proto::Empty {});
+    w.ok::<call::ProjectScan>(&align52_proto::Empty {});
     assert!(!w.model.projects[&id].available);
     std::fs::create_dir_all(&folder).unwrap();
-    w.ok::<call::ProjectScan>(&tasktap_proto::Empty {});
+    w.ok::<call::ProjectScan>(&align52_proto::Empty {});
     let p = &w.model.projects[&id];
     assert_eq!((p.available, p.git), (true, false));
     // Nothing changed: the scan writes nothing.
     let rev = w.model.rev;
-    w.ok::<call::ProjectScan>(&tasktap_proto::Empty {});
+    w.ok::<call::ProjectScan>(&align52_proto::Empty {});
     assert_eq!(w.model.rev, rev);
 }
 
@@ -1221,7 +1221,7 @@ fn offering(s: &Scene, role: Role, abilities: &[&str]) -> Client {
     stream
         .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
-    let hello = tasktap_proto::Hello {
+    let hello = align52_proto::Hello {
         v: Versions(VERSION, VERSION),
         role,
         client: "test host".into(),
@@ -1242,11 +1242,11 @@ fn offering(s: &Scene, role: Role, abilities: &[&str]) -> Client {
 }
 
 /// The calls the core made on `c` before it answers a call of its own.
-fn calls_before_reply(c: &mut Client) -> Vec<tasktap_proto::Request> {
+fn calls_before_reply(c: &mut Client) -> Vec<align52_proto::Request> {
     let id = CallId(7000);
     let name = "core.status".to_owned();
     let args = json!({});
-    c.send(&Control::Call(tasktap_proto::Request { id, name, args }))
+    c.send(&Control::Call(align52_proto::Request { id, name, args }))
         .unwrap();
     let mut made = Vec::new();
     loop {

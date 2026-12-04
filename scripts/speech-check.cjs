@@ -91,7 +91,7 @@ async function main() {
     await page.locator('.settings progress.got').waitFor({timeout: 15000});
     await hold(page.evaluate(() => { const p = document.querySelector('.settings progress.got'); return !!p && Math.abs(p.value / p.max - 0.41) < 0.01 && window.__fake.speech.acts.includes('install'); }), 'the download shows no progress, or was not asked for');
     await shot(page, 'settings-downloading', ROW);
-    await tell({ model: 'failed', error: 'Tasktap could not connect to the speech model server.' });
+    await tell({ model: 'failed', error: 'Align52 could not connect to the speech model server.' });
     await page.waitForTimeout(150);
     await hold(row().then((t) => /could not connect to the speech model server/.test(t) && /Resume download/.test(t) && /Remove/.test(t)), `a failed download is not said with its way on: ${await row()}`);
     await shot(page, 'settings-failed', ROW);

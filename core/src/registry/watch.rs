@@ -1,4 +1,4 @@
-//! “Changed outside Tasktap”: an open Project tab sleeps until a source or ownership file changes.
+//! “Changed outside Align52”: an open Project tab sleeps until a source or ownership file changes.
 use super::*;
 use crate::watch::{self as watches, Paths};
 
@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn watchers_include_empty_source_folders_and_skip_ignored_folders() {
         let root =
-            tasktap_test_folder::root().join(format!("tasktap-watch-dirs-{}", std::process::id()));
+            align52_test_folder::root().join(format!("align52-watch-dirs-{}", std::process::id()));
         fs::create_dir_all(root.join("src/empty")).unwrap();
         fs::create_dir_all(root.join("build/omitted")).unwrap();
         assert!(

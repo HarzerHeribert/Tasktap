@@ -15,7 +15,7 @@ The first film showed every example opening at the foot of the tray. Each exampl
 - The tray occupies a margin outside the moving board. Fitting or zooming the cards keeps the tool targets the same size.
 - A press on open board space makes Look or Decision project-wide. Flow, States, Package and Challenge ask which part to use. Choosing **New part** saves the part and resumes the chosen tool.
 - A connection takes two endpoints. Notes, pictures and pen strokes begun on a part stay attached to it. Picture accepts images, self-contained HTML and video recordings.
-- The tool light fades after 1.6 seconds. The agent’s name and action stay at the board location until another command arrives or the person uses the board. Commands issued outside a Tasktap session are labelled **External agent**.
+- The tool light fades after 1.6 seconds. The agent’s name and action stay at the board location until another command arrives or the person uses the board. Commands issued outside a Align52 session are labelled **External agent**.
 
 ## Waits
 
@@ -23,7 +23,7 @@ Package 25 is complete. Package 26 supplies challenge records and the challenger
 
 ## Stand-ins
 
-`ui/src/workspace/part.tsx` shows “No agent has challenged this part.” when Challenge is chosen. Package 26 replaces that section with the chosen part’s challenges and responses. The recording uses the real `tasktap project` executable with a temporary home and project.
+`ui/src/workspace/part.tsx` shows “No agent has challenged this part.” when Challenge is chosen. Package 26 replaces that section with the chosen part’s challenges and responses. The recording uses the real `align52 project` executable with a temporary home and project.
 
 ## Done when
 

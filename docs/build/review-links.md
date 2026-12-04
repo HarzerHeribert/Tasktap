@@ -64,10 +64,10 @@ The view changes are in the workspace board, card, part canvas, List, Rules, Rec
 | `node scripts/tools-check.cjs --webkit` | 0 |
 | `node scripts/frames-check.cjs --webkit` | 0 |
 | `node scripts/record-check.cjs` | 0, Chromium and WebKit |
-| In `core/`, `cargo build --offline --locked --features fixtures --bin tasktap -j 3` | 0 |
+| In `core/`, `cargo build --offline --locked --features fixtures --bin align52 -j 3` | 0 |
 | In `core/`, `cargo fmt --all --check`, `cargo clippy --offline --locked --workspace --all-targets -j 3 -- -D warnings` | 0 each |
-| `node scripts/same-page-look.cjs --plan "$plan_copy" --core core/target/debug/tasktap --out "$shots" --board-only` with temporary capture hooks | 0 at 2× and 3× in both engines. The 2× run also checked camera restoration and the WebKit drop. The subject-link photographs use the same command. |
-| `node scripts/same-page-look.cjs --plan "$plan_copy" --core core/target/debug/tasktap --out "$shots" --parts core` | 0 in both engines, with the original review plan and the standard capture script. |
+| `node scripts/same-page-look.cjs --plan "$plan_copy" --core core/target/debug/align52 --out "$shots" --board-only` with temporary capture hooks | 0 at 2× and 3× in both engines. The 2× run also checked camera restoration and the WebKit drop. The subject-link photographs use the same command. |
+| `node scripts/same-page-look.cjs --plan "$plan_copy" --core core/target/debug/align52 --out "$shots" --parts core` | 0 in both engines, with the original review plan and the standard capture script. |
 | In `core/`, `RUST_TEST_THREADS=2 cargo test --offline --locked --workspace --no-fail-fast -j 3` | 0. The placement regression passed and the suite retained its ordinary manual-test exclusions. |
 | `git diff --cached --check` | 0 |
 

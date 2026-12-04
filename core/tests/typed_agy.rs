@@ -1,9 +1,9 @@
-//! End-to-end tests for hand-typed agents in Tasktap shells:
+//! End-to-end tests for hand-typed agents in Align52 shells:
 //! - Shell profile PATH prepending (zsh & bash, plus wrapper folder) still hits
-//!   Tasktap's shim without modifying `$HOME` or changing behaviour outside Tasktap.
+//!   Align52's shim without modifying `$HOME` or changing behaviour outside Align52.
 //! - A stand-in `agy` matching Google's statusline specification receives
 //!   `--settings {"title": {"type": "command", "command": ...}}`, runs the title
-//!   command, sends quota JSON to `tasktap hook agy`, surfaces windows through
+//!   command, sends quota JSON to `align52 hook agy`, surfaces windows through
 //!   `usage.read`, and updates `<data>/hook-diagnostic.json`.
 //! - A configured start command (`agent_commands`) is used on shim adoption,
 //!   and typed arguments override configured ones for the same option.
@@ -12,17 +12,17 @@
 
 mod common;
 
+use align52_proto::call;
+use align52_proto::{
+    AgentCommand, LimitKind, LimitSource, LimitState, OpenTerminal, PrefPatch, Put, PutTarget,
+    ReadUsage, SessionState, StartTerminal, TerminalId, TerminalState, UsageView,
+};
 use common::{Core, Folder, Model, Scene};
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-use tasktap_proto::call;
-use tasktap_proto::{
-    AgentCommand, LimitKind, LimitSource, LimitState, OpenTerminal, PrefPatch, Put, PutTarget,
-    ReadUsage, SessionState, StartTerminal, TerminalId, TerminalState, UsageView,
-};
 
 fn write_exec(path: &Path, body: &str) {
     if let Some(parent) = path.parent() {
@@ -203,7 +203,7 @@ fn usage_when(scene: &mut Scene, ready: impl Fn(&UsageView) -> bool) -> UsageVie
     }
 }
 
-fn open_shell(c: &mut tasktap_core::client::Client) -> (TerminalId, tasktap_proto::StreamId) {
+fn open_shell(c: &mut align52_core::client::Client) -> (TerminalId, align52_proto::StreamId) {
     let open = OpenTerminal {
         id: TerminalId::mint(),
         start: Some(StartTerminal {
@@ -373,14 +373,14 @@ fn typed_antigravity_in_zsh_with_profile_path_prepending_reports_limits_and_diag
         "bool"
     );
 
-    // Verify nothing in the person's temp HOME was changed by Tasktap.
+    // Verify nothing in the person's temp HOME was changed by Align52.
     assert_eq!(
         std::fs::read_to_string(home.join(".zprofile")).unwrap(),
         zprofile
     );
     assert_eq!(std::fs::read_to_string(home.join(".zshrc")).unwrap(), zshrc);
 
-    // Verify outside Tasktap the same temp HOME resolves the wrapper/real agy, not the shim.
+    // Verify outside Align52 the same temp HOME resolves the wrapper/real agy, not the shim.
     let outside = Command::new("/bin/zsh")
         .args([
             "-f",
@@ -505,7 +505,7 @@ fn shim_uses_configured_start_command_and_typed_options_win() {
     std::thread::sleep(Duration::from_millis(400));
 
     let mark = s.data.0.join("run1.done");
-    // 1. Bare `agy` gets the configured command plus Tasktap's `--settings`, with no duplicate `--mode`.
+    // 1. Bare `agy` gets the configured command plus Align52's `--settings`, with no duplicate `--mode`.
     let first_cmd = format!("agy && touch \"{}\"\r", mark.display());
     c.write(stream, first_cmd.as_bytes()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);

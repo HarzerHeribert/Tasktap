@@ -35,7 +35,7 @@ Run Rust test targets from `core/` with `cargo test --locked --test <target>`. F
 
 ### 1 · The plan in the core
 
-1. **Holds.** `project_plan` ran `tasktap project read` in the main folder, a worker and an independent clone. The worker saw an edit present only in main. The clone saw its own revision.
+1. **Holds.** `project_plan` ran `align52 project read` in the main folder, a worker and an independent clone. The worker saw an edit present only in main. The clone saw its own revision.
 2. **Holds.** The Project page check appended Delivery to `parts.md`. Its card appeared and shimmered beside the focused terminal.
 3. **Holds.** `project_plan` checked the CLI messages for a missing place, missing sentence, both missing, and changed picture bytes with the old sentence.
 4. **Holds.** `project_plan` changed an agreed element in an editor and replaced an agreed picture. Each affected agreement changed.
@@ -44,7 +44,7 @@ Run Rust test targets from `core/` with `cargo test --locked --test <target>`. F
 
 ### 2 · The Project surface
 
-1. **Holds.** The Project page check opened Tasktap's purpose, seven parts and five open questions with no terminal running.
+1. **Holds.** The Project page check opened Align52's purpose, seven parts and five open questions with no terminal running.
 2. **Holds.** The same check saw the part saved by an external editor without refreshing the page.
 3. **Holds.** The page kept a pending edit through a revision conflict. After Save, the check read the new sentence from `purpose.md`.
 4. **Holds.** The browser measured the dashed border and checked the Codex mark. With `--native`, a terminal proposed Delivery, the person reworded it and took it, and the reopened page showed Agreed.
@@ -59,7 +59,7 @@ Run Rust test targets from `core/` with `cargo test --locked --test <target>`. F
 3. **Holds.** `plan_runs` checked the next launch for the added sentence and the absence of the disabled sentence. `settings-rows-check.cjs` exercised editing and reopening Behaviour.
 4. **Holds for delivery and silence on Ollama.** Each client was asked to read `note.txt` and return the project's flower, colour and docket word. During its first request, an editor added the docket word LILAC to `decided.md`. A loopback relay saw that sentence in the next request. Neither transcript commented on the edit. Claude Code returned LILAC. Codex returned CHECK, so it received the instruction but missed that fact.
 5. **Holds.** `plan_runs` verified an unchanged idle turn number after an edit and delivery on the next prompt. The terminal-line adapter check also waited beyond its delivery timer.
-6. **Holds.** `plan_runs` checked existing configuration in disposable homes. Both installed clients then made the same write outside Tasktap with no Tasktap hook.
+6. **Holds.** `plan_runs` checked existing configuration in disposable homes. Both installed clients then made the same write outside Align52 with no Align52 hook.
 
 ### 4 · Models and the cuts
 

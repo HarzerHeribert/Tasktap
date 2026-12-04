@@ -198,7 +198,7 @@ test('every drawing of who does what and every choice lays out without a fault',
 test('who does what: one lane per actor, one column per position, a line turns only where the work passes on', () => {
   const model = LANES['how-a-part-gets-built']!;
   const { laid } = laidOf(model);
-  assert.deepEqual(laid.lanes!.map((l) => [l.name, l.actor, l.agent ?? null]), [['You', 'person', null], ['Claude Code', 'agent', 'claude'], ['Codex', 'agent', 'codex'], ['Tasktap', 'app', null]]);
+  assert.deepEqual(laid.lanes!.map((l) => [l.name, l.actor, l.agent ?? null]), [['You', 'person', null], ['Claude Code', 'agent', 'claude'], ['Codex', 'agent', 'codex'], ['Align52', 'app', null]]);
   const at = new Map(laid.nodes.map((n) => [n.name, n]));
   // Steps run left to right in order; a lane holds its steps on one height.
   const xs = model.nodes.map((n) => at.get(n.name)!.x);
@@ -263,7 +263,7 @@ test('how a choice was made: the question, its options in order down one trunk, 
 // Random drawings up to the limits, seeded.
 function randomLanes(seed: number, lanes: number, steps: number): Model {
   const r = rng(seed);
-  const who = ['You', 'Claude Code', 'Codex', 'Tasktap', 'Antigravity', 'The release server', 'GitHub Actions', 'Copilot'].slice(0, lanes);
+  const who = ['You', 'Claude Code', 'Codex', 'Align52', 'Antigravity', 'The release server', 'GitHub Actions', 'Copilot'].slice(0, lanes);
   const list: [string, string, string?, boolean?][] = [];
   let prev: string[] = [];
   for (let i = 0; i < steps; i++) {

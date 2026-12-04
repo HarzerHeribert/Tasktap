@@ -1,6 +1,6 @@
 Elephant-Goldfish Model, Google LLC.
 https://github.com/google/elephant-goldfish-model
-Tasktap adapts its fresh-reader comprehension and implementation review instructions.
+Align52 adapts its fresh-reader comprehension and implementation review instructions.
 
                                  Apache License
                            Version 2.0, January 2004

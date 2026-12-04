@@ -14,7 +14,7 @@
 - Where: Move task, many, 720 default, WebKit. Controls: "Beside Make the rehearsal timer readable on mobile" (choice 1), "Beside zsh" (choice 2), "Cancel".
 - Seen: Tab sequence after opening: choice 1, BODY, choice 1, BODY, choice 1, BODY. Choice 2 and Cancel never receive focus. All three buttons are visible, enabled and not inert.
 - Expected: Tab moves through every control of the dialog and wraps inside it (the dialog is aria-modal).
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/probe-move-tab.png
+- Picture: ~/projects/align52-work/closeup/6a-popups/pics/probe-move-tab.png
 - Kind: fault
 - Likely place: ui/src/workspace/sheets.tsx (sheet keys and focus handling, around the Frame component and the choice list)
 
@@ -30,7 +30,7 @@
 - Where: New task, many, 720 default, WebKit.
 - Seen: Tab sequence: BODY, Close, textarea, BODY, Close, textarea. Shift+Tab from Close reaches Start, then textarea, then BODY. The controls "Claude Code" (cap-agent), "Cuegrid" (dest-chip), "Draw", "Talk" and "Start" are visible and enabled in the DOM with no tabindex, yet Tab never lands on them.
 - Expected: every visible control of the dialog takes Tab in document order, and focus wraps inside the dialog.
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/probe-start-many.png (the Start key in the same dialog)
+- Picture: ~/projects/align52-work/closeup/6a-popups/pics/probe-start-many.png (the Start key in the same dialog)
 - Kind: fault
 - Likely place: ui/src/capture.tsx (the Tab handling of the live dialog and the focus order of the control row)
 
@@ -38,7 +38,7 @@
 - Where: New task, empty, 720 default, WebKit; control "Start" (button.key, disabled true).
 - Seen: disabled Start has the same white gradient background as the enabled key (background-image starts "linear-gradient(90deg, rgb(185, 138, 94) ...") with opacity 1 and the same inset white top edge; same 122x24 box and the same label colour rgb(13, 13, 14) as when enabled. The picture of the disabled and enabled keys cannot be told apart.
 - Expected: a disabled key reads as disabled (the chromatic lit edge only on active white keys per the rules; a disabled key should be dimmed or flat).
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/probe-start-empty.png (disabled) next to /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/probe-start-many.png (enabled)
+- Picture: ~/projects/align52-work/closeup/6a-popups/pics/probe-start-empty.png (disabled) next to ~/projects/align52-work/closeup/6a-popups/pics/probe-start-many.png (enabled)
 - Kind: fault
 - Likely place: ui/src/ui.tsx and ui/src/parts.css (the .key rule has no disabled state)
 
@@ -46,7 +46,7 @@
 - Where: New task, many, 720 default, WebKit; control "Talk" (button.mic) in the row with Cuegrid, Draw and Start.
 - Seen: at rest and hover the row shows Cuegrid, Draw, mic and Start (mic at 418,362, 32x28). On mouse down the row is empty (no task-actions buttons left), the New task sheet is gone, and the window shows the Settings sheet on Voice with "Where your speech becomes text: On this Mac" and "Checking...". On release the row is still empty and the picture is blank. Whether the Voice pane is meant to open when speech is not set up cannot be decided from the pictures.
 - Expected: a press on Talk shows its pressed state and keeps the New task sheet with its row; no other sheet opens.
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/probe-talk-down-window.png (Settings Voice on press), /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/probe-talk-hover.png (the mic before press)
+- Picture: ~/projects/align52-work/closeup/6a-popups/pics/probe-talk-down-window.png (Settings Voice on press), ~/projects/align52-work/closeup/6a-popups/pics/probe-talk-hover.png (the mic before press)
 - Kind: fault
 - Likely place: ui/src/capture.tsx (mic press handler and the voice state that swaps the row)
 
@@ -54,7 +54,7 @@
 - Where: New task, 720 default, WebKit; the "Choose agent, Claude Code" listbox (cap-row cap-list agent-list) opened under the chip; the same edge appears on the destination listbox.
 - Seen: the listbox outline shows an orange-to-blue gradient on its left, right and bottom edge, the same lit edge as a white key. Its open row for "Claude Code" is highlighted with a flat grey fill.
 - Expected: a plain hairline or no edge on a menu; the lit edge only on white keys and marking lines (docs/ui-rules.md).
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/menu-capture-720-default-0-popup.png
+- Picture: ~/projects/align52-work/closeup/6a-popups/pics/menu-capture-720-default-0-popup.png
 - Kind: fault
 - Likely place: ui/src/capture.tsx (agent-list and cap-list styles in ui/src/workspace/window.css or capture styles)
 
@@ -62,7 +62,7 @@
 - Where: New task, many, 720 default, WebKit; control "Draw" (button.cap-draw), 28.9 x 16 px; in longest at 360 large it is 33 x 18 px.
 - Seen: the focus ring (Tab focus) is drawn tight around the word with almost no padding; rest, hover and press show only the word on an unchanged background. Target height is 16 px, under the 24 px used by neighbouring keys (Talk 32x28, Start 122x24).
 - Expected: at least 24 px target height, with the focus ring given padding around the label, as the neighbouring Cuegrid chip has.
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/inv/capture-many-720/sheet-1.jpg (row 005 Draw, focus column)
+- Picture: ~/projects/align52-work/closeup/6a-popups/inv/capture-many-720/sheet-1.jpg (row 005 Draw, focus column)
 - Kind: polish
 - Likely place: ui/src/capture.tsx (the cap-draw button) and ui/src/parts.css
 
@@ -70,7 +70,7 @@
 - Where: core-update section (incompatible and draining), 720 default, WebKit; buttons "Wait for sessions to end" (btn, 159.7 x 24, at 496.7,352) and "Restart now (ends 2 sessions)" (btn danger, 194.1 x 24, at 24,384).
 - Seen: at 720 the Wait button is inline at the right end of the message line and Restart is alone on the next row at the left; the picture shows the two buttons at different left edges. At 360 both buttons are at the same left edge (x 24), one under the other.
 - Expected: the two actions share one alignment rule at each width (both on one row, or both stacked on the same edge).
-- Picture: /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/core-draining-720-default-before.png (720), /Users/eneas/projects/tapped-work/closeup/6a-popups/pics/core-draining-360-large-before.png (360)
+- Picture: ~/projects/align52-work/closeup/6a-popups/pics/core-draining-720-default-before.png (720), ~/projects/align52-work/closeup/6a-popups/pics/core-draining-360-large-before.png (360)
 - Kind: polish
 - Likely place: ui/src/workspace/core-update.tsx (the action row layout)
 

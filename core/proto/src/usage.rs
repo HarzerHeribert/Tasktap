@@ -146,13 +146,13 @@ pub struct UsageSession {
     pub agent: String,
     /// The agent's own id of the session.
     pub session: String,
-    /// The terminal of Tasktap's that ran it, when one did.
+    /// The terminal of Align52's that ran it, when one did.
     #[serde(default)]
     pub terminal: Option<TerminalId>,
     /// The folder it worked in, when the agent records one.
     #[serde(default)]
     pub folder: Option<String>,
-    /// The project of Tasktap's that holds `folder`.
+    /// The project of Align52's that holds `folder`.
     #[serde(default)]
     pub project: Option<ProjectId>,
     #[serde(default)]
@@ -188,7 +188,7 @@ pub struct UsageSession {
     /// empty in a stored row.
     #[serde(default)]
     pub waits: Vec<UsageWait>,
-    /// It ran as a worker in a pane of Tasktap's. The service sets it from its
+    /// It ran as a worker in a pane of Align52's. The service sets it from its
     /// own terminals; only a fixture session's given value stands.
     #[serde(default)]
     pub worker: bool,
@@ -472,7 +472,7 @@ pub struct NowDoing {
     pub since: Time,
 }
 
-/// One live session of Tasktap's.
+/// One live session of Align52's.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UsageNow {
@@ -495,7 +495,7 @@ pub struct UsageNow {
     pub tokens: Option<u64>,
     /// When that turn ended.
     pub tokens_at: Option<Time>,
-    /// It runs as a worker in a pane of Tasktap's.
+    /// It runs as a worker in a pane of Align52's.
     pub worker: bool,
 }
 
@@ -691,7 +691,7 @@ pub struct UsageView {
     pub sessions: Vec<UsageSession>,
     /// The days `projects` and `project` count.
     pub period: UsagePeriod,
-    /// Every live session of Tasktap's, across projects.
+    /// Every live session of Align52's, across projects.
     pub now: Vec<UsageNow>,
     /// Tokens per project over the period, the largest first.
     pub projects: Vec<UsageShare>,
@@ -738,7 +738,7 @@ pub struct FixtureWait {
 pub struct FixtureWrite {
     pub project: ProjectId,
     pub agent: String,
-    /// The agent's own id of the session, as a line from a Tasktap terminal
+    /// The agent's own id of the session, as a line from a Align52 terminal
     /// names it; absent as from an outside agent.
     pub session: Option<String>,
     pub time: Time,

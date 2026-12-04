@@ -44,6 +44,6 @@ for (const webkit of [false, true]) {
   }
   const engine = webkit ? 'WebKit' : 'Chromium';
   const other = webkit ? '<a href="../index.html">Chromium</a>' : '<a href="webkit/index.html">WebKit</a>';
-  fs.writeFileSync(path.join(destination, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Tasktap surfaces in ${engine}</title><style>${style}</style><h1>Tasktap surfaces in ${engine}</h1><nav>${other}</nav>${rows.join('\n')}`);
+  fs.writeFileSync(path.join(destination, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Align52 surfaces in ${engine}</title><style>${style}</style><h1>Align52 surfaces in ${engine}</h1><nav>${other}</nav>${rows.join('\n')}`);
   console.log(`${engine}: ${rows.length} before and after pairs at 1200 × 760`);
 }

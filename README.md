@@ -1,10 +1,10 @@
-# Tasktap
+# Align52
 
-Tasktap gives you and your coding agents a shared picture of what to build, from the first sketch to the result you check together. Each project surface shows the plan agents write through the `tasktap project` command in five views (Board, List, Document, Rules and Record), alongside Statistics showing usage and limits for the agents that report them. Entries an agent writes hold at once with that agent's mark and stay marked as new until you see those entries, and Take back undoes changes on the surface in one step.
+Align52 gives you and your coding agents a shared picture of what to build, from the first sketch to the result you check together. Each project surface shows the plan agents write through the `align52 project` command in five views (Board, List, Document, Rules and Record), alongside Statistics showing usage and limits for the agents that report them. Entries an agent writes hold at once with that agent's mark and stay marked as new until you see those entries, and Take back undoes changes on the surface in one step.
 
 Your agents run in terminal tabs and split panes beside the project surface, with each tab carrying the mark of the agent running inside that terminal. The New session menu (`⌘N`) starts an agent in a project, and Settings holds each agent's start command.
 
-Tasktap opens on the project you used last, with that project's surface and terminals ready in the workspace window. Both the Project tab and Draw can open in a window of their own, and the menu bar icon shows terminals waiting for your reply.
+Align52 opens on the project you used last, with that project's surface and terminals ready in the workspace window. Both the Project tab and Draw can open in a window of their own, and the menu bar icon shows terminals waiting for your reply.
 
 - [User guide](site/docs/index.html)
 - [Rebuild plan](docs/rebuild-plan.md)
@@ -14,7 +14,7 @@ Tasktap opens on the project you used last, with that project's surface and term
 
 | Folder | Responsibility |
 | --- | --- |
-| [`core/`](core/README.md) | The Rust service `tasktap` manages the project’s plain plan files, device records in SQLite, terminal processes, agent hooks, questions, packages and results. The core serves one data folder on a private local socket (a named pipe on Windows) and keeps running when the windows close. |
+| [`core/`](core/README.md) | The Rust service `align52` manages the project’s plain plan files, device records in SQLite, terminal processes, agent hooks, questions, packages and results. The core serves one data folder on a private local socket (a named pipe on Windows) and keeps running when the windows close. |
 | `ui/` | The workspace uses a Preact client written in TypeScript and built with Vite. The core owns project records. The window remembers local choices and recovers unsaved sketches from browser storage. The protocol types come from `core/proto/protocol.ts`, which the core generates. |
 | [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, waiting-terminal menu, voice capture and global shortcuts. The host bundles the core and the built workspace page, starts the core on demand and connects the workspace window to the core. |
 
@@ -32,7 +32,7 @@ The Mac build needs stable Rust, Node 22 and macOS 13 or later. Windows build in
 
     # The app: builds the workspace page, the core and the host
     host/scripts/build.sh
-    open "host/target/bundles.noindex/release/bundle/macos/Tasktap.app"      # or: host/scripts/build.sh --open
+    open "host/target/bundles.noindex/release/bundle/macos/Align52.app"      # or: host/scripts/build.sh --open
 
     # The host: format, lint and the status menu tests (after building the embedded workspace page and core)
     (cd host && cargo fmt --check && cargo clippy -- -D warnings && cargo test)
@@ -54,15 +54,15 @@ More, each described at the top of its file: `host/scripts/measure.sh` (idle cos
 
 - [docs/rebuild-plan.md](docs/rebuild-plan.md): the second rebuild plan: the shared surface for a person and their agents, what was decided and cut, and the build order. The first plan (why the rebuild, its phases and their state) is in that file's git history.
 - [docs/core-design.md](docs/core-design.md): the specification of the core and its protocol.
-- [docs/rebuild-inventory.md](docs/rebuild-inventory.md): the historical inventory of Tasktap 1.2.
+- [docs/rebuild-inventory.md](docs/rebuild-inventory.md): the historical inventory of Align52 1.2.
 - [UI rules](docs/ui-rules.md) and the [Prism drawings and motion](docs/design/prism-hand.html) describe the current interface. The [Instrument designs](design/ui-directions/NOTES.md) and [motion lab](design/motion-lab/NOTES.md) document earlier design work.
 
 ## The public site
 
-`site/` is the product page and a short guide at <https://harzerheribert.github.io/Tasktap/>, in the app's own look, published from `main` only. The checked-in assets under `site/app/` include the workspace pictures and the token file, all made by `node scripts/render-site.cjs` on a Mac after `(cd ui && npm run build)`. `python3 scripts/build-site.py` assembles the site into `build/pages/` and refuses anything incomplete or private, and `node scripts/verify-pages.cjs` exercises the result. The installed app does not need Python.
+`site/` is the product page and a short guide at <https://align52.com/>, in the app's own look, published from `main` only. The checked-in assets under `site/app/` include the workspace pictures and the token file, all made by `node scripts/render-site.cjs` on a Mac after `(cd ui && npm run build)`. `python3 scripts/build-site.py` assembles the site into `build/pages/` and refuses anything incomplete or private, and `node scripts/verify-pages.cjs` exercises the result. The installed app does not need Python.
 
 ## License
 
-Tasktap is source-available under Apache License 2.0 with the Commons Clause. Use, modification, and free redistribution are permitted under those terms. Selling Tasktap or a service whose value comes substantially from Tasktap requires separate permission. Third-party tools retain their own terms. [Full license](LICENSE)
+Align52 is source-available under Apache License 2.0 with the Commons Clause. Use, modification, and free redistribution are permitted under those terms. Selling Align52 or a service whose value comes substantially from Align52 requires separate permission. Third-party tools retain their own terms. [Full license](LICENSE)
 
 The terminal's typefaces ship with the app under their own licences, in `ui/public/licenses/`.

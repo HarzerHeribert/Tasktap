@@ -29,7 +29,7 @@ const keys = 'vnpic123456';
 const size = { width: 1280, height: 720 };
 
 // y-board, section 3: each shape drawn with the drawing bar is a pin of its own, keeps its kind in the plan's files,
-// and `tasktap project read` tells it in words; it can be selected, recoloured, resized, deleted, undone and redone.
+// and `align52 project read` tells it in words; it can be selected, recoloured, resized, deleted, undone and redone.
 async function shapesRoundTrip(visit, read, cli, folder) {
   const page = await visit();
   page.setDefaultTimeout(6000);
@@ -84,14 +84,14 @@ async function shapesRoundTrip(visit, read, cli, folder) {
   assert.ok(plan.board.some((i) => i.pin?.body.kind === 'line' && i.pin.body.from === diamond.key && i.pin.body.to === ellipsePin.key && i.pin.body.relation === 'leads-to'),
     'An arrow from the diamond to the ellipse is a connection');
   for (const item of shapes) {
-    const file = JSON.parse(fs.readFileSync(path.join(folder, '.tasktap/project/board/pins', item.key.slice(4) + '.json'), 'utf8'));
+    const file = JSON.parse(fs.readFileSync(path.join(folder, '.align52/project/board/pins', item.key.slice(4) + '.json'), 'utf8'));
     assert.equal(file.body.kind, 'shape');
     assert.equal(file.body.shape, item.pin.body.shape, 'The plan file keeps the kind of ' + item.pin.body.shape);
   }
   const words = cli('read');
   for (const sentence of ['a diamond "Signed in?" with an arrow to the box "Home"', 'an arrow "', 'an ellipse "Guest"', 'the words "Leaves after sign out"', ' — a line']) {
     if (sentence === 'an arrow "') continue;
-    assert.ok(words.includes(sentence), 'tasktap project read tells ' + sentence + ':\n' + words);
+    assert.ok(words.includes(sentence), 'align52 project read tells ' + sentence + ':\n' + words);
   }
   assert.ok(/an arrow from the diamond "Signed in\?" to the box "Home"/.test(words), 'The free arrow reads as joining the diamond and the box');
   assert.ok(/a diamond "Signed in\?" with [^\n]*an arrow to the ellipse "Guest"/.test(words), 'The connection reads from the diamond to the ellipse');
@@ -129,11 +129,11 @@ async function shapesRoundTrip(visit, read, cli, folder) {
   assert.ok(!(await pins()).some((p) => p.key === boxPin.key), 'Redo deletes the shape again');
   assert.deepEqual(page.errors, []);
   await page.context().close();
-  console.log('Six shape kinds and a connection drawn with the drawing bar kept their kinds in .tasktap/project/board and read back in words; recolour, resize, delete, undo and redo passed.');
+  console.log('Six shape kinds and a connection drawn with the drawing bar kept their kinds in .align52/project/board and read back in words; recolour, resize, delete, undo and redo passed.');
 }
 
 async function main() {
-  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-tools-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'align52-tools-'));
   const folder = path.join(tmp, 'Tea card');
   fs.mkdirSync(folder);
   const core = await planService(tmp);
@@ -166,7 +166,7 @@ async function main() {
       query: '?project=' + id + '&tab=project',
       projectFixture: (name, args) => {
         if (name !== 'fixture.file') return rpc(name, args);
-        if (path.dirname(args.path) !== path.join(folder, '.tasktap/project/board/files')) return null;
+        if (path.dirname(args.path) !== path.join(folder, '.align52/project/board/files')) return null;
         return { kind: 'svg', text: fs.readFileSync(args.path, 'utf8') };
       },
       ...(record ? { video: { dir: tmp, size } } : {}),
@@ -404,7 +404,7 @@ async function main() {
       assert.equal(await place.count(), 1, 'The label remains after the light ends');
     };
     await action('flow', picker, ['--as', 'codex', 'step', 'Read the steep time', '--at', picker]);
-    await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.', '--because', '.tasktap/project/parts.md:1']);
+    await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.', '--because', '.align52/project/parts.md:1']);
     await action('connection', picker, ['--as', 'codex', 'join', picker, timer, '--as', 'leads-to', '--says', 'starts']);
     // The card counts an agent's pin and carries the agent's light.
     const pinned = cli('--as', 'codex', 'pin', 'Serve hot.', '--at', picker, '--says', 'Serve hot.').trim();

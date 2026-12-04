@@ -5,7 +5,7 @@
 # Steps: seal the app (sign-mac.sh), notarise it and staple the ticket to it, make the disk image from the stapled app,
 # sign, notarise and staple that too, then pack the stapled app for the updater and sign the pack with the updater's key.
 #   host/scripts/release-mac.sh [--build]
-# --build first builds the app (build.sh; TASKTAP_VERSION sets its version).
+# --build first builds the app (build.sh; ALIGN52_VERSION sets its version).
 #
 # What it uses is in the environment, and each part that is missing is skipped and said so, so that a dry run (no
 # secrets) still goes through every step that can run without them:
@@ -64,7 +64,7 @@ fi
 
 echo "== The disk image"
 . "$root/scripts/test-folder.sh"
-fixture_folder tasktap-image
+fixture_folder align52-image
 stage="$fixture_tmp/stage"
 mkdir -p "$stage"
 ditto "$app" "$stage/$name.app"

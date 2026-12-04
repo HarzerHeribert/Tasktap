@@ -2,13 +2,9 @@
 //! and watches it through `client.rs`, as a page would. Rows that only the
 //! state machine writes come from the binary's test-only `fixture.records`.
 
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
-use std::io::ErrorKind;
-use std::sync::atomic::{AtomicBool, Ordering};
-use tasktap_core::client::Client;
-use tasktap_proto::call::{self, Call, Code};
-use tasktap_proto::{
+use align52_core::client::Client;
+use align52_proto::call::{self, Call, Code};
+use align52_proto::{
     Answer, CallId, Change, Collection, Control, Delete, DeviceId, FixtureClock, FixtureRecords,
     Frame, Glance, HEADER, History, Isolate, LayoutPatch, Limit, Mode, NotePatch, Phase, Pref,
     PrefKey, PrefPatch, PrefValue, Project, ProjectId, ProjectKind, ProjectPatch, Put, PutTarget,
@@ -16,6 +12,10 @@ use tasktap_proto::{
     ResultId, ResultKind, Rev, Rows, SessionId, Set, Source, Status, Subscribe, Thought, ThoughtId,
     Time, TurnResult, encode_control,
 };
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 mod common;
 
@@ -259,7 +259,7 @@ fn glance(working: u32) -> Glance {
         failed: 0,
         question: None,
         retiring: false,
-        usage: tasktap_proto::Time::ZERO,
+        usage: align52_proto::Time::ZERO,
     }
 }
 
@@ -276,7 +276,7 @@ fn two_subscribers_see_the_same_changes_in_order_with_no_gap() {
     assert_eq!((sa.rev, &sa.model), (sb.rev, &sb.model));
 
     let mut w = core.device();
-    let p = project("tasktap");
+    let p = project("align52");
     fixture(&mut w, vec![projects(vec![p.clone()])]);
     let mut last = Rev::ZERO;
     for i in 0..30 {
@@ -448,7 +448,7 @@ fn put_writes_each_plain_collection_and_the_writer_sees_its_own_change() {
     let data = Folder::new("tr");
     let core = Core::start(&data);
     let mut w = core.device();
-    let p = project("tasktap");
+    let p = project("align52");
     let n = note("first");
     fixture(
         &mut w,
@@ -479,7 +479,7 @@ fn put_writes_each_plain_collection_and_the_writer_sees_its_own_change() {
 
     let tree = json!({ "split": "row", "tabs": ["a", "b"] });
     let r = put(&mut w, layout(p.id, tree.clone()), None).unwrap();
-    let put_ = vec![tasktap_proto::Layout {
+    let put_ = vec![align52_proto::Layout {
         id: p.id,
         rev: r,
         tree,
@@ -677,7 +677,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     let mut w = core.device();
     let key = json!({"control": false, "alt": true, "shift": true, "meta": false, "code": "KeyK"});
     let held = |control: bool, code: &str| json!({"control": control, "alt": false, "shift": false, "meta": false, "code": code});
-    // Two modifiers: a key taken from other apps on either system, and none of Tasktap's own window's: Windows adds Shift to Command for a letter, so Ctrl+Shift+L or M is a command there; B and H are not one on either system.
+    // Two modifiers: a key taken from other apps on either system, and none of Align52's own window's: Windows adds Shift to Command for a letter, so Ctrl+Shift+L or M is a command there; B and H are not one on either system.
     let two = |code: &str| json!({"control": true, "alt": false, "shift": true, "meta": false, "code": code});
     let settings = [
         ("return_sends", json!(false)),
@@ -698,7 +698,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     for (id, value) in &settings {
         let args = json!({"c": "prefs", "id": id, "patch": value});
         assert!(
-            matches!(raw(&mut w, "put", args), tasktap_proto::Outcome::Ok(_)),
+            matches!(raw(&mut w, "put", args), align52_proto::Outcome::Ok(_)),
             "{id}"
         );
     }
@@ -716,7 +716,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
         "put",
         json!({"c": "prefs", "id": id, "patch": patch}),
     ) {
-        tasktap_proto::Outcome::Err(e) => (e.code, e.message),
+        align52_proto::Outcome::Err(e) => (e.code, e.message),
         ok => panic!("{id} took {ok:?}"),
     };
     let invalid = |why: &str| (Code::Invalid, why.to_owned());
@@ -728,18 +728,18 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
         "no_key",
     ] {
         for (patch, why) in [
-            (held(false, "Space"), tasktap_proto::Shortcut::BARE),
-            (held(true, "Hyper"), tasktap_proto::Shortcut::NO_KEY),
-            (held(true, "Escape"), tasktap_proto::Shortcut::RESERVED),
+            (held(false, "Space"), align52_proto::Shortcut::BARE),
+            (held(true, "Hyper"), align52_proto::Shortcut::NO_KEY),
+            (held(true, "Escape"), align52_proto::Shortcut::RESERVED),
         ] {
             assert_eq!(said(&mut w, id, patch), invalid(why), "{id}");
         }
         assert_eq!(said(&mut w, id, json!("Control+Space")).0, Code::Invalid);
     }
-    // No two of Tasktap's keys are one, as they are now, in either
+    // No two of Align52's keys are one, as they are now, in either
     // direction: the stored ones, and for one unset this system's own; the
     // sentence names the key that has it already.
-    let taken_by = |id: PrefKey| tasktap_proto::Shortcut::taken(id).unwrap();
+    let taken_by = |id: PrefKey| align52_proto::Shortcut::taken(id).unwrap();
     for (id, patch, why) in [
         ("capture_key", two("KeyH"), taken_by(PrefKey::NoKey)),
         ("capture_key", two("Space"), taken_by(PrefKey::TalkKey)),
@@ -753,14 +753,14 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     }
     assert_eq!(
         taken_by(PrefKey::NoKey),
-        "Tasktap already uses that combination to answer No"
+        "Align52 already uses that combination to answer No"
     );
-    // Tasktap's own window's keys, on this system, for every key; the
+    // Align52's own window's keys, on this system, for every key; the
     // system's command modifier alone for a key taken from other apps, and
     // a text field's own keys for the key held to talk.
     let mac = cfg!(target_os = "macos");
-    let as_json = |k: &tasktap_proto::Shortcut| serde_json::to_value(k).unwrap();
-    let new_task = tasktap_proto::keys::shortcut("⌘N", mac).unwrap();
+    let as_json = |k: &align52_proto::Shortcut| serde_json::to_value(k).unwrap();
+    let new_task = align52_proto::keys::shortcut("⌘N", mac).unwrap();
     let says = if mac { "⌘N" } else { "Ctrl+N" };
     for id in [
         "capture_key",
@@ -769,7 +769,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
         "yes_key",
         "no_key",
     ] {
-        let why = format!("Tasktap uses {says} for New session");
+        let why = format!("Align52 uses {says} for New session");
         assert_eq!(said(&mut w, id, as_json(&new_task)), invalid(&why), "{id}");
     }
     let alone = json!({"control": !mac, "alt": false, "shift": false, "meta": mac, "code": "KeyB"});
@@ -790,11 +790,11 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     assert_eq!(said(&mut w, "talk_key", select_all), invalid(&field));
     // None is this system's own key, which is refused while the capture key is it.
     let mac = cfg!(target_os = "macos");
-    let usual = tasktap_proto::Shortcut::answer(mac, tasktap_proto::AnswerKey::No);
+    let usual = align52_proto::Shortcut::answer(mac, align52_proto::AnswerKey::No);
     let taken = json!({"c": "prefs", "id": "capture_key", "patch": usual});
     assert!(matches!(
         raw(&mut w, "put", taken),
-        tasktap_proto::Outcome::Ok(_)
+        align52_proto::Outcome::Ok(_)
     ));
     assert_eq!(
         said(&mut w, "no_key", json!(null)),
@@ -803,7 +803,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     let back = json!({"c": "prefs", "id": "capture_key", "patch": key});
     assert!(matches!(
         raw(&mut w, "put", back),
-        tasktap_proto::Outcome::Ok(_)
+        align52_proto::Outcome::Ok(_)
     ));
     assert_eq!(
         said(&mut w, "keep_days", json!(3651)),
@@ -825,12 +825,12 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     let unset = json!({"c": "prefs", "id": "capture_key", "patch": null});
     assert!(matches!(
         raw(&mut w, "put", unset),
-        tasktap_proto::Outcome::Ok(_)
+        align52_proto::Outcome::Ok(_)
     ));
     let restored = json!({"c": "prefs", "id": "capture_key", "patch": key});
     assert!(matches!(
         raw(&mut w, "put", restored),
-        tasktap_proto::Outcome::Ok(_)
+        align52_proto::Outcome::Ok(_)
     ));
 
     drop(w);
@@ -840,7 +840,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     assert_eq!(stored(&mut w), wanted, "after a restart");
     for (id, _) in &settings {
         let deleted = raw(&mut w, "delete", json!({"c": "prefs", "id": id}));
-        assert!(matches!(deleted, tasktap_proto::Outcome::Ok(_)), "{id}");
+        assert!(matches!(deleted, align52_proto::Outcome::Ok(_)), "{id}");
     }
     assert_eq!(stored(&mut w), settings.clone().map(|_| None));
 }
@@ -1047,7 +1047,7 @@ fn delete_restores_a_default_and_removes_a_note() {
 fn a_note_edit_is_stamped_with_the_cores_clock() {
     let mut s = Scene::new("note-clock");
     let id = ThoughtId::mint();
-    let note = tasktap_proto::Capture {
+    let note = align52_proto::Capture {
         mode: Some(Mode::Note),
         ..typed(id, "milk")
     };

@@ -5,7 +5,7 @@
   "cwd": "/private/tmp/tt-live/project",
   "toolName": "bash",
   "toolInput": {
-    "command": "touch tasktap-live.txt"
+    "command": "touch align52-live.txt"
   },
   "permissionSuggestions": []
 }

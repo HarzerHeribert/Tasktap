@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Web {
-    /// Not `http://` or `https://`: a path, or nothing Tasktap opens.
+    /// Not `http://` or `https://`: a path, or nothing Align52 opens.
     No,
     /// It begins as an address and is not a whole one.
     Broken,
@@ -24,7 +24,7 @@ pub enum Web {
     Remote,
 }
 
-/// The longest web address Tasktap opens, in bytes.
+/// The longest web address Align52 opens, in bytes.
 pub const MAX_ADDRESS: usize = 2048;
 
 /// Classifies a web address. Local is decided on the text alone and only
@@ -89,10 +89,10 @@ pub fn whole(target: &str, cwd: Option<&str>, home: Option<&Path>) -> Option<Pat
     }
 }
 
-/// A path under the rule of what Tasktap reads, shows and opens on disk:
+/// A path under the rule of what Align52 reads, shows and opens on disk:
 /// it exists, and with every link on the way to it followed it is inside
-/// one of `roots`, the folders the person opened in Tasktap and the copies
-/// Tasktap made of them, their own links followed too. The path it really
+/// one of `roots`, the folders the person opened in Align52 and the copies
+/// Align52 made of them, their own links followed too. The path it really
 /// is, or why not in a sentence.
 pub fn inside(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, Outside> {
     let found = path.canonicalize().map_err(|_| Outside::Missing)?;
@@ -103,7 +103,7 @@ pub fn inside(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, Outside> {
     }
 }
 
-/// Why a path is not one Tasktap reads, shows or opens.
+/// Why a path is not one Align52 reads, shows or opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outside {
     /// Nothing is there, or it cannot be reached.
@@ -119,7 +119,7 @@ impl Outside {
         match self {
             Outside::Missing => format!("{} does not exist", path.display()),
             Outside::Outside(found) => format!(
-                "{} is outside the folders you opened in Tasktap",
+                "{} is outside the folders you opened in Align52",
                 found.display()
             ),
         }

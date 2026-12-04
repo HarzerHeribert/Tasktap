@@ -4,7 +4,7 @@
 // checked against the updater's public key, the one the app is built with, so that a feed whose packages the app
 // would refuse is never written: a key pair that does not match fails here, not on a person's computer.
 //
-//   TASKTAP_UPDATE_KEY=<the .pub file's content> node scripts/release-feed.cjs --version 2.0.0 --dir <release files>
+//   ALIGN52_UPDATE_KEY=<the .pub file's content> node scripts/release-feed.cjs --version 2.0.0 --dir <release files>
 //       [--notes <file>] [--base <address the files are published under>] [--out <file>]
 //
 // The release files are found by name: <Name>_<version>_aarch64.app.tar.gz (the Mac, Apple silicon) and
@@ -22,9 +22,9 @@ const fail = (why) => {
 };
 if (!args.version || !args.dir) fail('usage: release-feed.cjs --version <x.y.z> --dir <folder> [--notes <file>] [--base <url>] [--out <file>]');
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(args.version)) fail(`${args.version} is not a version (x.y.z)`);
-const base = args.base || `https://github.com/HarzerHeribert/Tasktap/releases/download/v${args.version}`;
-const key = (process.env.TASKTAP_UPDATE_KEY || '').trim();
-if (!key) fail('TASKTAP_UPDATE_KEY (the updater public key) is not set');
+const base = args.base || `https://github.com/align52/align52/releases/download/v${args.version}`;
+const key = (process.env.ALIGN52_UPDATE_KEY || '').trim();
+if (!key) fail('ALIGN52_UPDATE_KEY (the updater public key) is not set');
 
 /** A minisign key or signature as Tauri writes it: base64 of minisign's own text; its lines. */
 const lines = (b64, what) => {

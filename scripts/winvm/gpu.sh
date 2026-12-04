@@ -1,5 +1,5 @@
 #!/bin/bash
-# What Tasktap costs the graphics processor, measured on the tower as a person runs it (README.md, "What the graphics
+# What Align52 costs the graphics processor, measured on the tower as a person runs it (README.md, "What the graphics
 # processor costs"): the app's window on the screen, a minute in each state, the card watched every second and the
 # round stopped at once when it is pressed (gpu.ps1 says how). It builds the app at the commit (host.sh --tower), has
 # gpu.ps1 run there in the test account's desktop through the tower's desktop helper, and fetches the table and the
@@ -7,7 +7,7 @@
 #   scripts/winvm/gpu.sh [ref] [--out DIR] [--no-build] [--size window|full] [--effects full,still,off]
 #                        [--states rest,working,...] [--seconds 60]
 #   scripts/winvm/gpu.sh --rest        the proof alone (checklist item 35): the floor and the app at rest, a minute
-#                                      each; fails when the page draws a frame, when with no caret or with Tasktap
+#                                      each; fails when the page draws a frame, when with no caret or with Align52
 #                                      not in front the app uses more than 0.01 % of the graphics processor in any
 #                                      second, or more than 0.01 % on average with the caret in Home's field
 #   scripts/winvm/gpu.sh --dry-run     over SSH alone: whether the screen shows the test account's unlocked desktop,
@@ -37,22 +37,26 @@ while (($#)); do
   shift
 done
 stamp=$(date +%Y%m%d-%H%M%S)
-out=${out:-${TMPDIR:-/tmp}/tasktap-gpu-round}
-script='C:\tasktap\checkout\scripts\winvm\gpu.ps1'
-run="pwsh -NoProfile -File $script -Out C:\\tasktap\\gpu-rounds\\$stamp$args"
-host=tasktap-tower
+out=${out:-${TMPDIR:-/tmp}/align52-gpu-round}
+win_host=${ALIGN52_WIN_HOST:-align52-win}
+tower_host=${ALIGN52_TOWER_HOST:-align52-tower}
+win_root=${ALIGN52_WIN_ROOT:-'C:\align52'}
+win_root_posix=${win_root//\\//}
+script="${win_root}\checkout\scripts\winvm\gpu.ps1"
+run="pwsh -NoProfile -File $script -Root $win_root -Out ${win_root}\gpu-rounds\$stamp$args"
+host=$tower_host
 status=0
 if ((dry)); then
   # This worktree's copy, beside the checkout (which may be at a commit that has none, and is not changed for this),
   # asked about the app the checkout last built.
-  dry='C:\tasktap\gpu-rounds\dry-run'
+  dry="${win_root}\gpu-rounds\dry-run"
   ssh -T -o BatchMode=yes "$host" "New-Item -ItemType Directory -Force $dry | Out-Null"
   scp -q "$here/gpu.ps1" "$here/sounds.ps1" "$host:${dry//\\//}/"
-  ssh -T -o BatchMode=yes "$host" "pwsh -NoProfile -File $dry\\gpu.ps1 -Checkout C:\\tasktap\\checkout -Out C:\\tasktap\\gpu-rounds\\$stamp$args -DryRun" || status=$?
+  ssh -T -o BatchMode=yes "$host" "pwsh -NoProfile -File $dry\gpu.ps1 -Root $win_root -Checkout ${win_root}\checkout -Out ${win_root}\gpu-rounds\$stamp$args -DryRun" || status=$?
 elif ((rehearse)); then
   # The VM: nobody uses it and it has no desktop for a script. Its x64 build, run emulated: its ARM64 host does not
   # build there (ring wants clang for aarch64-pc-windows-msvc, which the VM lacks; seen 2026-11-19).
-  host=tasktap-win
+  host=$win_host
   "$here/host.sh" ${ref:+"$ref"} --vm --x64 --gpu "$stamp" --gpu-args "$args -Target x86_64 -Rehearse" || status=$?
 elif ((build)); then
   # One job builds and then runs the round, holding the checkout throughout: other worktrees send jobs there too.
@@ -60,10 +64,10 @@ elif ((build)); then
 else
   # The app the checkout last built, and the round's own lock; it refuses a checkout another job has moved meanwhile.
   run+=" -Commit $(git rev-parse --verify --end-of-options "${ref:-HEAD}^{commit}")"
-  ssh -T -o BatchMode=yes "$host" "C:\\tasktap\\desk.ps1 -TimeoutSeconds 1200 -CommandLine '$run'" || status=$?
+  ssh -T -o BatchMode=yes "$host" "${win_root}\desk.ps1 -TimeoutSeconds 1200 -CommandLine '$run'" || status=$?
 fi
 mkdir -p "$out"
-scp -q -r "$host:C:/tasktap/gpu-rounds/$stamp" "$out/" || echo "Nothing to fetch from gpu-rounds\\$stamp" >&2
+scp -q -r "${host}:${win_root_posix}/gpu-rounds/$stamp" "$out/" || echo "Nothing to fetch from gpu-rounds\\$stamp" >&2
 [[ -f $out/$stamp/table.txt ]] && cat "$out/$stamp/table.txt"
 echo "The table and the samples: $out/$stamp"
 exit $status

@@ -2,10 +2,10 @@
 
 mod common;
 
+use align52_proto::*;
 use common::{decoded, encoded, samples};
 use serde_json::json;
 use std::collections::BTreeSet;
-use tasktap_proto::*;
 
 #[test]
 fn every_frame_kind_round_trips() {

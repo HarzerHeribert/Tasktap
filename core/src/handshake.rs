@@ -5,11 +5,11 @@ use crate::calls::{self, Caller};
 use crate::conn::Peer;
 use crate::serve::{BUILD, Core};
 use crate::store::Hash;
-use sha2::{Digest, Sha256};
-use tasktap_proto::{
+use align52_proto::{
     Auth, Device, DeviceId, Hello, NO_SHARED_VERSION, RefuseWhy, Register, Rev, Role, Secret,
     TerminalId, VERSION, Versions, Welcome,
 };
+use sha2::{Digest, Sha256};
 
 /// The protocol versions this build speaks.
 pub const SUPPORTED: Versions = Versions(VERSION, VERSION);
@@ -44,9 +44,9 @@ pub fn hello(core: &mut Core, hello: Hello) -> Result<(Peer, Welcome), Option<Re
         identity: who.identity(),
         calls: calls::supported(v),
     };
-    let holds = (hello.abilities.iter()).any(|a| a == tasktap_proto::Name::ShimHold.as_str());
+    let holds = (hello.abilities.iter()).any(|a| a == align52_proto::Name::ShimHold.as_str());
     let notifies = hello.role == Role::Host
-        && (hello.abilities.iter()).any(|a| a == tasktap_proto::Name::HostNotify.as_str());
+        && (hello.abilities.iter()).any(|a| a == align52_proto::Name::HostNotify.as_str());
     let peer = Peer {
         who,
         v,

@@ -159,11 +159,17 @@
   height: 100%;
   display: block;
 }
-.list-entries .entry-cell-diagram > .part-group-thumb {
+.list-entries .entry-cell-diagram > .part-group-thumb,
+.list-entries .entry-cell-diagram > .kind-thumb {
   width: 100%;
   height: 100%;
   border-radius: 0;
   background: transparent;
+}
+.list-entries .entry-cell-diagram > .kind-thumb {
+  display: grid;
+  place-items: center;
+  color: var(--fg2);
 }
 .list-entries .entry-cell-media .pin-sign > svg {
   width: 15px;

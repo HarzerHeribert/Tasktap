@@ -11,6 +11,15 @@
 
 mod common;
 
+use align52_core::client::Client;
+use align52_proto::call::{self, Code, Error};
+use align52_proto::{
+    Ask, Capture, CloseWhy, Control, Delete, Dictation, DictationId, DictationPhase,
+    DictationTarget, Empty, FinishAs, FinishDictation, Frame, Listening, MAX_CREDIT, Outcome,
+    PrefKey, PrefPatch, PrefValue, Put, PutTarget, QuestionKind, Ref, ReportDictation, Request,
+    Response, Server, SetKey, Source, SpeechBy, StartDictation, Status, StreamId, ThoughtId,
+    encode_data,
+};
 use common::*;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -18,15 +27,6 @@ use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tasktap_core::client::Client;
-use tasktap_proto::call::{self, Code, Error};
-use tasktap_proto::{
-    Ask, Capture, CloseWhy, Control, Delete, Dictation, DictationId, DictationPhase,
-    DictationTarget, Empty, FinishAs, FinishDictation, Frame, Listening, MAX_CREDIT, Outcome,
-    PrefKey, PrefPatch, PrefValue, Put, PutTarget, QuestionKind, Ref, ReportDictation, Request,
-    Response, Server, SetKey, Source, SpeechBy, StartDictation, Status, StreamId, ThoughtId,
-    encode_data,
-};
 
 /// What the fixture service hears in every recording.
 const HEARD: &str = "Bitte den Login-Bug fixen, also the tests.";
@@ -363,7 +363,7 @@ fn a_spoken_thought_is_captured_routed_and_held_as_a_typed_one_is() {
         (thought.text.as_str(), thought.source),
         (HEARD, Source::Voice)
     );
-    assert_eq!(thought.mode, tasktap_proto::Mode::Note);
+    assert_eq!(thought.mode, align52_proto::Mode::Note);
     assert_eq!(thought.project_id, None);
 
     // What was sent, and that it was all that was sent.
@@ -499,12 +499,12 @@ fn words_for_a_field_are_only_heard_and_a_spoken_follow_up_is_a_thought() {
     assert_eq!(s.w.model.glance().question, Some(question));
     assert_eq!(
         s.w.model.question(question).state,
-        tasktap_proto::QuestionState::Open
+        align52_proto::QuestionState::Open
     );
     nothing_left(&s.data.0);
     // It is over for its recorder, and stays until it is dismissed.
     assert_eq!(r.finish().unwrap_err().code, Code::Gone);
-    let answered = tasktap_proto::AnswerQuestion {
+    let answered = align52_proto::AnswerQuestion {
         id: question,
         response: Response::Text { text: row.text },
     };
@@ -728,7 +728,7 @@ fn nothing_leaves_the_machine_without_consent_or_when_nothing_was_heard() {
     };
     // An agent detection found missing runs nothing: its thought is
     // refused before it is spoken, not run by another.
-    let asked = tasktap_proto::DetectAgents {
+    let asked = align52_proto::DetectAgents {
         agents: Some(vec!["fixture".into()]),
         unchecked: false,
     };
@@ -1249,7 +1249,7 @@ struct Tap {
 
 impl Tap {
     fn call(&mut self, name: &str, args: Value) -> Outcome {
-        let id = tasktap_proto::CallId(1000 + self.next);
+        let id = align52_proto::CallId(1000 + self.next);
         self.next += 1;
         let name = name.to_owned();
         self.c
@@ -1311,7 +1311,7 @@ fn a_key_reaches_no_record_no_reply_no_file_and_nothing_the_core_prints() {
     // This core is started here, so that what it prints is kept.
     let printed = data.0.join("printed.txt");
     let out = std::fs::File::create(&printed).unwrap();
-    let mut serve = tasktap_core::client::serve_command(Path::new(EXE), &data.0);
+    let mut serve = align52_core::client::serve_command(Path::new(EXE), &data.0);
     serve
         .args(["--idle-ms", "600000"])
         .stdin(std::process::Stdio::null())
@@ -1323,20 +1323,20 @@ fn a_key_reaches_no_record_no_reply_no_file_and_nothing_the_core_prints() {
         assert!(Instant::now() < deadline, "the core never listened");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let hello = tasktap_proto::Hello {
-        v: tasktap_proto::Versions(tasktap_proto::VERSION, tasktap_proto::VERSION),
-        role: tasktap_proto::Role::Cli,
+    let hello = align52_proto::Hello {
+        v: align52_proto::Versions(align52_proto::VERSION, align52_proto::VERSION),
+        role: align52_proto::Role::Cli,
         client: "test".into(),
-        auth: Some(tasktap_proto::Auth::Device {
-            device: tasktap_proto::DeviceId::mint(),
-            key: tasktap_proto::Secret([1; 32]),
-            register: Some(tasktap_proto::Register {
+        auth: Some(align52_proto::Auth::Device {
+            device: align52_proto::DeviceId::mint(),
+            key: align52_proto::Secret([1; 32]),
+            register: Some(align52_proto::Register {
                 name: "test".into(),
             }),
         }),
         abilities: Vec::new(),
     };
-    let stream = tasktap_core::client::connect(&data.0).unwrap();
+    let stream = align52_core::client::connect(&data.0).unwrap();
     let c = Client::hello(stream, hello).unwrap().unwrap();
     let mut tap = Tap {
         c,
@@ -1389,7 +1389,7 @@ fn a_key_reaches_no_record_no_reply_no_file_and_nothing_the_core_prints() {
             "dictation.start",
             json!({"id": id, "target": target, "local": false}),
         );
-        let opened: tasktap_proto::Opened =
+        let opened: align52_proto::Opened =
             serde_json::from_value(start["stream"].clone()).unwrap();
         tap.c.track(&opened, 0, false);
         tap.c.write(opened.s, &tone(300, 8000)).unwrap();
@@ -1443,25 +1443,25 @@ fn a_key_reaches_no_record_no_reply_no_file_and_nothing_the_core_prints() {
 /// since every run is a call on somebody's account. One command, with the
 /// key in the environment of that command alone:
 ///
-/// `TASKTAP_SPEECH_SERVER=https://api.groq.com/openai TASKTAP_SPEECH_MODEL=whisper-large-v3-turbo
-/// TASKTAP_SPEECH_KEY=… cargo test -p tasktap-core --test speech -- --ignored real --nocapture`
+/// `ALIGN52_SPEECH_SERVER=https://api.groq.com/openai ALIGN52_SPEECH_MODEL=whisper-large-v3-turbo
+/// ALIGN52_SPEECH_KEY=… cargo test -p align52-core --test speech -- --ignored real --nocapture`
 ///
 /// It goes the whole way a dictation goes, through a core of its own with
 /// its keys in memory, and prints what was heard. The sentence is spoken
 /// by the system's own voice on a Mac (no microphone); elsewhere, or for
-/// another sentence, `TASKTAP_SPEECH_WAV` names a 16 kHz mono 16-bit WAV
-/// file. `TASKTAP_SPEECH_LANGUAGES` is the hint, as `de,en`; without a
+/// another sentence, `ALIGN52_SPEECH_WAV` names a 16 kHz mono 16-bit WAV
+/// file. `ALIGN52_SPEECH_LANGUAGES` is the hint, as `de,en`; without a
 /// key, for a server of one's own, none is sent.
 #[test]
 #[ignore = "calls a real speech service with a real key: run by hand"]
 fn a_real_speech_service_hears_a_sentence() {
     let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let need = |name: &str| var(name).unwrap_or_else(|| panic!("set {name}"));
-    let (server, model) = (need("TASKTAP_SPEECH_SERVER"), need("TASKTAP_SPEECH_MODEL"));
+    let (server, model) = (need("ALIGN52_SPEECH_SERVER"), need("ALIGN52_SPEECH_MODEL"));
     let (mut s, _) = stage("speech-real", &[]);
     let said = "Bitte den Login-Bug fixen und danach die Tests laufen lassen. \
                 Also, the build should be green before we merge.";
-    let file = var("TASKTAP_SPEECH_WAV").unwrap_or_else(|| {
+    let file = var("ALIGN52_SPEECH_WAV").unwrap_or_else(|| {
         let file = s.data.0.join("said.wav");
         let spoken = std::process::Command::new("/usr/bin/say")
             .args([
@@ -1474,16 +1474,16 @@ fn a_real_speech_service_hears_a_sentence() {
             .arg(&file)
             .arg(said)
             .status();
-        assert!(spoken.is_ok_and(|s| s.success()), "set TASKTAP_SPEECH_WAV");
+        assert!(spoken.is_ok_and(|s| s.success()), "set ALIGN52_SPEECH_WAV");
         file.to_str().unwrap().to_owned()
     });
     let wav = std::fs::read(&file).unwrap();
     let pcm = &wav[find(&wav, b"data").expect("a WAV file") + 8..];
-    if let Some(key) = var("TASKTAP_SPEECH_KEY") {
+    if let Some(key) = var("ALIGN52_SPEECH_KEY") {
         set_key(&mut s.w, &server, &key).unwrap();
     }
     consent(&mut s.w, &server, &model);
-    if let Some(languages) = var("TASKTAP_SPEECH_LANGUAGES") {
+    if let Some(languages) = var("ALIGN52_SPEECH_LANGUAGES") {
         let languages = languages.split(',').map(String::from).collect();
         put(&mut s.w, PrefPatch::SpeechLanguages(languages)).unwrap();
     }
@@ -1521,7 +1521,7 @@ fn speaking_an_open_project_name_returns_the_switch_without_creating_a_task() {
     assert_eq!(s.w.model.dictations[&recorder.id].text, "harbour");
     let route = s.w.raw("route.hint", serde_json::json!({"text":"harbour"}));
     assert!(
-        matches!(route,tasktap_proto::Outcome::Ok(v) if v["to"]["project"] == serde_json::json!(project) && v["brief"]=="")
+        matches!(route,align52_proto::Outcome::Ok(v) if v["to"]["project"] == serde_json::json!(project) && v["brief"]=="")
     );
     s.w.sync();
     assert!(!s.w.model.thoughts.contains_key(&thought_id));

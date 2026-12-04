@@ -111,12 +111,12 @@ export function placeGroup(
   return group;
 }
 
-const format = 'application/x-tasktap-board';
+const format = 'application/x-align52-board';
 type Snapshot = { group: BoardGroup; assets: Map<string, ArrayBuffer> };
 let database: Promise<IDBDatabase> | undefined;
 function db() {
   return (database ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open('tasktap-board-clipboard', 1);
+    const request = indexedDB.open('align52-board-clipboard', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('copies');
     request.onerror = () => {
       database = undefined;
@@ -157,7 +157,7 @@ export function copyGroup(data: DataTransfer, group: BoardGroup, image: HTMLImag
   const id = uuid7(),
     words = plainGroup(group);
   const span = document.createElement('span');
-  span.id = 'tasktap-board-' + id;
+  span.id = 'align52-board-' + id;
   span.textContent = words;
   data.setData('text/plain', words);
   data.setData('text/html', span.outerHTML);
@@ -203,7 +203,7 @@ export function copyGroup(data: DataTransfer, group: BoardGroup, image: HTMLImag
 export function ticket(data: DataTransfer) {
   return (
     data.getData(format) ||
-    /\bid=["']tasktap-board-([\da-f-]{36})["']/i.exec(data.getData('text/html'))?.[1]
+    /\bid=["']align52-board-([\da-f-]{36})["']/i.exec(data.getData('text/html'))?.[1]
   );
 }
 

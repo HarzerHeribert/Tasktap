@@ -1,4 +1,4 @@
-//! The Tasktap core: the one service that owns everything that is not pixels.
+//! The Align52 core: the one service that owns everything that is not pixels.
 //!
 //! It grows one module per work package of `docs/core-design.md` §14.
 // Denied rather than forbidden so that the one Windows module in `sys` can

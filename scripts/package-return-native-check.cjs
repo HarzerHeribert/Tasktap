@@ -15,7 +15,7 @@ async function check() {
   const core = {rpc:app.rpc};
   let finishFilm;
   try {
-    const plan = path.join(app.project, '.tasktap/project');
+    const plan = path.join(app.project, '.align52/project');
     fs.mkdirSync(path.join(plan, 'packages'), { recursive: true });
     fs.writeFileSync(path.join(plan, 'purpose.md'), '# Purpose\n\nMake a project key.\n');
     fs.writeFileSync(path.join(plan, 'parts.md'), '# Parts\n\n## Key\nKey: part/key\n\nRead the key.\n');
@@ -23,7 +23,7 @@ async function check() {
       '# Project key\nKey: package/key\nAt: part/key\nState: ready\n\n## Outcome\n\nCreate project-key.svg.\n');
     const git = (...args) => execFileSync('git', ['-C', app.project,
       '-c', 'user.email=fixture@example.invalid', '-c', 'user.name=Fixture', ...args]);
-    git('add', '.tasktap');
+    git('add', '.align52');
     git('commit', '-qm', 'A ready package');
     await app.prepare();
     await core.rpc('put',{c:'prefs',id:'agent',patch:'codex'});

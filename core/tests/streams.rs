@@ -1,18 +1,18 @@
 //! Streams (design §1, §2): each test starts the real binary and speaks the
 //! protocol through `client.rs`, with `fixture.stream` in place of a terminal.
 
+use align52_core::client::Client;
+use align52_core::stream::{TURN, WINDOW};
+use align52_proto::call::{self, Call, Code};
+use align52_proto::{
+    CallId, CloseWhy, Control, Empty, FixtureStream, Frame, MAX_CREDIT, MAX_DATA_FRAME,
+    MAX_STREAMS, Offset, StreamId, encode_data,
+};
 use std::collections::HashSet;
 use std::io::Write;
 use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use tasktap_core::client::Client;
-use tasktap_core::stream::{TURN, WINDOW};
-use tasktap_proto::call::{self, Call, Code};
-use tasktap_proto::{
-    CallId, CloseWhy, Control, Empty, FixtureStream, Frame, MAX_CREDIT, MAX_DATA_FRAME,
-    MAX_STREAMS, Offset, StreamId, encode_data,
-};
 
 mod common;
 

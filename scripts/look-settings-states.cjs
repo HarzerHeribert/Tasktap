@@ -21,7 +21,7 @@ async function special(browser, url, screen, state) {
   }
   if (state==='loading') records.pendingReads=[section==='agents' ? 'agents.detect' : 'settings.'+section];
   if (state==='loading' && section==='agents') records.agents=[];
-  if (state==='restart-failed') records.update={state:'restart_failed',operation:'restart',version:'2.2.0',details:'fixture',why:'The update was installed, but Tasktap could not restart.'};
+  if (state==='restart-failed') records.update={state:'restart_failed',operation:'restart',version:'2.2.0',details:'fixture',why:'The update was installed, but Align52 could not restart.'};
   if (state==='checking') records.update={state:'looking'};
   if (state==='installing' || section==='about' && state==='downloading')
     records.update={state,version:'2.1.326',percent:42};

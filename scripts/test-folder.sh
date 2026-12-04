@@ -7,7 +7,7 @@ fixture_folder() {
   elif [ "$(uname -s)" = Darwin ]; then fixture_parent=/private/tmp
   fi
   case "$1" in
-    tasktap-*|ttup) fixture_name=$1 ;;
+    align52-*|ttup) fixture_name=$1 ;;
     *) fixture_name=ttup.$1 ;;
   esac
   fixture_root=$(mktemp -d "$fixture_parent/$fixture_name.XXXXXX") || exit 1

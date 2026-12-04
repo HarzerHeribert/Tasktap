@@ -40,7 +40,7 @@ export function local(k: string, onMac = mac): Chord {
   return WINDOWS[ordered(k)] ?? { control: true, alt: c.alt, shift: c.shift || /^[a-z]$/i.test(c.key), meta: false, key: c.key };
 }
 
-/** The menu's commands' keys, written as the Mac has them, from the one table of Tasktap's own window's keys
+/** The menu's commands' keys, written as the Mac has them, from the one table of Align52's own window's keys
  *  (core/proto/src/keys.rs `APP_KEYS`, which also refuses them as a key a person records): the Mac's menu shows the
  *  same (host/src/workspace.rs), the Windows menu button shows this system's (workspace/chrome.tsx), and the page acts
  *  on them (workspace/main.tsx). */

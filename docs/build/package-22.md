@@ -22,7 +22,7 @@ In the ten paired screens, the clearest change was on the part page. “Agreed�
 
 A saved part counts as sketched. Built requires every package of the part to have a kept result that followed its agreed picture. The checkout carries that comparison so another machine can read it. A current build or return supplies the live state. A recorded departure brings its part back to Plan. Older results without comparison evidence leave Built empty.
 
-The pictures use disposable projects and a fixed clock. A screen with fixed controls can look the same in more than one fixture state. When an item is absent, the harness records the view Tasktap actually opens.
+The pictures use disposable projects and a fixed clock. A screen with fixed controls can look the same in more than one fixture state. When an item is absent, the harness records the view Align52 actually opens.
 
 ## Waits
 
@@ -36,7 +36,7 @@ Package 26 supplies the challenge evidence for Tested. Package 27 supplies the f
 
 ## Done when
 
-- **All seven numbered requirements hold.** `scripts/ui-check.sh` passed the row, named-value, motion and picture checks. The motion check exercised both Reduce Motion and Tasktap’s Still setting. [Known exceptions](../../scripts/ui-check-known.json) is empty.
+- **All seven numbered requirements hold.** `scripts/ui-check.sh` passed the row, named-value, motion and picture checks. The motion check exercised both Reduce Motion and Align52’s Still setting. [Known exceptions](../../scripts/ui-check-known.json) is empty.
 - **The visual comparison holds.** Ten screens were captured at baseline commit `86a7130` and after the changes with the same data. `scripts/states-check.cjs` verified all 645 pictures. `scripts/motion-record.cjs` produced 22 playable WebM clips.
 - **The build checks pass.** 526 core tests, 58 host tests and 88 UI tests passed. The core suite skipped 25 conditional tests. Rust formatting, all-target Clippy, TypeScript, the production UI build and formatting of the new components and check scripts passed. The alignment check and 476 Chromium and WebKit flat-surface checks passed.
 - **Delivery is local.** Package 22 is committed on `build/p22`. The working tree is clean and both Cargo target directories were removed.

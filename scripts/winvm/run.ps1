@@ -16,7 +16,7 @@ try {
         cargo build --quiet
         & .\scripts\conpty.ps1 -Target $Job.target -Into $beside -Cache "$checkout\core\target\conpty"
     }
-    if ($Job.batch) { $env:TASKTAP_TEST_BATCH_AGENTS = '1' }
+    if ($Job.batch) { $env:ALIGN52_TEST_BATCH_AGENTS = '1' }
     # As a person's Windows has it, and as the Windows runner tests it: an SSH session is given a HOME, which
     # nothing on Windows sets otherwise (it hid that Goose's own settings were looked for under it).
     Remove-Item Env:HOME -ErrorAction SilentlyContinue

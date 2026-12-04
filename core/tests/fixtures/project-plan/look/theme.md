@@ -5,7 +5,7 @@ Key: look/theme
 By: codex
 Tokens: ui/src/tokens.css
 
-Tasktap uses a dark surface. Amber marks a terminal waiting at its agent’s prompt.
+Align52 uses a dark surface. Amber marks a terminal waiting at its agent’s prompt.
 ## Mood
 Key: look/mood
 Picture: scripts/fixtures/media/window-say.webp | The lit edge catches the top of the dark Composer.

@@ -29,16 +29,16 @@ Captured on the page fixtures in both Chromium and WebKit at device scale 2 in `
 - **Protocol**: `core/proto/src/records.rs` (`Terminal.agent`), `core/proto/src/args.rs` (`StartTerminal.agent`), `core/proto/protocol.ts` (regenerated), `core/proto/tests/common/mod.rs`, `core/proto/tests/wire.rs`.
 - **Service**: `core/src/launch.rs`, `core/src/terminal.rs`, `core/src/state.rs`, `core/src/plan/prove.rs`, `core/src/shim.rs`, `core/examples/measure.rs`, and struct-literal updates in `core/tests/{commands,earlier,file_handles,isolate,launch,project_plan,roles,state,store,stores,terminals}.rs` (plus `Terminal.agent` assertions in `core/tests/launch.rs`).
 - **UI**: `ui/src/ui.tsx` (`Seat` `started` prop), `ui/src/workspace/deck.tsx` (`startAgent` and `Tab`), `ui/src/workspace/model.ts` (`newTerminal`).
-- **Page check**: `scripts/popup-check.cjs` (`tabMarkChecks` against the real `tasktap` fixture core with a stand-in `fixture` agent that never reports hooks).
+- **Page check**: `scripts/popup-check.cjs` (`tabMarkChecks` against the real `align52` fixture core with a stand-in `fixture` agent that never reports hooks).
 - **Untouched as instructed**: `core/src/roles/shim.rs`, `core/src/agents/rules.rs`, `core/src/agents/antigravity.rs`. Nothing needed from them.
 
 ## Verification
 
 | Command | Exit |
 | --- | ---: |
-| `BLESS=1 cargo test --manifest-path core/Cargo.toml --offline -p tasktap-proto -j 4` | 0 (33 tests) |
+| `BLESS=1 cargo test --manifest-path core/Cargo.toml --offline -p align52-proto -j 4` | 0 (33 tests) |
 | `cargo fmt --manifest-path core/Cargo.toml --all --check` | 0 |
-| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin tasktap -j 4` | 0 |
+| `cargo build --manifest-path core/Cargo.toml --offline --features fixtures --bin align52 -j 4` | 0 |
 | `cargo test --manifest-path core/Cargo.toml --offline --features fixtures --test launch --test terminals --test state -j 4` | 0 (117 tests) |
 | `cargo test --manifest-path core/Cargo.toml --offline --features fixtures --test launch -j 4` (after adding `Terminal.agent` assertions) | 0 (21 tests) |
 | In `ui`: `npm run check`, `npm test`, `npm run build` | 0 each (141 UI tests) |

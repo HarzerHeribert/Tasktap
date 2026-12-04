@@ -1,4 +1,4 @@
-# Tasktap motion lab: notes
+# Align52 motion lab: notes
 
 Open it from a local server, because the microphone needs a secure origin:
 

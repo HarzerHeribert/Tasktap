@@ -10,7 +10,7 @@ async function main() {
   const dest = path.resolve(process.argv[2] || 'output/rebuild/surface');
   fs.mkdirSync(dest, { recursive: true });
   const contentOnly = process.argv.includes('--window-content');
-  const debugBundle = path.join(path.dirname(DEBUG), '../review.noindex/release/tasktap-app');
+  const debugBundle = path.join(path.dirname(DEBUG), '../review.noindex/release/align52-app');
   const fixture = process.argv.includes('--debug');
   const exe = fixture ? DEBUG : fs.existsSync(debugBundle) ? debugBundle : RELEASE;
   const app = await launch({ exe, fixture, isolated: true, firstWindow: true, active: !contentOnly });
@@ -61,7 +61,7 @@ async function main() {
     await ask("(__ws.command('open-workspace'),true)");
     await until('!!document.querySelector(".purpose-entry")');
     const id = await ask('__ws.ui.view');
-    assert.equal(fs.existsSync(path.join(dir,'.tasktap')),false);
+    assert.equal(fs.existsSync(path.join(dir,'.align52')),false);
     await nativeShot('native-start-empty', workspace);
     await ask("(__ws.command('new-terminal'),true)");
     await until('[...__ws.engines.values()].some(e=>e.attached)' + (contentOnly ? '' : ' && !!document.activeElement?.closest(".xterm")'));
@@ -115,7 +115,7 @@ async function main() {
     const second=await ask("__ws.call('project.add',{id:__ws.uuid7(),folder:"+JSON.stringify(code)+"})");
     await ask("(__ws.show("+JSON.stringify(second)+"),__ws.command('project-tab'),true)");
     await until("document.querySelector('.folder-evidence')?.textContent.includes('1 source file') === true");
-    assert.equal(fs.existsSync(path.join(code,'.tasktap')),false);
+    assert.equal(fs.existsSync(path.join(code,'.align52')),false);
     console.log(contentOnly ? 'Native folder starts, split, detached contents, fold-back and shell input passed. On-screen window size and activation were skipped.' : 'Native folder starts, split, window order, activation, fold-back and shell input passed.');
   } finally {
     await app.quit();

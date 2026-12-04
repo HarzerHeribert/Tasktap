@@ -1,6 +1,7 @@
 //! “Packages, send-off and results” through a real fixture terminal, a real
 //! worktree and the same device calls as the Project tab.
 mod common;
+use align52_proto::*;
 use common::returns::queued_return;
 use common::*;
 use std::{
@@ -8,7 +9,6 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use tasktap_proto::*;
 
 fn git(root: &Path, args: &[&str]) {
     let out = Command::new("git")
@@ -40,7 +40,7 @@ fn setup() -> (Scene, PathBuf) {
 fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
     let data = Folder::new("pkg6");
     let root = data.0.join("app");
-    let plan = root.join(".tasktap/project");
+    let plan = root.join(".align52/project");
     fs::create_dir_all(plan.join("packages")).unwrap();
     fs::write(root.join(".gitignore"), "target/\n").unwrap();
     fs::write(root.join("clock.rs"), "Original").unwrap();
@@ -70,7 +70,7 @@ fn setup_with_patience(seconds: u64) -> (Scene, PathBuf) {
         &[],
         &[
             ("PATH", &path),
-            ("TASKTAP_FIXTURE_PAUSE", pause.to_str().unwrap()),
+            ("ALIGN52_FIXTURE_PAUSE", pause.to_str().unwrap()),
             ("GIT_CONFIG_GLOBAL", config.to_str().unwrap()),
             ("GIT_CONFIG_NOSYSTEM", "1"),
         ],
@@ -258,7 +258,7 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     fs::write(root.join("agreed.svg"), "<svg/>").unwrap();
     assert_eq!(fs::read_to_string(root.join("clock.rs")).unwrap(), "Built");
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/assumed.md"))
+        fs::read_to_string(root.join(".align52/project/assumed.md"))
             .unwrap()
             .contains("The dial uses 24 hours.")
     );
@@ -294,7 +294,7 @@ fn worker_and_ready_dependency_keep_code_and_plan_together() {
     assert!(!copy.exists());
     assert!(!root.join("alarm.rs").exists());
     assert!(
-        !fs::read_to_string(root.join(".tasktap/project/code.json"))
+        !fs::read_to_string(root.join(".align52/project/code.json"))
             .unwrap()
             .contains("alarm.rs")
     );
@@ -341,7 +341,7 @@ fn voice_uses_the_same_worker_and_discard_drops_the_turn() {
         "Original"
     );
     assert!(
-        !fs::read_to_string(root.join(".tasktap/project/decided.md"))
+        !fs::read_to_string(root.join(".align52/project/decided.md"))
             .unwrap_or_default()
             .contains("The dial uses 24 hours.")
     );
@@ -378,8 +378,8 @@ fn a_board_read_still_works_when_package_messages_fill_a_protocol_frame() {
         Command::new(common::EXE)
             .args(args)
             .current_dir(&root)
-            .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
-            .env("TASKTAP_TOKEN", token.as_str().unwrap())
+            .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
+            .env("ALIGN52_TOKEN", token.as_str().unwrap())
             .output()
             .unwrap()
     };
@@ -433,7 +433,7 @@ fn a_board_read_still_works_when_package_messages_fill_a_protocol_frame() {
     assert!(empty.status.success() && empty.stdout.is_empty());
     let missing = read(&["message", "read", "package/wrong"]);
     assert_eq!(missing.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("tasktap project read"));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("align52 project read"));
 }
 
 #[test]
@@ -542,10 +542,10 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
             "Clock",
             "The dial uses Roman numerals.",
             "--because",
-            ".tasktap/project/parts.md:1",
+            ".align52/project/parts.md:1",
         ])
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .env("HOME", s.data.0.join("home"))
         .current_dir(&root)
         .output()
@@ -565,7 +565,7 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
         page.items.iter().map(|i| &i.element).any(|element|
           matches!(&element.body, ElementBody::Decision {at: Some(at), ..} if at == "part/clock") && element.text.contains("Roman numerals"))
     );
-    assert!(root.join(".tasktap/project/decided.md").exists());
+    assert!(root.join(".align52/project/decided.md").exists());
 }
 
 #[test]
@@ -573,8 +573,8 @@ fn agents_send_work_immediately_and_messages_stay_on_the_package() {
 fn returned_build_has_two_local_reviewers_and_one_result_line() {
     let (mut s, _) = setup_with_patience(200);
     s.w.ok::<call::OwnModelSet>(&SetOwnModel {
-        address: std::env::var("TASKTAP_TEST_OLLAMA").unwrap(),
-        model: std::env::var("TASKTAP_TEST_MODEL").unwrap(),
+        address: std::env::var("ALIGN52_TEST_OLLAMA").unwrap(),
+        model: std::env::var("ALIGN52_TEST_MODEL").unwrap(),
         key: None,
     });
     s.w.ok::<call::Put>(&Put {
@@ -621,7 +621,7 @@ fn restarting_after_git_advanced_finishes_keeping_the_plan_automatically() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert_eq!(fs::read_to_string(root.join("clock.rs")).unwrap(), "Built");
-    assert!(!root.join(".tasktap/project/decided.md").exists());
+    assert!(!root.join(".align52/project/decided.md").exists());
     let Scene { core, data, w, .. } = s;
     drop((w, core));
     let core = Core::with_agents(&data.0);
@@ -636,7 +636,7 @@ fn restarting_after_git_advanced_finishes_keeping_the_plan_automatically() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/assumed.md"))
+        fs::read_to_string(root.join(".align52/project/assumed.md"))
             .unwrap()
             .contains("24 hours")
     );
@@ -816,7 +816,7 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     let returned = s.w.ok::<call::PlanFacts>(&req);
     assert_eq!(returned.returned_packages, 0);
     assert_eq!(returned.current, ProjectStage::Plan);
-    let pkg = root.join(".tasktap/project/packages");
+    let pkg = root.join(".align52/project/packages");
     for p in fs::read_dir(pkg).unwrap() {
         let path = p.unwrap().path();
         let words = fs::read_to_string(&path)
@@ -828,8 +828,8 @@ fn stages_follow_the_active_build_and_the_kept_picture_on_disk() {
     let output = Command::new(EXE)
         .args(["project", "read", "--at", "Clock"])
         .current_dir(&root)
-        .env_remove("TASKTAP_SOCKET")
-        .env_remove("TASKTAP_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -937,9 +937,9 @@ fn an_agent_can_send_a_ready_package_by_key_to_the_assigned_worker() {
     let run = |args: &[&str]| {
         Command::new(EXE)
             .env("HOME", scene.data.0.join("home"))
-            .env("TASKTAP_SOCKET", scene.data.0.join("core.sock"))
+            .env("ALIGN52_SOCKET", scene.data.0.join("core.sock"))
             .env(
-                "TASKTAP_TOKEN",
+                "ALIGN52_TOKEN",
                 serde_json::to_value(&launch.token)
                     .unwrap()
                     .as_str()
@@ -1020,8 +1020,8 @@ fn unattended_outside_plan_challenge_build_dependency_and_discard() {
             .args(["project", "--as", "codex"])
             .args(args)
             .current_dir(&root)
-            .env_remove("TASKTAP_SOCKET")
-            .env_remove("TASKTAP_TOKEN")
+            .env_remove("ALIGN52_SOCKET")
+            .env_remove("ALIGN52_TOKEN")
             .output()
             .unwrap();
         assert!(
@@ -1194,7 +1194,7 @@ fn unattended_outside_plan_challenge_build_dependency_and_discard() {
         "Unrelated work"
     );
     assert!(
-        fs::read_to_string(root.join(".tasktap/project/packages/hammer.md"))
+        fs::read_to_string(root.join(".align52/project/packages/hammer.md"))
             .unwrap()
             .contains("State: ready")
     );
@@ -1290,7 +1290,7 @@ fn statistics_name_each_run_by_its_part_and_count_the_lines_git_counts() {
             removed += d;
         }
     }
-    let args = tasktap_proto::ReadUsage {
+    let args = align52_proto::ReadUsage {
         day: None,
         zone: 0,
         refresh: true,
@@ -1322,7 +1322,7 @@ fn statistics_name_each_run_by_its_part_and_count_the_lines_git_counts() {
     let commits = project
         .lines
         .iter()
-        .filter(|l| l.from == tasktap_proto::LinesFrom::Commits);
+        .filter(|l| l.from == align52_proto::LinesFrom::Commits);
     let counted = commits.fold((0, 0), |(a, d), l| (a + l.added, d + l.removed));
     assert_eq!(counted, (added, removed));
     assert!(added > 0);

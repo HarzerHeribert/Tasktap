@@ -19,11 +19,11 @@ const usual = hosted && process.argv.includes('--usual');
 const out = path.join(root, 'output/rebuild', hosted ? (usual ? 'signed-in/usual' : 'signed-in') : '');
 const agent = process.argv[2];
 if (require.main === module) assert.ok(['claude', 'codex'].includes(agent), 'Usage: node scripts/rebuild-loop.cjs claude|codex [--signed-in [--usual]]');
-const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
+const address = process.env.ALIGN52_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
 assert.equal(new URL(address).hostname, '127.0.0.1');
-const localModel = process.env.TASKTAP_TEST_MODEL || 'qwen3-coder:30b';
+const localModel = process.env.ALIGN52_TEST_MODEL || 'qwen3-coder:30b';
 const model = hosted ? (usual ? 'usual' : agent === 'claude' ? 'claude-haiku-5-5' : 'gpt-5.6-luna') : localModel;
-const agentTimeout = Number(process.env.TASKTAP_LOOP_TIMEOUT_MS || 720000);
+const agentTimeout = Number(process.env.ALIGN52_LOOP_TIMEOUT_MS || 720000);
 const pause = ms => new Promise(done => setTimeout(done, ms));
 const id = '01930000-0000-7000-8000-000000000109';
 
@@ -130,7 +130,7 @@ async function packageWorkerDirectory(core, page, projectId, temp) {
 
 async function record() {
   const temporaryRoot = hosted && process.platform === 'darwin' ? '/private/tmp' : os.tmpdir();
-  const temp = fs.realpathSync(temporaryFolder(path.join(temporaryRoot, 'tasktap-loop-')));
+  const temp = fs.realpathSync(temporaryFolder(path.join(temporaryRoot, 'align52-loop-')));
   const home = path.join(temp, 'home'), project = path.join(temp, 'Tea card');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
@@ -141,7 +141,7 @@ async function record() {
     XDG_CONFIG_HOME: path.join(home, 'config'), XDG_DATA_HOME: path.join(home, 'data'), XDG_CACHE_HOME: path.join(home, 'cache'),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
   };
-  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n name = Tasktap Check\n email = check@example.invalid\n');
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '[user]\n name = Align52 Check\n email = check@example.invalid\n');
   const git = (...args) => execFileSync('git', args, { env, stdio: 'pipe' });
   let core, server, browser, context, page, finished = false;
   try {
@@ -154,7 +154,7 @@ async function record() {
       // Claude asks in the working surface about any other tool action.
       fs.writeFileSync(path.join(home, '.claude/settings.json'), JSON.stringify({permissions: {allow: [
         'Read(./**)', 'Read(/' + path.join(temp,'data/package-pictures') + '/**)', 'Write(./draw-back.svg)', 'Write(./project-key.svg)',
-        'Edit(./draw-back.svg)', 'Edit(./project-key.svg)', 'Bash(pwd)', 'Bash(tasktap project show *)', 'Bash(tasktap project read*)',
+        'Edit(./draw-back.svg)', 'Edit(./project-key.svg)', 'Bash(pwd)', 'Bash(align52 project show *)', 'Bash(align52 project read*)',
       ]}}));
       // Codex's temporary workspace can call this one authenticated service socket.
       // All other sockets and network destinations keep their sandbox restrictions.
@@ -173,8 +173,8 @@ async function record() {
       env.LOGNAME = env.USER;
       for (const key of ['XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_CACHE_HOME']) delete env[key];
     }
-    const binary = process.env.TASKTAP_CORE_EXE || path.join(root, 'host/target/bundles.noindex/release/tasktap');
-    assert.ok(fs.existsSync(binary), 'Build the app with host/scripts/build.sh or set TASKTAP_CORE_EXE to a production core');
+    const binary = process.env.ALIGN52_CORE_EXE || path.join(root, 'host/target/bundles.noindex/release/align52');
+    assert.ok(fs.existsSync(binary), 'Build the app with host/scripts/build.sh or set ALIGN52_CORE_EXE to a production core');
     core = await planService(temp, undefined, env, binary, hosted);
     await core.rpc('project.add', { id, folder });
     await core.rpc('own_model.set', { address, model: localModel, key: null });
@@ -238,7 +238,7 @@ async function record() {
     await page.getByLabel('Name the violet colour').fill('Purpose');
     await button('Draw in green').click();
     await stroke(310,70,110,80);
-    const projectCLI = hosted && agent === 'codex' ? JSON.stringify(binary) : 'tasktap';
+    const projectCLI = hosted && agent === 'codex' ? JSON.stringify(binary) : 'align52';
     const postDrawing = projectCLI+' project show draw-back.svg --at part/project-surface --says "Two boxes on the Project page"';
     await page.getByLabel('What the sketch shows').fill('The violet box shows Purpose. Leave the green box unnamed. Write draw-back.svg in one file operation, then run this command in the terminal: ' + postDrawing);
     await shot('scratch');
@@ -296,7 +296,7 @@ async function record() {
       await page.locator('.srow .row.s').first().click();
       const terminal = page.locator('.xterm-helper-textarea:visible').first();
       await terminal.focus();
-      const correction = 'The green question is missing in the drawing. In draw-back.svg, put this exact XML before </svg>, replacing any old metadata: <metadata id="tasktap-points">[{"kind":"Misread","x":58,"y":27,"question":"What does the green box show?","answers":[]}]</metadata>. Then post it again: tasktap project show draw-back.svg --at part/project-surface --says "Two boxes with a question on the green box."';
+      const correction = 'The green question is missing in the drawing. In draw-back.svg, put this exact XML before </svg>, replacing any old metadata: <metadata id="align52-points">[{"kind":"Misread","x":58,"y":27,"question":"What does the green box show?","answers":[]}]</metadata>. Then post it again: align52 project show draw-back.svg --at part/project-surface --says "Two boxes with a question on the green box."';
       await terminal.pressSequentially(correction,{delay:8});
       await pause(600);
       await terminal.press('Enter');
@@ -342,12 +342,12 @@ async function record() {
     const worker = page.locator('.srow .row.s').filter({hasText:'Project key'});
     await worker.waitFor({timeout:agentTimeout});
     const until = Date.now() + agentTimeout;
-    const decision = '\n## Project key description\nKey: decided/project-key-description\nAt: part/project-surface\n\nGive project-key.svg the accessible description “Purpose and parts of Tasktap”.\n';
+    const decision = '\n## Project key description\nKey: decided/project-key-description\nAt: part/project-surface\n\nGive project-key.svg the accessible description “Purpose and parts of Align52”.\n';
     await worker.click();
     let returned = false, edited = false, workerTrusted = false;
     while (Date.now() < until) {
       if (!edited && (hosted ? activeWorker : workerUsedTool(home, path.join(temp, 'data/worktrees')))) {
-        fs.appendFileSync(path.join(folder, '.tasktap/project/decided.md'), decision);
+        fs.appendFileSync(path.join(folder, '.align52/project/decided.md'), decision);
         edited = true;
         console.log(agent, 'changed the plan after the worker started using tools');
       }
@@ -378,7 +378,7 @@ async function record() {
             // actual directory without granting that guessed tool call.
             const dir = await packageWorkerDirectory(core, page, id, temp);
             const field = question.getByRole('textbox',{name:'Reply'});
-            await field.fill('Use only your assigned working copy, '+dir+'. Read the project with tasktap project read in your current directory. Write '+path.join(dir,'project-key.svg')+'.');
+            await field.fill('Use only your assigned working copy, '+dir+'. Read the project with align52 project read in your current directory. Write '+path.join(dir,'project-key.svg')+'.');
             await field.press('Enter');
           }
         }

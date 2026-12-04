@@ -63,7 +63,7 @@ class WorkflowTest < Minitest::Test
         if [ "$2" = list ]; then
           printf '{"databaseId":1,"headSha":"%s","status":"completed","conclusion":"success"}\n' "$RUN_SHA"
         else
-          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]},{"name":"Tasktap checks","status":"completed","conclusion":"success","steps":[]}]}'
+          echo '{"jobs":[{"name":"Mac pages (layout)","status":"completed","conclusion":"success","steps":[{"name":"Browser checks","conclusion":"success","startedAt":"2026-11-30T12:00:00Z","completedAt":"2026-11-30T12:01:07Z"}]},{"name":"Host on macOS (lint, release build)","status":"completed","conclusion":"skipped","steps":[]},{"name":"Align52 checks","status":"completed","conclusion":"success","steps":[]}]}'
         fi
       SH
       %w[gh git].each { |file| File.chmod(0755, File.join(dir, file)) }
@@ -74,7 +74,7 @@ class WorkflowTest < Minitest::Test
         assert_includes output, 'PASS  Mac pages (layout)'
         assert_includes output, 'Browser checks (67 s)'
         assert_includes output, 'SKIP  Host on macOS'
-        assert_includes output, 'PASS  Tasktap checks'
+        assert_includes output, 'PASS  Align52 checks'
       end
     end
   end
@@ -180,7 +180,7 @@ class WorkflowTest < Minitest::Test
       refute_match(/, behavior and documentation$| build and notch geometry$/, job.fetch('name'))
     end
     rule = pipeline.fetch('checks')
-    assert_equal ['checks'], pipeline.select { |_, job| job.fetch('name') == 'Tasktap checks' }.keys
+    assert_equal ['checks'], pipeline.select { |_, job| job.fetch('name') == 'Align52 checks' }.keys
     assert_equal 'ubuntu-latest', rule.fetch('runs-on')
     assert_equal '${{ always() }}', rule.fetch('if')
     assert_equal (workers + ['changes']).sort, rule.fetch('needs').sort
@@ -276,11 +276,11 @@ class WorkflowTest < Minitest::Test
         #!/bin/sh
         if [ "$1" = scripts/fixture-core.cjs ]; then
           echo 'fixture-core.cjs' >> "$INVENTORY"
-          echo "$RUNNER_TEMP/fixture/tasktap"
+          echo "$RUNNER_TEMP/fixture/align52"
         else
           case "$1" in
             scripts/flat-check.cjs|scripts/tools-check.cjs|scripts/countdown-check.cjs)
-              [ "$TASKTAP_FIXTURE_CORE" = "$RUNNER_TEMP/fixture/tasktap" ] || exit 1 ;;
+              [ "$ALIGN52_FIXTURE_CORE" = "$RUNNER_TEMP/fixture/align52" ] || exit 1 ;;
           esac
           echo "$(basename "$1") ${TEXT:-} $2 $3" >> "$INVENTORY"
         fi
@@ -303,7 +303,7 @@ class WorkflowTest < Minitest::Test
         assert_equal args.first == 'layout', checks.include?('type-check.cjs')
       end
       calls = File.readlines(inventory, chomp: true).map(&:split)
-      expected = %w[fixture-core media-range-check flat-check models-check windows-check motion-pages instrument-shots
+      expected = %w[fixture-core media-range-check media-canary-check flat-check models-check windows-check motion-pages instrument-shots
         settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
         z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check same-page-service test-folder-check
         value-check motion-check frames-check record-check look-project-check]

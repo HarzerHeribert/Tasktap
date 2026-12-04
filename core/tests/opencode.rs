@@ -12,14 +12,14 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use common::*;
-use serde_json::{Value, json};
-use tasktap_core::agents::{self, Agent, Heard, Run};
-use tasktap_proto::call;
-use tasktap_proto::{
+use align52_core::agents::{self, Agent, Heard, Run};
+use align52_proto::call;
+use align52_proto::{
     Answer, Ask, Event, QuestionKind, QuestionSource, ReplyVia, Response, SessionEvent, SessionId,
     Time,
 };
+use common::*;
+use serde_json::{Value, json};
 
 const TALK: &str = "ses_01fixture";
 
@@ -79,7 +79,7 @@ fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> 
     Run {
         session: SessionId::try_from(
             "01930000-0000-7000-8000-000000000001"
-                .parse::<tasktap_proto::Uuid>()
+                .parse::<align52_proto::Uuid>()
                 .unwrap(),
         )
         .unwrap(),
@@ -88,7 +88,7 @@ fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> 
         words: None,
         model,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/opencode"),
         allowed: &[],
         args: &[],
@@ -110,7 +110,7 @@ fn its_events_map_to_the_one_vocabulary() {
     else {
         panic!("{told:?}");
     };
-    assert!(prompt.starts_with("Tasktap test: run the shell command"));
+    assert!(prompt.starts_with("Align52 test: run the shell command"));
     assert_eq!(told.resume.as_deref(), Some(TALK));
     // What a sub-agent brings back is given to it the same way, and is no
     // prompt.
@@ -209,7 +209,7 @@ fn a_permission_request_waits_and_is_decided_by_what_the_hook_prints() {
     );
     let denied = reply(&request, Response::Deny).unwrap();
     assert_eq!(denied["decision"], "reject");
-    assert_eq!(denied["message"], "The person denied this in Tasktap.");
+    assert_eq!(denied["message"], "The person denied this in Align52.");
     let text = "use printf".to_owned();
     assert_eq!(
         reply(&request, Response::Text { text }),
@@ -345,14 +345,14 @@ fn it_runs_with_a_server_of_its_own_and_its_plugin_named_by_a_variable() {
     );
     // Typed by hand it gets no argument: the server is the person's choice.
     let (exe, home) = (
-        Path::new("/opt/tasktap/tasktap"),
+        Path::new("/opt/align52/align52"),
         Path::new("/data/agents/opencode"),
     );
     assert!(agent.attach(exe, home).is_empty());
     assert!(agent.probe(exe, Path::new("/y")).is_none());
-    // The plugin is one file in Tasktap's folder, the part OpenCode's
+    // The plugin is one file in Align52's folder, the part OpenCode's
     // terminal interface loads, and runs this program's hook.
-    let space = Path::new("/Applications/Task tap/it's \"tasktap\"");
+    let space = Path::new("/Applications/Align52/it's \"align52\"");
     let files = agent.files(space);
     let [(path, plugin), (server_path, server)] = files.as_slice() else {
         panic!("one file: {files:?}");
@@ -360,9 +360,9 @@ fn it_runs_with_a_server_of_its_own_and_its_plugin_named_by_a_variable() {
     assert_eq!(*path, "plugin/tui.js");
     assert_eq!(*server_path, "plan/server.js");
     assert!(server.contains("ctx.permission.hook"));
-    assert!(plugin.contains(r#"const TASKTAP = "/Applications/Task tap/it's \"tasktap\"";"#));
-    assert!(!plugin.contains("@TASKTAP@"));
-    assert!(plugin.contains(r#"spawn(TASKTAP, ["hook", "opencode"]"#));
+    assert!(plugin.contains(r#"const ALIGN52 = "/Applications/Align52/it's \"align52\"";"#));
+    assert!(!plugin.contains("@ALIGN52@"));
+    assert!(plugin.contains(r#"spawn(ALIGN52, ["hook", "opencode"]"#));
     // Every event the adapter reads is one the plugin gives the hook.
     for kind in [
         "session.inbox.enqueued",
@@ -452,9 +452,9 @@ fn its_hook_waits_on_the_core_and_prints_the_answer_for_the_plugin() {
     let token = launched.unwrap().token.clone();
     let mut hook = Command::new(EXE);
     hook.args(["hook", "opencode"])
-        .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+        .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(&token).unwrap().as_str().unwrap(),
         )
         .stdin(Stdio::piped())
@@ -466,7 +466,7 @@ fn its_hook_waits_on_the_core_and_prints_the_answer_for_the_plugin() {
     let asked = s.w.model.question(q).clone();
     assert_eq!(asked.prompt, "Do you prefer red or blue?");
     assert_eq!(asked.reply_via, ReplyVia::Core);
-    let answer = tasktap_proto::AnswerQuestion {
+    let answer = align52_proto::AnswerQuestion {
         id: q,
         response: Response::Choice { choice: 1 },
     };

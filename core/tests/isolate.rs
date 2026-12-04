@@ -15,17 +15,17 @@
 
 mod common;
 
-use common::*;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::time::{Duration, Instant};
-use tasktap_proto::call::{self, Error};
-use tasktap_proto::{
+use align52_proto::call::{self, Error};
+use align52_proto::{
     AttemptId, Changes, Code, Control, Data, Diff, Empty, FileChange, Frame, Isolate, MAX_DIFF,
     Mode, Outcome, Phase, Place, ProjectPatch, Put, PutTarget, ReadChanges, Reason, Ref,
     ResultKind, Rev, Route, SessionState, Settle, Source, Start, StartTerminal, Status, TerminalId,
     Thought, ThoughtId, Uuid, Workdir,
 };
+use common::*;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 /// Reports by exiting: done when it exits with 0.
 const SILENT: &str = "fixture-silent";
@@ -57,7 +57,7 @@ impl Work {
                 "-uall",
                 "--",
                 ".",
-                ":(exclude).tasktap/project/record",
+                ":(exclude).align52/project/record",
             ],
         )
     }
@@ -112,7 +112,7 @@ impl Work {
                 "-c",
                 "commit.gpgSign=false",
             ])
-            .args(["-c", "core.hooksPath=tasktap-tests-no-hooks"])
+            .args(["-c", "core.hooksPath=align52-tests-no-hooks"])
             // No upkeep left running in a worktree after a commit there: for
             // the moment it runs it is a process working in that worktree.
             .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
@@ -178,7 +178,7 @@ impl Work {
     }
 
     fn ours(&self, repo: &Path) -> String {
-        self.git(repo, &["branch", "--list", "tasktap/*"])
+        self.git(repo, &["branch", "--list", "align52/*"])
     }
 }
 
@@ -215,8 +215,8 @@ fn start_blind(data: &Folder, work: &Work, extra: &[&str], blind: &str) -> Core 
         ("PATH", path.as_str()),
         ("GIT_CONFIG_GLOBAL", config.to_str().unwrap()),
         ("GIT_CONFIG_NOSYSTEM", "1"),
-        ("TASKTAP_FIXTURE_PAUSE", pause.to_str().unwrap()),
-        ("TASKTAP_FIXTURE_BLIND", blind),
+        ("ALIGN52_FIXTURE_PAUSE", pause.to_str().unwrap()),
+        ("ALIGN52_FIXTURE_BLIND", blind),
         ("SHELL", "/bin/sh"),
     ];
     // Git is slow on a busy Windows runner; a hook that hung would still
@@ -400,7 +400,7 @@ fn a_busy_project_gives_a_new_run_a_worktree_and_a_quiet_one_runs_in_place() {
     let b = pending(&mut s, "write:fresh.txt:from b");
     let w = workdir(&s, b);
     assert!(under(&w.path, &s.data.0.join("worktrees")), "{w:?}");
-    assert!(w.branch.starts_with("tasktap/"), "{w:?}");
+    assert!(w.branch.starts_with("align52/"), "{w:?}");
     assert_eq!(
         (w.destination.as_deref(), w.base.as_str(), w.left_out),
         (Some("main"), head.as_str(), false)
@@ -432,11 +432,11 @@ fn a_worker_gets_the_accepted_plan_from_the_main_folder() {
     }
     let work = Work::new("ip3");
     let repo = work.repo("app");
-    let plan = repo.join(".tasktap/project");
+    let plan = repo.join(".align52/project");
     std::fs::create_dir_all(&plan).unwrap();
     work.commit(
         &repo,
-        ".tasktap/project/purpose.md",
+        ".align52/project/purpose.md",
         "# Purpose\n\nEarlier purpose.",
         "Add the plan",
     );
@@ -455,7 +455,7 @@ fn a_worker_gets_the_accepted_plan_from_the_main_folder() {
     });
     let copy = workdir(&s, thought);
     assert_eq!(
-        read(Path::new(&copy.path).join(".tasktap/project/purpose.md")),
+        read(Path::new(&copy.path).join(".align52/project/purpose.md")),
         "# Purpose\n\nEarlier purpose."
     );
     let session = s.w.model.thought(thought).session_id.unwrap();
@@ -632,7 +632,7 @@ fn keep_merges_when_the_branch_moved_and_refuses_a_conflict_leaving_the_branch_t
     assert_eq!(work.git(&repo, &["rev-parse", "HEAD^1"]), moved);
     work.git(&repo, &["rev-parse", "--verify", "HEAD^2"]);
     let subject = work.git(&repo, &["log", "-1", "--format=%s"]);
-    assert!(subject.starts_with("Merge branch 'tasktap/"), "{subject}");
+    assert!(subject.starts_with("Merge branch 'align52/"), "{subject}");
     assert_eq!(read(repo.join("b.txt")), "agent");
     assert_eq!(read(repo.join("a.txt")), "person\n");
 
@@ -726,7 +726,7 @@ fn a_stopped_terminal_releases_its_worktree_for_discard() {
     let copy = workdir(&s, t);
     s.w.ok::<call::TerminalStop>(&Ref { id: terminal });
     s.w.until("the terminal stopped", |m| {
-        m.terminals[&terminal].state == tasktap_proto::TerminalState::Exited
+        m.terminals[&terminal].state == align52_proto::TerminalState::Exited
     });
     settle(&mut s, t, false).unwrap();
     eventually("the stopped worker releases its copy", || {
@@ -781,7 +781,7 @@ fn an_idle_turn_is_kept_and_discard_restores_the_destination() {
     // and not the worktree, a process may still be in the worktree.
     let e = settle(&mut s, t, false);
     s.w.until("its terminal went on as a shell", |m| {
-        m.terminals[&terminal].kind == tasktap_proto::TerminalKind::Shell
+        m.terminals[&terminal].kind == align52_proto::TerminalKind::Shell
     });
     assert_eq!(
         Path::new(&s.w.model.terminals[&terminal].cwd)
@@ -1236,7 +1236,7 @@ fn hooks_signing_and_the_persons_configuration_neither_break_nor_hold_up_git() {
     settle(&mut s, t, true).unwrap();
     assert_eq!(
         work.git(&repo, &["log", "-1", "--format=%an <%ae>"]),
-        "Tasktap <tasktap@localhost>"
+        "Align52 <align52@localhost>"
     );
     // The branch moved: a merge commit, and the folder follows.
     let u = pending(&mut s, "write:other.txt:y");
@@ -1295,7 +1295,7 @@ fn a_run_that_cannot_have_its_worktree_fails_and_leaves_nothing_behind() {
     isolate(&mut s, Isolate::Always);
     let attempt = AttemptId::mint();
     let hex = attempt.uuid().simple().to_string();
-    let theirs = format!("tasktap/{}", &hex[hex.len() - 12..]);
+    let theirs = format!("align52/{}", &hex[hex.len() - 12..]);
     let mine = work.commit(&repo, "mine.txt", "mine", "mine");
     work.git(&repo, &["branch", &theirs]);
     work.git(&repo, &["reset", "-q", "--hard", "HEAD^"]);
@@ -1365,11 +1365,11 @@ fn a_project_moved_on_disk_does_not_stop_the_core() {
     let session = s.w.model.thought(t).session_id.unwrap();
     let run = s.w.model.session(session).terminal_id.unwrap();
     s.w.until("the run's terminal went on as a shell", |m| {
-        m.terminals[&run].kind == tasktap_proto::TerminalKind::Shell
+        m.terminals[&run].kind == align52_proto::TerminalKind::Shell
     });
     s.w.ok::<call::TerminalStop>(&Ref { id: run });
     s.w.until("the run's shell ended", |m| {
-        m.terminals[&run].state != tasktap_proto::TerminalState::Running
+        m.terminals[&run].state != align52_proto::TerminalState::Running
     });
     // What only looks at a file, a virus scanner, may hold it a moment.
     let mut moved = std::fs::rename(&repo, work.path("moved"));
@@ -1384,7 +1384,7 @@ fn a_project_moved_on_disk_does_not_stop_the_core() {
     let mut s = crashed(s, &work, &work.path("elsewhere"));
     s.w.sync();
     assert_eq!(changes(&s, t), Changes::Pending);
-    // Discard takes what is Tasktap's.
+    // Discard takes what is Align52's.
     settle(&mut s, t, false).unwrap();
     assert!(!Path::new(&w.path).exists());
     assert_eq!(changes(&s, t), Changes::Discarded);
@@ -1554,7 +1554,7 @@ fn the_start_sweep_removes_what_a_stopped_launch_left_and_keeps_anything_else() 
         .chain(["0123456789ab"])
         .map(|name| {
             let path = made.join(name);
-            let branch = format!("tasktap/{name}");
+            let branch = format!("align52/{name}");
             let at = plain(&path);
             work.git(
                 &repo,
@@ -1653,7 +1653,7 @@ fn review_1_nothing_outside_the_worktrees_the_core_made_is_ever_removed() {
     write(&victim.join("precious.txt"), "mine");
     let forged = |path: PathBuf, name: &str| Workdir {
         path: path.to_string_lossy().into_owned(),
-        branch: format!("tasktap/{name}"),
+        branch: format!("align52/{name}"),
         ..real.clone()
     };
     let up = forge(
@@ -1788,7 +1788,7 @@ fn review_3_two_starts_that_would_take_one_worktree_never_undo_each_other() {
     let terminal = s.w.model.session(session).terminal_id.unwrap();
     assert_eq!(
         s.w.model.terminals[&terminal].state,
-        tasktap_proto::TerminalState::Running
+        align52_proto::TerminalState::Running
     );
     s.w.ok::<call::ThoughtStop>(&Ref { id: winner });
 }
@@ -2197,11 +2197,11 @@ fn review2_8_a_process_the_core_cannot_see_holds_a_worktree() {
     let session = s.w.model.thought(t).session_id.unwrap();
     let run = s.w.model.session(session).terminal_id.unwrap();
     s.w.until("the run's terminal went on as a shell", |m| {
-        m.terminals[&run].kind == tasktap_proto::TerminalKind::Shell
+        m.terminals[&run].kind == align52_proto::TerminalKind::Shell
     });
     s.w.ok::<call::TerminalStop>(&Ref { id: run });
     s.w.until("the run's shell ended", |m| {
-        m.terminals[&run].state != tasktap_proto::TerminalState::Running
+        m.terminals[&run].state != align52_proto::TerminalState::Running
     });
     let start = StartTerminal {
         project: Some(s.project),
@@ -2222,7 +2222,7 @@ fn review2_8_a_process_the_core_cannot_see_holds_a_worktree() {
     assert!(wt.exists());
     s.w.ok::<call::TerminalStop>(&Ref { id });
     s.w.until("the shell ended", |m| {
-        m.terminals[&id].state != tasktap_proto::TerminalState::Running
+        m.terminals[&id].state != align52_proto::TerminalState::Running
     });
     // A later sweep can prove that the protected worktree is free.
     drop(crashed(s, &work, &repo));
@@ -2251,7 +2251,7 @@ fn review2_8_a_process_the_core_cannot_see_holds_a_worktree() {
 }
 
 // The third review, of the promise about the person's own (design §7):
-// what could reach beyond Tasktap's folder and branches, each closed.
+// what could reach beyond Align52's folder and branches, each closed.
 
 #[test]
 fn review3_1_a_runs_branch_made_a_symbolic_ref_never_leads_to_the_branch_it_names() {
@@ -2304,7 +2304,7 @@ fn review3_1_a_runs_branch_made_a_symbolic_ref_never_leads_to_the_branch_it_name
     // has its name: the branch that names is not made, and the launch fails.
     let attempt = AttemptId::mint();
     let hex = attempt.uuid().simple().to_string();
-    let taken = format!("refs/heads/tasktap/{}", &hex[hex.len() - 12..]);
+    let taken = format!("refs/heads/align52/{}", &hex[hex.len() - 12..]);
     work.git(&repo, &["symbolic-ref", &taken, "refs/heads/unborn"]);
     let to = Place::Project(s.project);
     s.script(
@@ -2366,7 +2366,7 @@ fn review3_2_a_git_link_changed_after_keep_checked_it_sends_nothing_into_the_per
     assert_eq!(
         work.git(&repo, &["log", "-1", "--format=%s: %b"]),
         format!(
-            "{}: Committed by Tasktap when its changes were kept.",
+            "{}: Committed by Align52 when its changes were kept.",
             commit_title(&s, t)
         )
     );

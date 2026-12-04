@@ -1,22 +1,22 @@
 //! “How agents use the surface”: a shell with only the route can return work to its own task.
 use super::EXE;
+use align52_proto::Secret;
 use serde_json::{Value, json};
 use std::{
     io::Write,
     path::Path,
     process::{Command, Stdio},
 };
-use tasktap_proto::Secret;
 
 pub fn hook(data: &Path, token: &Secret, agent: &str, payload: Value) -> Value {
     let mut child = Command::new(EXE)
         .args(["hook", agent])
         .env_clear()
         .env("HOME", data.join("home"))
-        .env("TASKTAP_RETURN_ROUTE", data.join("return-route"))
-        .env("TASKTAP_SOCKET", data.join("core.sock"))
+        .env("ALIGN52_RETURN_ROUTE", data.join("return-route"))
+        .env("ALIGN52_SOCKET", data.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(token).unwrap().as_str().unwrap(),
         )
         .stdin(Stdio::piped())
@@ -54,7 +54,7 @@ pub fn queued_return(data: &Path, token: &Secret, args: &[&str], input: &[u8]) {
         .args(args)
         .env_clear()
         .env("HOME", data.join("home"))
-        .env("TASKTAP_RETURN_ROUTE", data.join("return-route"))
+        .env("ALIGN52_RETURN_ROUTE", data.join("return-route"))
         .env("CODEX_THREAD_ID", "sandboxed")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

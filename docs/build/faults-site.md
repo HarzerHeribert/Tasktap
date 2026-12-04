@@ -8,7 +8,7 @@ The guide names Claude Code and Codex as the built-in Windows agents. It explain
 
 ## Learned
 
-The old freshness check failed before any edits. The former browser test also expected answer choices inside the notch. The replacement test presses the count and checks which question or result Tasktap opens.
+The old freshness check failed before any edits. The former browser test also expected answer choices inside the notch. The replacement test presses the count and checks which question or result Align52 opens.
 
 ## Turned
 

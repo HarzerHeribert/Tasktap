@@ -1,7 +1,7 @@
 //! “Routing”: a project name is matched on this machine among the open sidebar folders.
 pub mod names;
 use crate::{calls::Cx, effects};
-use tasktap_proto::{Error, Hint, Place, Project, ProjectId, ProjectKind, Route};
+use align52_proto::{Error, Hint, Place, Project, ProjectId, ProjectKind, Route};
 
 pub fn named(projects: &[Project], text: &str) -> Option<ProjectId> {
     let words = names::words(text);

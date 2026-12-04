@@ -1,5 +1,5 @@
 //! Generates `protocol.ts` from the Rust types, and fails when the committed
-//! file is stale. `BLESS=1 cargo test -p tasktap-proto` rewrites it.
+//! file is stale. `BLESS=1 cargo test -p align52-proto` rewrites it.
 
 use crate::call::{self, Call, Visit};
 use crate::{
@@ -69,7 +69,7 @@ fn typescript() -> String {
     calls.types.visit::<crate::HostUpdate>();
     calls.types.visit::<crate::HostUpdateArgs>();
     let mut out = String::from(
-        "// Generated from core/proto. Do not edit: run `BLESS=1 cargo test -p tasktap-proto`.\n\n",
+        "// Generated from core/proto. Do not edit: run `BLESS=1 cargo test -p align52-proto`.\n\n",
     );
     for (name, value) in [
         ("VERSION", VERSION as usize),
@@ -119,7 +119,7 @@ fn typescript() -> String {
     )
     .unwrap();
     writeln!(out, "export type HostUpdateCalls = {{ '{}': {{ args: HostUpdateArgs; result: HostUpdate }}; '{}': {{ args: Record<string, never>; result: null }} }};", crate::HOST_UPDATE, crate::HOST_RESTART).unwrap();
-    // Tasktap's own window's keys (keys.rs), the one table the core and the pages read.
+    // Align52's own window's keys (keys.rs), the one table the core and the pages read.
     let both = |key: &str, mac_key: &str, windows_key: &str| {
         serde_json::json!({
             "mac": crate::keys::shortcut(mac_key, true),
@@ -152,7 +152,7 @@ fn typescript() -> String {
     let says = "{ mac: Shortcut; windows: Shortcut; says: { mac: string; windows: string } }";
     writeln!(
         out,
-        "/** The keys of Tasktap's own window (core/proto/src/keys.rs): each command's key as the Mac has it, what it \
+        "/** The keys of Align52's own window (core/proto/src/keys.rs): each command's key as the Mac has it, what it \
          does after \"for\", whether the menu has it, and its key and words on each system. */\n\
          export const APP_KEYS: ({{ id: string; key: string; name: string; menu: boolean }} & {says})[] = {};\n\
          /** The keys a text field keeps, which the key held to talk may not be. */\n\
@@ -188,6 +188,6 @@ fn committed_typescript_is_current() {
     let committed = std::fs::read_to_string(path).unwrap_or_default();
     assert!(
         committed == fresh,
-        "protocol.ts is stale: run `BLESS=1 cargo test -p tasktap-proto`"
+        "protocol.ts is stale: run `BLESS=1 cargo test -p align52-proto`"
     );
 }

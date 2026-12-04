@@ -15,7 +15,7 @@
 - **Build and result review, 1100 × 760.** Started a real fixture worker, waited for its return, opened the result, pressed Keep, checked the saved SVG and opened the resulting Record entries. Also inspected the Keep sequence from the native debug host at 1280 × 800. Its reduced-motion twin is the WebKit run.
 - **Notch, 560 × 180.** Decreased the count from five to four, held voice capture with a fixture tone, expanded the wing through a host geometry event, released capture and watched the count return. The physical display cutout, microphone permission prompt and macOS compositor cadence were outside the fixture recording.
 
-The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. The native Keep sequence adds a 45th recording. Frame numbers below refer to 30 fps extractions and dimensions are CSS pixels unless stated otherwise. The films, selected frames for each gesture, and measured control paths are in the [evidence folder](/Users/eneas/projects/tapped-work/closeup/7-motion/).
+The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. The native Keep sequence adds a 45th recording. Frame numbers below refer to 30 fps extractions and dimensions are CSS pixels unless stated otherwise. The films, selected frames for each gesture, and measured control paths are in the [evidence folder](~/projects/align52-work/closeup/7-motion/).
 
 ## Findings
 
@@ -24,7 +24,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: Terminal, many, 1100 × 760, default text, WebKit, both motion settings. “Close now” at `.pane .ending-rows .ending-row > button.danger`. Measured path: `section.pane.focus:nth-of-type(3) > div.ending-rows:nth-of-type(2) > div.ending-row > button.btn.danger:nth-of-type(2)`.
 - Seen: The countdown row begins at x = 706.3 and measures 447.8 px across. The pane ends at the window edge, x = 1100, leaving 393.7 px and clipping 54.1 px of the row. The timer and Undo fit. The 74.4 px-wide “Close now” key starts at x = 1071.7, leaving 46.1 px offscreen. Only the beginning of the label is visible. The cut persists after the row settles.
 - Expected: Keep the action and its full label inside the pane. The program name is a lower-priority column under UI rules 1 and 11.
-- Picture: [01-countdown.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/01-countdown.png)
+- Picture: [01-countdown.png](~/projects/align52-work/closeup/7-motion/evidence/01-countdown.png)
 - Kind: fault
 - Likely place: `ui/src/workspace/countdown.tsx`, `EndingRow`, and the `.ending-row` layout in `ui/src/workspace/window.css`.
 
@@ -33,7 +33,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: Plan board, populated real-core project, 1180 × 760, default text, WebKit, both motion settings. Tea picker → Tea list. The live path is `.connection-preview .wire` and the saved path is `[data-edge] .wire`. Measured path: `div.board-plane > svg.board-wires > g.chosen.connection-preview > path.wire`.
 - Seen: The line spans about 157 CSS px between the two card edges. Frame 276 shows the snapped preview. Frames 277–280 show bare board between the same endpoints. Frame 281 restores the line. The gap lasts about 133 ms in both films.
 - Expected: The accepted connection should remain visible from release through save. Handbook §6 requires continuous feedback at the item and rules out blinking.
-- Picture: [02-wire.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/02-wire.png)
+- Picture: [02-wire.png](~/projects/align52-work/closeup/7-motion/evidence/02-wire.png)
 - Kind: fault
 - Likely place: `ui/src/workspace/connection-edit.ts`, `track` clears the drag before `make` finishes saving. `ui/src/workspace/connections.tsx` draws the preview and saved wires.
 
@@ -42,7 +42,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: Home, failing → loaded, 720 × 760, default text, WebKit, both motion settings. “Read usage again” at `.dashboard [data-sign="failed"] button.btn`. Measured path: `div.cols > div.col > p > button.btn`.
 - Seen: During a 3.2 s read, the 24 px-high key and the red failure sentence stay in the same place and look available. Even two seconds after pressing the key, the row gives no indication that another read is under way. Usage figures then replace the row.
 - Expected: Show the local loading indication during a 2–10 s read and keep the retry label. Record already distinguishes a pending retry from a refused read. UI rules 7 and 11.
-- Picture: [03-read-again.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/03-read-again.png)
+- Picture: [03-read-again.png](~/projects/align52-work/closeup/7-motion/evidence/03-read-again.png)
 - Kind: fault
 - Likely place: `ui/src/home-data.ts`, `useHomeData` and `homeFigures.retry`, and `ui/src/workspace/home.tsx`, the usage error/loading branches.
 
@@ -51,7 +51,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: New task on Home, many, 720 × 760, default text, WebKit, full motion. The agent key is `.cap > .cap-agent`. Its list is `.agent-list:popover-open`. Measured path: `div#sheet-body.sh-b > form.capture.has > div.cap > div.cap-row.cap-list.agent-list:nth-of-type(1)`.
 - Seen: Frame 67 shows the agent key alone. Frame 68 already shows the entire 300 × 83 px list with both rows. Its edges match the settled frame. Return removes the whole list between frames 98 and 99. The reduced-motion twin looks the same. A separate frame callback measured the list at its full size and full opacity from the first sample, with zero active animations.
 - Expected: The list should grow from its key over 220 ms and fold back in 140 ms with full motion. Keyboard input should still work from the first frame. UI rules 9 and 10.
-- Picture: [04-agent-list.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/04-agent-list.png)
+- Picture: [04-agent-list.png](~/projects/align52-work/closeup/7-motion/evidence/04-agent-list.png)
 - Kind: polish
 - Likely place: `ui/src/rings.tsx`, `AgentList`, and `ui/src/parts.css`, `.agent-list:popover-open`.
 
@@ -60,7 +60,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: New task on Home, many, 720 × 760, default text, WebKit with its default keyboard settings, both motion preferences. `.sheet[role="dialog"] #capture-input`, `.sheet .cap-agent` and `.sheet button[type="submit"]`. Measured paths: `div#sheet-body.sh-b > form.capture > div.cap > textarea#capture-input` and `form.capture.has > div.cap > div.cap-row.task-actions > button.key:nth-of-type(4)`.
 - Seen: In the 480 × 212 px dialog the caret disappears on the first Tab. The next two Tabs show Close focused, then the field again. Six consecutive presses repeat that three-stop cycle twice. The focus trace confirms that the invisible stop is the document body. In the longer picker sequence, Escape at that stop leaves the dialog open.
 - Expected: Each Tab should move to a visible enabled control inside the dialog, including Start, with Escape dismissing the dialog and returning focus to New task. Handbook §6 and the map’s keyboard-dismissal case.
-- Picture: [05-tab.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/05-tab.png)
+- Picture: [05-tab.png](~/projects/align52-work/closeup/7-motion/evidence/05-tab.png)
 - Kind: fault
 - Likely place: `ui/src/workspace/sheets.tsx`, the Tab handler in `Sheets`. Settings explicitly moves focus at every Tab in `ui/src/workspace/settings.tsx`.
 
@@ -69,7 +69,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: Home, many, fresh connection, 720 × 760, default text, WebKit, both motion settings. “Open a folder…” at `.dashboard.empty-home > button.key`. Measured path: `div.win.solo > main.main > div#main.home.dashboard.empty-home > button.key`.
 - Seen: After reloading a populated Home with 1.2 s fixture transit, frames 97–170 show “Open a project” and its 134 × 24 px white key for about 2.47 s. The footer says “Starting…”. Frame 171 replaces the invitation with 202 existing projects and five outstanding needs. The reduced run reproduces this from frames 99–172.
 - Expected: Reserve the empty action for a completed read with zero projects. A waiting window should show its pending state, with a loading indication for a wait over two seconds. UI rules 7 and 8 and handbook §1.
-- Picture: [06-home-start.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/06-home-start.png)
+- Picture: [06-home-start.png](~/projects/align52-work/closeup/7-motion/evidence/06-home-start.png)
 - Kind: fault
 - Likely place: `ui/src/workspace/home.tsx`, `emptyHome()` and the empty branch of `Home`, and `ui/src/workspace/main.tsx` where the initial subscription sets `ui.ready`.
 
@@ -78,7 +78,7 @@ The 22 WebKit scenarios each have a full-motion film and a reduced-motion film. 
 - Where: Plan board, populated real-core project, 1180 × 760, default text, WebKit, both motion preferences. Purpose at `.board-thing.purpose .board-card`. The recording uses pen-pointer events. Measured path: `div.project-board:nth-of-type(2) > div.board-plane > div.board-thing.purpose:nth-of-type(1) > div.board-card`.
 - Seen: The drag moves the card 48 px right and 32 px down. In the reduced-motion film the card is still at the drop point in frame 276. On release it jumps the entire distance back and stays there for frames 277–283, about 233 ms. Frame 284 puts the card back at the drop point. The surrounding cards stay fixed. The full-motion run shows the same reversal under the drop spring.
 - Expected: Keep the dropped card at the pointer destination while saving. The 560 ms spring belongs at that destination. Reduced motion should leave the card there immediately. UI rules 9 and 10 and handbook §6.
-- Picture: [07-card-drop.png](/Users/eneas/projects/tapped-work/closeup/7-motion/evidence/07-card-drop.png)
+- Picture: [07-card-drop.png](~/projects/align52-work/closeup/7-motion/evidence/07-card-drop.png)
 - Kind: fault
 - Likely place: `ui/src/workspace/board.tsx`, `release` clears the move preview before writing the new coordinates.
 

@@ -26,12 +26,12 @@ mod vision;
 pub(crate) mod watch;
 mod writes;
 pub(crate) use agreement::file_digest;
+use align52_proto::*;
 use files::{Block, DIR, Doc};
 pub(crate) use service::*;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
-use tasktap_proto::*;
 
 fn invalid(s: impl Into<String>) -> Error {
     Error::new(Code::Invalid, s)
@@ -42,7 +42,7 @@ fn conflict() -> Error {
         "The plan changed. Read the plan and try again.",
     )
 }
-pub(crate) const NO_PROJECT: &str = "This command needs a project folder. Run it from a folder with a Tasktap plan or from its Tasktap terminal.";
+pub(crate) const NO_PROJECT: &str = "This command needs a project folder. Run it from a folder with an Align52 plan or from its Align52 terminal.";
 
 pub(crate) fn nonblank<'a>(field: &str, s: &'a str) -> Result<&'a str, Error> {
     let s = s.trim();
@@ -72,7 +72,7 @@ struct LegacyProposal {
     edit: PlanEdit,
 }
 
-/// “Same page”: the Tasktap session that writes through a plan snapshot, and its terminal. Every record line
+/// “Same page”: the Align52 session that writes through a plan snapshot, and its terminal. Every record line
 /// the snapshot writes names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Writer {
@@ -367,7 +367,7 @@ impl Plan {
             writer: None,
         })
     }
-    /// “Same page”: the same snapshot, writing for a Tasktap session.
+    /// “Same page”: the same snapshot, writing for a Align52 session.
     pub(crate) fn writing(mut self, writer: Option<Writer>) -> Self {
         self.writer = writer;
         self
@@ -478,7 +478,7 @@ impl Plan {
         }
         let stored = previous
             .file
-            .strip_prefix(".tasktap/project/scratch/")
+            .strip_prefix(".align52/project/scratch/")
             .and_then(|s| s.split_once('/'))
             .map(|(dir, _)| dir.split('-').next().unwrap_or(dir))
             .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -834,9 +834,9 @@ impl Plan {
         self.sync_block(set.agents_md)?;
         files::managed(
             &self.root,
-            ".tasktap/.gitignore",
-            "# tasktap:project",
-            "# /tasktap:project",
+            ".align52/.gitignore",
+            "# align52:project",
+            "# /align52:project",
             (!set.plan_in_git).then(|| "/project/\n/.gitignore".into()),
         )
     }
@@ -860,7 +860,7 @@ impl Plan {
         if !parts.is_empty() {
             lines.push(format!("Parts: {}.", parts.join(", ")));
         }
-        lines.push("The project plan is in `.tasktap/project/`. Change the plan through the `tasktap project` command. `tasktap project --help` lists its verbs. `tasktap project where` shows the person’s current selection.".into());
+        lines.push("The project plan is in `.align52/project/`. Change the plan through the `align52 project` command. `align52 project --help` lists its verbs. `align52 project where` shows the person’s current selection.".into());
         lines.push("A write holds at once and shows on the project board with your name. The person watches the board and may change or take back any entry.".into());
         lines.push(crate::plan_runs::TALK_INSTRUCTION.into());
         lines.push(crate::plan_runs::PICTURE_INSTRUCTION.into());
@@ -868,8 +868,8 @@ impl Plan {
         files::managed(
             &self.root,
             "AGENTS.md",
-            "<!-- tasktap:project -->",
-            "<!-- /tasktap:project -->",
+            "<!-- align52:project -->",
+            "<!-- /align52:project -->",
             on.then(|| lines.join("\n\n")),
         )
     }
@@ -889,7 +889,7 @@ fn same_picture(a: &PlanPicture, b: &PlanPicture) -> bool {
 }
 fn missing(name: &str) -> Error {
     invalid(format!(
-        "The plan has no element named {name}. Run tasktap project read to find its key."
+        "The plan has no element named {name}. Run align52 project read to find its key."
     ))
 }
 pub(crate) fn resolve<'a>(
@@ -931,7 +931,7 @@ pub(crate) fn new_key(prefix: &str, name: &str, elements: &[PlanElement]) -> Str
     unreachable!()
 }
 
-// All Tasktap writers, including a command outside the app, take the same
+// All Align52 writers, including a command outside the app, take the same
 // short OS lock. It releases even if a process dies and never enters git.
 pub(crate) fn locked<T>(root: &Path, f: impl FnOnce(Plan) -> Result<T, Error>) -> Result<T, Error> {
     locked_drafts(root, None, f)
@@ -989,7 +989,7 @@ fn checkout_read<T>(
         if let Some(value) = value {
             return Ok(value);
         }
-        // Wait outside the project lock so another Tasktap writer can finish.
+        // Wait outside the project lock so another Align52 writer can finish.
         std::thread::sleep(Duration::from_millis(16));
         while lock.exists()
             && candidate.is_some_and(|(_, since)| since.elapsed() < Duration::from_secs(1))
@@ -1009,7 +1009,7 @@ fn with_lock<T>(root: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Resul
         let name = agreement::digest(root.as_os_str().as_encoded_bytes());
         let directory = crate::move_gate::lock_path()
             .map_err(files::write_err)?
-            .with_file_name(".tasktap-plan-locks");
+            .with_file_name(".align52-plan-locks");
         fs::create_dir_all(&directory).map_err(files::write_err)?;
         fs::OpenOptions::new()
             .write(true)
@@ -1405,7 +1405,7 @@ mod review_tests {
 
     impl Folder {
         pub(super) fn new() -> Self {
-            let dir = tasktap_test_folder::root().join(BoardId::mint().uuid().to_string());
+            let dir = align52_test_folder::root().join(BoardId::mint().uuid().to_string());
             fs::create_dir_all(dir.join(DIR)).unwrap();
             fs::write(
                 dir.join(DIR).join("purpose.md"),
@@ -1425,7 +1425,7 @@ mod review_tests {
     fn separate_temp_folders_do_not_admit_two_project_writers() {
         use std::process::Command;
         use std::time::{Duration, Instant};
-        let var = "TASKTAP_TEST_LOCKED_PROJECT";
+        let var = "ALIGN52_TEST_LOCKED_PROJECT";
         if let Some(root) = std::env::var_os(var) {
             let root = PathBuf::from(root);
             fs::write(root.join("child-ready"), []).unwrap();
@@ -1698,7 +1698,7 @@ mod review_tests {
 
     #[test]
     fn exiting_between_files_recovers_the_board_and_removes_its_staging_files() {
-        const ROOT: &str = "TASKTAP_TEST_EXIT_IN_PLAN_EDIT";
+        const ROOT: &str = "ALIGN52_TEST_EXIT_IN_PLAN_EDIT";
         if let Some(root) = std::env::var_os(ROOT) {
             let plan = Plan::load(Path::new(&root)).unwrap();
             files::STOP_AFTER.set(Some(2));

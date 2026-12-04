@@ -1,6 +1,6 @@
 //! The service must survive a diagnostic line that no one can receive.
 //!
-//! The app starts `tasktap serve` with a pipe, reads `ready` and closes its
+//! The app starts `align52 serve` with a pipe, reads `ready` and closes its
 //! end; the service lives on after the app. `eprintln!` and `println!` panic
 //! when their pipe is closed, and the service aborts on a panic, taking every
 //! terminal with it. On 1 December 2026 the Review build's service died that

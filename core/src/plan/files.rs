@@ -5,11 +5,11 @@ use super::*;
 use std::fmt::Write as _;
 use std::io::{self, Write};
 
-pub(super) const DIR: &str = ".tasktap/project";
+pub(super) const DIR: &str = ".align52/project";
 
 pub(super) fn read_err(e: impl std::fmt::Display) -> Error {
     Error::diagnostic(
-        "Tasktap could not read the project plan. Read the plan again.",
+        "Align52 could not read the project plan. Read the plan again.",
         e,
     )
 }
@@ -18,7 +18,7 @@ pub(super) fn damaged(file: &str, e: impl std::fmt::Display) -> Error {
 }
 pub(super) fn write_err(e: impl std::fmt::Display) -> Error {
     Error::diagnostic(
-        "Tasktap could not save the project plan. Check the project folder and try again.",
+        "Align52 could not save the project plan. Check the project folder and try again.",
         e,
     )
 }
@@ -98,7 +98,7 @@ impl Prepared {
         }
         let tmp = match publication {
             Publication::PlanEdit(receipt) => staged_name(path, receipt),
-            _ => parent.join(format!(".tasktap-{}.tmp", BoardId::mint().uuid())),
+            _ => parent.join(format!(".align52-{}.tmp", BoardId::mint().uuid())),
         };
         let mut file = fs::File::create_new(&tmp).map_err(write_err)?;
         let prepared = Self(tmp, std::cell::Cell::new(true));
@@ -142,7 +142,7 @@ pub(super) fn remove_synced(path: &Path) -> Result<(), Error> {
 }
 
 // Publish a new name only if it is still absent. An editor creating the file
-// during preparation wins even when it ignores Tasktap's project lock.
+// during preparation wins even when it ignores Align52's project lock.
 pub(super) fn directories(path: &Path) -> Result<(), Error> {
     if path.is_dir() {
         return Ok(());
@@ -190,7 +190,7 @@ pub(super) fn restore_displaced(saved: &Path, edit: &Replacement) -> Result<(), 
     }
     let recovery = edit
         .path
-        .with_file_name(format!(".tasktap-recovered-{}", BoardId::mint().uuid()));
+        .with_file_name(format!(".align52-recovered-{}", BoardId::mint().uuid()));
     // Keep a second outside save too, should an editor replace the name again
     // while its first save is being restored.
     fs::hard_link(saved, &recovery).map_err(write_err)?;
@@ -264,7 +264,7 @@ fn publish_checked(
         Publication::PlanEdit(id) => staged_name(&edit.path, id).with_extension("previous"),
         _ => edit
             .path
-            .with_file_name(format!(".tasktap-{}.previous", BoardId::mint().uuid())),
+            .with_file_name(format!(".align52-{}.previous", BoardId::mint().uuid())),
     };
     fs::rename(&edit.path, &saved).map_err(write_err)?;
     if fs::read(&saved).map_err(read_err)?.as_slice() != edit.before.as_deref().unwrap().as_bytes()
@@ -314,7 +314,7 @@ std::thread_local! {
 pub(super) fn staged_name(path: &Path, receipt: &str) -> PathBuf {
     let name = path.file_name().unwrap().as_encoded_bytes();
     let id = agreement::digest(receipt.as_bytes());
-    path.with_file_name(format!(".tasktap-{id}-{}.tmp", agreement::digest(name)))
+    path.with_file_name(format!(".align52-{id}-{}.tmp", agreement::digest(name)))
 }
 
 pub(crate) fn commit(edits: &[Replacement]) -> Result<(), Error> {
@@ -346,7 +346,7 @@ pub(super) fn commit_for(edits: &[Replacement], publication: Publication) -> Res
         #[cfg(test)]
         if result.is_ok() && STOP_AFTER.get() == Some(i + 1) {
             STOP_AFTER.set(None);
-            if std::env::var_os("TASKTAP_TEST_EXIT_IN_PLAN_EDIT").is_some() {
+            if std::env::var_os("ALIGN52_TEST_EXIT_IN_PLAN_EDIT").is_some() {
                 std::process::exit(57);
             }
             panic!("stop after publishing a file");
@@ -383,7 +383,7 @@ impl Staged {
         use sha2::{Digest, Sha256};
         use std::io::Read;
         let mut source = fs::File::open(source)?;
-        let path = dir.join(format!(".tasktap-{}.tmp", BoardId::mint().uuid()));
+        let path = dir.join(format!(".align52-{}.tmp", BoardId::mint().uuid()));
         let mut file = fs::File::create_new(&path)?;
         let mut staged = Self {
             path,
@@ -1111,7 +1111,7 @@ pub(super) fn managed(
             || mark == end && finish.replace(pos + line.len()).is_some()
         {
             return Err(invalid(format!(
-                "Remove duplicate Tasktap markers in {file}."
+                "Remove duplicate Align52 markers in {file}."
             )));
         }
         pos += line.len();
@@ -1130,7 +1130,7 @@ pub(super) fn managed(
             }
         }
         (None, None) => (),
-        _ => return Err(invalid(format!("Complete the Tasktap block in {file}."))),
+        _ => return Err(invalid(format!("Complete the Align52 block in {file}."))),
     }
     if out != original {
         // “AGENTS.md”: an editor can save after we read the owner's lines.

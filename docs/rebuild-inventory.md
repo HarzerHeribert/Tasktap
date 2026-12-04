@@ -1,13 +1,13 @@
-# Tasktap 1.2 contract inventory
+# Align52 1.2 contract inventory
 
-**Historical reference.** This describes Tasktap 1.2, which is no longer in this repository: `native/`, `prototype/`, the Python service and the documents cited below were removed at the cutover, and every `path:line` here points into the branch `rebuild-phase-0` (the release itself is the tag `v1.2.0`). It is kept because the core design cites it as "inv. §…".
+**Historical reference.** This describes Align52 1.2, which is no longer in this repository: `native/`, `prototype/`, the Python service and the documents cited below were removed at the cutover, and every `path:line` here points into the branch `rebuild-phase-0` (the release itself is the tag `v1.2.0`). It is kept because the core design cites it as "inv. §…".
 
 Input for the rebuild protocol and data model (`docs/rebuild-plan.md`). It records what the code on branch `rebuild-phase-0` does on 2026-11-17. It contains no recommendations.
 
 Conventions:
 
 - References are `path:line` from the repository root; `main` means `native/main.swift`. "(inferred)" marks a reading that no single line states; "Not determined" means the code read did not settle it.
-- `appData` is `~/Library/Application Support/<CFBundleName>`: `Tasktap`, or `Tasktap Dev` for `TASKTAP_DEV=1` builds (`native/LiveWorkspace.swift:25`, `scripts/build-mac.sh:20`). Swift exports it to every child as `TASKTAP_DATA` (main:1794); the Python helpers fall back to `…/Tasktap` when it is missing.
+- `appData` is `~/Library/Application Support/<CFBundleName>`: `Align52`, or `Align52 Dev` for `ALIGN52_DEV=1` builds (`native/LiveWorkspace.swift:25`, `scripts/build-mac.sh:20`). Swift exports it to every child as `ALIGN52_DATA` (main:1794); the Python helpers fall back to `…/Align52` when it is missing.
 - `web` is the workspace web view and `notch` the notch web view. Both load `prototype/index.html` with the same scripts. Production runs "independent windows" mode with both views (main:81). A single-view mode, which moves one view between panel and window, runs only under `--verify-*` flags.
 - Class column: **L** logic (belongs in a core), **H** host ability, **U** plumbing between the two pages.
 
@@ -21,10 +21,10 @@ Conventions:
 | Swift ↔ terminal bridge | `python3 -u workspace_terminal.py bridge`, stdin/stdout | JSON lines | `native/WorkspaceTerminals.swift:22-58` |
 | bridge, run-agent, observers ↔ terminal service | Unix socket `<appData>/Terminals/session.sock` | JSON lines, bytes as base64, no version | `scripts/workspace_terminal.py:343-350` |
 | Swift → agent runner | `<appData>/Helpers/<sha256>/run-agent <Runs/id>`; `run-agent rows <Runs>` every 8 s; `run-agent reopen <run>` | files, stdout JSON | `native/LiveWorkspace.swift:19-50,219-266` |
-| agent CLI → Tasktap | hooks and plugins → `session_observer.py ingest` → run-folder files + socket `observe` | JSON | `scripts/session_observer.py:123-214` |
-| agent CLI → Tasktap (legacy) | MCP stdio `agent-tools` → `ask-user` → `Agent Inbox/requests/` | JSON files | `scripts/agent-tools`, `scripts/ask-user` |
+| agent CLI → Align52 | hooks and plugins → `session_observer.py ingest` → run-folder files + socket `observe` | JSON | `scripts/session_observer.py:123-214` |
+| agent CLI → Align52 (legacy) | MCP stdio `agent-tools` → `ask-user` → `Agent Inbox/requests/` | JSON files | `scripts/agent-tools`, `scripts/ask-user` |
 | Swift → helpers | `RouterCLI.call(cmd, json)` → `router-provider <cmd>`, stdin JSON, stdout `{value}` or `{error}` | JSON | `native/RouterConnection.swift:119-149` |
-| Swift → speech helper | `tasktap-speech` | NDJSON | `native/SpeechRuntime/Sources/tasktap-speech/main.swift:28-61` |
+| Swift → speech helper | `align52-speech` | NDJSON | `native/SpeechRuntime/Sources/align52-speech/main.swift:28-61` |
 
 ## 1. UI to host messages
 
@@ -59,7 +59,7 @@ The `workspace` handler switches on **92** `type` values (main:609-1091; `defaul
 | `launch-at-login` | `enabled` | register/unregister; open Login Items if approval needed | same; `toast` on error | main:622-634 |
 | `check-updates` | – | Sparkle check, or confirm install of a downloaded update | `appUpdates.receive` | main:782, `AppUpdates.swift:28-38` |
 | `automatic-updates` | `enabled` | Sparkle `automaticallyChecksForUpdates` | `appUpdates.receive` | main:784-787 |
-| `open-docs` | `section` | open `…/Tasktap/docs/#<section>` only for agents, capture, voice, appearance, install | `live-error` on failure | main:788-792 / `app.js:601` |
+| `open-docs` | `section` | open `…/Align52/docs/#<section>` only for agents, capture, voice, appearance, install | `live-error` on failure | main:788-792 / `app.js:601` |
 | `notification-status` | – | read notification settings | `notificationStatus({authorization,alerts,center})` | main:1057,1761-1777 |
 | `notification-settings` | – | open the Notifications pane | `toast` fallback | main:1058-1064 |
 | `authorize` | – | request alert + sound | `workspaceCommand('notification-granted'/'-denied')` or `notificationDeliveryFailed('', 'settings', msg)` | main:1065-1074 |
@@ -104,7 +104,7 @@ The `workspace` handler switches on **92** `type` values (main:609-1091; `defaul
 | `observer-answer` | `id`, `turn` | read `Runs/<id>/answer-NNNN.txt` | `sessionObservation.showAnswer(id,turn,text)` | main:716-720 | L |
 | `questionUpdated` | – | rescan the question inbox (§6) | `receiveAgentQuestion` per request | main:1051 / `app.js:380` | L |
 | `copy-report` | `text` ≤1 MB | pasteboard | `live-error` "Report copied." | main:1012-1015 | H |
-| `copy-diagnostics`, `export-diagnostics` | `text` (valid JSON ≤1 MB) | pasteboard / save panel `tasktap-diagnostics.json` | `live-error` | main:1016-1030 | H |
+| `copy-diagnostics`, `export-diagnostics` | `text` (valid JSON ≤1 MB) | pasteboard / save panel `align52-diagnostics.json` | `live-error` | main:1016-1030 | H |
 | `ai-refresh` | – | `router-provider status` (CLI detection) | `aiConnections.receive(…)`, `aiConnections.checked()` | main:778,574-583 | L |
 | `worker-usage` | – | `router-provider usage`, cached 120 s | `workerRouting.receive(data)` | main:780,556-572 | L |
 | `worker-install` | `agent` | open that agent's install guide URL (6 agents) | – | main:793-796 | H |
@@ -149,7 +149,7 @@ The `ai-save/login/account/disconnect/remove` messages run one at a time and nev
 
 - **`js(name,args)`** (main:141-145) runs on `web`, and on `notch` once ready, so every `js()` event runs in **both** pages.
 - **`deliver(action,id,reveal)`** (main:323-358) queues until `web` is ready, then calls `window.workspaceCommand(action,id)` (`surfaces.js:488`). In independent mode these go to the notch (held in `notchQueue` until it is ready): home, collapse, capture, requests, notice-request, hover-enter, hover-exit, hw-capture, hw-capture-end, hw-yes, hw-no, hw-discuss, hw-previous, hw-next, hw-confirm, hw-back, notch-onboarding (main:326). Everything else goes to `web`. `reveal` shows the panel on the pointer's screen, or the workspace window.
-- **User scripts at document start:** `window.tasktapSurface` = `'workspace'`/`'notch'` (main:186,216); `window.tasktapScreenReaderEnabled` (:187); `window.tasktapInputTraceUntil` on `web` only (:188); `window.fixtureMode` in verify runs only (:184,217).
+- **User scripts at document start:** `window.align52Surface` = `'workspace'`/`'notch'` (main:186,216); `window.align52ScreenReaderEnabled` (:187); `window.align52InputTraceUntil` on `web` only (:188); `window.fixtureMode` in verify runs only (:184,217).
 
 ### 2.1 Named entry points (through `js()` unless a target page is given)
 
@@ -162,7 +162,7 @@ The `ai-save/login/account/disconnect/remove` messages run one at a time and nev
 | `workspaceDeck.clipboardCommand(action,true)` → key page | `copy`/`paste`, returns bool handled | Edit ▸ Copy/Paste; `false` falls back to WebKit editing | main:393-401 / `workspace-deck.js:67` |
 | `prepareForAppUpdate()` → each page in turn | returns bool | Sparkle postpones relaunch; `false` shows "Finish your capture…" | main:458-473 / `app.js:652` |
 | `prefs(group)`, `go(view)`, `workspaceDeck.open(key,project,activate)`, `.openTerminal(id)`, `.openResult(id)`, `.openWeb(project,url)` → web | – | relayed notch requests, link opening | main:636-646,744 |
-| `workspaceDeck.addFiles(project,files)` | `[{id,title,path,kind,url,sourceLine?,sourceColumn?}]`; `kind` image, video, audio, pdf, web, markdown, text; `url` `tasktap-preview://<id>/<name>` | picker, relative link, file link | main:725,730,761, `WorkspaceMedia.swift:31-44` |
+| `workspaceDeck.addFiles(project,files)` | `[{id,title,path,kind,url,sourceLine?,sourceColumn?}]`; `kind` image, video, audio, pdf, web, markdown, text; `url` `align52-preview://<id>/<name>` | picker, relative link, file link | main:725,730,761, `WorkspaceMedia.swift:31-44` |
 | `workspaceDeck.pdfLoaded(id,result)`, `.textLoaded(id,text)`, `.appearanceLoaded(value)`, `.accessibilityChanged(enabled)` | §1.3, §4.6, bool | replies; VoiceOver toggled | main:767,771,589,197-200 |
 | `workspaceSettings.receive(config)`, `.opened(row)`, `.failed(message)` | `config` = `WorkspaceFolders.configuration` (`root`, `rootAvailable`, …) | ready, folder actions | main:122,137,706-707 |
 | `preferencesPanel.receiveApplicationSettings(c)`, `appUpdates.receive(s)` | `{launchAtLogin,requiresApproval}` / `{available,version,automatic,readyToRestart}` | request, app activation / Sparkle change | main:125,1781,455 |
@@ -226,7 +226,7 @@ In memory only: `view`, `draft`, `openedSession`, `spoken` (`app.js:47`); AI con
 | record | fields |
 | --- | --- |
 | Project | `id`, `name`, `folder`, `color` (`#a8c3ae`), `aliases[]` (live: name with `-`/`_` → spaces), `available`, `checkout`, plus every host row field (`Object.assign`, `live.js:11`). `id` = folder for discovered, opened and terminal projects; `uid()` when created by `questions.js:19` or `app.js:537`. `@scratch` is a virtual project, never stored |
-| Session | `id`, `project` (project id, `@scratch` or a folder), `agent` (six providers or `unknown`), `task` (≤78 characters when JS creates it), `sessionName`, `namedAt`, `nameFingerprint`, `nameHistory[{name,at}]`, `state`, `log[]` (never trimmed), `result`, `viewer`, `interactive`, `host:'tasktap'`, `managed`, `available`, `inbox`, `conversation`, `resumable`, `updatedAt` (ms), `startup` (pending/confirmed, claude), `nudgeFailed`, `planAccount`, `model`, `capture`, `producerKey` = `JSON.stringify([agent,folder,sessionId])`, `answeredDecisions[{id,question,detail,choices,producerKey,answer,answerKind,discussion}]`, `monitoring`, `observation`, `observedAnswers[{turn,text,time}]` (last 20) |
+| Session | `id`, `project` (project id, `@scratch` or a folder), `agent` (six providers or `unknown`), `task` (≤78 characters when JS creates it), `sessionName`, `namedAt`, `nameFingerprint`, `nameHistory[{name,at}]`, `state`, `log[]` (never trimmed), `result`, `viewer`, `interactive`, `host:'align52'`, `managed`, `available`, `inbox`, `conversation`, `resumable`, `updatedAt` (ms), `startup` (pending/confirmed, claude), `nudgeFailed`, `planAccount`, `model`, `capture`, `producerKey` = `JSON.stringify([agent,folder,sessionId])`, `answeredDecisions[{id,question,detail,choices,producerKey,answer,answerKind,discussion}]`, `monitoring`, `observation`, `observedAnswers[{turn,text,time}]` (last 20) |
 | Session.state | Running, Needs input, Complete, Queued, Opening, Opened, Awaiting agent, Connected, Ready, Closed, Failed, Interrupted, Last seen, Delivered, Copied. Host rows, receipts, decisions and observations all write this one field (`live.js:29-33,182-186`, `session-observation.js:8-9,20`) |
 | Observation | `state` (starting, working, needsInput, needsPermission, ready, interrupted, failed, ended), `sequence`, `launchId`, `updatedAt`, `agent`, `providerSession`, `turn`, `finalAnswer`, `answers[{turn,time}]`, `history[{at,kind,activity}]`, `question`, `error`, `activity`, `event`. Higher `sequence` wins within a `launchId`; across launches the newer `updatedAt` wins (`session-observation.js:13-37`) |
 | Capture | `id`, `kind` (Agent question, Session nudge, Note), `text`, `brief`, `project`, `session`, `time` (`HH:MM` or `''`), `duration` (Voice/Text), `receipt` (Saved, Queued, Opening, Opened, Running, Complete, Failed, Closed, Copied, Delivered), `result`, `quiet`, `reference {kind,value,app,observedAt,origin,freshness,sourceID,explicit}`, `strokes [[[x,y]…]]` on a 600×176 canvas, `routingEvidence`, `routingPayload`, `outgoing`, `instructions`, `accounts` (`live.js:148,171`, `context.js:81,88`) |
@@ -243,16 +243,16 @@ Routing `source` values: local-match, apple, claude-session, estimate, unavailab
 
 | localStorage key | contents | writer / reader |
 | --- | --- | --- |
-| `tasktap-live-v1` | whole `state` as JSON (live mode) | `persist()` `app.js:48` (not on the notch), `sharedState.apply` `shared-state.js:46` (workspace only) / `app.js:42` on both pages |
+| `align52-live-v1` | whole `state` as JSON (live mode) | `persist()` `app.js:48` (not on the notch), `sharedState.apply` `shared-state.js:46` (workspace only) / `app.js:42` on both pages |
 | `workspace-assistant-demo-v1` | the same, in demo mode | same |
-| `tasktap-update-draft` | `{text,project,strokes}` | `prepareForAppUpdate` `app.js:656`; restored only on a non-workspace surface 1.2 s after load, then removed (`:658-660`) |
-| `tasktap-art`, `tasktap-home-motion` | glyph/phase/relay/orbit/resonator; `paused`/`playing` | `motion.js:19-25,48` |
+| `align52-update-draft` | `{text,project,strokes}` | `prepareForAppUpdate` `app.js:656`; restored only on a non-workspace surface 1.2 s after load, then removed (`:658-660`) |
+| `align52-art`, `align52-home-motion` | glyph/phase/relay/orbit/resonator; `paused`/`playing` | `motion.js:19-25,48` |
 
 No sessionStorage or IndexedDB. Migrations are ad hoc load-time fixes, not versioned steps: drop sessions with `external` (`app.js:46`); repair layouts, fill defaults, delete `preferences.font` when `appearanceVersion` is missing (`workspace-deck.js:7-12`); derive `openProjects` (`workspace-navigation.js:7-9`); coerce the theme (`appearance.js:54`); handle old jobs and log lines (`live.js:53-55,63-68`). Live mode is `!!messageHandlers.workspace && !window.fixtureMode` (`live.js:2`); otherwise the state is seeded from demo data (`app.js:44`).
 
 ### 3.4 How the notch gets its copy (`prototype/shared-state.js`)
 
-- Enabled only when `tasktapSurface` is `workspace` or `notch` (`:3-4`). A deep-copy baseline is taken at load and after each publish or apply.
+- Enabled only when `align52Surface` is `workspace` or `notch` (`:3-4`). A deep-copy baseline is taken at load and after each publish or apply.
 - **`publish()`** (`:8-26`, from `persist()`) diffs each top-level key: collections send `{upsert:[changed rows], remove:[ids]}`, other keys `{value}` or `{remove:true}`. The notch never sends `workspaceDeck`, only `workspacePreferences`. Posted as `shared-state`, relayed by Swift.
 - **`apply(patch)`** (`:27-50`): new rows first, existing rows replaced whole; `workspaceDeck` merged shallowly, other keys replaced; then the workspace writes localStorage, the theme is re-applied and `render()` runs. Writes during `apply` are not published.
 - **`snapshot(value)`** (`:51-56`) wraps everything as upserts plus removals; Swift sends it once, at notch ready.
@@ -291,14 +291,14 @@ Pushed: `output {id, seq, data}` to attached clients (`:333-334`); `session {met
 | Single instance | `flock(ROOT/service.lock, LOCK_EX|LOCK_NB)`; a second `serve` exits 0 | `:476-480` |
 | `observe` token | `secrets.token_hex(16)` per launch in `Runs/<id>/observer-config.json`; checked with `compare_digest` against the client-named `runDir`. Also requires: session running, folder name = id, first `*.job` has `observer:true` and matching session, job folder = session cwd, `observer.json.launch` = token | `session_observer.py:255-259`, `:279-290` |
 | `start` validation | canonical UUID id; `cwd` absolute, a directory, not closed; `argv` 1–100 strings, no NUL, `argv[0]` absolute and executable, ≤262144 characters total; `title` ≤180; rows 2–500, cols 10–500, default 24×80 | `:29-30,164-199` |
-| Child process | `pty.fork` + `execve`, no shell; env = the service's whole env + `PWD`, `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=Tasktap`; nothing scrubbed | `:177-186` |
+| Child process | `pty.fork` + `execve`, no shell; env = the service's whole env + `PWD`, `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=Align52`; nothing scrubbed | `:177-186` |
 | Limits | client inbound >2 MiB or outbound >4 MiB drops the client; parsing pauses at ≥64 KiB outbound; `input` ≤65536 decoded bytes per op, ≤2 MiB pending | `:135-137,260,370-374` |
-| Swift gate | relays only the 9 ops of §4.6; `start`/`open-workspace` need `folders.allowsExisting(cwd)` (a direct child of the root, or an approved canonical path, `WorkspaceFolders.swift:91-99`); UUID ids; shell zsh→`/bin/zsh`, bash→`/bin/bash`, fish→`/opt/homebrew/bin/fish`, else `$SHELL`, else `/bin/zsh`. JS never supplies argv: Swift sends `[python3, <Helpers>/tasktap_shell.py, 'shell', shell, id, <Runs>]`, `kind:'shell'`, `title:'Terminal'`, 100×30. `input` >90000 characters or invalid base64 is dropped silently | `WorkspaceTerminals.swift:81-126` |
+| Swift gate | relays only the 9 ops of §4.6; `start`/`open-workspace` need `folders.allowsExisting(cwd)` (a direct child of the root, or an approved canonical path, `WorkspaceFolders.swift:91-99`); UUID ids; shell zsh→`/bin/zsh`, bash→`/bin/bash`, fish→`/opt/homebrew/bin/fish`, else `$SHELL`, else `/bin/zsh`. JS never supplies argv: Swift sends `[python3, <Helpers>/align52_shell.py, 'shell', shell, id, <Runs>]`, `kind:'shell'`, `title:'Terminal'`, 100×30. `input` >90000 characters or invalid base64 is dropped silently | `WorkspaceTerminals.swift:81-126` |
 | JS | terminal query replies (CSI n, c, $p, t, DCS $q, OSC 4/10/11/12) are suppressed while a replay parses; OSC 7 accepts only local `file:` URLs and only sets the link-resolution cwd | `terminal-protocol.js:10-20`, `workspace-deck.js:281` |
 
 ### 4.3 Files in the service root
 
-ROOT = `$TASKTAP_TERMINAL_ROOT`, else `<TASKTAP_DATA or ~/Library/Application Support/Tasktap>/Terminals` (`workspace_terminal.py:25`).
+ROOT = `$ALIGN52_TERMINAL_ROOT`, else `<ALIGN52_DATA or ~/Library/Application Support/Align52>/Terminals` (`workspace_terminal.py:25`).
 
 | file | format / fields | writer |
 | --- | --- | --- |
@@ -306,7 +306,7 @@ ROOT = `$TASKTAP_TERMINAL_ROOT`, else `<TASKTAP_DATA or ~/Library/Application Su
 | `sessions.json` (+ `.tmp`) | JSON array of `meta`, 0600, atomic replace; written on start/stop/exit/stop-workspace, `observe` throttled to 2 s | `:97-101,292-293` |
 | `lifecycle.json` | `{closed:[cwd], cancelled:[id]}`, 0600 | `:103-107` |
 | `Replay/<id>.json` | `{data b64 ≤2 MiB, geometry:[{offset,cols,rows}] ≤2048, seq, created}`, 0600; files >4 MiB rejected on load | bridge (`terminal_replay.py:63-69`), on resize and bridge exit |
-| `Shells/<id>/` | `bin/{claude,codex,pi,opencode}` shims that exec `tasktap_shell.py cli <agent>`; zsh rc files or a bash `bashrc` | `tasktap_shell.py:74-103` |
+| `Shells/<id>/` | `bin/{claude,codex,pi,opencode}` shims that exec `align52_shell.py cli <agent>`; zsh rc files or a bash `bashrc` | `align52_shell.py:74-103` |
 
 ### 4.4 Lifecycle and what survives
 
@@ -334,8 +334,8 @@ ROOT = `$TASKTAP_TERMINAL_ROOT`, else `<TASKTAP_DATA or ~/Library/Application Su
 - **Swift `connect()`:** first `python3` on the `cliEnvironment` PATH (`~/.local/bin`, `~/.opencode/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, then `$PATH`), `-u <Bundle>/workspace_terminal.py bridge`, stderr discarded; called at `web` ready; ≤100 messages queued before connecting. A reader buffer >6 MiB or a 15 s JS wait ends the bridge and emits `[{event:'disconnected', error}]` (`WorkspaceTerminals.swift:12-74`). The bridge exits on socket EOF, stdin EOF or a >4 MiB buffer and saves replays on exit (`workspace_terminal.py:451-470`).
 - **JS → Swift ops** (`workspace-deck.js:47`): `start {id,cwd,shell}` (no size), `attach {id}`, `detach {id}`, `input {id,data}`, `resize {id,cols,rows}`, `stop {id}`, `open-workspace {cwd}`, `stop-workspace {cwd,ids}`, `reconnect {}` (Swift reconnects and sends `watch`).
 - **JS events** (`workspace-deck.js:177-239`): `sessions` adopts rows, stops rows in closed workspaces, re-attaches; `session` on exit sets Closed/Failed (a shell exit ≠0 that was not stopped raises a failure notice); `observation` → `sessionObservation`; `workspace-opened` resolves `prepareLaunch` (10 s timeout); `replay`, `resized`, `output`; `focus` opens the tab; `disconnected` detaches all; `error` rejects pending opens.
-- **Ghostty look:** first `ghostty` found, `+show-config --no-pager`, killed after 4 s, output ≤512 KiB → `{source:'Ghostty', fontSize 6–72, fontFamilies[], cursorStyle, cursorBlink, padding[4], opacity, name?, theme{background, foreground, cursor, cursorAccent, selection*, 16 ANSI, extendedAnsi[240]?}}`, or `{source:'Tasktap', note}` on failure (`GhosttyAppearance.swift:6-76`).
-- **Input trace:** JS records event type, timing, lengths, flags and key class (no text), flushed every 400 ms while `tasktapInputTraceUntil` is in the future; Swift whitelists fields, keeps 512 rows, writes only while `Diagnostics/input-trace-until` holds an epoch between now and now + 3600 s (`terminal-input.js:21-49`, `TerminalInputDiagnostics.swift:9-37`).
+- **Ghostty look:** first `ghostty` found, `+show-config --no-pager`, killed after 4 s, output ≤512 KiB → `{source:'Ghostty', fontSize 6–72, fontFamilies[], cursorStyle, cursorBlink, padding[4], opacity, name?, theme{background, foreground, cursor, cursorAccent, selection*, 16 ANSI, extendedAnsi[240]?}}`, or `{source:'Align52', note}` on failure (`GhosttyAppearance.swift:6-76`).
+- **Input trace:** JS records event type, timing, lengths, flags and key class (no text), flushed every 400 ms while `align52InputTraceUntil` is in the future; Swift whitelists fields, keeps 512 rows, writes only while `Diagnostics/input-trace-until` holds an epoch between now and now + 3600 s (`terminal-input.js:21-49`, `TerminalInputDiagnostics.swift:9-37`).
 
 ## 5. Agent sessions
 
@@ -347,7 +347,7 @@ ROOT = `$TASKTAP_TERMINAL_ROOT`, else `<TASKTAP_DATA or ~/Library/Application Su
 
 ### 5.1 Per-agent contract
 
-CLI path from `shutil.which(agent)`. `--model M` on new runs only (≤250 characters, printable, not starting with `-`, `session_models.py:9-12`). cwd = `reviewedFolder` or `folder`. PTY title `Tasktap · <task[:70]>`. `observer` is true for claude, codex, pi, opencode (`LiveWorkspace.swift:6,180`); observed launches get PATH as `cliEnvironment`, `WORKSPACE_ASSISTANT_INBOX`, `TASKTAP_OBSERVER_CONFIG/PYTHON/SCRIPT` (`visible_session.py:175-185`).
+CLI path from `shutil.which(agent)`. `--model M` on new runs only (≤250 characters, printable, not starting with `-`, `session_models.py:9-12`). cwd = `reviewedFolder` or `folder`. PTY title `Align52 · <task[:70]>`. `observer` is true for claude, codex, pi, opencode (`LiveWorkspace.swift:6,180`); observed launches get PATH as `cliEnvironment`, `WORKSPACE_ASSISTANT_INBOX`, `ALIGN52_OBSERVER_CONFIG/PYTHON/SCRIPT` (`visible_session.py:175-185`).
 
 | agent | new run argv (`visible_session.py:52-97`) | resume argv | observer | completion |
 | --- | --- | --- | --- | --- |
@@ -358,7 +358,7 @@ CLI path from `shutil.which(agent)`. `--model M` on new runs only (≤250 charac
 | cursor-agent | `cursor-agent [--model M] --auto-review agent -- <outgoing>` | none | none (adapter at `session_observer.py:279-289` unreachable: `observer` false) | process exit |
 | agy | `agy [--model M] --mode auto --prompt-interactive <outgoing>` | none | none (`agy_session.py` is test-only and removed from the bundle, `build-mac.sh:11`) | process exit |
 
-**Legacy path** (`observer` not true, `visible_session.py:70-96`): claude, codex and pi attach the MCP server `workspace_assistant` (`agent-tools`) with `--append-system-prompt` or instructions appended to the prompt. (inferred) Jobs written by this build never take it for claude, codex or pi; agy and cursor-agent take it but get no MCP server. **Shell launch:** in a Tasktap shell PTY, `claude`, `codex`, `pi`, `opencode` are shims for `tasktap_shell.py cli`; on an interactive TTY they add hooks and the default approval flag and write `shell.job` and `shell.receipt {state:'Opened'}`; if `surface.lock` is busy the nested CLI runs unobserved (`tasktap_shell.py:19-141`).
+**Legacy path** (`observer` not true, `visible_session.py:70-96`): claude, codex and pi attach the MCP server `workspace_assistant` (`agent-tools`) with `--append-system-prompt` or instructions appended to the prompt. (inferred) Jobs written by this build never take it for claude, codex or pi; agy and cursor-agent take it but get no MCP server. **Shell launch:** in a Align52 shell PTY, `claude`, `codex`, `pi`, `opencode` are shims for `align52_shell.py cli`; on an interactive TTY they add hooks and the default approval flag and write `shell.job` and `shell.receipt {state:'Opened'}`; if `surface.lock` is busy the nested CLI runs unobserved (`align52_shell.py:19-141`).
 
 ### 5.2 Run-folder files (`<appData>/Runs/<session-uuid>/`)
 
@@ -366,9 +366,9 @@ CLI path from `shutil.which(agent)`. `--model M` on new runs only (≤250 charac
 | --- | --- | --- |
 | `<µs>-<capture>.job` | `LiveWorkspace.enqueue` (atomic, once) | from JS (`live.js:122-128`): `delivery:'interactive'`, `manual`, `outgoing`, `instructions`, `routingEvidence`, `routingPayload`, `transcript`, `accounts`, `session`, `capture`, `task`, `agent`, `folder`, `brief`, `reference`, `strokes`, `note`, `mode` (ask/nudge), `keep`, `create`, `model?`, `reviewedFolder?`, `retryOf?`; Swift sets `folder` (standardized), `resume` (never read), `observer`, `reviewedFolder` |
 | `<same>.receipt` | run-agent, present, agent-tools, LiveWorkspace | `{state, message?}` (§5.3) |
-| `shell.job` / `shell.receipt` | `tasktap_shell.py:130-134` | `{agent, mode:'ask', delivery:'interactive', observer:true, shellLaunch:true, session, capture, folder, terminalFolder, task, outgoing:'', instructions:''}` / `{state:'Opened'}`, never updated |
+| `shell.job` / `shell.receipt` | `align52_shell.py:130-134` | `{agent, mode:'ask', delivery:'interactive', observer:true, shellLaunch:true, session, capture, folder, terminalFolder, task, outgoing:'', instructions:''}` / `{state:'Opened'}`, never updated |
 | `.lock`, `surface.lock`, `.reopen.lock` | drain + report_result / present + shell / reopen | flock only; `surface.lock` held = alive |
-| `surface.json`; `reopen.json` | present, tasktap_shell; `visible.reopen` | `{open, tty, pid, shellLaunch?}`; `{ticket}`, busy for 90 s |
+| `surface.json`; `reopen.json` | present, align52_shell; `visible.reopen` | `{open, tty, pid, shellLaunch?}`; `{ticket}`, busy for 90 s |
 | `observer-config.json` | `prepare` (0600) | `{token, session, agent, turnBase, answers, hookArgs, command, trustedArgs?}` |
 | `observer.json` (+ `.lock`) | `ingest` | `{launch, session, agent, state, turn, sequence, seen[≤128], answers[≤20 {turn,file,time}], history[≤40 {kind,state,turn,at,activity}], isWorking, event, updatedAt, providerSession, providerTurn, activity≤500, question≤2000, assistantText, finalAnswer, answerFile, error≤500, lastTurnState, exitCode}`; public form adds `launchId` = sha256(token)[:16] (`session_observer.py:35-39`) |
 | `observer-events.jsonl` (→ `.previous.jsonl` at 2 MiB) | `ingest` | `{sequence, at, kind, state, turn, activity}`; no reader found |
@@ -439,11 +439,11 @@ Two paths: **(A)** a file inbox with MCP tool `ask_user`, used by legacy non-obs
 | `requests/<uuid>.json` | ask-user, never modified | `agent` (codex, claude, agy), `sessionId`, `requestId`, `question`, `detail`, `workspace` (resolved absolute), `task` (default sessionId), `choices?` (2–12 distinct); ≤64 KiB; name `UUID(sha256(json([agent,workspace,sessionId,requestId]))[:16])` (`ask-user:16-36`) |
 | `responses/<uuid>.json` | Swift, atomic, sorted keys, rewritten only on change | `id` (decision id), `status` (pending/answered), `discussion[]`, `answer?`, `answerKind?`; `producerKey` stripped (`QuestionInbox.swift:68,83-89`) |
 
-Swift reads only `*.json` with a UUID stem, skipping hidden files, symlinks, non-regular files and files >65536 bytes, in sorted order (`QuestionInbox.swift:49-65`). Inbox location: `WORKSPACE_ASSISTANT_INBOX`, else `TASKTAP_DATA/Agent Inbox` (`ask-user:32`).
+Swift reads only `*.json` with a UUID stem, skipping hidden files, symlinks, non-regular files and files >65536 bytes, in sorted order (`QuestionInbox.swift:49-65`). Inbox location: `WORKSPACE_ASSISTANT_INBOX`, else `ALIGN52_DATA/Agent Inbox` (`ask-user:32`).
 
 ### 6.2 Identity, states, restart, expiry
 
-- **Keys:** session key `JSON.stringify([agent,workspace,sessionId])`, request key `JSON.stringify([sessionKey,requestId])`; Tasktap launches pre-set `producerKey = JSON.stringify([agent,folder,runId])` (`questions.js:7-8`, `live.js:153,169`). JS requires one of the six providers and throws on a known id with different content (`questions.js:5-14`). Kind `binary` when there are no choices (No/Yes), else `choice`.
+- **Keys:** session key `JSON.stringify([agent,workspace,sessionId])`, request key `JSON.stringify([sessionKey,requestId])`; Align52 launches pre-set `producerKey = JSON.stringify([agent,folder,runId])` (`questions.js:7-8`, `live.js:153,169`). JS requires one of the six providers and throws on a known id with different content (`questions.js:5-14`). Kind `binary` when there are no choices (No/Yes), else `choice`.
 - **States:** session Running → Needs input → Running; on withdrawal the last capture receipt or `Last seen` (`questions.js:42-47`).
 - **Restart:** the stored response is passed as `prior` on first sight per process; pending restores the same decision id; answered is settled and never re-sent (`QuestionInbox.swift:58-63`). **Reconcile:** only when every file evaluated cleanly, `reconcileAgentQuestions(activeKeys)` removes decisions whose request file is gone (`QuestionInbox.swift:78-80`, `questions.js:36-51`).
 - **Expiry:** none; no timeout in ask-user, agent-tools or the inbox, and nothing deletes inbox files.
@@ -483,7 +483,7 @@ Swift reads only `*.json` with a UUID stem, skipping hidden files, symlinks, non
 | route | how it is called | ref |
 | --- | --- | --- |
 | local | Apple FoundationModels `SystemLanguageModel.default`. Stage 1 brief: temperature 0, ≤1000 tokens, dynamic schema. Stage 2 match: ≤700 tokens, names constrained to enums; duplicate names → −1 and `ambiguous`. Model unavailable → regex for "X, not the Y session" (`local-match`/`unavailable`) | `HandoffRouter.swift:18-167` |
-| claude-session | not routed. `prepare-open` → `osascript` Terminal.app `cd <TASKTAP_DATA>/Preparation && exec claude --session-id <id> --name 'Tasktap · Draft a brief' --tools '' --strict-mcp-config --safe-mode`; the person pastes the prompt (`claude-brief.js:4-6`). `prepare-reply` reads the transcript through `session_lifecycle` and returns the last `end_turn` assistant message, 1–16000 characters | `router-provider:213-260` |
+| claude-session | not routed. `prepare-open` → `osascript` Terminal.app `cd <ALIGN52_DATA>/Preparation && exec claude --session-id <id> --name 'Align52 · Draft a brief' --tools '' --strict-mcp-config --safe-mode`; the person pastes the prompt (`claude-brief.js:4-6`). `prepare-reply` reads the transcript through `session_lifecycle` and returns the last `end_turn` assistant message, 1–16000 characters | `router-provider:213-260` |
 | codex | `codex --ask-for-approval never exec --ignore-user-config --ephemeral --disable shell_tool --disable unified_exec --disable plugins --disable hooks -c project_doc_max_bytes=0 -c web_search="disabled" --sandbox read-only --skip-git-repo-check --output-schema <tmp>/handoff.json -o <tmp>/result.json [--model M] -`; prompt on stdin, temp cwd, 85 s | `router-provider:82-130` |
 | cloud | `claude --bare -p --tools '' --strict-mcp-config --no-session-persistence --output-format json --json-schema <schema> [--model M]`; exactly one of `CLAUDE_CODE_USE_BEDROCK/_VERTEX/_FOUNDRY` must be set | `router-provider:75-127` |
 | server | OpenAI-compatible POST `<base>/chat/completions {model, stream:false, messages}`, optional Bearer; needs `finish_reason=='stop'`, ≤64 KiB. Discovery GET `<base>/models`. Loopback, `.local`, dotless, `10.*`, `192.168.*` hosts use http, others https; default path `/v1`; reviewed `kind/url/model` must match the saved profile | `ModelServer.swift:11-95`, `RoutingProviders.swift:139-146` |
@@ -510,14 +510,14 @@ Fields: `value` (URL or path), `kind` (file/website), `app`, `sourceID` (`bundle
 | --- | --- | --- | --- | --- |
 | `apple-dictation` (recommended) | local | `DictationTranscriber` `.progressiveLongDictation`; assets via `AssetInventory` (system location, not determined) | streams `partial`, then `text` | `Dictation.swift:119-121`, `SpeechService.swift:103-118` |
 | `apple-speech` | local | `SpeechTranscriber` `.progressiveTranscription` | same | `Dictation.swift:122-125` |
-| `whisper-turbo` | local helper `tasktap-speech` (WhisperKit 0.18.0) | `large-v3-v20240930_626MB` in `<appData>/Speech/Whisper/<model>/`, marker `ready.json {model,folder,tokenizer}`; download source not stated in code | records, transcribes after release | `SpeechRuntime/Package.swift:7-11`, `SpeechRuntime/…/main.swift:22-58` |
+| `whisper-turbo` | local helper `align52-speech` (WhisperKit 0.18.0) | `large-v3-v20240930_626MB` in `<appData>/Speech/Whisper/<model>/`, marker `ready.json {model,folder,tokenizer}`; download source not stated in code | records, transcribes after release | `SpeechRuntime/Package.swift:7-11`, `SpeechRuntime/…/main.swift:22-58` |
 | cloud openai | HTTP | POST `api.openai.com/v1/audio/transcriptions`, Bearer, multipart `model, language?, response_format=json, file`; gpt-transcribe, gpt-4o-transcribe, gpt-4o-mini-transcribe | upload after release | `CloudSpeech.swift:4-53` |
 | cloud deepgram | HTTP | POST `api.deepgram.com/v1/listen?model&language&smart_format=true`, `Token`, raw wav; nova-3 | same | same |
 | cloud elevenlabs | HTTP | POST `api.elevenlabs.io/v1/speech-to-text`, `xi-api-key`, multipart `model_id, language_code?, file`; scribe_v3, scribe_v2 | same | same |
 | narration Siri | local | `AVSpeechSynthesizer`, voices with id prefix `com.apple.siri.` | – | `Narration.swift:77-79,105-109` |
 | narration Kokoro | local Python | `<appData>/Kokoro/venv/bin/python kokoro-voice <txt> <wav>` (kokoro-onnx 0.4.9, voice af_heart, en-us); without an install it falls back to `http://127.0.0.1:8880/v1/audio/speech` (45 s) | – | `Narration.swift:16-103`, `scripts/kokoro-voice:12-69` |
 
-- **Audio:** `$TMPDIR/tasktap-dictation-<uuid>/dictation.wav`, 16 kHz mono Int16, ≤300 s, 0600, deleted afterwards; cloud uploads ≤20 MB, 90 s (`CloudSpeech.swift:58-106`). Level `(dB+55)/49` clamped 0–1 (`Dictation.swift:16-48`). `auto` language = first preferred language (Apple) or detection (Whisper).
+- **Audio:** `$TMPDIR/align52-dictation-<uuid>/dictation.wav`, 16 kHz mono Int16, ≤300 s, 0600, deleted afterwards; cloud uploads ≤20 MB, 90 s (`CloudSpeech.swift:58-106`). Level `(dB+55)/49` clamped 0–1 (`Dictation.swift:16-48`). `auto` language = first preferred language (Apple) or detection (Whisper).
 - **Kokoro install:** venv via uv or python3.12/3.11/3.10; fetches `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from GitHub releases with SHA-256 checks; marker `ready-v1`; lock `.install.lock`.
 - **UI interface:** in, the 16 messages of §1.7; `speech-save` takes `configuration {mode local|cloud, localEngine recommended|apple-dictation|apple-speech|whisper-turbo, provider, language auto|^[a-z]{2,3}(-[A-Za-z]{2,4})?$, models{provider:'recommended' or id}}` (`SpeechPreferences.swift:42-56`). Out: `dictationEvent` phases recording, partial (whole replaceable string), processing, text, stopped, error; `voiceSettings.receive {configuration, recommendedEngine, engineNames, recommendedModels, models, supported, ready, phase idle|downloading|error, detail, progress, microphone allowed|denied|unknown, appleLanguage}` (`SpeechService.swift:36-55`); `updateKokoro` installing/ready/missing; `narration-status`.
 - **Whisper helper NDJSON:** `{phase:downloading,progress}`, `{phase:preparing}`, `{phase:ready}`, `{phase:text,text}`, `{phase:error,message}` (`SpeechRuntime/…/main.swift:28-61`).
@@ -527,7 +527,7 @@ Fields: `value` (URL or path), `kind` (file/website), `app`, `sourceID` (`bundle
 
 | location | owner | format |
 | --- | --- | --- |
-| `<appData>/Terminals/` | terminal service, bridge, `tasktap_shell` | §4.3 |
+| `<appData>/Terminals/` | terminal service, bridge, `align52_shell` | §4.3 |
 | `<appData>/Runs/<id>/`, `Runs/active-project-sessions.json` | LiveWorkspace, run-agent, present, ingest, agent-tools | §5.2 |
 | `<appData>/Notes/<capture>.json`, `<appData>/Scratch/` | LiveWorkspace (`:146,167-172,205-224`) | `{workspace, text, strokes, saved}` |
 | `<appData>/Agent Inbox/{requests,responses}/` | ask-user, QuestionInbox | §6.1 |
@@ -535,17 +535,17 @@ Fields: `value` (URL or path), `kind` (file/website), `app`, `sourceID` (`bundle
 | `<appData>/WorkspaceFolders.json` | `WorkspaceFolders.swift:51-58` (0600) | `{root, rootCheckout, approved:[{name,folder,checkout}], known:[…]}` |
 | `<appData>/WorkspaceMedia.json` | `WorkspaceMedia.swift:16-42` (dir 0700) | `{previewId: absolutePath}`; grows with every opened file, never pruned |
 | `<appData>/Diagnostics/terminal-input-events.json`, `input-trace-until` | `TerminalInputDiagnostics.swift` | `{events:[…≤512]}`; epoch seconds |
-| `<appData>/Speech/preferences.json` (0600), `Speech/Whisper/…` | SpeechPreferenceStore, `tasktap-speech` | `{mode, localEngine, provider, language, models}`; model + `ready.json` |
+| `<appData>/Speech/preferences.json` (0600), `Speech/Whisper/…` | SpeechPreferenceStore, `align52-speech` | `{mode, localEngine, provider, language, models}`; model + `ready.json` |
 | `<appData>/Kokoro/` | kokoro-voice | venv, `*.onnx`, `*.bin`, `ready-v1`, `.install.lock` |
 | `<appData>/Preparation/` | router-provider | cwd of the Claude brief session; transcript under `~/.claude/projects/` (inferred from `session_lifecycle.py:9-13`) |
-| `$TMPDIR/tasktap-dictation-*`, `$TMPDIR/<uuid>/speech.{txt,wav}`, `$TMPDIR/tasktap-router-*` | Dictation, Narration, router-provider | temporary |
+| `$TMPDIR/align52-dictation-*`, `$TMPDIR/<uuid>/speech.{txt,wav}`, `$TMPDIR/align52-router-*` | Dictation, Narration, router-provider | temporary |
 | Keychain service `<bundleId>.routing`, WhenUnlockedThisDeviceOnly (`RouterConnection.swift:14`) | RouterSecrets | accounts `openai`, `anthropic` (API keys), `chatgpt.<client>` (token JSON with `expires`), `server.<kind>.<sha256(baseURL)>`, `speech.openai`, `speech.deepgram`, `speech.elevenlabs` |
-| UserDefaults (app domain) | RoutingProviders, ChatGPTConnection, AppKit, Sparkle | `router.choice`, `router.model.<route>`, `router.server.profiles {kind:{url,model,hasKey}}`, `router.server.kind`, `router.key.openai`/`.anthropic` (bool), `router.chatgpt.selected`, `router.chatgpt.registrations {client:{sub,email,plan}}`, `router.chatgpt.host` (`urn:uuid:…`); window frame autosave `TasktapWorkspace` (main:68); Sparkle `SU*` keys |
+| UserDefaults (app domain) | RoutingProviders, ChatGPTConnection, AppKit, Sparkle | `router.choice`, `router.model.<route>`, `router.server.profiles {kind:{url,model,hasKey}}`, `router.server.kind`, `router.key.openai`/`.anthropic` (bool), `router.chatgpt.selected`, `router.chatgpt.registrations {client:{sub,email,plan}}`, `router.chatgpt.host` (`urn:uuid:…`); window frame autosave `Align52Workspace` (main:68); Sparkle `SU*` keys |
 | WebKit localStorage (default data store, origin `file://`, shared by both views) | JS | §3.3 |
 | SMAppService login item; notification permission; TCC grants (microphone, speech, Apple Events, Accessibility) | macOS | per bundle id |
 | General pasteboard | prepare-open, copy-*, run-agent `pbcopy`, terminal copy | text |
 
-**Environment variables.** Set by Swift: `TASKTAP_DATA` (main:1794), `PATH` and `WORKSPACE_ASSISTANT_INBOX` (`LiveWorkspace.swift:26-30,230`). Read: `TASKTAP_TERMINAL_ROOT`, `SHELL`; observers `TASKTAP_OBSERVER_CONFIG/PYTHON/SCRIPT`, `OPENCODE_CONFIG_CONTENT`; Tasktap shell `TASKTAP_TERMINAL_ID`, `TASKTAP_RUNS`, `TASKTAP_TERMINAL_FOLDER`, `TASKTAP_CLI_BIN`, `TASKTAP_USER_ZDOTDIR`, `TASKTAP_ZDOTDIR_WAS_SET`, `TASKTAP_BOOTSTRAP_ZDOTDIR`; agents `CODEX_THREAD_ID`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`; providers `CLAUDE_CODE_USE_BEDROCK/_VERTEX/_FOUNDRY`, `ANTHROPIC_BASE_URL/_AUTH_TOKEN/_API_KEY`, `GEMINI_API_KEY`; verify runs `TASKTAP_WORKSPACE_SNAPSHOT`.
+**Environment variables.** Set by Swift: `ALIGN52_DATA` (main:1794), `PATH` and `WORKSPACE_ASSISTANT_INBOX` (`LiveWorkspace.swift:26-30,230`). Read: `ALIGN52_TERMINAL_ROOT`, `SHELL`; observers `ALIGN52_OBSERVER_CONFIG/PYTHON/SCRIPT`, `OPENCODE_CONFIG_CONTENT`; Align52 shell `ALIGN52_TERMINAL_ID`, `ALIGN52_RUNS`, `ALIGN52_TERMINAL_FOLDER`, `ALIGN52_CLI_BIN`, `ALIGN52_USER_ZDOTDIR`, `ALIGN52_ZDOTDIR_WAS_SET`, `ALIGN52_BOOTSTRAP_ZDOTDIR`; agents `CODEX_THREAD_ID`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`; providers `CLAUDE_CODE_USE_BEDROCK/_VERTEX/_FOUNDRY`, `ANTHROPIC_BASE_URL/_AUTH_TOKEN/_API_KEY`, `GEMINI_API_KEY`; verify runs `ALIGN52_WORKSPACE_SNAPSHOT`.
 
 ## 10. Periodic work
 
@@ -608,20 +608,20 @@ There is no `setInterval` in `prototype/*.js`, and the JS never polls the host o
 | Launch at login | `SMAppService.mainApp` register/unregister; opens Login Items when approval is needed | main:418-438,622-634 |
 | Updater | Sparkle 2, EdDSA key, feed from Info.plist (absent in Dev builds, so the updater never starts), gentle scheduled reminders (badge only); relaunch waits until both pages' `prepareForAppUpdate()` return true | `AppUpdates.swift`, main:449-480 |
 | Menus | status item: Show Notch, New Capture, Review Decisions (n), Open Workspace, Preferences, Launch at Login, Updates, Automatic updates, Run Setup, Notifications, conflicts, Quit; title shows count and ↑. App menu bar in `ApplicationMenu.swift`; Copy/Paste try `clipboardCommand` first; ⌘W → `close-front` | main:360-447 |
-| Media previews | `tasktap-preview://<id>/<name>` scheme handler on both views; serves only registered files, plus HTML sibling assets and Markdown local images, after resolving symlinks; Range requests, 64 KiB chunks, CSP sandbox with no connect, `no-store` | `WorkspaceMedia.swift:109-157` |
-| Navigation policy | main frame may load only `index.html`; subframes tasktap-preview, http(s), about, blob; activated links and `window.open` go to the system via `WorkspaceLinks` | main:1722-1748 |
+| Media previews | `align52-preview://<id>/<name>` scheme handler on both views; serves only registered files, plus HTML sibling assets and Markdown local images, after resolving symlinks; Range requests, 64 KiB chunks, CSP sandbox with no connect, `no-store` | `WorkspaceMedia.swift:109-157` |
+| Navigation policy | main frame may load only `index.html`; subframes align52-preview, http(s), about, blob; activated links and `window.open` go to the system via `WorkspaceLinks` | main:1722-1748 |
 | Other | single instance (a second launch activates the first and quits, main:157-163); VoiceOver flag injected and observed (:187,197-200); window 1280×820, minimum 560×400 (:58-71); file/folder/save panels; PDF rendering; pasteboards; Terminal.app launches for resume, login and brief | – |
 
 ## 12. Hazards
 
 **Identity and stored formats**
-1. No stored format carries a schema version: localStorage `tasktap-live-v1` (only the key name says v1), `sessions.json`, `lifecycle.json`, `Replay/*.json`, jobs, receipts, `observer*.json`, inbox files, `WorkspaceFolders.json`, `WorkspaceMedia.json`, `Speech/preferences.json`, UserDefaults dictionaries, the keychain token blob. Only `Kokoro/ready-v1` is versioned.
+1. No stored format carries a schema version: localStorage `align52-live-v1` (only the key name says v1), `sessions.json`, `lifecycle.json`, `Replay/*.json`, jobs, receipts, `observer*.json`, inbox files, `WorkspaceFolders.json`, `WorkspaceMedia.json`, `Speech/preferences.json`, UserDefaults dictionaries, the keychain token blob. Only `Kokoro/ready-v1` is versioned.
 2. Project identity is mixed: an id is the folder path or a `uid()`, and `session.project` may hold either or a folder. `noteAssigned` receives a folder and stores it as a project id (main:973, `app.js:579`), which works only when id = folder.
 3. Host values arrive as strings: booleans as `'yes'`/`'true'`/`'false'`, `updatedAt` as a string (`live.js:11-28`).
 4. `Session.state` is one field with four writers (host rows, receipts, decisions, observations). Receipt, observer, row and JS label vocabularies are each duplicated across Swift, Python and JS (`LiveWorkspace.swift:69-74,221`, `session_rows.py`, `session-observation.js:8-9`). Swift's "finished" set includes `Opening`.
 5. Unbounded growth: sessions, captures, notes and `session.log` are never trimmed; terminal `sessions.json` rows, `cancelled` ids, replay files, `WorkspaceMedia.json` and inbox files are never pruned.
 6. Job ownership relies on file name order (`sorted(*.job)[0]` over `<µs>-<capture>.job`); `shell.job` sorts after numeric names (inferred mismatch if a nudge targets a shell run).
-7. The Python data-path fallback is `…/Tasktap`, so helpers started outside the app use the release app's data even for a Dev build (`ask-user:32`, `workspace_terminal.py:25`).
+7. The Python data-path fallback is `…/Align52`, so helpers started outside the app use the release app's data even for a Dev build (`ask-user:32`, `workspace_terminal.py:25`).
 
 **Ordering and timing**
 8. Every `js()` event runs in both pages, each mutating its own copy, so side effects such as narration and `workspaceDeck.notify` can run twice (inferred race). Page sync is whole-row last writer wins, row order is not synced, and notch `workspaceDeck` writes other than `preferences` are lost (`shared-state.js:12-41`).

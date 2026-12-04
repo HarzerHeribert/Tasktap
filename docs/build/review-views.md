@@ -30,7 +30,7 @@ The inventory comes from the core agent adapters and the UI’s additional marks
 | Droid | Text | [Factory favicon](https://github.com/Factory-AI/factory/blob/main/docs/favicon.svg) |
 | Pi | Text | [Pi favicon](https://pi.dev/favicon.svg) |
 | Ollama | Text | [Ollama llama](https://github.com/ollama/ollama/blob/main/docs/logo.svg) |
-| Local model, Helper, custom and unidentified writers | Text | Tasktap’s chip, custom letters or outside-writer mark. No product colour established. Rows with an unidentified writer leave the mark column empty. |
+| Local model, Helper, custom and unidentified writers | Text | Align52’s chip, custom letters or outside-writer mark. No product colour established. Rows with an unidentified writer leave the mark column empty. |
 | You | Ice `#a9c0df` | Approved person mark |
 
 ## Record words
@@ -62,7 +62,7 @@ Multiword actions determine the tint. A particle in “took back” shares the v
 | `node scripts/outline-check.cjs`, `document-check.cjs`, `proof-check.cjs`, `arrivals-check.cjs`, `depth-check.cjs`, `name-reveal-check.cjs` under `scripts/` | 0 for each Chromium invocation and each separate `--webkit` invocation |
 | `node scripts/rows-check.cjs` | 0, both engines in its normal invocation |
 | `node scripts/one-entry-check.cjs --webkit` | 0, including carrying a selection from canvas through List, Document and Record |
-| `cargo build --offline --manifest-path core/Cargo.toml --bin tasktap -j 2` and the locked build with `--features fixtures` | 0 each. The fixture-enabled binary served the page checks on isolated temporary data. |
+| `cargo build --offline --manifest-path core/Cargo.toml --bin align52 -j 2` and the locked build with `--features fixtures` | 0 each. The fixture-enabled binary served the page checks on isolated temporary data. |
 | Photograph capture and side-by-side index | 0. A real List interaction also opened both mockup rows and followed the selected mockup to its canvas in each engine. |
 | `git diff --check` | 0 |
 

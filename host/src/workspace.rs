@@ -124,7 +124,7 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 /// to the page, which offers it to the person for the browser. Nothing is opened here.
 fn stopped(app: &AppHandle, label: &str, url: &str) -> bool {
     crate::log(json!({"event": "frame", "stopped": url}));
-    if tasktap_proto::web(url) == tasktap_proto::Web::Remote {
+    if align52_proto::web(url) == align52_proto::Web::Remote {
         let _ = app.emit_to(label, "ui", json!({"do": "stopped", "url": url}));
     }
     false
@@ -315,7 +315,7 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>, keyboard: Keybo
     let plan = detached_tab(label);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
         // “Hands on the board”. WebKit supplies files and attributed text to
-        // the same DOM drop target, including drops between Tasktap windows.
+        // the same DOM drop target, including drops between Align52 windows.
         .disable_drag_drop_handler()
         // What a preview's frame is held to (frames.rs): it goes to this machine's own addresses and nowhere else,
         // it opens no window, and the top frame stays on the app's own pages.
@@ -343,7 +343,7 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>, keyboard: Keybo
                 let _ = window.navigate(homes[at].1.clone());
             }
         })
-        .title("Tasktap")
+        .title("Align52")
         .min_inner_size(640.0, 400.0)
         .transparent(true)
         .effects(effects)
@@ -480,7 +480,7 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>, keyboard: Keybo
     Ok(())
 }
 
-/// A window took the keyboard, or lost it (the Mac). Where it went to another of Tasktap's windows, that window says
+/// A window took the keyboard, or lost it (the Mac). Where it went to another of Align52's windows, that window says
 /// so at once and nothing was ever in between: the one that has it is looked at a moment after the other let go.
 #[cfg(target_os = "macos")]
 fn focused(app: &AppHandle, label: &str, key: bool) {
@@ -714,7 +714,7 @@ pub fn window(app: &AppHandle, page: &str, args: &serde_json::Value) -> Result<s
         "maximize" if window.is_maximized().unwrap_or(false) => window.unmaximize(),
         "maximize" => window.maximize(),
         "close" => window.close(),
-        "title" => window.set_title(args["text"].as_str().unwrap_or("Tasktap")),
+        "title" => window.set_title(args["text"].as_str().unwrap_or("Align52")),
         _ => return Err(format!("a window cannot {what}")),
     }
     .map(|_| serde_json::Value::Null)
@@ -730,7 +730,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     // “Words”: the shortcut description and the native menu use the same command name.
     let item = |id: &str| {
         let command =
-            tasktap_proto::keys::APP_KEYS.iter().find(|command| command.id == id).expect("native shortcut in APP_KEYS");
+            align52_proto::keys::APP_KEYS.iter().find(|command| command.id == id).expect("native shortcut in APP_KEYS");
         let accelerator =
             command.key.replace('⌃', "Ctrl+").replace('⌥', "Alt+").replace('⇧', "Shift+").replace('⌘', "Super+");
         MenuItem::with_id(app, id, command.name, true, Some(accelerator))
@@ -741,10 +741,10 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &[
             &Submenu::with_items(
                 app,
-                "Tasktap",
+                "Align52",
                 true,
                 &[
-                    &PredefinedMenuItem::about(app, Some("About Tasktap"), Some(about()))?,
+                    &PredefinedMenuItem::about(app, Some("About Align52"), Some(about()))?,
                     &sep()?,
                     #[cfg(target_os = "macos")]
                     &PredefinedMenuItem::hide(app, None)?,
@@ -754,7 +754,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &PredefinedMenuItem::show_all(app, None)?,
                     #[cfg(target_os = "macos")]
                     &sep()?,
-                    &PredefinedMenuItem::quit(app, Some("Quit Tasktap"))?,
+                    &PredefinedMenuItem::quit(app, Some("Quit Align52"))?,
                 ],
             )?,
             &Submenu::with_items(
@@ -874,7 +874,7 @@ mod tests {
     #[test]
     fn a_reader_of_window_positions_sees_one_complete_save() {
         use std::io::Read;
-        let dir = tasktap_test_folder::root().join(format!("tt-frame-{}", tasktap_proto::DeviceId::mint().uuid()));
+        let dir = align52_test_folder::root().join(format!("tt-frame-{}", align52_proto::DeviceId::mint().uuid()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("host.json");
         write_settings(&path, &Settings::default()).unwrap();

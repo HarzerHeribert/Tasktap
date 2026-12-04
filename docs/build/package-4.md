@@ -6,7 +6,7 @@ Settings › Models holds the ChatGPT sign-in, local connection, helper provider
 
 ## Learned
 
-On the installed Ollama model `qwen3:4b`, Codex, Claude Code, OpenCode and GitHub Copilot each returned the requested word `MARIGOLD`. Codex used Responses, Claude Code used Messages, and OpenCode and Copilot used Chat Completions. Codex and Claude Code also completed the task through Tasktap’s terminal and completion hooks.
+On the installed Ollama model `qwen3:4b`, Codex, Claude Code, OpenCode and GitHub Copilot each returned the requested word `MARIGOLD`. Codex used Responses, Claude Code used Messages, and OpenCode and Copilot used Chat Completions. Codex and Claude Code also completed the task through Align52’s terminal and completion hooks.
 
 Pi’s launcher reported that its agent executable was unavailable. Aider, the built-in plain adapter, was absent. Neither has a local picker entry. Cursor and Antigravity remain on their own services as specified in the plan.
 
@@ -17,7 +17,7 @@ The same local model proposed a tide-clock project, matched `clock.rs` to `part/
 - An explicit destination wins for a task. A project name alone switches without creating a task. Ambiguous names leave the destination as it was. Recovery moves unsent tasks from older versions into For later and withdraws their placing questions.
 - Added `models.agents` for server compatibility, a `model_choices` preference for the existing Settings contract and optional `local_server` fields on capture, thought and session. The address distinguishes a local run from an ordinary run that names the same model.
 - The helper defaults to signed-in ChatGPT, then the configured local model, then Off. An explicit provider stays selected. A disabled job returns before reading project files or credentials. Fresh-eyes review accepts at most five marks and reads bounded excerpts of source files explicitly named in the plan.
-- A local agent needs a successful Ollama trial and a server that answers its API form. Tasktap probes the configured endpoint and checks it again at launch. Provider arguments and credentials belong to the child process.
+- A local agent needs a successful Ollama trial and a server that answers its API form. Align52 probes the configured endpoint and checks it again at launch. Provider arguments and credentials belong to the child process.
 
 ## Waits
 

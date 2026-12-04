@@ -1,7 +1,7 @@
 #!/bin/bash
 # What the Mac's install line (site/install.sh) does, tried on this Mac with stand-ins and piped into sh as a person runs
-# it. Nothing is installed or started: the release's files come from folders here (TASKTAP_INSTALL_FROM), the app goes
-# to a folder here (TASKTAP_INSTALL_TO, or ~/Applications with HOME a folder here), TASKTAP_INSTALL_NO_START=1, and
+# it. Nothing is installed or started: the release's files come from folders here (ALIGN52_INSTALL_FROM), the app goes
+# to a folder here (ALIGN52_INSTALL_TO, or ~/Applications with HOME a folder here), ALIGN52_INSTALL_NO_START=1, and
 # every run inherits stage, tmp, mounted, dir and old naming a folder that must survive it. The script has no switch
 # that turns a check off; the stand-ins reach it in two ways only:
 #   - uname, sysctl, sw_vers and pgrep, which describe this Mac, are found on its PATH, where the check puts its own;
@@ -11,15 +11,15 @@
 #     only for Apple's chain and the team.
 # As shipped, TEAM_ID is empty or ten letters and digits, nothing else, and no prefix of the script runs anything; with
 # TEAM_ID emptied (a copy that differs in that line alone), the line is refused before any download.
-# With TEAM_ID set and Apple's tools: an Intel Mac, a running Tasktap (stood in, and a real process in a Tasktap.app
-# found by the real pgrep, while one in "Tasktap Review.app" is not), an address that is not https, a file the release
+# With TEAM_ID set and Apple's tools: an Intel Mac, a running Align52 (stood in, and a real process in a Align52.app
+# found by the real pgrep, while one in "Align52 Review.app" is not), an address that is not https, a file the release
 # does not have, a wrong SHA-256, an image that is not notarised, one of no team, a folder or app that is not the
 # person's, and a second install while one runs are each refused for their own reason, with nothing installed and
 # nothing left; a replacement cut short before is put back, an old lock is cleared, and a link among the leftovers is
 # not followed.
 # With Apple's verdicts stood in: root, an image or an app of another team, a copy macOS does not accept, an old copy
-# that cannot be moved, a final move that fails after the old copy was moved away (it is put back), and a Tasktap.app
-# that appears meanwhile are refused; the old copy is replaced on success; and without TASKTAP_INSTALL_TO, the place is
+# that cannot be moved, a final move that fails after the old copy was moved away (it is put back), and a Align52.app
+# that appears meanwhile are refused; the old copy is replaced on success; and without ALIGN52_INSTALL_TO, the place is
 # where a copy is, never both, else /Applications if it is the person's to write, else ~/Applications.
 # Also: the requirement is exactly the one expected, compiles, and accepts a real Developer ID signature only under its
 # own team (node's, where node is signed so); sh -n; shellcheck where installed; plain ASCII in both install scripts
@@ -34,7 +34,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 script="${1:-$root/site/install.sh}"
 # shellcheck source=test-folder.sh
 . "$root/scripts/test-folder.sh"
-fixture_folder tasktap-install-check
+fixture_folder align52-install-check
 work="$fixture_tmp"
 procs=""
 fixture_stop() { for p in $procs; do kill "$p" 2>/dev/null || true; done; chflags -R nouchg "$work" 2>/dev/null; chmod -R u+w "$work" 2>/dev/null; }
@@ -86,8 +86,8 @@ for kind in mac intel race guarded gnustat; do shim "$kind" pgrep 'exit 1'; done
 shim gnustat stat 'echo "stat: cannot read file system information for %u: No such file or directory" >&2; exit 1'
 shim intel sysctl '[ "$*" = "-n hw.optional.arm64" ] && exit 1; exec /usr/sbin/sysctl "$@"'
 shim running pgrep 'echo 4242'
-# A second install putting a Tasktap.app in place just after this one moved the old copy away.
-shim race mv '/bin/mv "$@" || exit; case "$2" in */previous.app) d="$(dirname "$1")"; mkdir -p "$d/Tasktap.app/Contents"; echo other > "$d/Tasktap.app/Contents/other" ;; esac'
+# A second install putting a Align52.app in place just after this one moved the old copy away.
+shim race mv '/bin/mv "$@" || exit; case "$2" in */previous.app) d="$(dirname "$1")"; mkdir -p "$d/Align52.app/Contents"; echo other > "$d/Align52.app/Contents/other" ;; esac'
 # macOS's App Management, which lets the old copy look writable and refuses only its move.
 shim guarded mv 'case "$2" in */previous.app) echo "mv: rename $1 to $2: Operation not permitted" >&2; exit 1 ;; esac; exec /bin/mv "$@"'
 
@@ -134,19 +134,19 @@ else fail "the test copies: $other"; fi
 
 # A disk image as the release makes it, from a stand-in app that does nothing, signed ad hoc: right in form, not
 # notarised, of no team.
-app="$work/stage/Tasktap.app"
+app="$work/stage/Align52.app"
 precious="$work/precious"
 mkdir -p "$app/Contents/MacOS" "$work/good" "$work/wrong" "$work/half" "$work/empty" "$work/tmp" "$precious"
-printf '#!/bin/sh\nexit 0\n' > "$app/Contents/MacOS/tasktap-app"
-chmod +x "$app/Contents/MacOS/tasktap-app"
-/usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string tasktap-app' -c 'Add :CFBundleIdentifier string example.install-check' \
+printf '#!/bin/sh\nexit 0\n' > "$app/Contents/MacOS/align52-app"
+chmod +x "$app/Contents/MacOS/align52-app"
+/usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string align52-app' -c 'Add :CFBundleIdentifier string example.install-check' \
   -c 'Add :CFBundlePackageType string APPL' "$app/Contents/Info.plist" >/dev/null
 codesign --sign - --force "$app" 2>/dev/null
-hdiutil create -quiet -volname Tasktap -srcfolder "$work/stage" -fs HFS+ -format UDZO "$work/good/Tasktap_aarch64.dmg"
-codesign --sign - "$work/good/Tasktap_aarch64.dmg" 2>/dev/null
-(cd "$work/good" && shasum -a 256 Tasktap_aarch64.dmg > SHA256SUMS)
-cp "$work/good/Tasktap_aarch64.dmg" "$work/wrong/"
-printf '%064d  Tasktap_aarch64.dmg\n' 0 > "$work/wrong/SHA256SUMS"
+hdiutil create -quiet -volname Align52 -srcfolder "$work/stage" -fs HFS+ -format UDZO "$work/good/Align52_aarch64.dmg"
+codesign --sign - "$work/good/Align52_aarch64.dmg" 2>/dev/null
+(cd "$work/good" && shasum -a 256 Align52_aarch64.dmg > SHA256SUMS)
+cp "$work/good/Align52_aarch64.dmg" "$work/wrong/"
+printf '%064d  Align52_aarch64.dmg\n' 0 > "$work/wrong/SHA256SUMS"
 cp "$work/good/SHA256SUMS" "$work/half/"
 echo "kept" > "$precious/file"
 old_app() { mkdir -p "$1/Contents"; echo "the copy there before" > "$1/Contents/old"; }
@@ -166,18 +166,18 @@ run() {
   local kind="$1" from="$2" file="$3"
   shift 3
   code=0
-  out="$(env PATH="$work/$kind:$PATH" TMPDIR="$work/tmp/" HOME="$work/home" TASKTAP_INSTALL_FROM="$from" TASKTAP_INSTALL_TO="$work/to" \
-    TASKTAP_INSTALL_NO_START=1 stage="$precious" tmp="$precious" mounted="$precious" dir="$precious" old="$precious" "$@" sh < "$file" 2>&1)" || code=$?
+  out="$(env PATH="$work/$kind:$PATH" TMPDIR="$work/tmp/" HOME="$work/home" ALIGN52_INSTALL_FROM="$from" ALIGN52_INSTALL_TO="$work/to" \
+    ALIGN52_INSTALL_NO_START=1 stage="$precious" tmp="$precious" mounted="$precious" dir="$precious" old="$precious" "$@" sh < "$file" 2>&1)" || code=$?
 }
 said() { grep -q -- "$1" <<<"$out"; }
 leftovers() { # what no run may leave: a temporary folder, a stage or lock, a mounted image, a lost folder of the caller's
   local p f
   [ -z "$(ls -A "$work/tmp")" ] || { echo "a temporary folder is left: $(ls -A "$work/tmp")"; return; }
-  for p in "${places[@]}"; do for f in "$p"/.tasktap-install*; do [ -e "$f" ] && { echo "$f is left"; return; }; done; done
+  for p in "${places[@]}"; do for f in "$p"/.align52-install*; do [ -e "$f" ] && { echo "$f is left"; return; }; done; done
   [ -e "$precious/file" ] || { echo "the folder the inherited stage, tmp, mounted, dir and old named is gone"; return; }
   if hdiutil info | grep -qF "$work"; then echo "a disk image is still mounted"; fi
 }
-installed() { local p; for p in "${places[@]}"; do [ ! -e "$p/Tasktap.app" ] || return 0; done; return 1; }
+installed() { local p; for p in "${places[@]}"; do [ ! -e "$p/Align52.app" ] || return 0; done; return 1; }
 holds() { # <what> <condition, evaluated>: passes when it holds and nothing is left
   local left; left="$(leftovers)"
   if eval "$2" && [ -z "$left" ]; then pass "$1"; else fail "$1${left:+: $left}"; echo "$out"; fi
@@ -186,7 +186,7 @@ refused() { # <what> <kind> <from> <script> <reason> [NAME=value...]: refused fo
   # shellcheck disable=SC2034 # read by the condition holds evaluates
   local what="$1" reason="$5"
   run "$2" "$3" "$4" "${@:6}"
-  holds "$what is refused, and nothing is installed or left" '[ "$code" != 0 ] && said "Tasktap was not installed: .*$reason" && ! installed'
+  holds "$what is refused, and nothing is installed or left" '[ "$code" != 0 ] && said "Align52 was not installed: .*$reason" && ! installed'
 }
 
 # As shipped, and with TEAM_ID emptied.
@@ -204,64 +204,64 @@ size="$(wc -c < "$script")"
 for n in $(awk '{ n += length($0) + 1; print n }' "$script") $(seq $((size - 40)) $((size - 2))); do
   [ "$n" -le $((size - 2)) ] || continue
   cut=$((cut + 1))
-  said="$(head -c "$n" "$script" | env PATH="$work/mac:$PATH" TMPDIR="$work/tmp/" HOME="$work/home" TASKTAP_INSTALL_FROM="$work/good" \
-    TASKTAP_INSTALL_TO="$work/to" TASKTAP_INSTALL_NO_START=1 sh 2>&1 || true)"
-  if grep -q 'Tasktap' <<<"$said" || [ -n "$(ls -A "$work/to")" ] || [ -n "$(ls -A "$work/tmp")" ]; then ran="$ran $n"; fi
+  said="$(head -c "$n" "$script" | env PATH="$work/mac:$PATH" TMPDIR="$work/tmp/" HOME="$work/home" ALIGN52_INSTALL_FROM="$work/good" \
+    ALIGN52_INSTALL_TO="$work/to" ALIGN52_INSTALL_NO_START=1 sh 2>&1 || true)"
+  if grep -q 'Align52' <<<"$said" || [ -n "$(ls -A "$work/to")" ] || [ -n "$(ls -A "$work/tmp")" ]; then ran="$ran $n"; fi
 done
 if [ -z "$ran" ]; then pass "$cut prefixes of the script, at every line and in its last 40 bytes, run nothing"
 else fail "prefixes of these lengths ran something:$ran"; fi
 
 # TEAM_ID set, Apple's tools.
 refused 'an Intel Mac' intel "$work/good" "$copy" 'Apple silicon only'
-refused 'a running Tasktap (pgrep stood in)' running "$work/good" "$copy" 'Tasktap is running'
-refused 'an address that is not https' mac "http://example.invalid/Tasktap" "$copy" 'must be an https:// address'
-refused 'a release without the disk image' mac "$work/half" "$copy" 'this release does not have Tasktap_aarch64.dmg'
+refused 'a running Align52 (pgrep stood in)' running "$work/good" "$copy" 'Align52 is running'
+refused 'an address that is not https' mac "http://example.invalid/Align52" "$copy" 'must be an https:// address'
+refused 'a release without the disk image' mac "$work/half" "$copy" 'this release does not have Align52_aarch64.dmg'
 refused 'a disk image with the wrong SHA-256' mac "$work/wrong" "$copy" "SHA-256 is not the one SHA256SUMS lists"
 refused 'a disk image with the right SHA-256 that is not notarised' mac "$work/good" "$copy" 'not accept the disk image as notarised'
-refused 'a notarised disk image of no team (ad hoc), by the real codesign,' mac "$work/good" "$notarised" "not signed with a Developer ID of Tasktap's team (TESTTEAM01)"
-if pgrep -U "$(id -u)" -f '/Tasktap\.app/Contents/MacOS/' >/dev/null; then
-  echo "NOTE: a Tasktap of yours is running, so the real pgrep was not tried against a stand-in"
+refused 'a notarised disk image of no team (ad hoc), by the real codesign,' mac "$work/good" "$notarised" "not signed with a Developer ID of Align52's team (TESTTEAM01)"
+if pgrep -U "$(id -u)" -f '/Align52\.app/Contents/MacOS/' >/dev/null; then
+  echo "NOTE: a Align52 of yours is running, so the real pgrep was not tried against a stand-in"
 else
-  for a in "x/Tasktap.app" "y/Tasktap Review.app"; do
+  for a in "x/Align52.app" "y/Align52 Review.app"; do
     mkdir -p "$work/$a/Contents/MacOS"
-    printf '#!/bin/sh\nwhile :; do sleep 1; done\n' > "$work/$a/Contents/MacOS/tasktap-app"
-    chmod +x "$work/$a/Contents/MacOS/tasktap-app"
+    printf '#!/bin/sh\nwhile :; do sleep 1; done\n' > "$work/$a/Contents/MacOS/align52-app"
+    chmod +x "$work/$a/Contents/MacOS/align52-app"
   done
-  "$work/x/Tasktap.app/Contents/MacOS/tasktap-app" & p=$!; procs="$procs $p"
-  refused 'a Tasktap.app running from anywhere, found by the real pgrep,' realpgrep "$work/good" "$copy" 'Tasktap is running'
+  "$work/x/Align52.app/Contents/MacOS/align52-app" & p=$!; procs="$procs $p"
+  refused 'a Align52.app running from anywhere, found by the real pgrep,' realpgrep "$work/good" "$copy" 'Align52 is running'
   { kill "$p" && wait "$p"; } 2>/dev/null || true
-  "$work/y/Tasktap Review.app/Contents/MacOS/tasktap-app" & p=$!; procs="$procs $p"
-  refused 'with only "Tasktap Review.app" running, the real pgrep finds none, so a wrong SHA-256' realpgrep "$work/wrong" "$copy" 'SHA-256 is not the one'
+  "$work/y/Align52 Review.app/Contents/MacOS/align52-app" & p=$!; procs="$procs $p"
+  refused 'with only "Align52 Review.app" running, the real pgrep finds none, so a wrong SHA-256' realpgrep "$work/wrong" "$copy" 'SHA-256 is not the one'
   { kill "$p" && wait "$p"; } 2>/dev/null || true
 fi
-refused 'a folder of another'\''s (root'\''s /System), at once,' mac "$work/empty" "$copy" 'System belongs to root and is not yours to change; update Tasktap from Settings > About, or ask an administrator' TASKTAP_INSTALL_TO=/System
+refused 'a folder of another'\''s (root'\''s /System), at once,' mac "$work/empty" "$copy" 'System belongs to root and is not yours to change; update Align52 from Settings > About, or ask an administrator' ALIGN52_INSTALL_TO=/System
 chmod 555 "$work/to"
 refused 'a folder of the person'\''s that is read-only for them, at once,' mac "$work/empty" "$copy" 'is read-only for you; give yourself write access'
 reset
-old_app "$work/to/Tasktap.app"; chflags uchg "$work/to/Tasktap.app"
+old_app "$work/to/Align52.app"; chflags uchg "$work/to/Align52.app"
 run mac "$work/empty" "$copy"
-holds 'a Tasktap.app of the person'\''s that is locked is refused at once, saying so, and kept' \
-  '[ "$code" != 0 ] && said "Tasktap.app is locked; unlock it in Finder" && [ -e "$work/to/Tasktap.app/Contents/old" ]'
+holds 'a Align52.app of the person'\''s that is locked is refused at once, saying so, and kept' \
+  '[ "$code" != 0 ] && said "Align52.app is locked; unlock it in Finder" && [ -e "$work/to/Align52.app/Contents/old" ]'
 reset
-mkdir "$work/to/.tasktap-install.lock"
+mkdir "$work/to/.align52-install.lock"
 run mac "$work/wrong" "$copy"
-if [ "$code" != 0 ] && said 'another install of Tasktap into .* is running' && [ -d "$work/to/.tasktap-install.lock" ]; then
-  rmdir "$work/to/.tasktap-install.lock"
+if [ "$code" != 0 ] && said 'another install of Align52 into .* is running' && [ -d "$work/to/.align52-install.lock" ]; then
+  rmdir "$work/to/.align52-install.lock"
   holds 'a second install while one runs is refused, and the first one'\''s lock is left to it' true
 else fail "a second install while one runs"; echo "$out"; fi
-mkdir "$work/to/.tasktap-install.lock"; touch -t "$(date -v-2H +%Y%m%d%H%M)" "$work/to/.tasktap-install.lock"
+mkdir "$work/to/.align52-install.lock"; touch -t "$(date -v-2H +%Y%m%d%H%M)" "$work/to/.align52-install.lock"
 run mac "$work/wrong" "$copy"
 holds 'a lock older than an hour is cleared, and the run goes on (to a wrong SHA-256)' '[ "$code" != 0 ] && said "SHA-256 is not the one"'
-mkdir -p "$work/to/.tasktap-install.cut/previous.app" "$work/to/.tasktap-install.empty"
-echo "the copy there before" > "$work/to/.tasktap-install.cut/previous.app/old"
+mkdir -p "$work/to/.align52-install.cut/previous.app" "$work/to/.align52-install.empty"
+echo "the copy there before" > "$work/to/.align52-install.cut/previous.app/old"
 run mac "$work/wrong" "$copy"
-holds 'a replacement cut short before is put back, and its folders go' '[ "$code" != 0 ] && [ -e "$work/to/Tasktap.app/old" ]'
+holds 'a replacement cut short before is put back, and its folders go' '[ "$code" != 0 ] && [ -e "$work/to/Align52.app/old" ]'
 reset
 mkdir -p "$work/elsewhere/previous.app"
-ln -s "$work/elsewhere" "$work/to/.tasktap-install.link"
+ln -s "$work/elsewhere" "$work/to/.align52-install.link"
 run mac "$work/wrong" "$copy"
-if [ "$code" != 0 ] && [ -L "$work/to/.tasktap-install.link" ] && [ -d "$work/elsewhere/previous.app" ] && [ ! -e "$work/to/Tasktap.app" ]; then
-  rm "$work/to/.tasktap-install.link"
+if [ "$code" != 0 ] && [ -L "$work/to/.align52-install.link" ] && [ -d "$work/elsewhere/previous.app" ] && [ ! -e "$work/to/Align52.app" ]; then
+  rm "$work/to/.align52-install.link"
   holds 'a link among the leftovers is not followed, and what it points at is untouched' true
 else fail "a link among the leftovers was followed"; echo "$out"; fi
 reset
@@ -271,76 +271,76 @@ touch "$apple/root"
 refused 'a run as root' mac "$work/good" "$stood" 'without sudo'
 reset
 echo OTHERTEAM1 > "$apple/team"
-refused 'a disk image of another team' mac "$work/good" "$stood" "not signed with a Developer ID of Tasktap's team (TESTTEAM01)"
+refused 'a disk image of another team' mac "$work/good" "$stood" "not signed with a Developer ID of Align52's team (TESTTEAM01)"
 reset
-echo OTHERTEAM1 > "$apple/app-team"; old_app "$work/to/Tasktap.app"
+echo OTHERTEAM1 > "$apple/app-team"; old_app "$work/to/Align52.app"
 run mac "$work/good" "$stood"
 holds 'an app of another team in the image is refused after it is copied, and the copy there before is kept' \
-  '[ "$code" != 0 ] && said "copied app.s signature does not hold, or is not a Developer ID of Tasktap.s team" && [ -e "$work/to/Tasktap.app/Contents/old" ]'
+  '[ "$code" != 0 ] && said "copied app.s signature does not hold, or is not a Developer ID of Align52.s team" && [ -e "$work/to/Align52.app/Contents/old" ]'
 reset
-touch "$apple/exec-rejected"; old_app "$work/to/Tasktap.app"
+touch "$apple/exec-rejected"; old_app "$work/to/Align52.app"
 run mac "$work/good" "$stood"
 holds 'a copy macOS does not accept as notarised is refused, and the copy there before is kept' \
-  '[ "$code" != 0 ] && said "not accept the copied app as notarised" && [ -e "$work/to/Tasktap.app/Contents/old" ]'
+  '[ "$code" != 0 ] && said "not accept the copied app as notarised" && [ -e "$work/to/Align52.app/Contents/old" ]'
 reset
-old_app "$work/to/Tasktap.app"
+old_app "$work/to/Align52.app"
 run guarded "$work/good" "$stood"
 holds 'a copy there before that cannot be moved (as App Management refuses) is kept, and the refusal names App Management' \
-  '[ "$code" != 0 ] && said "App Management" && [ -e "$work/to/Tasktap.app/Contents/old" ]'
+  '[ "$code" != 0 ] && said "App Management" && [ -e "$work/to/Align52.app/Contents/old" ]'
 reset
-old_app "$work/to/Tasktap.app"; touch "$apple/lock-copy"
+old_app "$work/to/Align52.app"; touch "$apple/lock-copy"
 run mac "$work/good" "$stood"
 chflags -R nouchg "$work/to"
-if [ "$code" != 0 ] && said "Tasktap.app could not be put into" && [ -e "$work/to/Tasktap.app/Contents/old" ]; then
-  rm -rf "$work"/to/.tasktap-install.*
+if [ "$code" != 0 ] && said "Align52.app could not be put into" && [ -e "$work/to/Align52.app/Contents/old" ]; then
+  rm -rf "$work"/to/.align52-install.*
   holds 'when the final move fails after the old copy was moved away, the old copy is put back' true
 else fail "a final move that fails: $(ls -A "$work/to")"; echo "$out"; fi
 reset
-old_app "$work/to/Tasktap.app"
+old_app "$work/to/Align52.app"
 run race "$work/good" "$stood"
-kept=("$work"/to/.tasktap-install.*/previous.app/Contents/old)
-if [ "$code" != 0 ] && said "another Tasktap.app appeared" && said "before is kept in $work/to/.tasktap-install" && [ -e "${kept[0]}" ] &&
-  [ -e "$work/to/Tasktap.app/Contents/other" ] && [ ! -e "$work/to/Tasktap.app/Tasktap.app" ]; then
-  rm -rf "$work"/to/.tasktap-install.*
-  holds 'a Tasktap.app that appears while this one is put in place is refused and left as it is, and the old copy is kept, saying where' true
-else fail "a Tasktap.app that appears meanwhile: $(ls -A "$work/to")"; echo "$out"; fi
+kept=("$work"/to/.align52-install.*/previous.app/Contents/old)
+if [ "$code" != 0 ] && said "another Align52.app appeared" && said "before is kept in $work/to/.align52-install" && [ -e "${kept[0]}" ] &&
+  [ -e "$work/to/Align52.app/Contents/other" ] && [ ! -e "$work/to/Align52.app/Align52.app" ]; then
+  rm -rf "$work"/to/.align52-install.*
+  holds 'a Align52.app that appears while this one is put in place is refused and left as it is, and the old copy is kept, saying where' true
+else fail "a Align52.app that appears meanwhile: $(ls -A "$work/to")"; echo "$out"; fi
 reset
-old_app "$work/to/Tasktap.app"
+old_app "$work/to/Align52.app"
 run mac "$work/good" "$stood"
 holds 'with Apple'\''s verdicts stood in, the copy there before is replaced, and nothing is started' \
-  '[ "$code" = 0 ] && said "^Installed: " && [ -x "$work/to/Tasktap.app/Contents/MacOS/tasktap-app" ] && [ ! -e "$work/to/Tasktap.app/Contents/old" ]'
+  '[ "$code" = 0 ] && said "^Installed: " && [ -x "$work/to/Align52.app/Contents/MacOS/align52-app" ] && [ ! -e "$work/to/Align52.app/Contents/old" ]'
 reset
-old_app "$work/to/Tasktap.app"
+old_app "$work/to/Align52.app"
 run gnustat "$work/good" "$stood"
 holds 'with a GNU stat first on PATH, the copy there before is replaced and nothing of it is left' \
-  '[ "$code" = 0 ] && [ -x "$work/to/Tasktap.app/Contents/MacOS/tasktap-app" ] && [ ! -e "$work/to/Tasktap.app/Contents/old" ]'
+  '[ "$code" = 0 ] && [ -x "$work/to/Align52.app/Contents/MacOS/align52-app" ] && [ ! -e "$work/to/Align52.app/Contents/old" ]'
 reset
-old_app "$work/to/Tasktap.app"; touch "$apple/lock-copy"
+old_app "$work/to/Align52.app"; touch "$apple/lock-copy"
 run gnustat "$work/good" "$stood"
 chflags -R nouchg "$work/to"
-if [ "$code" != 0 ] && [ -e "$work/to/Tasktap.app/Contents/old" ]; then
-  rm -rf "$work"/to/.tasktap-install.*
+if [ "$code" != 0 ] && [ -e "$work/to/Align52.app/Contents/old" ]; then
+  rm -rf "$work"/to/.align52-install.*
   holds 'with a GNU stat first on PATH, a final move that fails still puts the old copy back' true
 else fail "a final move that fails, with a GNU stat: $(ls -A "$work/to")"; echo "$out"; fi
 reset
-old_app "$work/Applications/Tasktap.app"; old_app "$work/home/Applications/Tasktap.app"
-run mac "$work/empty" "$stood" TASKTAP_INSTALL_TO=
-holds 'without TASKTAP_INSTALL_TO, a copy in both /Applications and ~/Applications is refused, naming both' \
-  '[ "$code" != 0 ] && said "in $work/Applications and another in $work/home/Applications" && [ -e "$work/Applications/Tasktap.app/Contents/old" ] && [ -e "$work/home/Applications/Tasktap.app/Contents/old" ]'
+old_app "$work/Applications/Align52.app"; old_app "$work/home/Applications/Align52.app"
+run mac "$work/empty" "$stood" ALIGN52_INSTALL_TO=
+holds 'without ALIGN52_INSTALL_TO, a copy in both /Applications and ~/Applications is refused, naming both' \
+  '[ "$code" != 0 ] && said "in $work/Applications and another in $work/home/Applications" && [ -e "$work/Applications/Align52.app/Contents/old" ] && [ -e "$work/home/Applications/Align52.app/Contents/old" ]'
 reset
-old_app "$work/home/Applications/Tasktap.app"
-run mac "$work/good" "$stood" TASKTAP_INSTALL_TO=
-holds 'without TASKTAP_INSTALL_TO, the copy in ~/Applications is replaced where it is' \
-  '[ "$code" = 0 ] && [ -x "$work/home/Applications/Tasktap.app/Contents/MacOS/tasktap-app" ] && [ ! -e "$work/Applications/Tasktap.app" ]'
+old_app "$work/home/Applications/Align52.app"
+run mac "$work/good" "$stood" ALIGN52_INSTALL_TO=
+holds 'without ALIGN52_INSTALL_TO, the copy in ~/Applications is replaced where it is' \
+  '[ "$code" = 0 ] && [ -x "$work/home/Applications/Align52.app/Contents/MacOS/align52-app" ] && [ ! -e "$work/Applications/Align52.app" ]'
 reset
-run mac "$work/good" "$stood" TASKTAP_INSTALL_TO=
-holds 'without TASKTAP_INSTALL_TO and no copy anywhere, it goes to /Applications when that is the person'\''s to write' \
-  '[ "$code" = 0 ] && [ -x "$work/Applications/Tasktap.app/Contents/MacOS/tasktap-app" ] && [ ! -e "$work/home/Applications/Tasktap.app" ]'
+run mac "$work/good" "$stood" ALIGN52_INSTALL_TO=
+holds 'without ALIGN52_INSTALL_TO and no copy anywhere, it goes to /Applications when that is the person'\''s to write' \
+  '[ "$code" = 0 ] && [ -x "$work/Applications/Align52.app/Contents/MacOS/align52-app" ] && [ ! -e "$work/home/Applications/Align52.app" ]'
 reset
 chmod 555 "$work/Applications"
-run mac "$work/good" "$stood" TASKTAP_INSTALL_TO=
-holds 'without TASKTAP_INSTALL_TO and no copy anywhere, it goes to ~/Applications when /Applications is not the person'\''s' \
-  '[ "$code" = 0 ] && [ -x "$work/home/Applications/Tasktap.app/Contents/MacOS/tasktap-app" ] && [ ! -e "$work/Applications/Tasktap.app" ]'
+run mac "$work/good" "$stood" ALIGN52_INSTALL_TO=
+holds 'without ALIGN52_INSTALL_TO and no copy anywhere, it goes to ~/Applications when /Applications is not the person'\''s' \
+  '[ "$code" = 0 ] && [ -x "$work/home/Applications/Align52.app/Contents/MacOS/align52-app" ] && [ ! -e "$work/Applications/Align52.app" ]'
 reset
 
 [ "$failed" = 0 ] || { echo "install-check: FAILED"; exit 1; }

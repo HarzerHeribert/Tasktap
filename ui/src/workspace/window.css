@@ -20,7 +20,12 @@ html{background:var(--bg)}
 /* ——— sidebar ——— */
 .side{position:relative;z-index:var(--layer-bar);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);border-right:1px solid var(--line)}
 .side-top{display:flex;align-items:center;justify-content:flex-end;flex:none;height:var(--bar-h);padding:0 var(--sp2);border-bottom:1px solid var(--line)}
-.tree{flex:0 1 auto;min-height:0;overflow:auto;padding:var(--sp2) 0 var(--sp2)}
+.tree{flex:0 1 auto;min-height:0;overflow:auto;padding:var(--sp2) 0 var(--sp2);
+  --fold-w:20px;
+  --side-indent:calc(var(--sp1) + var(--fold-w) + var(--optical-inset));
+  --project-gap:18px;
+  --told-mark:26px;
+  --compact-state-w:round(48px * var(--ts), 1px)}
 .row{position:relative;display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;height:var(--row-h);padding:0 var(--sp3) 0 var(--sp4);font:var(--f-small);color:var(--fg2);white-space:nowrap}
 .row .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .row .cnt,.row .meta,.row .bgi{flex:none}
@@ -33,20 +38,26 @@ button.row:active{background:var(--sel)}
 .sec{display:flex;align-items:center;justify-content:space-between;height:30px;margin-top:var(--sp2);padding:0 var(--sp2) 0 var(--sp4);font:var(--f-section);color:var(--fg2)}
 .sec .ib{opacity:0}
 .side:hover .sec .ib,.sec.first .ib,.sec .ib:focus-visible{opacity:1}
-.ws{position:relative;padding-bottom:var(--sp2)}
-.ws::before{content:"";position:absolute;left:21.5px;top:27px;bottom:9px;width:1px;background:var(--line)}
-.row.w{padding:0 var(--sp3) 0 var(--sp3);gap:0;color:var(--fg)}
-.row.w .fold{display:inline-grid;place-items:center;width:24px;height:var(--row-h);margin-right:var(--sp1);color:var(--fg3)}
+/* Grouping by nearness only: no vertical guide line and no hairline under a project name. Sessions sit tight under
+   their project name; the next project stands clearly further away. */
+.ws{position:relative;padding-bottom:0}
+.ws+.ws,.ws+.row.new-project{margin-top:var(--project-gap)}
+.row.new-project+.ws{margin-top:var(--sp3)}
+.ws>.row.w+.srow{margin-top:var(--optical-inset)}
+.row.w{padding:0 var(--sp3) 0 var(--sp1);gap:0;color:var(--fg)}
+.row.w .fold{flex:none;display:inline-grid;place-items:center;width:var(--fold-w);height:var(--row-h);margin-right:var(--optical-inset);color:var(--fg3)}
 .row.w .fold .i{width:14px;height:14px;transition:transform var(--t-fast) var(--ease)}
 .row.w .fold[aria-expanded=true] .i{transform:rotate(90deg)}
-.row.w .name{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;column-gap:var(--sp1);align-items:baseline;align-content:center;flex:1;min-width:0;height:100%;font:var(--f-label);text-align:left}
+.row.w .name{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;column-gap:var(--sp1);align-items:center;align-content:center;flex:1;min-width:0;height:100%;font:var(--f-label);text-align:left}
+.row.w .name>.lbl{display:block;line-height:inherit}
 .row.w .cnt{font:var(--f-num);color:var(--fg3);opacity:0}
 .row.w .cnt:empty{display:none}
 .row.w:hover .cnt{opacity:1}
 .row.w.on .name{color:var(--fg)}
-/* “The workspace”. The clock gets its natural width. Spend indentation on the
-   session name so a two-digit hour fits beside “Draft from folder”. */
-.row.s{display:grid;grid-template-columns:16px minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;padding-left:var(--sp5);gap:var(--sp1)}
+.row.new-project{padding-left:var(--sp1);gap:var(--optical-inset)}
+.row.new-project>.i{margin-inline:var(--optical-inset)}
+/* Sessions start at the left edge of their project's name (not under the fold chevron). */
+.row.s{display:grid;grid-template-columns:16px minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content;padding-left:var(--side-indent);gap:var(--sp1)}
 .row.s>.st{width:16px;height:16px;--ring-px:16}
 /* “Agents on a local model”: the model and session share the flexible name
    column. A long model name cannot cover the session or its time. */
@@ -61,35 +72,45 @@ button.row:active{background:var(--sel)}
 .row.s[data-s=ended]{color:var(--fg3)}
 .row.s.bg .lbl{color:var(--fg3)}
 .bgi{display:inline-grid;color:var(--fg3)}.bgi .i{width:14px;height:14px}
+.row.s.shl{gap:var(--sp2)}
 .row.s.shl .lbl{font:var(--f-code)}
 /* A session's cross (sidebar.tsx Session): in the row's trailing place while the pointer or keyboard focus is on the
    row, where the time and the background glyph stood, which give way to it. The words end before it, from where
    they start; nothing moves. The row's own target is everything left of it, 8 px off. */
 .srow{position:relative}
 .srow>.x{position:absolute;right:var(--sp2);top:calc((var(--row-h) - var(--ctl-h)) / 2);display:inline-grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);border-radius:var(--r-small);color:var(--fg2);opacity:0;pointer-events:none}
-.srow:has(>.row[data-local])>.x{top:50%;transform:translateY(-50%)}
+.srow:has(>.row[data-local],>.row.s.told,>.row.s.compact)>.x{top:50%;transform:translateY(-50%)}
 .srow>.x .i{width:12px;height:12px}
 .srow:is(:hover,:focus-within)>.x{opacity:.75;pointer-events:auto}
 .srow>.x:hover{opacity:1;background:var(--line2);color:var(--fg)}
-.srow:is(:hover,:focus-within)>.row.s{padding-right:calc(var(--ctl-h) + 2 * var(--sp2))}
-.srow:is(:hover,:focus-within)>.row.s>:is(.meta,.bgi){display:none}
-/* “Craft”, an agent's session in the sidebar: its task in at most two lines across the row's whole width, and under it
-   on one line what it does (where it writes shimmering, “Waits on you” in amber and still, or its state), its words
-   cut after a whole word where they must be, and its time whole at the line's end. Under the pointer the row's cross
-   stands over that time, on the facts line, so the task keeps its width and nothing re-wraps. */
-.row.s.told{height:auto;align-items:start;padding-block:var(--told-pad) var(--told-foot);white-space:normal;cursor:default;
-  --told-pad:5px;--told-foot:6px;--told-line:round(16px * var(--ts), 1px)}
-.srow:is(:hover,:focus-within)>.row.s.told{padding-right:var(--sp3)}
-.srow:has(>.row.s.told)>.x{top:auto;bottom:calc(var(--told-foot) + (var(--told-line) - var(--ctl-h)) / 2)}
-.row.s.told>.st{align-self:start}
-.row.s.told>.lbl{display:grid;overflow:visible}
+.srow:is(:hover,:focus-within)>.row.s:not(.told,.compact){padding-right:calc(var(--ctl-h) + 2 * var(--sp2))}
+.srow:is(:hover,:focus-within)>.row.s:not(.told,.compact)>:is(.meta,.bgi){display:none}
+/* Two-line session row (default): 26 px agent mark aligned to the top two lines, name on line 1 and state on line 2,
+   time or duration right-aligned and vertically centred across both lines. Under the pointer or keyboard focus the
+   cross stands in the trailing slot without moving or re-wrapping anything. */
+.row.s.told{grid-template-columns:var(--told-mark) minmax(0,1fr);max-width:none;height:auto;margin:0;align-items:start;align-content:normal;padding:var(--told-pad) var(--sp2) var(--told-foot) var(--side-indent);column-gap:var(--sp1);white-space:normal;overflow-wrap:normal;text-wrap:wrap;cursor:default;-webkit-user-select:none;user-select:none;
+  --told-pad:5px;--told-foot:6px;--told-line:round(16px * var(--ts), 1px);
+  --told-mark-top:calc((2 * var(--told-line) + var(--craft-hair) - var(--told-mark)) / 2)}
+.row.s.told:not(:has(>.told-time)){padding-right:calc(var(--ctl-h) + var(--sp2) + var(--sp1))}
+.row.s.told>.st{align-self:start;width:var(--told-mark);height:var(--told-mark);--ring-px:26;margin-top:var(--told-mark-top)}
+.row.s.told>.lbl{display:grid;margin-left:var(--optical-inset);overflow:visible}
 .row.s.told .task{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:var(--f-small);color:var(--fg);text-wrap:wrap;overflow-wrap:normal}
 .row.s.told .told-facts{flex-wrap:nowrap;white-space:nowrap;min-width:0}
 .row.s.told .told-words{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.row.s.told .told-time{flex:none;margin-left:auto}
-.row.s.told .told-facts:not(:has(>.told-time)){padding-right:var(--ctl-h)}
-.srow:is(:hover,:focus-within)>.row.s.told .told-time{visibility:hidden}
+.row.s.told>.told-time{align-self:center;justify-self:end;min-width:var(--ctl-h);text-align:right;font:var(--f-cap);color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row.s.told>.bgi{align-self:center}
+.srow:is(:hover,:focus-within)>.row.s.told>:is(.told-time,.bgi){visibility:hidden}
 .row.s.told[data-s=ended] .task{color:var(--fg2)}
+/* Compact one-line session row (Settings › Appearance › Session rows: One line): small mark, truncated name,
+   short state right-aligned in a fixed column, no time. */
+.row.s.compact{height:var(--row-h);align-items:center;align-content:center;padding-right:var(--sp2);gap:var(--sp2);cursor:default}
+.row.s.compact>.lbl{font:var(--f-small);color:var(--fg)}
+.row.s.compact[data-s=ended]>.lbl{color:var(--fg2)}
+.row.s.compact>.compact-state{width:var(--compact-state-w);text-align:right;font:var(--f-cap);color:var(--fg2);white-space:nowrap}
+.row.s.compact>.compact-state[data-tint=waits]{color:var(--craft-waits)}
+.row.s.compact>.compact-state[data-tint=failed]{color:var(--craft-failed)}
+.row.s.compact>.compact-state[data-tint=quiet]{color:var(--fg3)}
+.srow:is(:hover,:focus-within)>.row.s.compact>:is(.compact-state,.bgi){visibility:hidden}
 
 
 /* ——— title bar ——— */
@@ -146,8 +167,13 @@ button.row:active{background:var(--sel)}
 .deck-empty{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg)}
 .pane{position:absolute;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--tab-h) var(--ending-track,) [content] minmax(0,1fr) fit-content(60%);min-width:0;min-height:0;background:var(--bg)}
 .pane:has(> .project-pointer){grid-template-rows:var(--tab-h) var(--ending-track,) auto [content] minmax(0,1fr) fit-content(60%)}
-.tabs{position:relative;display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs{position:relative;display:flex;align-items:stretch;min-width:0;overflow-x:auto;background:transparent}
+.tabs::after{content:"";flex:1 0 0;min-width:0;background:var(--tab-bar);box-shadow:inset 0 -1px 0 var(--line);pointer-events:none}
 .tabw{position:relative;display:flex;flex:0 1 auto;min-width:72px;max-width:232px;overflow:hidden;border-right:1px solid var(--line)}
+.tabw:not(.on){background:var(--tab-bar)}
+.tabw:not(.on)::after{content:"";position:absolute;z-index:var(--layer-row);left:0;right:0;bottom:0;height:1px;background:var(--line);pointer-events:none}
+.tabw.on[data-surface=page]{background:var(--bg)}
+.tabw.on[data-surface=terminal]{background:color-mix(in srgb,var(--deck-bg) calc(var(--window-opacity,1) * 100%),transparent)}
 .tab{display:flex;align-items:center;gap:var(--sp2);width:100%;min-width:0;padding:0 var(--sp4) 0 var(--sp3);font:var(--f-small);color:var(--fg2);white-space:nowrap}
 /* “Twelve rules of craft”. The fixed Result name survives a long terminal title. */
 .tabw.result-tab{flex-shrink:0}
@@ -155,22 +181,24 @@ button.row:active{background:var(--sel)}
 .tab .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* “Craft”: an agent's tab names the agent, then the part in the quiet tone. */
 .tab .lbl .where{color:var(--fg3)}
-.tabw.on .tab .lbl .where{color:var(--fg2)}
+.pane.focus .tabw.on .tab .lbl .where{color:var(--fg2)}
 .tabw.shl .lbl{font:var(--f-code)}
-.tabw:hover .tab{color:var(--fg);background:var(--hover)}
-.tab:active{background:var(--sel)}
-.tabw.on .tab{color:var(--fg)}
-.tabw.on::before{content:"";position:absolute;z-index:var(--layer-row);left:0;right:0;top:0;height:2px;background:var(--line2);pointer-events:none}
-.pane.focus .tabw.on::before{background:var(--lit)}
+.tabw:not(.on):hover .tab{color:var(--fg);background:var(--hover)}
+.tabw:not(.on) .tab:active{background:var(--sel)}
+.tabw.on .tab{color:var(--fg2)}
+.pane.focus .tabw.on .tab{color:var(--fg)}
+.pane.focus .tabw.on::before{content:"";position:absolute;z-index:var(--layer-row);left:0;right:0;top:0;height:1px;background:var(--line2);pointer-events:none}
 .tabw .x{position:absolute;left:var(--sp2);top:50%;transform:translateY(-50%);display:inline-grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);border-radius:var(--r-small);color:var(--fg2);opacity:0}
 .tabw .x .i{width:12px;height:12px}
 .tabw:is(:hover,:has(:focus-visible)) .x{opacity:.75}
 .tabw .x:hover{opacity:1;background:var(--line2);color:var(--fg)}
 .tabw:is(:hover,:has(:focus-visible)) .tab .st{visibility:hidden}
 .tabs:has(:focus-visible),.pv-do:has(:focus-visible){mask-image:none}
-.tab-add{flex:none;width:30px;height:auto;border-radius:0}
+.tab-add{position:relative;flex:none;width:30px;height:auto;border-radius:0;background:var(--tab-bar)}
+.tab-add:hover{background:var(--hover)}
+.tab-add::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--line);pointer-events:none}
 .surface{position:relative;isolation:isolate;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--deck-bg) calc(var(--window-opacity,1) * 100%),transparent)}
-@media(prefers-reduced-transparency:reduce){.surface{background:var(--deck-bg)}}
+@media(prefers-reduced-transparency:reduce){.surface,.tabw.on[data-surface=terminal]{background:var(--deck-bg)}}
 .pane:not(.focus) .surface{opacity:.84}
 /* The terminal: the person's font, colours and padding; a slim scrollbar that shows while it scrolls. */
 .surface>.term{position:absolute;inset:0;padding:var(--deck-padding);color:var(--deck-fg);overflow:hidden}
@@ -575,8 +603,8 @@ input.hue:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
 .more-l:hover{background:var(--hover);color:var(--fg)}
 .more-l .i{width:12px;height:12px;transition:transform var(--t-fast) var(--ease)}
 .more-l[aria-expanded=true] .i{transform:rotate(90deg)}
-/* Settings › Projects: where Tasktap learns of projects, as the Agents list is drawn (a mark, a name, what it found,
-   what can be done); then every project, a row that opens to what Tasktap knows of it. A path is in the figures'
+/* Settings › Projects: where Align52 learns of projects, as the Agents list is drawn (a mark, a name, what it found,
+   what can be done); then every project, a row that opens to what Align52 knows of it. A path is in the figures'
    face; a sentence under a row wraps on the name's edge and belongs to the row above. */
 .line.pl:has(+ .line-n){border-bottom-color:transparent}
 /* The folders: their paths are their names, so the name column is as wide as the longest of them, from the usual

@@ -9,7 +9,7 @@ const { connectPage } = require('./rebuild-loop.cjs');
 const { serve } = require('./motion-pages.cjs');
 const root = path.resolve(__dirname, '..');
 const film = process.argv.includes('--record');
-const shots = process.env.TASKTAP_COUNTDOWN_OUT || path.join(root, 'output/rebuild/p31/countdowns');
+const shots = process.env.ALIGN52_COUNTDOWN_OUT || path.join(root, 'output/rebuild/p31/countdowns');
 
 async function check() {
   const tmp = temporaryFolder(path.join(os.tmpdir(), 'tt-end-'));
@@ -18,7 +18,7 @@ async function check() {
   for (const name of ['rehearsal', 'cues'])
     fs.writeFileSync(path.join(project, name + '.log'), name + ' is ready\n');
   const core = await planService(tmp, undefined, { ...process.env, SHELL:'/bin/zsh', ZDOTDIR:path.join(tmp,'home') });
-  const site = await serve(path.resolve(process.env.TASKTAP_SURFACE_DIST || path.join(root, 'ui/dist')));
+  const site = await serve(path.resolve(process.env.ALIGN52_SURFACE_DIST || path.join(root, 'ui/dist')));
   const browser = await require('./check-browser.cjs').launch();
   const size = {width:1100, height:660};
   const context = await browser.newContext({viewport:size, ...(film ? {recordVideo:{dir:tmp,size}} : {})});
@@ -49,7 +49,7 @@ async function check() {
     });
   };
   const shot = async name => {
-    if (film || process.env.TASKTAP_COUNTDOWN_OUT) {
+    if (film || process.env.ALIGN52_COUNTDOWN_OUT) {
       fs.mkdirSync(shots, {recursive:true});
       await page.screenshot({path:path.join(shots, name + '.png')});
       await page.waitForTimeout(950);

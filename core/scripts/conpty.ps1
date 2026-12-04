@@ -2,7 +2,7 @@
 # package Microsoft.Windows.Console.ConPTY on nuget.org (MIT, github.com/microsoft/terminal;
 # the licence is conpty-LICENSE.txt). The core's terminals run in it when it is there (design
 # §9, "Input"): the console that ships with Windows can hold back a typed line.
-#   pwsh core\scripts\conpty.ps1 -Target x86_64|aarch64 -Into <the folder of tasktap.exe>
+#   pwsh core\scripts\conpty.ps1 -Target x86_64|aarch64 -Into <the folder of align52.exe>
 # The package is downloaded once into -Cache (default: target\conpty beside this script's crate)
 # and every file is checked against the checksums below before it is copied; both files carry
 # Microsoft's signature, which is checked too.

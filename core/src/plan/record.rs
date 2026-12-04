@@ -190,7 +190,7 @@ impl Plan {
         writes.push(observe::receipt(self, writes, row, &self.root)?);
         Ok(())
     }
-    /// “Same page”: a line written for a Tasktap session names the session and its terminal.
+    /// “Same page”: a line written for a Align52 session names the session and its terminal.
     fn stamped(&self, mut row: ProjectRecord) -> ProjectRecord {
         if let Some(w) = self.writer
             && row.session.is_none()

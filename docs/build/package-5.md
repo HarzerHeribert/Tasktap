@@ -15,9 +15,9 @@ The panel renders sketches, sealed HTML and CSS, stills, recordings, local web p
 ## Turned
 
 - Added two device calls. `picture.draw` saves a captioned SVG on an element at the revision the person saw. `picture.review` returns the displayed placement and its terminal’s outstanding picture proposals. Agreement uses the existing seal.
-- Each terminal reuses one panel. Earlier proposals remain on their elements and count towards the terminal’s amber mark. An SVG draw-back carries numbered points in `tasktap-points` metadata. Answers are ordinary plan decisions keyed to the part, drawing bytes and point number.
+- Each terminal reuses one panel. Earlier proposals remain on their elements and count towards the terminal’s amber mark. An SVG draw-back carries numbered points in `align52-points` metadata. Answers are ordinary plan decisions keyed to the part, drawing bytes and point number.
 - A `.url` file identifies a running loopback project. A `.picture.json` file keeps named comparison panels and their content in one seal. Examples are in `docs/project-command.md`.
-- Tasktap's mood references use three existing project images. Look reads CSS declarations as data.
+- Align52's mood references use three existing project images. Look reads CSS declarations as data.
 
 ## Waits
 
@@ -31,11 +31,11 @@ The guide checker reports an older source stamp for the site's app pictures. Pac
 
 ## Done when
 
-1. **An agent posts each kind beside its terminal without taking the keyboard — holds.** `node scripts/project-picture-check.cjs` and its `--webkit` run checked CLI posts, the focused terminal, two posting sessions and narrow tabs. Its `--native` run checked SVG, HTML, MP4, WAV, PDF and Quick Look in Tasktap.
-2. **Agent-written HTML cannot reach the network or Tasktap — holds.** The browser checks rendered the component in a frame with an empty sandbox, confirmed that its script and external resource elements were absent and counted zero requests to the fixture endpoint. The native check confirmed the frame had an isolated document.
+1. **An agent posts each kind beside its terminal without taking the keyboard — holds.** `node scripts/project-picture-check.cjs` and its `--webkit` run checked CLI posts, the focused terminal, two posting sessions and narrow tabs. Its `--native` run checked SVG, HTML, MP4, WAV, PDF and Quick Look in Align52.
+2. **Agent-written HTML cannot reach the network or Align52 — holds.** The browser checks rendered the component in a frame with an empty sandbox, confirmed that its script and external resource elements were absent and counted zero requests to the fixture endpoint. The native check confirmed the frame had an isolated document.
 3. **The person scribbles, an agent draws back, the person settles the points and agrees, and the picture is on its part — holds with the fixture agent.** The browser check drew a stroke, sent the request through the core, reviewed the agent's CLI post, chose one answer, typed another and found the agreed SVG on Core. The native check carried a caption from the notch into Draw.
-4. **Changing an agreed picture ends its agreement until the person takes it again — holds.** The browser check edited the stored SVG outside Tasktap, observed **Agreement changed**, agreed again and posted another picture on the same part.
-5. **Tasktap's own look shows from `ui/src/tokens.css`, and an agent's preview appears on the strip — holds.** The browser check read the token source, checked its rendered ground colour against `#0a0a0b` and found the HTML preview posted to `look/theme`.
+4. **Changing an agreed picture ends its agreement until the person takes it again — holds.** The browser check edited the stored SVG outside Align52, observed **Agreement changed**, agreed again and posted another picture on the same part.
+5. **Align52's own look shows from `ui/src/tokens.css`, and an agent's preview appears on the strip — holds.** The browser check read the token source, checked its rendered ground colour against `#0a0a0b` and found the HTML preview posted to `look/theme`.
 
 To reproduce the native check from a clean checkout, build the UI, run `host/scripts/build-core.sh`, `FIXTURES=1 host/scripts/build-core.sh` and `host/scripts/build-speech.sh`, then `cargo build --locked --manifest-path host/Cargo.toml` and `node scripts/project-picture-check.cjs --native`.
 

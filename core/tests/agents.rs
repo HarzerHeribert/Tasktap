@@ -7,7 +7,7 @@
 //! replaced, so the suite needs none of the tools. The live runs are in
 //! `tests/live.rs`, ignored by default.
 //!
-//! The adapters are pure functions, called here as the `tasktap hook` role
+//! The adapters are pure functions, called here as the `align52 hook` role
 //! calls them; the tests after them go through the binary: a hook that
 //! waits on the core, the agent a capture names, detection and a run whose
 //! agent needs a check before it starts.
@@ -18,14 +18,14 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use common::*;
-use serde_json::{Value, json};
-use tasktap_core::agents::{self, Heard, Run};
-use tasktap_proto::call;
-use tasktap_proto::{
+use align52_core::agents::{self, Heard, Run};
+use align52_proto::call;
+use align52_proto::{
     Agents, Answer, Ask, Capture, DetectAgents, Event, Mode, PrefPatch, Put, PutTarget,
     QuestionKind, Response, SessionEvent, SessionId, Status, Time,
 };
+use common::*;
+use serde_json::{Value, json};
 
 fn payload(agent: &str, name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -363,14 +363,14 @@ fn run<'a>(prompt: &'a str, model: Option<&'a str>, resume: Option<&'a str>) -> 
         words: None,
         model,
         resume,
-        hook: Path::new("/opt/tasktap/tasktap"),
+        hook: Path::new("/opt/align52/align52"),
         home: Path::new("/data/agents/x"),
         allowed: &[],
         args: &[],
     }
 }
 
-fn uuid(text: &str) -> tasktap_proto::Uuid {
+fn uuid(text: &str) -> align52_proto::Uuid {
     text.parse().unwrap()
 }
 
@@ -397,7 +397,7 @@ fn claude_runs_with_its_hooks_its_id_and_auto_approval() {
     let stop = &hooks["Stop"][0]["hooks"][0];
     assert_eq!(
         stop["command"],
-        format!("{} hook claude", quoted("/opt/tasktap/tasktap"))
+        format!("{} hook claude", quoted("/opt/align52/align52"))
     );
     assert_eq!(hooks["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
     // A resumed run continues the conversation, with the model it had.
@@ -428,12 +428,12 @@ fn quoted(exe: &str) -> String {
 }
 
 /// The app server's answer to `hooks/list`, recorded on a Mac with the
-/// hooks of `/tmp/tasktap`, its commands quoted as this system's adapter
+/// hooks of `/tmp/align52`, its commands quoted as this system's adapter
 /// quotes them.
 fn recorded_hooks() -> String {
     let list = String::from_utf8(payload("codex", "hooks-list")).unwrap();
-    let recorded = json!("'/tmp/tasktap' hook codex").to_string();
-    let here = json!(format!("{} hook codex", quoted("/tmp/tasktap"))).to_string();
+    let recorded = json!("'/tmp/align52' hook codex").to_string();
+    let here = json!(format!("{} hook codex", quoted("/tmp/align52"))).to_string();
     list.trim().replace(&recorded, &here)
 }
 
@@ -463,7 +463,7 @@ fn codex_runs_trusted_with_its_hooks_after_a_probe() {
         hooks[4],
         format!(
             "hooks.PermissionRequest=[{{hooks=[{{type=\"command\",command={},timeout=600}}]}}]",
-            json!(format!("{} hook codex", quoted("/opt/tasktap/tasktap")))
+            json!(format!("{} hook codex", quoted("/opt/align52/align52")))
         )
     );
     let argv = codex.launch(&run("Go on", Some("o3"), Some("t-1")));
@@ -480,7 +480,7 @@ fn codex_runs_trusted_with_its_hooks_after_a_probe() {
     // The probe asks the app server about the same hooks, and trusts
     // exactly those, with the hashes it gives, plus any the person trusted.
     let probe = codex
-        .probe(Path::new("/tmp/tasktap"), Path::new("/tmp/project"))
+        .probe(Path::new("/tmp/align52"), Path::new("/tmp/project"))
         .unwrap();
     assert_eq!(probe.argv[0], "codex");
     assert_eq!(
@@ -517,17 +517,17 @@ fn codex_runs_trusted_with_its_hooks_after_a_probe() {
     untrusted["key"] = "/tmp/project/.codex/config.toml:stop:0:0".into();
     untrusted["trustStatus"] = "untrusted".into();
     hooks.extend([own, untrusted]);
-    let probe = codex.probe(Path::new("/tmp/tasktap"), Path::new("/tmp/project"));
+    let probe = codex.probe(Path::new("/tmp/align52"), Path::new("/tmp/project"));
     let mut read = probe.unwrap().read;
     let refused = read(&listed.to_string()).unwrap().unwrap_err();
     assert_eq!(
         refused,
-        "Codex listed 6 of the 7 hooks Tasktap attaches, so none was trusted"
+        "Codex listed 6 of the 7 hooks Align52 attaches, so none was trusted"
     );
     let hooks = listed["result"]["data"][0]["hooks"].as_array_mut().unwrap();
     let list: Value = serde_json::from_str(&recorded_hooks()).unwrap();
     hooks.push(list["result"]["data"][0]["hooks"][6].clone());
-    let probe = codex.probe(Path::new("/tmp/tasktap"), Path::new("/tmp/project"));
+    let probe = codex.probe(Path::new("/tmp/align52"), Path::new("/tmp/project"));
     let mut read = probe.unwrap().read;
     let state = read(&listed.to_string()).unwrap().unwrap()[1].clone();
     assert!(
@@ -655,7 +655,7 @@ fn antigravitys_states_map_to_the_one_vocabulary() {
     assert_eq!(question.kind, QuestionKind::Confirm);
     assert_eq!(
         question.source,
-        Some(tasktap_proto::QuestionSource::Permission)
+        Some(align52_proto::QuestionSource::Permission)
     );
     let detail: Value = serde_json::from_str(question.detail.as_deref().unwrap()).unwrap();
     assert_eq!(detail["CommandLine"], "touch made.txt");
@@ -786,7 +786,7 @@ fn antigravity_runs_trusted_with_its_title_script_and_no_policy_of_ours() {
     assert_eq!(settings["title"]["type"], "command");
     assert_eq!(
         settings["title"]["command"],
-        format!("{} hook agy", quoted("/opt/tasktap/tasktap"))
+        format!("{} hook agy", quoted("/opt/align52/align52"))
     );
     assert_eq!(settings["trustedWorkspaces"], json!(["/tmp/project"]));
     assert!(
@@ -806,10 +806,10 @@ fn antigravity_runs_trusted_with_its_title_script_and_no_policy_of_ours() {
         rest[3..],
         ["--conversation", "abc", "--prompt-interactive", "Go on"]
     );
-    // A session typed in a Tasktap shell hears plan edits too. The person
+    // A session typed in a Align52 shell hears plan edits too. The person
     // decides whether to trust its folder.
     let attached = agy.attach(
-        Path::new("/opt/tasktap/tasktap"),
+        Path::new("/opt/align52/align52"),
         Path::new("/data/agents/agy"),
     );
     assert_eq!(attached[0], "--settings");
@@ -820,7 +820,7 @@ fn antigravity_runs_trusted_with_its_title_script_and_no_policy_of_ours() {
     assert!(agy.probe(Path::new("/x"), Path::new("/y")).is_none());
     let caps = agy.caps();
     assert!(caps.events && caps.resume);
-    let terminal = Some(tasktap_proto::ReplyVia::Terminal);
+    let terminal = Some(align52_proto::ReplyVia::Terminal);
     assert_eq!((caps.permissions, caps.questions), (terminal, terminal));
 }
 
@@ -851,7 +851,7 @@ fn antigravity_is_signed_in_when_it_lists_its_models() {
 fn antigravitys_trust_dialog_is_read_from_its_terminal_once() {
     // Antigravity 1.5 in a folder it does not trust shows this before
     // anything else. A run the core starts is told its folder is trusted;
-    // one typed by hand in a Tasktap terminal shows it. Recorded with the
+    // one typed by hand in a Align52 terminal shows it. Recorded with the
     // folder replaced.
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/agents/agy/trust-dialog.bin");
@@ -885,7 +885,7 @@ fn every_sentence_names_an_agent_as_people_know_it() {
     );
     // What a run can be refused for is said of the agent, not of its program.
     let agy = agents::find("agy").unwrap();
-    let row = |installed, signed_in| tasktap_proto::AgentHealth {
+    let row = |installed, signed_in| align52_proto::AgentHealth {
         installed,
         signed_in,
         ..agents::checks::found(agy)
@@ -910,9 +910,9 @@ fn every_sentence_names_an_agent_as_people_know_it() {
 
 #[test]
 fn a_look_that_could_not_tell_keeps_what_the_last_one_said() {
-    use tasktap_proto::Time;
+    use align52_proto::Time;
     let agy = agents::find("agy").unwrap();
-    let seen = |signed_in: Option<bool>| tasktap_proto::AgentHealth {
+    let seen = |signed_in: Option<bool>| align52_proto::AgentHealth {
         installed: true,
         supported: true,
         signed_in,
@@ -966,8 +966,8 @@ fn an_antigravity_hook_reads_what_its_state_leaves_out_from_the_transcript() {
         let named = json!({ "transcript_path": kept.to_string_lossy() });
         let mut hook = Command::new(EXE);
         hook.args(["hook", "agy"])
-            .env("TASKTAP_SOCKET", &socket)
-            .env("TASKTAP_TOKEN", token.as_str().unwrap())
+            .env("ALIGN52_SOCKET", &socket)
+            .env("ALIGN52_TOKEN", token.as_str().unwrap())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         let mut child = hook.spawn().unwrap();
@@ -982,23 +982,23 @@ fn an_antigravity_hook_reads_what_its_state_leaves_out_from_the_transcript() {
     let q = s.shown();
     let asked = s.w.model.question(q).clone();
     assert_eq!(asked.prompt, "Antigravity asks to run touch made.txt");
-    assert_eq!(asked.reply_via, tasktap_proto::ReplyVia::Terminal);
-    assert_eq!(asked.source, tasktap_proto::QuestionSource::Permission);
+    assert_eq!(asked.reply_via, align52_proto::ReplyVia::Terminal);
+    assert_eq!(asked.source, align52_proto::QuestionSource::Permission);
     // The same state again says nothing new, and is no failure: after 30
     // failed runs in a row Antigravity stops running the script.
     assert_eq!(hook("state-approval", "approval"), Some(0));
     // At work again: the turn goes on, and that was answered there.
     assert_eq!(hook("state-working-on", "approval"), Some(0));
     s.w.until("the approval closes", |m| {
-        m.question(q).state == tasktap_proto::QuestionState::Answered
+        m.question(q).state == align52_proto::QuestionState::Answered
     });
     assert_eq!(
         s.w.model.session(session).state,
-        tasktap_proto::SessionState::Working
+        align52_proto::SessionState::Working
     );
     assert_eq!(
         s.w.model.thought(thought).phase,
-        tasktap_proto::Phase::Working
+        align52_proto::Phase::Working
     );
     // Idle: the turn finished with what it said last.
     assert_eq!(hook("state-idle", "finished"), Some(0));
@@ -1032,9 +1032,9 @@ fn a_claude_hook_waits_on_the_core_and_prints_the_decision() {
         .clone();
     let mut hook = Command::new(EXE);
     hook.args(["hook", "claude"])
-        .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+        .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(&token).unwrap().as_str().unwrap(),
         )
         .stdin(Stdio::piped())
@@ -1048,10 +1048,10 @@ fn a_claude_hook_waits_on_the_core_and_prints_the_decision() {
         asked.prompt,
         "Claude Code asks to run echo trial > trial.txt"
     );
-    assert_eq!(asked.reply_via, tasktap_proto::ReplyVia::Core);
+    assert_eq!(asked.reply_via, align52_proto::ReplyVia::Core);
     // Stored as what it is: the agent's permission request (design §5).
-    assert_eq!(asked.source, tasktap_proto::QuestionSource::Permission);
-    let answer = tasktap_proto::AnswerQuestion {
+    assert_eq!(asked.source, align52_proto::QuestionSource::Permission);
+    let answer = align52_proto::AnswerQuestion {
         id: q,
         response: Response::Affirm,
     };
@@ -1123,9 +1123,9 @@ fn a_sub_agents_permission_request_opens_nothing_and_waits_for_nothing() {
         .clone();
     let mut hook = Command::new(EXE);
     hook.args(["hook", "claude"])
-        .env("TASKTAP_SOCKET", s.data.0.join("core.sock"))
+        .env("ALIGN52_SOCKET", s.data.0.join("core.sock"))
         .env(
-            "TASKTAP_TOKEN",
+            "ALIGN52_TOKEN",
             serde_json::to_value(&token).unwrap().as_str().unwrap(),
         )
         .stdin(Stdio::piped())
@@ -1159,7 +1159,7 @@ fn a_new_run_uses_the_captures_agent_else_the_preference_else_the_first() {
     let core = Core::start(&data.0);
     let mut w = core.watch();
     let note = |w: &mut Watch, agent: Option<&str>, model: Option<&str>| {
-        let id = tasktap_proto::ThoughtId::mint();
+        let id = align52_proto::ThoughtId::mint();
         let capture = Capture {
             mode: Some(Mode::Note),
             agent: agent.map(Into::into),
@@ -1195,7 +1195,7 @@ fn a_new_run_uses_the_captures_agent_else_the_preference_else_the_first() {
         (None, Some("")),
     ] {
         let e = note(&mut w, agent, model).unwrap_err();
-        assert_eq!(e.code, tasktap_proto::Code::Invalid, "{agent:?} {model:?}");
+        assert_eq!(e.code, align52_proto::Code::Invalid, "{agent:?} {model:?}");
     }
 }
 
@@ -1204,7 +1204,7 @@ fn a_new_run_uses_the_captures_agent_else_the_preference_else_the_first() {
 /// and without a name the preference applies.
 #[test]
 fn a_capture_is_refused_for_an_agent_found_missing_or_signed_out_and_never_run_by_another() {
-    use tasktap_proto::{AgentHealth, Code, Rev, ThoughtId};
+    use align52_proto::{AgentHealth, Code, Rev, ThoughtId};
     // The rule, on what detection found.
     let found = |installed, signed_in| AgentHealth {
         id: "codex".into(),
@@ -1334,12 +1334,12 @@ fn detection_runs_each_agents_own_commands() {
         unchecked: false,
     };
     let e = c.call::<call::AgentsDetect>(&unknown).unwrap().unwrap_err();
-    assert_eq!(e.code, tasktap_proto::Code::Invalid);
+    assert_eq!(e.code, align52_proto::Code::Invalid);
 }
 
 #[test]
 fn a_core_lists_its_agents_as_it_starts_and_runs_their_commands_only_when_asked() {
-    use tasktap_proto::{AgentHealth, ThoughtId, Time};
+    use align52_proto::{AgentHealth, ThoughtId, Time};
     let data = Folder::new("aa");
     let path = path_with(&agents(&data.0));
     let core = Core::start_env(&data.0, &["--detect"], &[("PATH", &path)]);
@@ -1477,7 +1477,7 @@ fn a_run_whose_agent_needs_a_check_starts_once_it_passed() {
     screen.until("tidy up");
     screen.line("event:ready");
     s.w.until("its hooks report", |m| {
-        m.session(session).state == tasktap_proto::SessionState::Idle
+        m.session(session).state == align52_proto::SessionState::Idle
     });
 }
 
@@ -1494,7 +1494,7 @@ fn printed(name: &str) -> String {
 
 #[test]
 fn the_time_a_tool_names_is_read_on_the_persons_clock_and_an_hour_where_it_names_none() {
-    use tasktap_core::agents::quota::{back, until};
+    use align52_core::agents::quota::{back, until};
     // 2026-11-19 14:00 UTC: 15:00 in Berlin, an hour ahead.
     let now = time(1_795_096_800_000);
     let berlin = |text: &str| until(back(text), now, 3600).get() / 1000;

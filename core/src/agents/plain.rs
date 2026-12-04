@@ -3,18 +3,18 @@
 //! arguments, with `{prompt}` where what the run is told goes. A run is
 //! started in the tool's form for one task, the one that does the work and
 //! exits, so that its end is the end of the work: exit 0 is done, anything
-//! else failed (design §5, `exited`). Tasktap hears nothing else of it: no
+//! else failed (design §5, `exited`). Align52 hears nothing else of it: no
 //! turn, no question, no approval, no handle to continue with. What the tool
 //! asks, it asks in its terminal.
 //!
-//! The ones Tasktap brings are a table here; the ones a person adds are the
+//! The ones Align52 brings are a table here; the ones a person adds are the
 //! `own_agents` preference, a name and a command line each. Neither has a
-//! shim, so one typed by hand in a Tasktap shell runs as typed.
+//! shim, so one typed by hand in a Align52 shell runs as typed.
 
 use std::ffi::OsString;
 use std::path::Path;
 
-use tasktap_proto::{Answer, OwnAgent};
+use align52_proto::{Answer, OwnAgent};
 
 use super::{Agent, Caps, Detect, Heard, Run, WORDS};
 
@@ -60,7 +60,7 @@ pub struct Plain {
 /// it as the person's configuration says (by default each edit), and exits.
 ///
 /// It asks before much of what it does and would wait on each question in
-/// its terminal, where Tasktap hears nothing, so a run is started with
+/// its terminal, where Align52 hears nothing, so a run is started with
 /// `--yes-always`, which says yes to all but a shell command, as the runs
 /// of the other agents are started with their own "do not ask". Four more
 /// flags keep that yes from doing what nobody asked for: joining its
@@ -71,7 +71,7 @@ pub struct Plain {
 /// recommends, and its history files are written there.
 ///
 /// It exits with 0 whether it did the work, its key was refused or it was
-/// interrupted (seen in runs): the thought is then done as far as Tasktap
+/// interrupted (seen in runs): the thought is then done as far as Align52
 /// can tell, and the row says so.
 pub const AIDER: Plain = Plain {
     id: "aider",
@@ -168,7 +168,7 @@ impl Agent for Plain {
     }
 
     /// Its version, where it has a way to print it, and nothing on whether
-    /// it is signed in: such a tool has its keys where Tasktap does not look.
+    /// it is signed in: such a tool has its keys where Align52 does not look.
     fn detect(&self) -> Detect {
         Detect {
             version: self.version,
@@ -268,7 +268,7 @@ impl Own {
 /// sentence the interface shows as it is.
 pub fn own(list: &[OwnAgent]) -> Result<Vec<Own>, String> {
     if list.iter().filter(|agent| !agent.removed).count() > MOST {
-        return Err(format!("Tasktap keeps at most {MOST} agents of your own"));
+        return Err(format!("Align52 keeps at most {MOST} agents of your own"));
     }
     if list.len() > KEPT {
         return Err("Forget an agent you removed before you add another".into());
@@ -280,7 +280,7 @@ pub fn own(list: &[OwnAgent]) -> Result<Vec<Own>, String> {
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
         if !(1..=16).contains(&code.len()) || !coded {
-            return Err("An agent of your own has an id Tasktap did not give it".into());
+            return Err("An agent of your own has an id Align52 did not give it".into());
         }
         if list[..i].iter().any(|other| other.id == agent.id) {
             return Err("Two agents of your own have the same id".into());

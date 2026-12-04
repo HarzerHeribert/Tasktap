@@ -18,7 +18,7 @@ module.exports = async ({app,ask,until,fixture}) => {
     [pkg.key,'.package-detail'],['look','.part-heading h1[aria-label="Look"]'],['registry','.part-heading h1[aria-label="Code registry"]'],
     ['pad','.scratch-pad .pad-question'],['settings/models','#set-tab-models[aria-selected=true]'],['result','.result-pane']
   ];
-  const task = 'Verify the Tasktap pointer CLI in this disposable project. For each destination below, in order, call tasktap project point with that destination and --says "Visit N", replacing N with its 1-based number. After each call, wait for file pointer-followed-N in this directory before pointing again. You may use a shell loop. Then finish. Destinations in order: '+places.map(p=>p[0]).join(', ')+'.';
+  const task = 'Verify the Align52 pointer CLI in this disposable project. For each destination below, in order, call align52 project point with that destination and --says "Visit N", replacing N with its 1-based number. After each call, wait for file pointer-followed-N in this directory before pointing again. You may use a shell loop. Then finish. Destinations in order: '+places.map(p=>p[0]).join(', ')+'.';
   // Use the same model choice as the first run. No fake pointer is put on the device.
   const agent = process.argv[2];
   if (fixture) fs.writeFileSync(path.join(app.project,'pointer-destinations.json'),JSON.stringify(places.map(([place])=>place)));

@@ -4,11 +4,11 @@ mod common;
 #[path = "project/wire.rs"]
 mod project;
 
+use align52_proto::*;
 use common::{answer, decoded, encoded, id, question, result, rev, samples, thought, time};
 use serde_json::json;
 use std::fmt::Debug;
 use std::path::Path;
-use tasktap_proto::*;
 
 /// The bootstrap contract: these samples may never change.
 const FROZEN: [&str; 7] = [
@@ -160,7 +160,7 @@ fn every_call_round_trips() {
         PutTarget::Projects {
             id: id(2),
             patch: ProjectPatch {
-                name: Some("Tasktap".into()),
+                name: Some("Align52".into()),
                 isolate: Some(Isolate::Always),
                 ..Default::default()
             },
@@ -362,7 +362,7 @@ fn every_call_round_trips() {
     }
     let adopt = Adopt {
         agent: "claude".into(),
-        cwd: "/Users/someone/tasktap".into(),
+        cwd: "/Users/someone/align52".into(),
     };
     round_trip::<call::SessionAdopt>(adopt, id(3), seen);
     let hint = Hint {
@@ -399,7 +399,7 @@ fn every_call_round_trips() {
         seen,
     );
     let terms = RouteTerms {
-        instructions: "You are the router of Tasktap.".into(),
+        instructions: "You are the router of Align52.".into(),
         sends: vec!["the task, as you said or typed it".into()],
         cuts: "How much of each text is sent at most: a name 100 characters.".into(),
         terms: 3,
@@ -506,7 +506,7 @@ fn every_call_round_trips() {
     round_trip::<call::TerminalRuns>(Ref { id: id(4) }, runs, seen);
     let add = AddProject {
         id: id(2),
-        folder: "/Users/someone/tasktap".into(),
+        folder: "/Users/someone/align52".into(),
         name: None,
         create: false,
     };
@@ -521,7 +521,7 @@ fn every_call_round_trips() {
         seen,
     );
     project::calls(seen);
-    // What Tasktap knows of the person's projects (docs/projects-design.md).
+    // What Align52 knows of the person's projects (docs/projects-design.md).
     let look = AddLook {
         id: id(9),
         folder: None,
@@ -1002,7 +1002,7 @@ fn the_shared_version_is_the_highest_in_both_ranges() {
 #[test]
 fn bootstrap_frames_from_a_newer_peer_still_decode() {
     let hello = |auth: serde_json::Value| {
-        let frame = json!({"t": "hello", "v": [1, 9], "role": "watch", "client": "Tasktap 9",
+        let frame = json!({"t": "hello", "v": [1, 9], "role": "watch", "client": "Align52 9",
             "auth": auth, "abilities": ["host.hologram"], "added": {"x": 1}});
         match serde_json::from_value(frame).unwrap() {
             Control::Hello(hello) => hello,
@@ -1111,7 +1111,7 @@ fn only_this_machines_own_addresses_are_local_by_the_shared_table() {
 #[test]
 fn a_path_is_inside_a_folder_the_person_opened_only_with_its_links_followed() {
     use std::fs;
-    let base = tasktap_test_folder::root().join(format!("tasktap-rules-{}", std::process::id()));
+    let base = align52_test_folder::root().join(format!("align52-rules-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     let (project, other) = (base.join("my project"), base.join("other"));
     fs::create_dir_all(project.join("src")).unwrap();
@@ -1166,7 +1166,7 @@ fn a_path_is_inside_a_folder_the_person_opened_only_with_its_links_followed() {
     assert!(Outside::Missing.sentence(&file).ends_with("does not exist"));
     let said = Outside::Outside(secret.clone()).sentence(&file);
     assert!(
-        said.ends_with("is outside the folders you opened in Tasktap"),
+        said.ends_with("is outside the folders you opened in Align52"),
         "{said}"
     );
 
@@ -1242,6 +1242,11 @@ fn the_keys_the_history_and_the_text_preferences_put_as_the_wire_says() {
             PrefPatch::TextSize(TextSize::Large),
             PrefKey::TextSize,
         ),
+        (
+            json!({"c": "prefs", "id": "session_rows", "patch": "one_line"}),
+            PrefPatch::SessionRows(SessionRows::OneLine),
+            PrefKey::SessionRows,
+        ),
     ];
     for (wire, patch, key) in cases {
         let target: PutTarget = serde_json::from_value(wire.clone()).unwrap();
@@ -1258,6 +1263,7 @@ fn the_keys_the_history_and_the_text_preferences_put_as_the_wire_says() {
         (PrefKey::TerminalBoldBright, json!(true)),
         (PrefKey::TerminalContrast, json!(true)),
         (PrefKey::TextSize, json!("default")),
+        (PrefKey::SessionRows, json!("two_lines")),
     ] {
         assert_eq!(
             serde_json::to_value(key.default()).unwrap()["value"],
@@ -1277,6 +1283,7 @@ fn the_keys_the_history_and_the_text_preferences_put_as_the_wire_says() {
         json!({"c": "prefs", "id": "keep_days", "patch": "forever"}),
         json!({"c": "prefs", "id": "terminal_bold_bright", "patch": 1}),
         json!({"c": "prefs", "id": "text_size", "patch": "huge"}),
+        json!({"c": "prefs", "id": "session_rows", "patch": "compact"}),
     ] {
         assert!(
             serde_json::from_value::<PutTarget>(bad.clone()).is_err(),
@@ -1353,12 +1360,12 @@ fn the_keys_the_history_and_the_text_preferences_put_as_the_wire_says() {
         ),
         // With one more modifier it is another combination.
         ((true, false, false, true, "Space"), None),
-        // What Tasktap's own window keeps is `own_key`'s, by system: not this rule's.
+        // What Align52's own window keeps is `own_key`'s, by system: not this rule's.
         ((false, false, false, true, "KeyJ"), None),
         ((true, false, true, false, "KeyK"), None),
         ((false, true, false, true, "KeyJ"), None),
         // The keys that answer a waiting question are keys like any other:
-        // that no two of Tasktap's keys are one is `clash`.
+        // that no two of Align52's keys are one is `clash`.
         ((true, true, false, false, "KeyY"), None),
         ((true, true, true, false, "KeyJ"), None),
     ];
@@ -1546,7 +1553,7 @@ fn a_thought_keeps_its_historical_route() {
 }
 
 #[test]
-fn the_answer_keys_are_each_systems_own_and_no_two_of_tasktaps_keys_are_one() {
+fn the_answer_keys_are_each_systems_own_and_no_two_of_align52s_keys_are_one() {
     let key = |control: bool, alt: bool, shift: bool, code: &str| Shortcut {
         control,
         alt,
@@ -1622,19 +1629,19 @@ fn the_answer_keys_are_each_systems_own_and_no_two_of_tasktaps_keys_are_one() {
         }
         assert_eq!(
             clash(PrefKey::CaptureKey, &no, &used),
-            Some("Tasktap already uses that combination to answer No")
+            Some("Align52 already uses that combination to answer No")
         );
         assert_eq!(
             clash(PrefKey::TalkKey, &no, &used),
-            Some("Tasktap already uses that combination to answer No")
+            Some("Align52 already uses that combination to answer No")
         );
         assert_eq!(
             clash(PrefKey::NoKey, &talk, &used),
-            Some("Tasktap already uses that combination as the key to hold while you talk")
+            Some("Align52 already uses that combination as the key to hold while you talk")
         );
         assert_eq!(
             clash(PrefKey::TalkKey, &Shortcut::capture(mac), &used),
-            Some("Tasktap already uses that combination to start a task")
+            Some("Align52 already uses that combination to start a task")
         );
         assert_eq!(
             clash(
@@ -1642,7 +1649,7 @@ fn the_answer_keys_are_each_systems_own_and_no_two_of_tasktaps_keys_are_one() {
                 &Shortcut::answer(mac, AnswerKey::Question),
                 &used
             ),
-            Some("Tasktap already uses that combination to go to an agent’s question")
+            Some("Align52 already uses that combination to go to an agent’s question")
         );
         // The old answer key, given up by a change, is free for another; a key no one has is free.
         assert_eq!(
@@ -1662,7 +1669,7 @@ fn the_answer_keys_are_each_systems_own_and_no_two_of_tasktaps_keys_are_one() {
 }
 
 #[test]
-fn no_recorded_key_is_a_key_of_tasktaps_own_window_nor_one_every_app_has() {
+fn no_recorded_key_is_a_key_of_align52s_own_window_nor_one_every_app_has() {
     let k = |control: bool, alt: bool, shift: bool, meta: bool, code: &str| Shortcut {
         control,
         alt,
@@ -1684,7 +1691,7 @@ fn no_recorded_key_is_a_key_of_tasktaps_own_window_nor_one_every_app_has() {
                 if mac { "a Mac" } else { "Windows" }
             );
             seen.push(key.clone());
-            let says = format!("Tasktap uses {} for {}", keys::spell(c.key, mac), c.name);
+            let says = format!("Align52 uses {} for {}", keys::spell(c.key, mac), c.name);
             for id in KEY_PREFS {
                 assert_eq!(
                     own_key(id, &key, mac).as_deref(),
@@ -1775,7 +1782,7 @@ fn no_recorded_key_is_a_key_of_tasktaps_own_window_nor_one_every_app_has() {
     assert_eq!(agents, k(false, false, false, true, "KeyJ"));
     assert_eq!(
         own_key(PrefKey::CaptureKey, &agents, true).as_deref(),
-        Some("Tasktap uses ⌘J for Choose agent")
+        Some("Align52 uses ⌘J for Choose agent")
     );
     assert_eq!(
         keys::shortcut("⌘J", false).unwrap(),
@@ -1798,7 +1805,7 @@ fn what_a_core_of_2_0_0_answers_is_read_without_the_fields_that_came_after_it() 
     let read: AgentHealth = serde_json::from_value(agent).unwrap();
     assert_eq!((read.program.as_str(), read.command_fails), ("", None));
     let terms = json!({
-        "instructions": "You are the router of Tasktap.", "sends": ["the task, as you said or typed it"],
+        "instructions": "You are the router of Align52.", "sends": ["the task, as you said or typed it"],
         "terms": 3, "tools": [{"agent": "claude", "model": "haiku", "pays": "plan", "ms": 3700}]
     });
     let read: RouteTerms = serde_json::from_value(terms).unwrap();

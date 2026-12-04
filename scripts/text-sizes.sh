@@ -5,7 +5,7 @@
 # usage: scripts/text-sizes.sh
 cd "$(dirname "$0")/.." || exit 1
 . ./scripts/test-folder.sh
-fixture_folder tasktap-text
+fixture_folder align52-text
 out="$fixture_tmp"
 run_check() {
   local name="$1"

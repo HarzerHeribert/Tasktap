@@ -2,7 +2,7 @@ param($Job)
 # The start of every job: job.sh sends this in front of run.ps1 or host.ps1. It takes the
 # checkout's lock, puts the job's commit there and enters the compiler's environment.
 $ErrorActionPreference = 'Stop'
-$root = 'C:\tasktap'
+$root = if ($Job.root) { $Job.root } elseif ($env:ALIGN52_WIN_ROOT) { $env:ALIGN52_WIN_ROOT } else { 'C:\align52' }
 $gitDir = "$root\repo.git"
 $checkout = "$root\checkout"
 if ($Job.polite) {
@@ -32,7 +32,7 @@ $edits = @(git status --porcelain)
 if ($edits -and (($edits -notmatch '^ M ') -or (git diff --stat))) { throw 'Checkout contains local edits. Save them in shell.sh first.' }
 if ($edits) { git checkout --quiet --force --detach HEAD }
 # A checkout that is a clone of the repository, not a worktree of it, has to be given the commit.
-if (Test-Path "$checkout\.git" -PathType Container) { git fetch --quiet $gitDir "refs/tasktap/tests/$($Job.commit)" }
+if (Test-Path "$checkout\.git" -PathType Container) { git fetch --quiet $gitDir "refs/align52/tests/$($Job.commit)" }
 git switch --detach $Job.commit
 $triple = "$($Job.target)-pc-windows-msvc"
 $onArm = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64'

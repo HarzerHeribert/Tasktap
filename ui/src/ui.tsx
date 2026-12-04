@@ -1,6 +1,6 @@
 import { NeedsYou } from './signs/index.tsx';
 import { Dots, Turning, turnOf } from './craft/sign.tsx';
-// The small parts both pages draw (parts.css): the icon set, the state mark with its words, Tasktap's mark, key caps,
+// The small parts both pages draw (parts.css): the icon set, the state mark with its words, Align52's mark, key caps,
 // an answer, a diffstat, and the words for times.
 import type { Workdir } from '../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
@@ -127,7 +127,7 @@ const lit = () => (
 );
 /** An agent's mark as the ring and the plain mark both draw it: its glyph, or the two letters its name gives (one in a
  *  box too small for two), in the colour of whatever it stands in. One the person added is lettered by the name they
- *  gave it: its id is Tasktap's and says nothing. */
+ *  gave it: its id is Align52's and says nothing. */
 /** The product an agent's name stands for: its id, or the name itself; none for an unknown writer. Files written by
  *  an outside agent can carry the product's display name. */
 function productOf(agent: string) {

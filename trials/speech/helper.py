@@ -2,7 +2,7 @@
 """Feeds a recording to the app's own speech helper (host/speech/engine.cpp) the way the host does, a tenth of a
 second at a time at the pace of speech (or `fast`), and prints what score.py and timing.py read.
 
-    helper.py <tasktap-speech> <model.bin> <languages, comma separated, or -> <file.wav> [fast]
+    helper.py <align52-speech> <model.bin> <languages, comma separated, or -> <file.wav> [fast]
 
 "after" is the time from the end of the audio to the transcript; "partials" are the moments, in seconds of speech,
 at which the transcript so far grew; "ready" is how long the model took to load.

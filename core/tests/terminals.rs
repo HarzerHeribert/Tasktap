@@ -1,5 +1,5 @@
 //! Terminals (design §9): each test starts the real binary, which runs
-//! `tasktap fixture-terminal` in real pseudo-terminals, and speaks the
+//! `align52 fixture-terminal` in real pseudo-terminals, and speaks the
 //! protocol through `client.rs`.
 //!
 //! On Mac and Linux a terminal passes printable output through unchanged,
@@ -7,17 +7,17 @@
 //! program writes and sends its own rendering, so there output is compared
 //! by the fixture's lines, found in order in the text without escapes.
 
-use std::collections::BTreeSet;
-use std::path::Path;
-use std::time::{Duration, Instant};
-use tasktap_core::client::Client;
-use tasktap_core::{fixture_fold, fixture_line as line};
-use tasktap_proto::call::{self, Code};
-use tasktap_proto::{
+use align52_core::client::Client;
+use align52_core::{fixture_fold, fixture_line as line};
+use align52_proto::call::{self, Code};
+use align52_proto::{
     CloseProject, CloseWhy, Control, Data, Delete, Empty, Frame, Mark, Offset, OpenTerminal,
     ProjectId, Ref, ResizeTerminal, Retire, RunState, Runs, Size, StartTerminal, StreamId,
     TerminalId, TerminalKind, TerminalState, When,
 };
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 mod common;
 
@@ -698,7 +698,7 @@ fn control_c_ends_what_runs_in_a_shell_and_the_shell_reads_on() {
     screen.until("1337");
 }
 
-fn runs_of(c: &mut Client, id: TerminalId) -> Result<Runs, tasktap_proto::Error> {
+fn runs_of(c: &mut Client, id: TerminalId) -> Result<Runs, align52_proto::Error> {
     c.call::<call::TerminalRuns>(&Ref { id }).unwrap()
 }
 
@@ -859,7 +859,7 @@ fn a_console_says_through_its_job_what_runs_in_it() {
 #[test]
 fn a_shell_whose_processes_the_system_does_not_list_cannot_tell() {
     let data = Folder::new("tt-runs-blind");
-    let core = Core::start_env(&data, &[], &[("TASKTAP_FIXTURE_BLIND", "processes")]);
+    let core = Core::start_env(&data, &[], &[("ALIGN52_FIXTURE_BLIND", "processes")]);
     let mut c = core.device();
     let id = TerminalId::mint();
     let start = StartTerminal {
@@ -886,7 +886,7 @@ fn a_program_runs_until_it_exits() {
     let running = runs_of(&mut c, id).unwrap();
     assert_eq!(
         (running.state, running.what),
-        (RunState::Running, vec!["tasktap".into()])
+        (RunState::Running, vec!["align52".into()])
     );
     screen.line("exit 0");
     screen.ended();
@@ -949,7 +949,7 @@ fn input_a_process_does_not_read_stays_bounded_however_often_clients_reattach() 
 #[cfg(unix)]
 #[test]
 fn input_a_stalled_process_does_not_read_is_bounded_with_every_client_a_terminal_takes_attached() {
-    use tasktap_proto::MAX_TERMINAL_CLIENTS;
+    use align52_proto::MAX_TERMINAL_CLIENTS;
     const INPUT: usize = 64 << 10;
     let data = Folder::new("tt-many");
     let core = Core::start(&data);
@@ -986,7 +986,7 @@ fn input_a_stalled_process_does_not_read_is_bounded_with_every_client_a_terminal
     assert_eq!(
         (refused.code, refused.message.as_str()),
         (
-            tasktap_proto::Code::Conflict,
+            align52_proto::Code::Conflict,
             "this terminal is open in 8 places already"
         )
     );
@@ -1010,7 +1010,7 @@ fn input_a_stalled_process_does_not_read_is_bounded_with_every_client_a_terminal
             let opened = next.opened::<call::TerminalOpen>(&attach, attach.credit, true);
             match opened.unwrap() {
                 Ok(opened) => break opened,
-                Err(e) => assert_eq!(e.code, tasktap_proto::Code::Conflict, "{e}"),
+                Err(e) => assert_eq!(e.code, align52_proto::Code::Conflict, "{e}"),
             }
             assert!(
                 since.elapsed() < Duration::from_secs(10),
@@ -1058,7 +1058,7 @@ fn a_refused_open_neither_starts_a_process_nor_resizes_another_window() {
     let mut w = core.watch();
     let mut c = core.device();
     let id = TerminalId::mint();
-    let invalid = tasktap_proto::MAX_CREDIT + 1;
+    let invalid = align52_proto::MAX_CREDIT + 1;
     let bad = args(id, Some(fixture(&["serve"])), None, invalid);
     assert_eq!(w.refused::<call::TerminalOpen>(&bad).code, Code::Invalid);
     assert_eq!(w.ok::<call::CoreStatus>(&Empty {}).terminals, 0);
@@ -1269,7 +1269,7 @@ if (verb === 'serve') net.createServer(() => {}).listen(where, () => console.log
         let core = Core::start_env(&data.0, &[], &[("PATH", &path_with(&tools))]);
         let mut c = core.device();
         let (out, marker) = (data.0.join("got.json"), data.0.join("injected"));
-        let hooks = r#"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\"C:\\Program Files\\Tasktap\\tasktap.exe\" hook claude"}]}]}}"#;
+        let hooks = r#"{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\"C:\\Program Files\\Align52\\align52.exe\" hook claude"}]}]}}"#;
         let inject = format!(r#"" & echo x > "{}" & ""#, marker.display());
         let given = [
             "plain",
@@ -1340,7 +1340,7 @@ if (verb === 'serve') net.createServer(() => {}).listen(where, () => console.log
         let core = Core::start(&data);
         let mut w = core.watch();
         let mut c = core.device();
-        let pipe = format!(r"\\.\pipe\tasktap-test-tool-{}", std::process::id());
+        let pipe = format!(r"\\.\pipe\align52-test-tool-{}", std::process::id());
         let id = TerminalId::mint();
         let argv = [tool.as_str(), "serve", &pipe];
         let mut v = open(&mut c, &args(id, Some(start(&argv)), None, 1 << 20), true);
@@ -1517,7 +1517,7 @@ fn what_a_program_printed_before_the_core_read_it_stays() {
     );
     let held = std::fs::File::create(&gate).unwrap();
     held.lock().unwrap();
-    let env = [("TASKTAP_FIXTURE_START_GATE", gate.to_str().unwrap())];
+    let env = [("ALIGN52_FIXTURE_START_GATE", gate.to_str().unwrap())];
     let core = Core::start_env(&data, &[], &env);
     let mut c = core.device();
     let id = TerminalId::mint();
@@ -1706,7 +1706,7 @@ fn a_terminal_may_belong_to_no_project_and_a_closed_project_starts_none() {
     // In a project: its folder, until the project is closed.
     let folder = Folder::new("tt-proj-folder");
     let p = ProjectId::mint();
-    let add = tasktap_proto::AddProject {
+    let add = align52_proto::AddProject {
         id: p,
         folder: folder.0.to_string_lossy().into_owned(),
         name: None,
@@ -1758,7 +1758,7 @@ fn the_environment_holds_exactly_the_fixed_list() {
     // the key a person signs in with; nothing else of the core's own
     // environment passes.
     let leak = [
-        ("TASKTAP_LEAK", "1"),
+        ("ALIGN52_LEAK", "1"),
         ("USER", "someone"),
         ("LANG", "de_DE.UTF-8"),
         ("FIXTURE_AGENT_KEY", "not-a-real-key"),
@@ -1794,9 +1794,9 @@ fn the_environment_holds_exactly_the_fixed_list() {
         "TERM",
         "COLORTERM",
         "TERM_PROGRAM",
-        "TASKTAP_DATA",
-        "TASKTAP_SOCKET",
-        "TASKTAP_TOKEN",
+        "ALIGN52_DATA",
+        "ALIGN52_SOCKET",
+        "ALIGN52_TOKEN",
         "FIXTURE_AGENT_KEY",
     ]
     .into_iter()
@@ -1804,7 +1804,7 @@ fn the_environment_holds_exactly_the_fixed_list() {
     .collect();
     // What the real adapters declare passes too, when whoever runs the
     // tests has it.
-    let declared = tasktap_core::agents::variables().into_iter();
+    let declared = align52_core::agents::variables().into_iter();
     want.extend(
         declared
             .filter(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
@@ -1848,8 +1848,8 @@ fn the_environment_holds_exactly_the_fixed_list() {
 }
 
 #[test]
-fn a_terminal_other_than_a_shell_finds_tasktap_in_the_cores_folder() {
-    // An agent's hooks run the core's program by its path; `tasktap ask` by
+fn a_terminal_other_than_a_shell_finds_align52_in_the_cores_folder() {
+    // An agent's hooks run the core's program by its path; `align52 ask` by
     // its name, found in the core's folder, last on the PATH of every
     // terminal but a shell, where no shim is.
     let data = Folder::new("tt-path");
@@ -1859,7 +1859,7 @@ fn a_terminal_other_than_a_shell_finds_tasktap_in_the_cores_folder() {
         &mut c,
         &args(
             TerminalId::mint(),
-            Some(fixture(&["find tasktap", "exit 0"])),
+            Some(fixture(&["find align52", "exit 0"])),
             None,
             1 << 20,
         ),

@@ -7,7 +7,7 @@ const { photograph } = require('./look-window.cjs');
 const { serve } = require('./motion-pages.cjs');
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const old = process.argv.includes('--before');
-const save = (page,screen,state) => process.env.TASKTAP_STATE_OUT && photograph(page,screen,state,engine.name());
+const save = (page,screen,state) => process.env.ALIGN52_STATE_OUT && photograph(page,screen,state,engine.name());
 async function run(browser,url) {
   const errors = [];
   async function at(screen,state,act,prepare) {
@@ -106,7 +106,7 @@ async function run(browser,url) {
       assert.equal(await p.locator('pre.instr').innerText(), notes);
     }
     await save(p,'update','release-notes');
-    await p.evaluate(()=>__fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'2.2.0',details:'fixture restart failed',why:'The update was installed, but Tasktap could not restart.'}));
+    await p.evaluate(()=>__fake.emit({do:'update',state:'restart_failed',operation:'restart',version:'2.2.0',details:'fixture restart failed',why:'The update was installed, but Align52 could not restart.'}));
     if (!old) assert.equal(await p.getByRole('button',{name:'Check again'}).count(),0);
     await save(p,'update','restart-failed');
   });
@@ -141,7 +141,7 @@ async function run(browser,url) {
   assert.deepEqual(errors,[]);
 }
 (async()=>{
-  const server=await serve(path.resolve(process.env.TASKTAP_SURFACE_DIST || 'ui/dist'));
+  const server=await serve(path.resolve(process.env.ALIGN52_SURFACE_DIST || 'ui/dist'));
   const browser=await engine.launch();
   try {await run(browser,server.url);} finally {await browser.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

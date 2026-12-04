@@ -26,7 +26,7 @@ async function main() {
         if (process.argv[2].startsWith('SIG')) setInterval(()=>{},1000);
       `, require.resolve('./test-folder.cjs'), mode] : ['-c', `
         . "$1"
-        fixture_folder tasktap-cleanup "$TMPDIR"
+        fixture_folder align52-cleanup "$TMPDIR"
         mkdir "$fixture_tmp/board"
         echo Core > "$fixture_tmp/board/card"
         chmod 555 "$fixture_tmp/board"

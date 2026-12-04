@@ -31,9 +31,9 @@ pub enum Set {
     Prefs(Rows<Pref, PrefKey>),
     Devices(Rows<Device, DeviceId>),
     Previews(Rows<Preview, PreviewId>),
-    /// Where Tasktap looks for the person's projects (docs/projects-design.md).
+    /// Where Align52 looks for the person's projects (docs/projects-design.md).
     Looks(Rows<Look, LookId>),
-    /// What Tasktap knows of the person's projects, one row per folder.
+    /// What Align52 knows of the person's projects, one row per folder.
     Cards(Rows<Card, CardId>),
     /// One row that always exists, so it is only ever put.
     Glance {
@@ -71,7 +71,7 @@ pub struct Thought {
     pub reason: Option<Reason>,
     pub live: bool,
     pub project_id: Option<ProjectId>,
-    /// The project Tasktap knows and the person has not opened that the
+    /// The project Align52 knows and the person has not opened that the
     /// thought goes to: it becomes a workspace, its `project_id`, when the
     /// thought starts there, and stays named here, so what is said of the
     /// thought can say it is new there. None in a row older than the field.
@@ -244,7 +244,7 @@ pub struct Workdir {
     pub conflict_files: Option<Vec<String>>,
     /// `<data>/worktrees/<name>`, canonical.
     pub path: String,
-    /// `tasktap/<name>`, made for this worktree from `base`.
+    /// `align52/<name>`, made for this worktree from `base`.
     pub branch: String,
     /// The branch Keep brings the changes into, recorded at creation: the
     /// one the project folder was on. None when it was on no branch (a
@@ -299,7 +299,7 @@ words! {
     pub enum ProjectKind { Folder, Scratch }
 }
 
-/// What Tasktap knows of one folder that is, or holds a copy of, a
+/// What Align52 knows of one folder that is, or holds a copy of, a
 /// project (docs/projects-design.md): not a workspace, and no right to
 /// read, show or open anything in it. A card becomes a workspace, a
 /// `projects` row, when a thought starts there or the person opens it.
@@ -325,7 +325,7 @@ pub struct Card {
     pub about: String,
     /// The file the line is from.
     pub about_from: Option<String>,
-    /// Why Tasktap takes it for a project, strongest first.
+    /// Why Align52 takes it for a project, strongest first.
     pub why: Vec<Evidence>,
     /// The agents whose history names it, by id.
     pub agents: Vec<String>,
@@ -346,8 +346,8 @@ pub struct Card {
     pub inside: Option<CardId>,
     /// The workspace of this folder, once it is one.
     pub project_id: Option<ProjectId>,
-    /// When work last happened in it as far as Tasktap knows: an agent's
-    /// history, or a thought of Tasktap's.
+    /// When work last happened in it as far as Align52 knows: an agent's
+    /// history, or a thought of Align52's.
     pub used: Option<Time>,
     /// The looks that found it the last time each was read.
     pub looks: Vec<LookId>,
@@ -356,7 +356,7 @@ pub struct Card {
     pub hidden: bool,
     /// The person chose this copy as the project.
     pub main: bool,
-    /// Its folder was there the last time Tasktap looked.
+    /// Its folder was there the last time Align52 looked.
     pub available: bool,
     /// Where its agent works (design §7, "Isolation"), as the person chose
     /// it in Settings: its workspace takes it when it is made, and follows
@@ -368,9 +368,9 @@ pub struct Card {
 words! {
     /// Why a folder is taken for a project, strongest first.
     pub enum Evidence {
-        /// The person opened it in Tasktap.
+        /// The person opened it in Align52.
         Opened,
-        /// An agent was started in it (an agent's history, or Tasktap's own).
+        /// An agent was started in it (an agent's history, or Align52's own).
         Agent,
         /// It is the top of a Git repository.
         Git,
@@ -381,7 +381,7 @@ words! {
     }
 }
 
-/// One place Tasktap looks for projects (docs/projects-design.md): an
+/// One place Align52 looks for projects (docs/projects-design.md): an
 /// agent's history, or a folder the person keeps projects in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -393,7 +393,7 @@ pub struct Look {
     pub agent: Option<String>,
     /// Of a folder to look in: the folder, canonical.
     pub folder: Option<String>,
-    /// Read when Tasktap looks. The person switches it; an agent's history
+    /// Read when Align52 looks. The person switches it; an agent's history
     /// is off until they turn it on.
     pub on: bool,
     pub state: LookState,
@@ -430,7 +430,7 @@ words! {
         Many,
         /// It could not be read; `note` says why.
         Failed,
-        /// The system does not let Tasktap read it; `note` gives the
+        /// The system does not let Align52 read it; `note` gives the
         /// system's own words.
         Denied,
     }
@@ -671,7 +671,7 @@ pub struct Preview {
     /// The file's name, or the address's host and port.
     pub title: String,
     /// Who opened it: the person at a device, or the agent in the
-    /// terminal with `tasktap preview`.
+    /// terminal with `align52 preview`.
     pub by: PreviewBy,
 }
 
@@ -776,6 +776,9 @@ pub enum PrefValue {
     /// The size of the interface's text: a scale the pages apply to their
     /// type roles.
     TextSize(TextSize),
+    /// Whether each agent session row in the sidebar takes two lines (name
+    /// and state, with duration) or one compact line.
+    SessionRows(SessionRows),
     /// Deprecated. A and C remove the Before ending a running session preference.
     /// What the person lets an agent do beyond its default, each as
     /// `<agent>.<option>`, an option its row of the `agents` collection
@@ -787,14 +790,14 @@ pub enum PrefValue {
     OwnAgents(Vec<OwnAgent>),
     /// How the person starts the core's agents, where they start one their
     /// own way: a command line each, which stands where the agent's program
-    /// would. An agent that is not here is started as Tasktap starts it.
+    /// would. An agent that is not here is started as Align52 starts it.
     AgentCommands(Vec<AgentCommand>),
     AgentRoles(crate::AgentRoles),
     /// The person put Setup away on Home (design/ui-directions/NOTES.md §13):
     /// its one-time offers stay in Settings, and Home shows it no more.
     /// False: Home shows it while one of its steps is not done.
     SetupHidden(bool),
-    /// Tasktap asks GitHub for a new version by itself (host/src/update.rs):
+    /// Align52 asks GitHub for a new version by itself (host/src/update.rs):
     /// when About is shown and at the first capture of a day. False: never
     /// unless the person asks for one check (`host.update {look, now}`).
     UpdateChecks(bool),
@@ -852,7 +855,7 @@ words! {
 }
 
 /// An agent the person added (design §7): any program that takes what it is
-/// told as an argument, does the work and exits. Tasktap hears nothing of
+/// told as an argument, does the work and exits. Align52 hears nothing of
 /// it but its end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -876,12 +879,12 @@ pub struct OwnAgent {
 /// How the person starts one of the core's agents (design §7): what they
 /// would type in a terminal up to where the task goes. The words before the
 /// agent's program are a program of theirs that runs it, the words after it
-/// their own arguments, and Tasktap's arguments for a run follow. No shell
+/// their own arguments, and Align52's arguments for a run follow. No shell
 /// reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AgentCommand {
-    /// The agent, by the id `agents.detect` lists: one Tasktap brings.
+    /// The agent, by the id `agents.detect` lists: one Align52 brings.
     pub agent: String,
     /// Its command line, apart by spaces, with quotes around a word that
     /// has spaces: `caffeinate -i claude --model opus`.
@@ -974,8 +977,8 @@ impl Shortcut {
     /// interface shows as it is; none when it can. The one rule of every
     /// key preference (`capture_key`, `talk_key` and the three answer
     /// keys), which the core applies to a `put` and the host before it asks
-    /// the system. That two of Tasktap's keys are not one is [`clash`]; that
-    /// one is not a key of Tasktap's own window, nor of every app, is
+    /// the system. That two of Align52's keys are not one is [`clash`]; that
+    /// one is not a key of Align52's own window, nor of every app, is
     /// [`crate::own_key`], which depends on the system.
     pub fn refused(&self) -> Option<&'static str> {
         let code = self.code.as_str();
@@ -1036,18 +1039,18 @@ impl Shortcut {
         }
     }
 
-    /// What Tasktap already does with the key of the key preference `id`:
+    /// What Align52 already does with the key of the key preference `id`:
     /// the sentence that refuses another key preference the same key.
     pub fn taken(id: PrefKey) -> Option<&'static str> {
         Some(match id {
-            PrefKey::CaptureKey => "Tasktap already uses that combination to start a task",
+            PrefKey::CaptureKey => "Align52 already uses that combination to start a task",
             PrefKey::QuestionKey => {
-                "Tasktap already uses that combination to go to an agent’s question"
+                "Align52 already uses that combination to go to an agent’s question"
             }
-            PrefKey::YesKey => "Tasktap already uses that combination to answer Yes",
-            PrefKey::NoKey => "Tasktap already uses that combination to answer No",
+            PrefKey::YesKey => "Align52 already uses that combination to answer Yes",
+            PrefKey::NoKey => "Align52 already uses that combination to answer No",
             PrefKey::TalkKey => {
-                "Tasktap already uses that combination as the key to hold while you talk"
+                "Align52 already uses that combination as the key to hold while you talk"
             }
             _ => return None,
         })
@@ -1128,7 +1131,7 @@ pub fn keys_in_use(
         .collect()
 }
 
-/// Why `key` cannot be the key preference `id` beside Tasktap's other keys
+/// Why `key` cannot be the key preference `id` beside Align52's other keys
 /// as they are now (`in_use`, each preference with its key): no two of the
 /// five are one, whichever is recorded, since one would take it from the
 /// other (a global key from the page's talk key, the capture key from an
@@ -1172,7 +1175,7 @@ words! {
     /// What placing a thought with an agent costs the person (design §8):
     /// nothing more than they pay already, as a subscription's small model
     /// is included in it (`plan`), or what their provider bills for each
-    /// use, as with a key, or where Tasktap cannot know (`billed`).
+    /// use, as with a key, or where Align52 cannot know (`billed`).
     pub enum Pays { Plan, Billed }
 }
 
@@ -1181,6 +1184,7 @@ words! {
         Hold, Agent, MotionAmbient,
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
+        SessionRows,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
         AgentCommands, Chatgpt, OwnModel, ModelChoices, AgentRoles,
     }
@@ -1188,6 +1192,10 @@ words! {
 
 words! {
     pub enum TextSize { Small, Default, Large }
+}
+
+words! {
+    pub enum SessionRows { TwoLines, OneLine }
 }
 
 words! {
@@ -1231,6 +1239,7 @@ impl PrefKey {
             PrefKey::TerminalBoldBright => PrefValue::TerminalBoldBright(true),
             PrefKey::TerminalContrast => PrefValue::TerminalContrast(true),
             PrefKey::TextSize => PrefValue::TextSize(TextSize::Default),
+            PrefKey::SessionRows => PrefValue::SessionRows(SessionRows::TwoLines),
             PrefKey::AgentOptions => PrefValue::AgentOptions(Vec::new()),
             PrefKey::OwnAgents => PrefValue::OwnAgents(Vec::new()),
             PrefKey::SetupHidden => PrefValue::SetupHidden(false),
@@ -1266,6 +1275,7 @@ impl PrefValue {
             PrefValue::TerminalBoldBright(_) => PrefKey::TerminalBoldBright,
             PrefValue::TerminalContrast(_) => PrefKey::TerminalContrast,
             PrefValue::TextSize(_) => PrefKey::TextSize,
+            PrefValue::SessionRows(_) => PrefKey::SessionRows,
             PrefValue::AgentOptions(_) => PrefKey::AgentOptions,
             PrefValue::OwnAgents(_) => PrefKey::OwnAgents,
             PrefValue::SetupHidden(_) => PrefKey::SetupHidden,

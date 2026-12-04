@@ -86,7 +86,7 @@ own second), only while a clock is on screen and the window is shown; with none 
 
 ## How a place is marked live
 
-The public form is unchanged: the service's live mark (`project.signal`, sent by every `tasktap project` command for
+The public form is unchanged: the service's live mark (`project.signal`, sent by every `align52 project` command for
 the place it acts at) reaches the window through `LivePlaces` (`live-work.tsx`), and a view renders `data-live` on the
 place it draws for that key. What shows is new:
 

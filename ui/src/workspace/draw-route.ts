@@ -14,7 +14,7 @@ export type DrawingRoute = {
   before?: Record<string, number>;
   answer?: { id: string; rev: number; picture: PlanPicture; at: string };
 };
-const prefix = 'tasktap.draw-route.';
+const prefix = 'align52.draw-route.';
 const routes = new Map<string, DrawingRoute>();
 export function drawRoute(project: string): DrawingRoute {
   let route = routes.get(project);

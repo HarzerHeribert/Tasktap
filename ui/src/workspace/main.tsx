@@ -556,14 +556,14 @@ function arrive(at: string) {
   }
   else if (at.startsWith('question:')) toQuestion(at.slice('question:'.length));
   else if (at.startsWith('capture:')) captureKey();
-  else if (at.startsWith('draw:tasktap.draw.')) void takeDrawing(at.slice(5)).then(drawing => openPad(drawing.project, drawing.intent), fail);
+  else if (at.startsWith('draw:align52.draw.')) void takeDrawing(at.slice(5)).then(drawing => openPad(drawing.project, drawing.intent), fail);
   else if (at.startsWith('project:') && records.projects.get(at.slice(8))?.open) {dismiss(); showTerminals(at.slice(8));}
   else if (records.projects.has(at)) showTerminals(at);
   else focusSession(at);
 }
-/** What the window shows, for the host's rule of where Tasktap shows itself: the New Task
+/** What the window shows, for the host's rule of where Align52 shows itself: the New Task
  *  sheet, a workspace's terminals (by the sessions shown in its panes, each with its strip), or anything else. Said
- *  to the host when it changes; the reply is where Tasktap is. */
+ *  to the host when it changes; the reply is where Align52 is. */
 let told = '';
 function tellShows(project: string | null) {
   const shows = ui.sheet ? (ui.sheet.kind === 'capture' ? 'new-task' : 'elsewhere') : project && !planWindow && !drawWindow ? 'terminals' : 'elsewhere';
@@ -575,18 +575,18 @@ function tellShows(project: string | null) {
   told = said;
   void call('host.where', { shows, terminals }).then(followWhere, () => {});
 }
-/** The host said where Tasktap is. The window is the one in use only while it is in front, as the host defines it for
+/** The host said where Align52 is. The window is the one in use only while it is in front, as the host defines it for
  *  both pages; back in use, the region that has the focus answers, as a greeting, and a preview asks whether its file
  *  changed. */
 function followWhere(w: Partial<Where>) {
   const was = ui.active;
   if (!heardWhere(w)) return;
-  // In use only where it is the window that has the keyboard, or had it last: another of Tasktap's windows is not.
+  // In use only where it is the window that has the keyboard, or had it last: another of Align52's windows is not.
   const here = where.front && (!where.window || where.window === windowLabel);
   ui.active = here;
   // “The workspace”. A visit to a detached folder also makes it the last project.
-  if (here && ui.only && records.projects.get(ui.only)?.kind === 'folder' && localStorage.getItem('tasktap.lastProject') !== ui.only) {
-    localStorage.setItem('tasktap.lastProject', ui.only);
+  if (here && ui.only && records.projects.get(ui.only)?.kind === 'folder' && localStorage.getItem('align52.lastProject') !== ui.only) {
+    localStorage.setItem('align52.lastProject', ui.only);
   }
   document.documentElement.classList.toggle('inactive', !here);
   redraw();
@@ -600,7 +600,7 @@ function backgroundKey(down: boolean, talkOnly: boolean) {
   held = down;
   if (down) {
     holdTimer = window.setTimeout(() => {
-      const last = records.projects.get(localStorage.getItem('tasktap.lastProject') ?? '');
+      const last = records.projects.get(localStorage.getItem('align52.lastProject') ?? '');
       const project = (last?.open && last.kind === 'folder' ? last : undefined)
         ?? [...records.projects.values()].find((p) => p.open && p.kind === 'folder')
         ?? [...records.projects.values()].find((p) => p.kind === 'scratch');
@@ -627,7 +627,7 @@ void listen<{ do: string; talk?: boolean; at?: string; id?: string; low?: boolea
   // The capture key, with this window in front or brought there: the caret goes where a thought is typed. (Its own
   // The host sends the command to the selected workspace only.
   else if (payload.do === 'capture-key') captureKey();
-  // Where Tasktap shows itself changed: the window came in front or went behind, or the question moved.
+  // Where Align52 shows itself changed: the window came in front or went behind, or the question moved.
   else if (payload.do === 'where') followWhere(payload as unknown as Partial<Where>);
   // Effects follow Low Power Mode while it is active.
   else if (payload.do === 'power') (power.low = !!payload.low), redraw();
@@ -670,7 +670,7 @@ if (!planWindow && !drawWindow) void call('host.window', { do: 'out' }).then((ou
 void client
   .sub(['glance', 'thoughts', 'projects', 'cards', 'looks', 'sessions', 'terminals', 'questions', 'results', 'layouts', 'prefs', 'agents', 'dictations', 'previews'], records)
   .then(async () => {
-    const last = localStorage.getItem('tasktap.lastProject');
+    const last = localStorage.getItem('align52.lastProject');
     const folders = [...records.projects.values()].filter(p => p.open && p.kind === 'folder');
     const startup = () => serves('project.startup') ? call('project.startup', last ? {last} : {}) :
       folders.find(p => p.id === last)?.id ?? folders.map(p => p.id).sort().at(-1);

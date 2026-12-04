@@ -1,6 +1,6 @@
 import { Failed } from '../signs/index.tsx';
 // “The project page”: read token declarations as data. Applying a project's
-// stylesheet to Tasktap would let the project change the controls reviewing it.
+// stylesheet to Align52 would let the project change the controls reviewing it.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
@@ -60,7 +60,7 @@ function Theme({ project, file, rev, expanded, strip }: { project: string; file:
       if (live) {
         stamp.current = undefined;
         set([]);
-        say('Tasktap could not read the theme file ' + file + '.');
+        say('Align52 could not read the theme file ' + file + '.');
       }
     });
     return () => {

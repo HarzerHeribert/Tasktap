@@ -13,10 +13,10 @@ const { planService } = require('./project-surface-check.cjs');
 
 async function main() {
   const root = path.join(__dirname,'..');
-  const temp = temporaryFolder(path.join(os.tmpdir(),'tasktap-registry-'));
+  const temp = temporaryFolder(path.join(os.tmpdir(),'align52-registry-'));
   const folder = path.join(temp,'clock-fixture','Tea card');
-  fs.cpSync(path.join(root,'core/tests/fixtures/project-plan'),path.join(folder,'.tasktap/project'),{recursive:true});
-  const parts = path.join(folder,'.tasktap/project/parts.md');
+  fs.cpSync(path.join(root,'core/tests/fixtures/project-plan'),path.join(folder,'.align52/project'),{recursive:true});
+  const parts = path.join(folder,'.align52/project/parts.md');
   fs.writeFileSync(parts,fs.readFileSync(parts,'utf8').replace('The Rust service keeps the plan, runs agents and terminals, and serves the windows over a local connection.','The core displays time on a 12-hour clock.'));
   const source = path.join(folder,'clock.rs');
   fs.writeFileSync(source,'pub const HOURS: usize = 12;');
@@ -75,15 +75,15 @@ async function main() {
     await page.getByText('pub const HOURS: usize = 12;', {exact:true}).waitFor();
     fs.writeFileSync(source,'pub const HOURS: usize = 24;');
     await page.getByText('pub const HOURS: usize = 24;', {exact:true}).waitFor();
-    const live = process.env.TASKTAP_TEST_OLLAMA;
-    if (live) await core.rpc('own_model.set',{address:live,model:process.env.TASKTAP_TEST_MODEL,key:null});
+    const live = process.env.ALIGN52_TEST_OLLAMA;
+    if (live) await core.rpc('own_model.set',{address:live,model:process.env.ALIGN52_TEST_MODEL,key:null});
     await checkAgentTask('Review', 'Review Core');
     assert.deepEqual(await page.evaluate(()=>window.__fake.sent.work_at),{at:'part/core',word:'reading'});
     await button('Review').click();
     await page.getByRole('menuitemradio',{name:'Helper',exact:true}).click();
     // “What an agent writes holds at once”. The reviewed sentence reaches disk and the open part.
     const wording = live ? /24|twenty.four/i : /The core shows a 24-hour clock/;
-    const doc = path.join(folder,'.tasktap/project/parts.md');
+    const doc = path.join(folder,'.align52/project/parts.md');
     await page.locator('.project-page').getByText(wording).first().waitFor({timeout:120000});
     assert.match(fs.readFileSync(doc,'utf8'),wording);
     assert.equal(await button('Take').count(),0);
@@ -92,8 +92,8 @@ async function main() {
     const own = path.join(temp,'repo-fixture','Tea card');
     fs.mkdirSync(path.dirname(own),{recursive:true});
     execFileSync('git',['clone','--quiet','--no-checkout','--local','--no-hardlinks',root,own]);
-    execFileSync('git',['-C',own,'checkout','HEAD','--','.',':(exclude).tasktap']);
-    fs.cpSync(path.join(root,'core/tests/fixtures/project-plan'),path.join(own,'.tasktap/project'),{recursive:true});
+    execFileSync('git',['-C',own,'checkout','HEAD','--','.',':(exclude).align52']);
+    fs.cpSync(path.join(root,'core/tests/fixtures/project-plan'),path.join(own,'.align52/project'),{recursive:true});
     const ownId = '01930000-0000-7000-8000-000000000007';
     const options = await core.rpc('settings.models', {});
     options.choices.helper = {kind:'off'};
@@ -115,8 +115,8 @@ async function main() {
     await ownPage.locator('section[data-tool=package] .plan-line').first().click();
     await ownPage.getByRole('button',{name:'Open package',exact:true}).click();
     await ownPage.getByText('The contract',{exact:true}).first().waitFor();
-    assert.ok(!fs.existsSync(path.join(own,'.tasktap/project/code.json')));
-    console.log('Tasktap opened with '+count+' unmapped sources. Its Core packages opened with mapping untouched.');
+    assert.ok(!fs.existsSync(path.join(own,'.align52/project/code.json')));
+    console.log('Align52 opened with '+count+' unmapped sources. Its Core packages opened with mapping untouched.');
     console.log('Project counted the file, offered its likely part, showed the outside edit, and showed the signed review.');
   } catch (e) {
     console.error(await page?.locator('.project-page').allInnerTexts(),core.calls.slice(-12)); throw e;

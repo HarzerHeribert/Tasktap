@@ -40,7 +40,7 @@ const mint = () => `own-${[...crypto.getRandomValues(new Uint8Array(10))].map((b
 /** Writes the person's own agents as they are now; the core says in a sentence what one of them lacks. */
 const keepOwn = (all: OwnAgent[]) => call('put', { c: 'prefs', id: 'own_agents', patch: all });
 
-/** How the person starts one of Tasktap's agents their own way (`agent_commands`): empty where Tasktap starts it its own
+/** How the person starts one of Align52's agents their own way (`agent_commands`): empty where Align52 starts it its own
  *  way. It applies to the starts the core makes itself; what is typed in a shell, Sign in's too, is the shell's. */
 const commandOf = (id: string) => pref('agent_commands').find((c) => c.agent === id)?.command ?? '';
 /** Writes the command of `a` as typed, or none for an empty field: the core's sentence for one it refuses, else none. Its
@@ -52,7 +52,7 @@ function keepCommand(a: AgentHealth, typed: string): Promise<string> {
     .then(() => '', (e: Error) => sentence(e.message));
 }
 
-const NAME = 'Name shown in Tasktap', COMMAND = 'Command that runs it';
+const NAME = 'Name shown in Align52', COMMAND = 'Command that runs it';
 /** The form for an agent of the person's own, new (`at` null) or one of theirs to change or remove. What the form lacks
  *  is refused at the field it is about (the name, or the command), which shakes once; what the core refuses as it keeps
  *  the agent is said at the keys that asked it. */
@@ -79,7 +79,7 @@ function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
           onInput={(e) => (setName(e.currentTarget.value), say(null))} onKeyDown={enter} />
         {refused('name')}
       </Row>
-      <Row name={COMMAND} hint={error?.at === 'command' ? undefined : <>Put <code>{'{prompt}'}</code> where the command takes the task. Tasktap records the exit status. Read the terminal output for the outcome.</>}>
+      <Row name={COMMAND} hint={error?.at === 'command' ? undefined : <>Put <code>{'{prompt}'}</code> where the command takes the task. Align52 records the exit status. Read the terminal output for the outcome.</>}>
         <input class="text wide" aria-label={COMMAND} placeholder="goose run -t {prompt}" spellcheck={false} autocomplete="off" maxLength={2000} value={command} data-refused={error?.at === 'command'}
           onInput={(e) => (setCommand(e.currentTarget.value), say(null))} onKeyDown={enter} />
         {refused('command')}
@@ -292,8 +292,8 @@ export function AgentsPane() {
           </button>
         )}
       </div>
-      <Row name="Check which agents are signed in" hint="Each agent is asked once after Tasktap starts, when you first open Agents or give an agent a task; Check now asks all again.">
-        {looking.error && <Failed as="span" class="v">Tasktap could not check the agents.</Failed>}
+      <Row name="Check which agents are signed in" hint="Each agent is asked once after Align52 starts, when you first open Agents or give an agent a task; Check now asks all again.">
+        {looking.error && <Failed as="span" class="v">Align52 could not check the agents.</Failed>}
         {/* Quiet while it asks, and keeps the keyboard: a disabled key would drop it to the page. */}
         <button type="button" class={looking.on ? 'btn is-off' : 'btn'} aria-disabled={looking.on} onClick={() => look(true)}>Check now</button>
       </Row>

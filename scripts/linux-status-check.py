@@ -27,7 +27,7 @@ PROPS = "org.freedesktop.DBus.Properties"
 
 
 class Panel(dbus.service.Object):
-    """A fixture panel registers the real indicator exported by Tasktap."""
+    """A fixture panel registers the real indicator exported by Align52."""
 
     def __init__(self, bus):
         self.items = queue.Queue()
@@ -54,9 +54,9 @@ def run(panel, host, core, tmp):
     for name in ("fixture", "fixture-agent"):
         (programs / name).symlink_to(core)
     (folder / "clock.steps").write_text("event:ready\nevent:turn_started\nask:Which cue starts the timer?\nevent:turn_finished:Cue checked\n")
-    env = dict(os.environ, HOME=str(tmp), TASKTAP_DATA=str(tmp/"data"), TASKTAP_DEBUG="1",
-               TASKTAP_PASSIVE="1", TASKTAP_PICK=str(folder), TASKTAP_CORE_EXE=str(core),
-               TASKTAP_CORE_BUILD="status-fixture", PATH=str(programs)+":"+os.environ["PATH"])
+    env = dict(os.environ, HOME=str(tmp), ALIGN52_DATA=str(tmp/"data"), ALIGN52_DEBUG="1",
+               ALIGN52_PASSIVE="1", ALIGN52_PICK=str(folder), ALIGN52_CORE_EXE=str(core),
+               ALIGN52_CORE_BUILD="status-fixture", PATH=str(programs)+":"+os.environ["PATH"])
     app = subprocess.Popen([host], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
     lines = queue.Queue()
 
@@ -150,7 +150,7 @@ def run(panel, host, core, tmp):
         send("where behind")
         try:
             subprocess.run(["xdotool", "keydown", "ctrl+alt+shift+v"], check=True)
-            until(state, lambda s: s["description"] == "Tasktap recording" and s["level"] > 0)
+            until(state, lambda s: s["description"] == "Align52 recording" and s["level"] > 0)
             assert icon.Get(ITEM, "IconName") != waiting_icon
         finally:
             subprocess.run(["xdotool", "keyup", "ctrl+alt+shift+v"], check=True)
@@ -158,7 +158,7 @@ def run(panel, host, core, tmp):
         until(lambda: js("[...__ws.records.thoughts.values()].some(t=>t.source==='voice' && t.text==='Record a cue')"), bool)
         js("__ws.call('put',{c:'prefs',id:'speech_by',patch:{model:'fixture',server:'http://127.0.0.1:1'}})")
         send("capture-down")
-        until(state, lambda s: s["description"] == "Tasktap recording" and s["level"] > 0)
+        until(state, lambda s: s["description"] == "Align52 recording" and s["level"] > 0)
         send("capture-up")
         failed = until(state, lambda s: bool(s["error"]))
         until(rows, lambda r: bool(r) and r[0][1] == failed["error"])

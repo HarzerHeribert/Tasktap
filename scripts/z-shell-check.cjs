@@ -31,7 +31,7 @@ async function pictures(browser, url, width, folder) {
     {before:archive.id,after:result.id,page:{thoughts:[oldest],questions:[],results:[]}},
   ];
   const page = await open(browser, {label:'workspace',url,records,projectFixture:fixtureCall,dpr:1,
-    viewport:{width,height:720},init:`localStorage.setItem('tasktap.lastProject',${JSON.stringify(id)})`});
+    viewport:{width,height:720},init:`localStorage.setItem('align52.lastProject',${JSON.stringify(id)})`});
   const shot = async name => {
     await page.evaluate(() => document.fonts.ready);
     if (output) await page.screenshot({path:path.join(folder,name+'-'+width+'.png'),animations:'disabled'});

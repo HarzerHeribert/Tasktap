@@ -12,7 +12,8 @@ const NAMES = new Set(['craft-turn', 'craft-dot', 'craft-glint', 'craft-glint-te
 const HOSTS = 'svg, .craft-shimmer, .craft-light';
 
 const QUARTER = 250;
-const clocks = new Map<Element, number>();
+export type ClockForm = 'clock' | 'words';
+const clocks = new Map<Element, { since: number; form: ClockForm }>();
 const shown = new Set<Element>();
 let timer = 0;
 let ticks = 0;
@@ -24,8 +25,18 @@ export function clockWords(ms: number) {
   return h ? h + ':' + two(m) + ':' + two(r) : m + ':' + two(r);
 }
 
+/** Elapsed duration in words that never read as a clock time: “42 s”, “12 min”, “1 h 4 min”. */
+export function elapsedWords(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h) return h + ' h' + (m ? ' ' + m + ' min' : '');
+  if (m) return m + ' min';
+  return s + ' s';
+}
+
 function write(el: Element, now = Date.now()) {
-  const words = clockWords(now - (clocks.get(el) ?? now));
+  const entry = clocks.get(el);
+  const elapsed = now - (entry?.since ?? now);
+  const words = entry?.form === 'words' ? elapsedWords(elapsed) : clockWords(elapsed);
   if (el.textContent !== words) el.textContent = words;
 }
 
@@ -85,9 +96,9 @@ function install() {
 }
 
 /** Starts counting `el` from `since` (ms since the epoch); returns the stop. */
-export function count(el: Element, since: number) {
+export function count(el: Element, since: number, form: ClockForm = 'clock') {
   install();
-  clocks.set(el, since);
+  clocks.set(el, { since, form });
   write(el);
   if (seen) seen.observe(el);
   else {

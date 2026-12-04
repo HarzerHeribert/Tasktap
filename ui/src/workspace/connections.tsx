@@ -178,8 +178,18 @@ export function edgesInBox(paths: Map<string, Route>, a: XY, b: XY) {
     .filter(([, r]) => r.points.some((v, i) => i > 0 && touchesBox(r.points[i - 1]!, v, a, b)))
     .map(([key]) => key);
 }
-function wrapped(text: string) {
-  return text.match(/.{1,23}(?:\s+|$)|.{1,23}/gu)?.map((s) => s.trim()) ?? [];
+function wrapped(text: string, max = 23) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= max) line += ' ' + word;
+    else { lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  return max >= 23 ? lines.flatMap((l) => l.match(/.{1,23}/gu) ?? [l]) : lines;
 }
 // Split at extrema once. On a monotone run the two edges of a caption's
 // column give its entire blocked y interval, however many samples it contains.
@@ -346,8 +356,8 @@ export function Connections({
       return {
         el,
         head,
-        width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 8,
-        height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 6,
+        width: 2 * Math.max(-bounds.x, bounds.x + bounds.width) + 2,
+        height: 2 * Math.max(-bounds.y, bounds.y + bounds.height) + 4,
         // “Same page”, the drawings: words stand beside their wire, never on it, so their own wire is in the way too.
         others: strokes,
         // From the middle outwards, alternately towards the arrow and towards the start.
@@ -383,7 +393,7 @@ export function Connections({
       // do; above it they scale with the board as the cards' words do.
       const hold = Math.max(1, scale);
       for (const { el, head, width, height, spots, others } of captions) {
-        const w = (width + 8) * hold, h = (height + 8) * hold;
+        const w = (width + 4) * hold, h = (height + 4) * hold;
         const blocked = head
           ? [...occupied, { x: head.tip.x - head.dx * 6 * scale - 8 * scale, y: head.tip.y - head.dy * 6 * scale - 8 * scale, w: 16 * scale, h: 16 * scale }]
           : occupied;
@@ -430,8 +440,20 @@ export function Connections({
       b = pin.body,
       r = paths.get(i.key);
     if (!r || b.kind !== 'line') return null;
-    const relation = b.relation ?? 'joins',
-      words = wrapped(pin.says);
+    const relation = b.relation ?? 'joins';
+    // When a horizontal connection crosses a narrow gap between two cards, wrap its caption to fit the gap
+    // so the words stay beside their line instead of jumping far above both cards.
+    const mid = along(r.points, 0.5);
+    let leftWall = -Infinity, rightWall = Infinity;
+    for (const card of boxes.values()) {
+      if (mid.y >= card.y && mid.y <= card.y + card.h) {
+        if (card.x + card.w <= mid.x + 1) leftWall = Math.max(leftWall, card.x + card.w);
+        if (card.x >= mid.x - 1) rightWall = Math.min(rightWall, card.x);
+      }
+    }
+    const corridor = rightWall - leftWall;
+    const wrapAt = corridor > 0 && corridor < 140 ? Math.max(1, Math.floor((corridor - 4) / 6.5)) : 23;
+    const words = wrapped(pin.says, wrapAt);
     const count=challenges.get(i.key);
     const finding=count ? count+(count===1?' challenge':' challenges') : '';
     if (finding) words.push(finding);

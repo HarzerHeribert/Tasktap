@@ -95,7 +95,7 @@ async function popupChecks(browser,url) {
       if(screen==='reply')Object.assign(r.questions[0],{kind:'choice',choices:['Keep the rehearsal timer running through the interval. '.repeat(5),'Stop the timer']});
       if(screen==='session'){
         const turn=r.thoughts.find(t=>t.session_id===r.sessions[0].id);
-        turn.workdir={...r.thoughts.find(t=>t.workdir).workdir,branch:'tasktap/rehearsal-timer',destination:'main'};
+        turn.workdir={...r.thoughts.find(t=>t.workdir).workdir,branch:'align52/rehearsal-timer',destination:'main'};
       }
     });
     try {
@@ -134,9 +134,9 @@ async function tabMarkChecks(browser, url) {
     const hex = Date.now().toString(16).padStart(12, '0') + randomUUID().replace(/-/g, '').slice(12);
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
   };
-  const built = path.resolve(__dirname, '../core/target/debug/tasktap');
-  if (!process.env.TASKTAP_FIXTURE_CORE && fs.existsSync(built)) process.env.TASKTAP_FIXTURE_CORE = built;
-  const temp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-tab-'));
+  const built = path.resolve(__dirname, '../core/target/debug/align52');
+  if (!process.env.ALIGN52_FIXTURE_CORE && fs.existsSync(built)) process.env.ALIGN52_FIXTURE_CORE = built;
+  const temp = temporaryFolder(path.join(os.tmpdir(), 'align52-tab-'));
   const programs = path.join(temp, 'bin'), projectRoot = path.join(temp, 'proj'), hold = path.join(temp, 'hold');
   fs.mkdirSync(programs, { recursive: true });
   fs.mkdirSync(projectRoot, { recursive: true });
@@ -194,7 +194,7 @@ async function tabMarkChecks(browser, url) {
     });
     await sendControl(core.hello);
 
-    page = await open(browser, { label: 'workspace', url, records: base, init: `localStorage.setItem('tasktap.lastProject',${JSON.stringify(proj.id)})` });
+    page = await open(browser, { label: 'workspace', url, records: base, init: `localStorage.setItem('align52.lastProject',${JSON.stringify(proj.id)})` });
     await page.waitForFunction(id => window.__ws?.ui.ready && __ws.ui.view === id, proj.id);
     let pageRev = 7000;
     const forward = (change) => page.evaluate(c => window.__fake.push(c), { ...change, rev: ++pageRev }).catch(() => {});
@@ -230,7 +230,7 @@ async function tabMarkChecks(browser, url) {
     await agentTab.locator('.st.of svg.amark').waitFor();
     assert.equal(await page.evaluate(id => [...__ws.records.sessions.values()].filter(s => s.terminal_id === id).length, agentId), 0);
 
-    // Run the stand-in agent in the shell so Tasktap's shim adopts it; it never sends hooks.
+    // Run the stand-in agent in the shell so Align52's shim adopts it; it never sends hooks.
     sendBytes(opened.s, 'fixture\n');
     await page.waitForFunction(id => [...__ws.records.sessions.values()].some(s => s.terminal_id === id && s.agent === 'fixture' && s.state === 'idle'), agentId, { timeout: 10000 });
     assert.equal(await agentTab.locator('.st.of svg.amark').count(), 1, 'adopted stand-in agent keeps its mark without reporting hooks');

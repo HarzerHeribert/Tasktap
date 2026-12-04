@@ -1,6 +1,6 @@
 /* Direction 1 · Native
    Let macOS and the person's terminal theme do the talking. The deck takes every colour from
-   the terminal theme; the sidebar is the system's floating material; Tasktap adds only state. */
+   the terminal theme; the sidebar is the system's floating material; Align52 adds only state. */
 .d1{
   --bg:#1e1e20;--side:rgba(34,34,38,.93);--raised:#2c2c30;--hover:rgba(255,255,255,.055);--sel:rgba(255,255,255,.11);--fill:rgba(255,255,255,.06);--ctl:rgba(255,255,255,.1);
   --fg:#f0f0f2;--fg2:#a6a6ad;--fg3:#8c8c94;--line:rgba(255,255,255,.09);--edge:rgba(255,255,255,.15);

@@ -8,9 +8,9 @@ use crate::{
     serve::Core,
     store::{self, Tx},
 };
+use align52_proto::*;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use tasktap_proto::*;
 
 // “Challenge and roles”: keep the assignment made at launch with the job.
 // Older jobs in the store already carry these fields under `build`.
@@ -232,7 +232,7 @@ pub(crate) fn messages(
             .any(|e| e.key == request.package && matches!(e.body, ElementBody::Package { .. }))
     {
         return Err(invalid(
-            "The message needs a package in this project. Run tasktap project read to find its key.",
+            "The message needs a package in this project. Run align52 project read to find its key.",
         ));
     }
     Ok(page)
@@ -345,7 +345,7 @@ fn launch(
             pic.file, pic.sentence
         ));
     }
-    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with tasktap package report (JSON on stdin; see tasktap package --help). Tasktap keeps a clean return with its plan edits. Report unresolved points under Open. Bring a disagreement to the agents on the package with tasktap message. Use tasktap message --help for package messages.");
+    brief.push_str("\nBuild in this copy. Return Built, Learned, Changed from the plan and Open. Submit plan edits and any undo with align52 package report (JSON on stdin; see align52 package --help). Align52 keeps a clean return with its plan edits. Report unresolved points under Open. Bring a disagreement to the agents on the package with align52 message. Use align52 message --help for package messages.");
     let capture = Capture {
         work_at: None,
         board_context: None,
@@ -490,7 +490,7 @@ pub(crate) fn report(cx: &mut Cx, report: BuildReport) -> Result<(), Error> {
             .any(|line| !line.trim().is_empty())
         {
             return Err(invalid(
-                "Write at least one sentence under Built or Open. See tasktap package report --help.",
+                "Write at least one sentence under Built or Open. See align52 package report --help.",
             ));
         }
         job.report = Some(report);

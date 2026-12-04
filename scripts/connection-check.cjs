@@ -229,7 +229,7 @@ async function main() {
     { mode: 0o755 },
   );
   const core = await planService(tmp, programs),
-    server = await serve(process.env.TASKTAP_CHECK_UI || path.join(root, 'ui/dist')),
+    server = await serve(process.env.ALIGN52_CHECK_UI || path.join(root, 'ui/dist')),
     launcher = require('./check-browser.cjs');
   let browser, page;
   const ask = (expr) => page.evaluate(expr),

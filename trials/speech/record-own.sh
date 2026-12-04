@@ -5,11 +5,11 @@
 # 16-bit). After the sentences come a few thoughts said freely, kept in free/: nothing to score them against, so
 # what each engine heard is read side by side. Run again, it goes on where it stopped.
 #
-# The recordings go to ~/tasktap-voice-samples unless a folder is named: outside the repository, never committed.
+# The recordings go to ~/align52-voice-samples unless a folder is named: outside the repository, never committed.
 # Needs ffmpeg. MIC=<name or number> picks another microphone (ffmpeg -f avfoundation -list_devices true -i "").
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
-to="${1:-$HOME/tasktap-voice-samples}"
+to="${1:-$HOME/align52-voice-samples}"
 command -v ffmpeg >/dev/null || { echo "This needs ffmpeg: brew install ffmpeg"; exit 1; }
 mkdir -p "$to/free"
 list="$(mktemp)"

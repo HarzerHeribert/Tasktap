@@ -14,7 +14,7 @@ The project surface now shows what agents and the person wrote. Nothing on it as
 - **Questions.** A question is a quiet row at its element; its `Answer:` choices are plain Decision shortcuts. The live-question `Ask` keys on the plan are gone, and questions leave List's Open count.
 - **Vision and Build.** The four lines are edited in place, carry their writer's mark and new sign, and offer Take back on the line while it is new. Nothing is taken or agreed. The Build table has no amber and no Result key.
 - **Briefs written by the window** use the write verbs and never tell an agent to wait: the draft brief (`project-start.tsx`), the draw-back brief (`draw.tsx`, `drawing-request.ts`), the registry review (`registry.tsx`).
-- **Amber** stays out of the surface: List's Open column, the registry's "Changed outside Tasktap", the picture points and the helper mark are neutral; the Project tab's unread mark uses the arrived colour.
+- **Amber** stays out of the surface: List's Open column, the registry's "Changed outside Align52", the picture points and the helper mark are neutral; the Project tab's unread mark uses the arrived colour.
 - **Tests.** `ui/src/workspace/written.test.ts` (in `npm run check`): agent writes light their tool, the person's writes stay quiet, a change says what it changed, a block's earlier sentence leaves heading and metadata out.
 
 ## Learned
@@ -68,7 +68,7 @@ The rows of the inventory's headings 1, 2, 4, 5 and 7, in the window:
 | 1.10 Take, 1.11 Leave, 1.12 Change proposal, 1.13 Try/Propose draft, 1.14 Take draft | Built: gone; Take back and editing in place replace them. Core calls: A. Home's draft row: C. |
 | 1.15 Helper's first draft | Built: `plan.write_draft` (stand-in `plan.draft`). |
 | 1.16 Draft brief, 1.17 Draw-back brief | Built: write verbs, no waiting. |
-| 1.18 Review after "Changed outside Tasktap" | Built: brief uses the change verb; helper path `registry.write_review`. Core: A. |
+| 1.18 Review after "Changed outside Align52" | Built: brief uses the change verb; helper path `registry.write_review`. Core: A. |
 | 1.19 Read-back after a challenge answer | Built: chain removed. |
 | 1.20 Worker's plan edits on return | A (automatic keep); the result shows its plan changes. |
 | 1.21 Tool light | Built: lights for written elements and new agent pins (`written.test.ts`). |
@@ -100,7 +100,7 @@ The rows of the inventory's headings 1, 2, 4, 5 and 7, in the window:
 | 4.13 Drawer's brief | A. |
 | 5.1 Create a package, 5.2 Edit a brief in place, 5.3 Mark ready | Built: Package tool writes in place; ready couples with nothing. Command: A. |
 | 5.4 Build key | Built: `package.launch` (stand-in `package.build`). |
-| 5.5 `tasktap package build`, 5.6 Saying build | A; stays. |
+| 5.5 `align52 package build`, 5.6 Saying build | A; stays. |
 | 5.7 Where the worker runs | Built: Show terminal at the building package. Pane: C. |
 | 5.8 Package messages | Stays; wording A/D. |
 | 5.9 Result key | Built: quiet Returned state, no amber. |
@@ -143,10 +143,10 @@ Run in this copy, against the z0 core of this branch (built with `--features fix
 | `board-hands-check`, `--webkit` | Pass. |
 | `connection-check`, `--webkit` | Pass. Changed expectation: the draft holds at once (`connection-story.cjs`). |
 | `look-project-check` (runs Chromium and WebKit) | Passes. Changed expectations: the open challenge count uses the Challenge tool's mark, not amber (rule 6); the part's sentence is edited in place by a double-click instead of the Change key (row 7.4). |
-| `tools-check` | Waits for A at its agent section: `tasktap project --as codex step …` answers "plan.write is not built yet." With that section left out, every other part passes in this copy (eleven tools by click and shortcut, plays, board writes, part sections, a new part with its step written in place, a state by shortcut, Challenge targeting, shapes). Changed expectations: outside agents write with the write verbs and are credited by name (decision 11), a question returns at once (decision 4), entries open in place as forms named New step and New state, and the loop waits for the saved entry. |
+| `tools-check` | Waits for A at its agent section: `align52 project --as codex step …` answers "plan.write is not built yet." With that section left out, every other part passes in this copy (eleven tools by click and shortcut, plays, board writes, part sections, a new part with its step written in place, a state by shortcut, Challenge targeting, shapes). Changed expectations: outside agents write with the write verbs and are credited by name (decision 11), a question returns at once (decision 4), entries open in place as forms named New step and New state, and the loop waits for the saved entry. |
 | `words-check` | Fails before its end on `no switch commands in core/src/agents/dialect.rs`: the z0 base removed Droid's switch (decision 10) and the check still reads it; that row is A's and D's. The project screens it visits before that point (challenge, part, package) pass; changed expectation: the person opens a point before Test assumption shows (rule 6). |
-| `project-picture-check`, `--webkit` | Waits for A: the first `tasktap project show` makes a proposal in this core, so the panel finds no written picture. Changed expectations for the join: one receipt line and no proposal receipt, no "Picture waiting", no word keys on a row, no Agree keys in the panel, the drawing view moves a written picture, Agreed set and set again on the stage mark after an outside edit, the draw-back brief's new sentence. |
-| `challenge-check` | Waits for A: the drawing agent's `tasktap project part` answers `not_built`. Changed expectations for the join: the agent writes its part and its correction with the write verbs, the person steps in by opening a point, no read-back chain, the draw-back holds on the part. |
+| `project-picture-check`, `--webkit` | Waits for A: the first `align52 project show` makes a proposal in this core, so the panel finds no written picture. Changed expectations for the join: one receipt line and no proposal receipt, no "Picture waiting", no word keys on a row, no Agree keys in the panel, the drawing view moves a written picture, Agreed set and set again on the stage mark after an outside edit, the draw-back brief's new sentence. |
+| `challenge-check` | Waits for A: the drawing agent's `align52 project part` answers `not_built`. Changed expectations for the join: the agent writes its part and its correction with the write verbs, the person steps in by opening a point, no read-back chain, the draw-back holds on the part. |
 | `flat-check` | Waits for A, C and D: its drivers include `project-start-check.cjs` (old draft gate throughout, see Waits), `project-picture-check.cjs` and `project-surface-check.cjs`. |
 | `close-up-parts.cjs` on board, part, list, vision, build, package, challenge, record at 360, 720 and 1180 px in WebKit | All 24 runs finished; I looked at each page picture and a sample of the control sheets. Fixes from them: card marks inline, Agreed word hidden on a narrow part heading, List's Agreed as a check, result keys in one row, focus ring on challenge points. |
 | Comparison sheets | `output/rebuild/zB-sheet-1.jpg` to `-6.jpg`, each under 300 kB. |

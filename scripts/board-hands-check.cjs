@@ -13,7 +13,7 @@ const { launch, DEBUG, root } = require('./app-driver.cjs');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function plan(folder, source) {
-  const dir = path.join(folder, '.tasktap/project');
+  const dir = path.join(folder, '.align52/project');
   fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'purpose.md'), '# Purpose\n\nChoose a tea and time its steep.\n');
   fs.writeFileSync(
@@ -550,7 +550,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       };
     });
     await ask("hand.watch('purpose')");
-    await check("hand.q('.board-refusal [data-sign=refused]')?.textContent.includes('Tasktap could not save the board change. Try again.')");
+    await check("hand.q('.board-refusal [data-sign=refused]')?.textContent.includes('Align52 could not save the board change. Try again.')");
     const details = browserPage.locator('.board-refusal details');
     assert.equal(await details.getAttribute('open'), null);
     await details.locator('summary').click();
@@ -560,7 +560,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   // y-board, sections 1 and 5: a move the core refuses takes the card back and shows the reason at the card, in
   // plain words without "Error:"; another failed action is one line over the board's lower edge; both leave when
   // the next action works. The board's folder is made read-only for the refusal, so the core truly fails.
-  const boardDir = path.join(folder, '.tasktap/project/board');
+  const boardDir = path.join(folder, '.align52/project/board');
   const mode = fs.statSync(boardDir).mode & 0o777;
   const held = await placed('part/tea-picker');
   fs.chmodSync(boardDir, 0o555);
@@ -569,7 +569,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await check('window.__drop.done', 'refused drop frames');
     await check("document.querySelector('[data-board-key=\"part/tea-picker\"] .board-refusal')", 'the reason stands at the refused card');
     const refused = await ask("[document.querySelector('.board-refusal [role=alert]').textContent, document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').dataset.refused]");
-    assert.ok(refused[0] === 'Tasktap could not save the board change. Try again.' && refused[1] === 'true', 'A refused move says why at the card, without "Error:": ' + refused);
+    assert.ok(refused[0] === 'Align52 could not save the board change. Try again.' && refused[1] === 'true', 'A refused move says why at the card, without "Error:": ' + refused);
     const run = await ask('window.__drop');
     assert.ok(Math.abs(run.frames.at(-1)[0] - run.start[0]) < 3 && Math.abs(run.frames.at(-1)[1] - run.start[1]) < 3, 'The refused card went back to its place');
     assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Nothing was saved');
@@ -578,7 +578,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("(document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').focus(), document.querySelector('[data-board-key=\"part/tea-picker\"] .board-card').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})), true)");
     await check("document.querySelector('.board-foot .board-failure')", 'a failed nudge says why over the board');
     const line = await ask("(()=>{const f=document.querySelector('.board-failure'),b=document.querySelector('.project-board').getBoundingClientRect(),r=f.getBoundingClientRect();return [f.querySelector('[role=alert]').textContent,r.bottom<=b.bottom+0.5&&r.bottom>=b.bottom-48,getComputedStyle(f).whiteSpace]})()");
-    assert.ok(line[0] === 'Tasktap could not save the board change. Try again.' && line[1] && line[2] === 'nowrap', 'One line over the lower edge, without "Error:": ' + line);
+    assert.ok(line[0] === 'Align52 could not save the board change. Try again.' && line[1] && line[2] === 'nowrap', 'One line over the lower edge, without "Error:": ' + line);
     assert.equal(await ask("!!document.querySelector('.board-refusal')"), false, 'Only the current failure is shown');
     await ask("document.querySelector('.board-failure summary').click()");
     await check("document.querySelector('.board-failure details[open]')?.innerText.includes('os error')", 'The failed save keeps its system diagnosis');
@@ -670,7 +670,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     return true;
   })()`);
   try {
-    await check("hand.q('.board-transfer [role=alert]')?.textContent === 'Tasktap could not save the board change. Try again.'");
+    await check("hand.q('.board-transfer [role=alert]')?.textContent === 'Align52 could not save the board change. Try again.'");
     await ask("hand.q('.board-transfer summary').click()");
     await check("hand.q('.board-transfer details[open]')?.innerText.includes('Device read failed')");
   } finally { await ask("window.restoreFileRead()"); }
@@ -719,7 +719,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check(countAt('picture', 2));
   const read = async (id) => rpc('plan.read', { project_id: id });
   const originalPartOrder = () =>
-    fs.readFileSync(path.join(folder, '.tasktap/project/parts.md'), 'utf8').match(/^Key: .*$/gm);
+    fs.readFileSync(path.join(folder, '.align52/project/parts.md'), 'utf8').match(/^Key: .*$/gm);
   const originalOrder = originalPartOrder();
   const before = await read(first);
   const pic = before.board.find((i) => i.pin?.body.kind === 'picture');
@@ -985,7 +985,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     }
     await check(
       "hand.q('.capture textarea').value.includes(" +
-        JSON.stringify('tasktap project read --at ' + item) +
+        JSON.stringify('align52 project read --at ' + item) +
         ')',
     );
   }
@@ -1003,7 +1003,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await ask("hand.reference('part/tea-picker',teaTerm.element)");
   }
   await check(
-    "Array.from({length:teaTerm.term.buffer.active.length},(_,i)=>teaTerm.term.buffer.active.getLine(i)?.translateToString(true)).join('').includes('tasktap project read --at part/tea-picker')",
+    "Array.from({length:teaTerm.term.buffer.active.length},(_,i)=>teaTerm.term.buffer.active.getLine(i)?.translateToString(true)).join('').includes('align52 project read --at part/tea-picker')",
   );
   await record('terminal reference');
   // The drop leaves Return to the person. Release the fixture's wait and let
@@ -1044,7 +1044,7 @@ async function main() {
   const native = process.argv.includes('--native');
   const name = native ? 'mac' : process.argv.includes('--webkit') ? 'webkit' : 'chromium';
   const tmp = temporaryFolder(path.join(os.tmpdir(), 'hands-' + name + '-'));
-  const exe = process.env.TASKTAP_TEST_CORE || path.resolve(process.env.CARGO_TARGET_DIR || path.join(root, 'core/target'), 'debug/tasktap');
+  const exe = process.env.ALIGN52_TEST_CORE || path.resolve(process.env.CARGO_TARGET_DIR || path.join(root, 'core/target'), 'debug/align52');
   const dest = path.join(root, 'output/rebuild/motion');
   let core,
     app,
@@ -1085,7 +1085,7 @@ async function main() {
       const bin = path.join(tmp, 'bin');
       fs.mkdirSync(bin);
       fs.symlinkSync(exe, path.join(bin, 'fixture-agent'));
-      core = await planService(tmp, bin, process.env, process.env.TASKTAP_TEST_CORE);
+      core = await planService(tmp, bin, process.env, process.env.ALIGN52_TEST_CORE);
       server = await serve(path.join(root, 'ui/dist'));
       browser = await require('./check-browser.cjs').launch();
       page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });

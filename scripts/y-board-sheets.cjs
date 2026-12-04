@@ -124,12 +124,12 @@ async function sheet(browser, n, title, figures, columns = 2) {
     ], 2);
     // 5. Shapes on the board, read back.
     const read = fs.existsSync(path.join(frames, 'y-board-shapes-read.txt')) ? fs.readFileSync(path.join(frames, 'y-board-shapes-read.txt'), 'utf8') : '';
-    const lines = read.split('\n').filter((l) => /^pin\//.test(l)).map((l) => l.replace(/ \(\.tasktap[^)]*\)$/, '').replace(/^pin\/[0-9a-f-]{8}[0-9a-f-]*/, (k) => k.slice(0, 12) + '…')).join('\n');
+    const lines = read.split('\n').filter((l) => /^pin\//.test(l)).map((l) => l.replace(/ \(\.align52[^)]*\)$/, '').replace(/^pin\/[0-9a-f-]{8}[0-9a-f-]*/, (k) => k.slice(0, 12) + '…')).join('\n');
     await sheet(browser, 5, 'Section 3. Shapes are things of their own and read back in words', [
       { img: frame('y-board-shapes-webkit', 12), caption: 'WebKit film: the box "Home" takes the words typed right after drawing it; the drawing bar at the board\'s top left.' },
       { img: frame('y-board-shapes-webkit', -1), caption: 'The decision: an arrow from the diamond to the box became a connection; the box is selected, recoloured and resized by its corner.' },
       { img: frame('y-board-shapes-native', -1), caption: 'Native window: the same shapes drawn with the system\'s own pointer.' },
-      { text: '$ tasktap project read\n…\n' + lines, caption: 'What an agent reads: sentences, never points.' },
+      { text: '$ align52 project read\n…\n' + lines, caption: 'What an agent reads: sentences, never points.' },
     ], 2);
     // 6. The Composer.
     const clipComposer = async (p) => { const r = await p.locator('.project-composer').boundingBox(); return { x: 0, y: r.y - 24, width: Math.min(1180, p.viewportSize().width), height: r.height + 48 }; };

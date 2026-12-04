@@ -29,12 +29,12 @@
 //! and a client that floods frames needing no answer delays only itself.
 
 use crate::conn::Link;
-use std::cell::Cell;
-use std::rc::{Rc, Weak};
-use tasktap_proto::{
+use align52_proto::{
     Close, CloseWhy, Code, Control, Credit, Data, Error, Frame, MAX_CREDIT, MAX_DATA, MAX_STREAMS,
     Mark, Offset, Opened, StreamId, encode_data_in,
 };
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
 
 /// Unwritten bytes on a connection below which stream data is queued.
 pub const WINDOW: usize = 128 << 10;
@@ -434,7 +434,7 @@ pub(crate) use fixture::fixture;
 mod fixture {
     use super::{Endpoint, Handle, Next, Room, open};
     use crate::calls::Cx;
-    use tasktap_proto::{CloseWhy, Code, Error, FixtureStream, MAX_CREDIT, Mark, Offset, Opened};
+    use align52_proto::{CloseWhy, Code, Error, FixtureStream, MAX_CREDIT, Mark, Offset, Opened};
 
     const PERIOD: usize = FixtureStream::PERIOD as usize;
 

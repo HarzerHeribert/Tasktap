@@ -6,19 +6,19 @@
 
 mod common;
 
+use align52_core::client::Client;
+use align52_core::files;
+use align52_proto::call::{self, Code, Error};
+use align52_proto::{
+    AddProject, Control, Data, Delete, Encoding, FileKind, FileRead, Frame, MAX_FILE,
+    MAX_FILE_TEXT, MAX_PREVIEWS, OpenPreview, Outcome, Preview, PreviewBy, PreviewId, PreviewKind,
+    ProjectId, ReadFile, Secret, StreamId, TerminalId,
+};
 use common::*;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use tasktap_core::client::Client;
-use tasktap_core::files;
-use tasktap_proto::call::{self, Code, Error};
-use tasktap_proto::{
-    AddProject, Control, Data, Delete, Encoding, FileKind, FileRead, Frame, MAX_FILE,
-    MAX_FILE_TEXT, MAX_PREVIEWS, OpenPreview, Outcome, Preview, PreviewBy, PreviewId, PreviewKind,
-    ProjectId, ReadFile, Secret, StreamId, TerminalId,
-};
 
 /// The fixture shell's token.
 const SHELL: Secret = Secret([7; 32]);
@@ -251,7 +251,7 @@ fn file_read_streams_each_kind_of_file_with_what_it_is() {
         (FileKind::Other, 10, None)
     );
     assert!(got.is_empty());
-    // In one of the copies Tasktap made for a run, a file is read as in the folder.
+    // In one of the copies Align52 made for a run, a file is read as in the folder.
     let copy = b.data.0.join("worktrees").join("0123456789ab");
     fs::create_dir_all(&copy).unwrap();
     fs::write(copy.join("a.txt"), "in a copy").unwrap();
@@ -267,7 +267,7 @@ fn file_read_refuses_whatever_is_not_a_file_inside_a_folder_the_person_opened() 
         assert_eq!(code, want, "{why}");
         assert!(why.ends_with(end), "{why}");
     };
-    const OUTSIDE: &str = "is outside the folders you opened in Tasktap";
+    const OUTSIDE: &str = "is outside the folders you opened in Align52";
     // Beside the folder, by its name or by a way through the folder.
     ends(
         refused(&mut c, &b.other.join("secret.txt")),
@@ -593,7 +593,7 @@ fn a_device_opens_a_file_or_an_address_of_this_machine_beside_a_terminal_and_not
     let (code, why) = refused("../other/secret.txt");
     assert_eq!(code, Code::Denied);
     assert!(
-        why.ends_with("is outside the folders you opened in Tasktap"),
+        why.ends_with("is outside the folders you opened in Align52"),
         "{why}"
     );
     assert_eq!(refused("none.md").0, Code::Gone);
@@ -629,17 +629,17 @@ fn a_device_opens_a_file_or_an_address_of_this_machine_beside_a_terminal_and_not
     assert_eq!(b.w.refused::<call::PreviewOpen>(&open).code, Code::Gone);
 }
 
-/// `tasktap preview`, run in the terminal as an agent runs it.
+/// `align52 preview`, run in the terminal as an agent runs it.
 fn tool(b: &Bench, target: &str) -> std::process::Output {
     let mut c = Command::new(EXE);
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("TASKTAP_") {
+        if name.to_string_lossy().starts_with("ALIGN52_") {
             c.env_remove(name);
         }
     }
     c.args(["preview", target]).current_dir(&b.app);
-    c.env("TASKTAP_SOCKET", b.data.0.join("core.sock"));
-    c.env("TASKTAP_TOKEN", hex(&SHELL));
+    c.env("ALIGN52_SOCKET", b.data.0.join("core.sock"));
+    c.env("ALIGN52_TOKEN", hex(&SHELL));
     c.stdin(Stdio::null()).output().unwrap()
 }
 
@@ -673,11 +673,11 @@ fn an_agent_shows_a_preview_beside_its_own_terminal_under_the_same_rule() {
     for (target, why) in [
         (
             "https://example.com/",
-            "tasktap: A preview shows web addresses of this machine only: this one opens in the browser\n",
+            "align52: A preview shows web addresses of this machine only: this one opens in the browser\n",
         ),
         (
             "http://169.254.169.254/latest/",
-            "tasktap: A preview shows web addresses of this machine only: this one opens in the browser\n",
+            "align52: A preview shows web addresses of this machine only: this one opens in the browser\n",
         ),
     ] {
         let ran = tool(&b, target);
@@ -689,7 +689,7 @@ fn an_agent_shows_a_preview_beside_its_own_terminal_under_the_same_rule() {
     let said = String::from_utf8_lossy(&outside.stderr).into_owned();
     assert!(
         said.trim_end()
-            .ends_with("is outside the folders you opened in Tasktap"),
+            .ends_with("is outside the folders you opened in Align52"),
         "{said}"
     );
     assert_eq!(tool(&b, "/etc/hosts").status.code(), Some(1));

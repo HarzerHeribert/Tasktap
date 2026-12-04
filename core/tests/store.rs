@@ -6,25 +6,25 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::json;
-use tasktap_core::store::{
+use align52_core::store::{
     Attempt, AttemptKind, AttemptOutcome, Error, LIVE_FINISHED, MIGRATIONS, Store, Tx,
 };
-use tasktap_proto::{
+use align52_proto::{
     Answer, AttemptId, Change, Collection, Device, DeviceId, Isolate, Layout, Limit, Mode, Outcome,
     Phase, PrefKey, PrefValue, Project, ProjectId, ProjectKind, Question, QuestionId, QuestionKind,
     QuestionSource, QuestionState, Reason, ReplyVia, Response, ResultId, ResultKind, Rev, Routing,
     Rows, Session, SessionId, SessionState, Set, Source, Status, Terminal, TerminalId,
     TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult,
 };
+use serde_json::json;
 
 /// A fresh folder under the system's temporary folder, removed afterwards.
 struct Dir(PathBuf);
 
 impl Dir {
     fn new(name: &str) -> Dir {
-        let path = tasktap_test_folder::root()
-            .join(format!("tasktap-store-{name}-{}", std::process::id()));
+        let path = align52_test_folder::root()
+            .join(format!("align52-store-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Dir(path)
@@ -137,7 +137,7 @@ fn terminal(project: Option<ProjectId>, state: TerminalState) -> Terminal {
         rows: 24,
         state,
         exit: None,
-        offset: tasktap_proto::Offset::ZERO,
+        offset: align52_proto::Offset::ZERO,
     }
 }
 
@@ -296,14 +296,14 @@ fn reopening_keeps_every_row_and_the_revision() {
     let (mut store, _) = open(&dir.db());
     let p = project("/work/reopen");
     let mut t = thought(Some(p.id), Phase::Captured);
-    t.workdir = Some(tasktap_proto::Workdir {
+    t.workdir = Some(align52_proto::Workdir {
         conflict_files: None,
         path: "/data/worktrees/a".into(),
-        branch: "tasktap/a".into(),
+        branch: "align52/a".into(),
         destination: Some("main".into()),
         base: "abc123".into(),
         left_out: true,
-        changes: tasktap_proto::Changes::Clean,
+        changes: align52_proto::Changes::Clean,
         files: 0,
         insertions: 0,
         deletions: 0,
@@ -681,7 +681,7 @@ fn a_change_is_exactly_what_the_transaction_wrote() {
     let change = tx.commit().unwrap().unwrap();
     assert_eq!(
         change.sets,
-        vec![Set::Prefs(puts(vec![tasktap_proto::Pref {
+        vec![Set::Prefs(puts(vec![align52_proto::Pref {
             value: PrefValue::Hold(4),
             rev: rev(3),
         }]))]
@@ -1042,7 +1042,7 @@ fn recovery_closes_exactly_what_an_earlier_boot_left_open() {
             t.project_id = None;
             t.phase = Phase::Captured;
             t.status = Status::Captured;
-            t.placed = Some(tasktap_proto::Placed::Kept);
+            t.placed = Some(align52_proto::Placed::Kept);
             t.brief = None;
         })
     };
@@ -1267,8 +1267,8 @@ fn constraint_violations_are_typed() {
         tx.insert_attempt(&attempt),
         Err(Error::Duplicate(_))
     ));
-    let first = AttemptOutcome::Reply(Outcome::Err(tasktap_proto::Error::new(
-        tasktap_proto::Code::Conflict,
+    let first = AttemptOutcome::Reply(Outcome::Err(align52_proto::Error::new(
+        align52_proto::Code::Conflict,
         "session still running",
     )));
     tx.set_outcome(attempt.id, &first).unwrap();
@@ -1390,7 +1390,7 @@ fn documents_read_across_builds_without_a_migration() {
     assert_eq!(tx.question(q.id).unwrap().unwrap(), q);
 }
 
-const CHILD: &str = "TASKTAP_STORE_CHILD";
+const CHILD: &str = "ALIGN52_STORE_CHILD";
 
 /// Run by the next test as a child process: writes until it is killed.
 #[test]
@@ -1590,7 +1590,7 @@ fn recovery_stops_waiting_for_a_router_that_went_with_the_core() {
             (
                 Phase::Captured,
                 Mode::Note,
-                Some(tasktap_proto::Placed::Kept)
+                Some(align52_proto::Placed::Kept)
             )
         );
         assert!(after.route.is_none() && after.hold_until.is_none());

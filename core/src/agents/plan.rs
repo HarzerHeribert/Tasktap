@@ -2,8 +2,8 @@
 //! from editor arguments, patch headers and literal shell operands.
 mod shell;
 
+use align52_proto::{PlanHook, PlanHookAnswer};
 use serde_json::{Value, json};
-use tasktap_proto::{PlanHook, PlanHookAnswer};
 
 pub struct Boundary {
     pub hook: PlanHook,

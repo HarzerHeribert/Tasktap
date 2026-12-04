@@ -174,7 +174,7 @@ table! {
     PackageReadResult "package.read_result" Either (Ref<crate::ResultId>) -> crate::PackageResult;
     ProjectStartup "project.startup" Device (StartupProject) -> Option<ProjectId>;
     SettingsSentences "settings.sentences" Device (SettingsValues<SetSentences>) -> Vec<BriefSentence>;
-    // What Tasktap knows of the person's projects (docs/projects-design.md)
+    // What Align52 knows of the person's projects (docs/projects-design.md)
     LookAdd "look.add" Device (crate::args::AddLook) -> crate::ids::LookId;
     ProjectsOffer "projects.offer" Device (Empty) -> crate::args::Offer;
     ProjectsLook "projects.look" Device (Empty) -> crate::args::Looked;
@@ -366,7 +366,7 @@ impl Error {
             };
             let previous = std::mem::replace(
                 &mut self.message,
-                format!("Tasktap could not {action}. {retry}"),
+                format!("Align52 could not {action}. {retry}"),
             );
             self.details.get_or_insert(previous);
         }
@@ -426,7 +426,7 @@ mod failure_tests {
             Error::diagnostic("Could not open the plan.", &cause).for_action(Name::BoardWrite);
         assert_eq!(
             error.message,
-            "Tasktap could not save the board change. Close an unused terminal and try again."
+            "Align52 could not save the board change. Close an unused terminal and try again."
         );
         assert_eq!(error.details.as_deref(), Some(cause.as_str()));
         let unrelated = if cfg!(windows) { 24 } else { 4 };
@@ -437,7 +437,7 @@ mod failure_tests {
         .for_action(Name::BoardWrite);
         assert_eq!(
             error.message,
-            "Tasktap could not save the board change. Try again."
+            "Align52 could not save the board change. Try again."
         );
     }
 }

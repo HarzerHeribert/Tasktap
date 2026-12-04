@@ -1,8 +1,8 @@
 //! “The code registry”: drive a real core and its CLI through project and session calls.
 mod common;
+use align52_proto::*;
 use common::{Agent, EXE, Scene};
 use std::{fs, path::Path, process::Command};
-use tasktap_proto::*;
 
 fn file(path: &str) -> CodePiece {
     CodePiece::File { path: path.into() }
@@ -15,7 +15,7 @@ fn put(root: &Path, path: &str, body: &str) {
 fn plan(root: &Path) {
     put(
         root,
-        ".tasktap/project/parts.md",
+        ".align52/project/parts.md",
         include_str!("fixtures/project-plan/parts.md"),
     );
 }
@@ -122,7 +122,7 @@ fn a_single_tool_across_three_parts_inherits_without_naming_and_outside_edits_re
             .iter()
             .all(|r| !matches!(r.ownership, CodeOwnership::ChangedOutside { .. }))
     );
-    let portable = fs::read_to_string(root.join(".tasktap/project/code.json")).unwrap();
+    let portable = fs::read_to_string(root.join(".align52/project/code.json")).unwrap();
     assert!(!portable.contains(&session.uuid().to_string()) && !portable.contains("last_session"));
 }
 
@@ -151,7 +151,7 @@ fn a_stop_finishes_and_files_leave_when_placed_or_restored() {
         let reason = hook(&mut agent, PlanHook::Prompt).context.unwrap();
         assert!(
             reason.contains("new file.rs")
-                && reason.contains("tasktap project map")
+                && reason.contains("align52 project map")
                 && !reason.contains("existing.rs")
         );
     }
@@ -276,7 +276,7 @@ fn symbols_follow_their_declaration_and_an_edit_marks_only_its_owner() {
 }
 
 #[test]
-fn git_ignores_stay_out_and_tasktaps_own_unmapped_sources_are_counted_without_writing_a_map() {
+fn git_ignores_stay_out_and_align52s_own_unmapped_sources_are_counted_without_writing_a_map() {
     let mut s = Scene::new("tt-registry-open");
     let root = s.data.0.join("app");
     plan(&root);
@@ -329,7 +329,7 @@ fn git_ignores_stay_out_and_tasktaps_own_unmapped_sources_are_counted_without_wr
         next = page.next;
     }
     assert_eq!(total, minimum as usize);
-    assert!(!root.join(".tasktap/project/code.json").exists());
+    assert!(!root.join(".align52/project/code.json").exists());
     let (_, _, mut agent) = s.launch("Read the plan");
     pre(&mut agent, &["core/target/build.rs"]);
     put(&root, "core/target/build.rs", "changed build output");

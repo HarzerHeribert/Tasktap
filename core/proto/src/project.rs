@@ -70,7 +70,7 @@ pub struct ProjectRecord {
     pub place: String,
     pub decision: bool,
     pub replaces: Option<String>,
-    /// “Same page”: the session that wrote from a Tasktap terminal, and that terminal. Absent for the person,
+    /// “Same page”: the session that wrote from a Align52 terminal, and that terminal. Absent for the person,
     /// the helper, an outside agent and lines written before this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -225,7 +225,7 @@ words! {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PartCanvas {
     pub part: String,
-    /// The groups in order: those made with `tasktap project group` in file order, then the names the boards
+    /// The groups in order: those made with `align52 project group` in file order, then the names the boards
     /// stand in, in the order of the boards.
     pub groups: Vec<String>,
     /// Every board of the part: flows, states, architecture, proofs, mocks and texts, in that order.
@@ -281,7 +281,7 @@ words! {
 }
 
 /// “Two drawings”: one lane of who does what: its name as the plan says it (“You” for the person, an agent's product
-/// name, “Tasktap”, a service's own name) and, for an agent, the agent whose mark it carries.
+/// name, “Align52”, a service's own name) and, for an agent, the agent whose mark it carries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct DrawnLane {
@@ -465,7 +465,7 @@ words! {
 pub enum PinBody {
     Note {
         words: String,
-        /// The name of the text file the words were pinned from, as `tasktap project pin --file notes.md` gave it.
+        /// The name of the text file the words were pinned from, as `align52 project pin --file notes.md` gave it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         file: Option<String>,
@@ -540,7 +540,7 @@ pub struct EditBoard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub restore_order: Option<Vec<String>>,
-    /// A session may omit its own project, as `tasktap project` does. A device names the open project.
+    /// A session may omit its own project, as `align52 project` does. A device names the open project.
     pub project_id: Option<ProjectId>,
     pub if_rev: Rev,
     pub put: Vec<BoardItem>,
@@ -679,7 +679,7 @@ pub enum ElementBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(test, ts(as = "Option<Vec<ElementTie>>", optional))]
         ties: Vec<ElementTie>,
-        /// “Two drawings”: who takes the step (`step --by`): “You” for the person, an agent's product name, “Tasktap”
+        /// “Two drawings”: who takes the step (`step --by`): “You” for the person, an agent's product name, “Align52”
         /// or an outside service. A flow whose steps name who takes them is drawn as who does what, in lanes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
@@ -802,7 +802,7 @@ pub enum RuleGround {
     Because { evidence: String },
 }
 
-/// `plan.said`: an outside command asks the running Tasktap whether the person typed these words in the
+/// `plan.said`: an outside command asks the running Align52 whether the person typed these words in the
 /// project of this folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]

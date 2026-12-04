@@ -15,7 +15,7 @@ Only the limits card, its styles, the requested Statistics assertions and this h
 | `npm run build` in `ui` | 0 |
 | `node --check scripts/statistics-check.cjs` | 0 |
 | `ruby scripts/workflows-test.rb`, 409 assertions | 0 |
-| `cargo build --manifest-path core/Cargo.toml --locked --offline --features fixtures --bin tasktap -j 3` | 0 |
+| `cargo build --manifest-path core/Cargo.toml --locked --offline --features fixtures --bin align52 -j 3` | 0 |
 | `node scripts/statistics-check.cjs` in Chromium | 0 |
 | `node scripts/statistics-check.cjs --webkit` | 0 |
 | Reference capture, plan-copy photographs, comparison assembly and copied-file comparison | 0 |

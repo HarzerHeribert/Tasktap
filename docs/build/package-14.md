@@ -20,7 +20,7 @@ Board 09 ends its left column at Measures. The app adds Instrument below it. Pre
 
 ## Turned
 
-Tasktap puts the action on the first line of each generated brief. A package session also uses that line for its explicit name. Picture and result comparisons run through the helper and produce review marks without opening a task tab.
+Align52 puts the action on the first line of each generated brief. A package session also uses that line for its explicit name. Picture and result comparisons run through the helper and produce review marks without opening a task tab.
 
 The draw-back request asks for the agent’s own clean shapes, the person’s words on the branches, and a clean symbol or words for what the hand drew. The tree check rejects copied paths and checks that each condition sits on a separate connector reaching its intended child. A clean fixture passed. Swapping the conditions or removing a connector made it fail.
 

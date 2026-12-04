@@ -13,8 +13,8 @@ async function check() {
     const records = scene('normal');
     const project = records.projects.find(p => p.kind === 'folder');
     records.projectPlan = {...require('./craft-scenes.cjs').fixture('many','board').plan,project_id:project.id};
-    const model = process.env.TASKTAP_TEST_MODEL || 'qwen3:4b';
-    const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
+    const model = process.env.ALIGN52_TEST_MODEL || 'qwen3:4b';
+    const address = process.env.ALIGN52_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
     records.prefs = [...records.prefs.filter(p => p.id !== 'own_model'), {id:'own_model',value:{model,address},rev:1}];
     records.localAgents = ['codex', 'claude'];
     const localSession = records.sessions[0];
@@ -59,8 +59,8 @@ async function check() {
       }
     }
     // The live Rust check replays the picker captures in its own temporary project.
-    if (process.env.TASKTAP_TEST_PICKER_SAMPLE) {
-      require('node:fs').writeFileSync(process.env.TASKTAP_TEST_PICKER_SAMPLE, JSON.stringify(samples));
+    if (process.env.ALIGN52_TEST_PICKER_SAMPLE) {
+      require('node:fs').writeFileSync(process.env.ALIGN52_TEST_PICKER_SAMPLE, JSON.stringify(samples));
     }
     await page.evaluate(() => {window.__ws.dismiss(); window.__ws.menu.dry = true;});
     await page.locator('.row.w').filter({hasText: records.projects.find(p => p.kind === 'folder').name}).first().click({button:'right'});

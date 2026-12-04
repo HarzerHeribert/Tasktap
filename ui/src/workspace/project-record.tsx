@@ -67,7 +67,7 @@ function markPart(page: PlanPage | undefined | null, mark: LiveMark) {
   const at = page?.items.find(i => i.element.key === mark.at || i.element.name.trim() === mark.at.trim())?.element.key ?? mark.at;
   return partName(page, at);
 }
-const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Tasktap', external: 'External agent' };
+const actors: Record<string, string> = { you: 'You', helper: 'Helper', outside: 'Outside Align52', external: 'External agent' };
 // “Readable at every zoom”: a board inside a part that the service names by its key (a picture's file, a flow's or a
 // diagram's place) is named as its canvas names it, in quotes like a sentence.
 const actionText = (line: ProjectRecord, page?: PlanPage | null) => {

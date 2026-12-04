@@ -1,7 +1,7 @@
 // “Hands on the board”. Text coming from an agent keeps its speaker. In the
 // other direction only stable plan keys travel, never rendered card contents.
-const referenceType = 'application/x-tasktap-board-reference';
-const speakerType = 'application/x-tasktap-speaker';
+const referenceType = 'application/x-align52-board-reference';
+const speakerType = 'application/x-align52-speaker';
 export const speaker = (data: DataTransfer) => data.getData(speakerType) || null;
 
 export function dragWords(event: DragEvent, words: string, agent?: string | null) {
@@ -34,7 +34,7 @@ type References = ReturnType<typeof references>;
 export function startReference(data: DataTransfer, ref: References) {
   data.effectAllowed = 'copyMove';
   data.setData(referenceType, JSON.stringify(ref));
-  data.setData('text/plain', ref.keys.map((k) => 'tasktap project read --at ' + k).join(' && '));
+  data.setData('text/plain', ref.keys.map((k) => 'align52 project read --at ' + k).join(' && '));
 }
 export function referenceOver(event: DragEvent) {
   if (event.dataTransfer?.types.includes(referenceType)) {
@@ -58,5 +58,5 @@ export function dropReference(event: DragEvent, accept: (text: string, project: 
     ref.project,
     ref.keys.filter((k) => typeof k === 'string'),
   ).keys;
-  if (keys.length) accept(keys.map((k) => 'tasktap project read --at ' + k).join(' && '), ref.project);
+  if (keys.length) accept(keys.map((k) => 'align52 project read --at ' + k).join(' && '), ref.project);
 }

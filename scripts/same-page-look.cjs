@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // “Same page”, readable at every zoom: photographs of a real plan's canvases. A copy of the plan at `--plan <project
-// root>` is served by a real service (`--core <tasktap>`, else the fixture core) on a throwaway data folder, and the
+// root>` is served by a real service (`--core <align52>`, else the fixture core) on a throwaway data folder, and the
 // built window (`ui/dist`) shows it in Chromium and WebKit at device scale 2, 1440 by 900: the project board at 100 %,
 // 80 %, 72 %, 68 %, 60 %, 45 %, 30 % and 20 % (--board-only stops there), plus its List, Rules and Record and each part’s canvas,
 // with an entry opened from a badge, into `--out <folder>`. It fails when two things on the project board lie over each
 // other or words in a card are cut.
 // --pictures-only photographs the Project surface chapter and its part strip through the picture panel.
-//   node scripts/same-page-look.cjs --plan ~/projects/tapped-review --core "/Applications/Tasktap Review.app/Contents/MacOS/tasktap" --out output/same-page/look/after
+//   node scripts/same-page-look.cjs --plan ~/projects/align52-review --core "/Applications/Align52 Review.app/Contents/MacOS/align52" --out output/same-page/look/after
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -179,9 +179,9 @@ async function listGroups(tab, name, phase) {
 
 async function photograph(runEngines) {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'spl-'));
-  const root = path.join(temp, 'tapped');
+  const root = path.join(temp, 'align52');
   fs.mkdirSync(root, { recursive: true });
-  fs.cpSync(path.join(plan, '.tasktap'), path.join(root, '.tasktap'), { recursive: true });
+  fs.cpSync(path.join(plan, '.align52'), path.join(root, '.align52'), { recursive: true });
   for (const f of ['AGENTS.md', 'CLAUDE.md']) if (fs.existsSync(path.join(plan, f))) fs.copyFileSync(path.join(plan, f), path.join(root, f));
   const records = scene('beside'), project = records.ids.projects.cuegrid;
   const service = await planService(temp, undefined, process.env, core ? path.resolve(core) : undefined);
@@ -192,7 +192,7 @@ async function photograph(runEngines) {
     const parts = pages.flatMap((p) => p.items).filter((i) => i.element.body.kind === 'part').map((i) => ({ key: i.element.key, name: i.element.name }))
       .filter((p) => !only.length || only.includes(p.key.slice(5)));
     const shown = structuredClone(records);
-    Object.assign(shown.projects.find((p) => p.id === project), { name: 'tapped', folder: root });
+    Object.assign(shown.projects.find((p) => p.id === project), { name: 'align52', folder: root });
     shown.pictureFiles = true;
     delete shown.projectPlan;
     fs.mkdirSync(out, { recursive: true });
@@ -210,7 +210,7 @@ async function photograph(runEngines) {
               b64: bytes.toString('base64'), stamp: require('node:crypto').createHash('sha256').update(bytes).digest('hex') };
           };
           const tab = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: 2, projectFixture: call, query: '?project=' + project + '&tab=project',
-            init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ')' });
+            init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ')' });
           tab.setDefaultTimeout(20000);
           await tab.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
           await tab.locator('.project-board').waitFor();

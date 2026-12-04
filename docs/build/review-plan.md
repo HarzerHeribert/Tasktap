@@ -25,7 +25,7 @@ In the workspace grid the card is 380 px wide and the track is 176 px. The sketc
 | `node --check scripts/statistics-check.cjs` | 0 |
 | `ruby scripts/workflows-test.rb`, 409 assertions | 0 |
 | `cargo fmt --manifest-path core/Cargo.toml --check` | 0 |
-| `cargo build --manifest-path core/Cargo.toml --locked --offline --features fixtures --bin tasktap -j 3` | 0 |
+| `cargo build --manifest-path core/Cargo.toml --locked --offline --features fixtures --bin align52 -j 3` | 0 |
 | `cargo test --manifest-path core/Cargo.toml --locked --offline --lib usage::limits -j 3`, six tests | 0 |
 | `cargo clippy --manifest-path core/Cargo.toml --offline --locked --lib -j 3 -- -D warnings` | 0 |
 | `node scripts/statistics-check.cjs` in Chromium | 0 |

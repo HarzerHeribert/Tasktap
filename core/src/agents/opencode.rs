@@ -1,8 +1,8 @@
 //! OpenCode (design §7), as `opencode` 2.3 runs it.
 //!
 //! Its terminal interface is a client of a server of its own, and takes
-//! plugins that run inside it. A run is given one of Tasktap's: a file in
-//! Tasktap's folder for this agent ([`Agent::files`]), named for that run
+//! plugins that run inside it. A run is given one of Align52's: a file in
+//! Align52's folder for this agent ([`Agent::files`]), named for that run
 //! alone by `OPENCODE_CLI_CONFIG_CONTENT` ([`Agent::environment`]), which
 //! OpenCode lays over the person's own `cli.json` without writing it. The
 //! plugin hears the server's events for the session on screen and runs
@@ -30,7 +30,7 @@
 //! The hook of an approval or a question waits, and the plugin gives what
 //! it prints to the server as the terminal's own dialog would
 //! (`permission.reply`, `form.reply`, `form.cancel`): the dialog is on
-//! screen meanwhile, and the first answer, there or in Tasktap, is taken.
+//! screen meanwhile, and the first answer, there or in Align52, is taken.
 //!
 //! A run the core starts has a server of its own (`--standalone`), which
 //! ends with its terminal: on the background service the interface uses
@@ -39,8 +39,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use align52_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response};
 use serde_json::{Value, json};
-use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response};
 
 use super::rules::Rules;
 use super::{
@@ -186,10 +186,10 @@ impl Agent for OpenCode {
     fn files(&self, exe: &Path) -> Vec<(&'static str, String)> {
         let exe = Value::from(exe.to_string_lossy()).to_string();
         vec![
-            ("plugin/tui.js", PLUGIN.replace("\"@TASKTAP@\"", &exe)),
+            ("plugin/tui.js", PLUGIN.replace("\"@ALIGN52@\"", &exe)),
             (
                 "plan/server.js",
-                include_str!("opencode-plan.js").replace("\"@TASKTAP@\"", &exe),
+                include_str!("opencode-plan.js").replace("\"@ALIGN52@\"", &exe),
             ),
         ]
     }
@@ -357,7 +357,7 @@ impl Agent for OpenCode {
         let reply = match p.str("type")? {
             "permission.asked" => match &answer.response {
                 Response::Affirm => json!({ "decision": "once" }),
-                Response::Deny => reject("The person denied this in Tasktap."),
+                Response::Deny => reject("The person denied this in Align52."),
                 // "No, and tell it what to do differently".
                 Response::Text { text } => reject(text),
                 Response::Choice { .. } | Response::Terminal => return None,

@@ -8,7 +8,8 @@ use crate::ids::{
 };
 use crate::records::{
     Collection, Isolate, Mode, MotionAmbient, PrefKey, PrefValue, Question, QuestionKind,
-    QuestionSource, Response, Set, Shortcut, Source, Stroke, TextSize, Thought, TurnResult,
+    QuestionSource, Response, SessionRows, Set, Shortcut, Source, Stroke, TextSize, Thought,
+    TurnResult,
 };
 use crate::{MAX_LINE, MAX_TEXT};
 use serde::{Deserialize, Serialize};
@@ -65,7 +66,7 @@ pub enum PutTarget {
         id: ProjectId,
         patch: ProjectPatch,
     },
-    /// What the person corrects of what Tasktap knows of a project.
+    /// What the person corrects of what Align52 knows of a project.
     Cards {
         id: CardId,
         patch: CardPatch,
@@ -107,6 +108,7 @@ pub enum PrefPatch {
     TerminalBoldBright(bool),
     TerminalContrast(bool),
     TextSize(TextSize),
+    SessionRows(SessionRows),
     /// Deprecated. A and C remove the Before ending a running session preference.
     AgentOptions(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] Vec<String>),
     /// Refused by the core unless each is as [`crate::records::OwnAgent`] says.
@@ -178,6 +180,7 @@ impl From<PrefPatch> for PrefValue {
             PrefPatch::TerminalBoldBright(v) => PrefValue::TerminalBoldBright(v),
             PrefPatch::TerminalContrast(v) => PrefValue::TerminalContrast(v),
             PrefPatch::TextSize(v) => PrefValue::TextSize(v),
+            PrefPatch::SessionRows(v) => PrefValue::SessionRows(v),
             PrefPatch::AgentOptions(v) => PrefValue::AgentOptions(v),
             PrefPatch::OwnAgents(v) => PrefValue::OwnAgents(v),
             PrefPatch::SetupHidden(v) => PrefValue::SetupHidden(v),
@@ -270,7 +273,7 @@ pub enum Delete {
     Previews {
         id: crate::ids::PreviewId,
     },
-    /// Forgets a project Tasktap knows: a later look may find it again,
+    /// Forgets a project Align52 knows: a later look may find it again,
     /// unless the person said it is not one (`hidden`).
     Cards {
         id: CardId,
@@ -364,7 +367,7 @@ pub struct Capture {
     pub board_context: Option<String>,
     /// “Same page”: what a follow-up to a session is about: the keys of the entries, boards or part selected
     /// beside its terminal. The agent receives the person's words and then one line per key,
-    /// `About "<name>" in <Part> (tasktap project read --at "<key>").`, and nothing else. A follow-up ignores
+    /// `About "<name>" in <Part> (align52 project read --at "<key>").`, and nothing else. A follow-up ignores
     /// `board_context`; a new task keeps it as its brief.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
@@ -377,7 +380,7 @@ pub struct Capture {
     pub source: Source,
     pub mode: Option<Mode>,
     pub project_id: Option<ProjectId>,
-    /// A project Tasktap knows that is not open, picked by the person: it
+    /// A project Align52 knows that is not open, picked by the person: it
     /// opens when the thought starts there, not before.
     #[serde(default)]
     pub card_id: Option<CardId>,
@@ -402,14 +405,14 @@ pub struct Capture {
     /// a pick: unlike `session_id`, the router still decides (design §8).
     #[serde(default)]
     pub current: Option<SessionId>,
-    /// The workspace in view when the thought was said in Tasktap's window
+    /// The workspace in view when the thought was said in Align52's window
     /// (the one its capture sheet was opened in). There, with `current`, the
     /// names decide where they are sure, as before a model decided every
     /// task (the chip says the session or the project); a model decides
     /// where the chip says Auto, and is told the view. Not a pick either.
     #[serde(default)]
     pub view: Option<ProjectId>,
-    /// The chip says Auto in Tasktap's window (chosen, or nothing else
+    /// The chip says Auto in Align52's window (chosen, or nothing else
     /// says a place): a model decides, also where the names are sure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
@@ -434,7 +437,7 @@ pub struct Hint {
     /// As `thought.capture`'s `current`.
     #[serde(default)]
     pub current: Option<SessionId>,
-    /// As `thought.capture`'s `view`: said in Tasktap's window.
+    /// As `thought.capture`'s `view`: said in Align52's window.
     #[serde(default)]
     pub view: Option<ProjectId>,
 }
@@ -458,7 +461,7 @@ pub struct PreviewWords {
     #[serde(deserialize_with = "crate::within::<MAX_TEXT, _, _>")]
     pub text: String,
     /// As `thought.capture`'s `current` and `view`: a preview is made for no
-    /// task said in Tasktap's window, so the core sends nothing for one.
+    /// task said in Align52's window, so the core sends nothing for one.
     #[serde(default)]
     pub current: Option<SessionId>,
     #[serde(default)]
@@ -517,14 +520,14 @@ pub struct Ask {
     pub source: Option<QuestionSource>,
 }
 
-/// `session.adopt`: an agent a person started by hand in a Tasktap shell
+/// `session.adopt`: an agent a person started by hand in a Align52 shell
 /// becomes a session of that shell's terminal (design §4). The token names
 /// the terminal; the reply is the new session. The session belongs to the
 /// connection that adopted it and ends with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Adopt {
-    /// The agent's name, as `tasktap hook <agent>` takes it.
+    /// The agent's name, as `align52 hook <agent>` takes it.
     #[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")]
     pub agent: String,
     /// The folder the person started it in.
@@ -562,7 +565,7 @@ pub struct Agents {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AgentHealth {
-    /// Its id, as a capture and `tasktap hook` name it.
+    /// Its id, as a capture and `align52 hook` name it.
     pub id: String,
     /// Its name, as every sentence about it says it.
     pub name: String,
@@ -572,7 +575,7 @@ pub struct AgentHealth {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<String>", optional))]
     pub program: String,
-    /// Typing its program into a Tasktap shell adopts the terminal as an agent session.
+    /// Typing its program into a Align52 shell adopts the terminal as an agent session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub shell_observer: Option<bool>,
@@ -598,7 +601,7 @@ pub struct AgentHealth {
     /// or names a file that may be run.
     pub installed: bool,
     /// Why the person's command for it does not start it, as a sentence:
-    /// Tasktap finds no program by its first word, this build refuses it, or
+    /// Align52 finds no program by its first word, this build refuses it, or
     /// asked for the agent's version it did not start the agent.
     pub command_fails: Option<String>,
     /// As it reports its version.
@@ -876,7 +879,7 @@ pub struct RouteTerms {
     /// The version of these terms, which an agreement names: one to an
     /// older version covers nothing.
     pub terms: u32,
-    /// The agents whose tool can be asked, in the order Tasktap proposes:
+    /// The agents whose tool can be asked, in the order Align52 proposes:
     /// those that cost the person nothing more first, then the fastest.
     pub tools: Vec<PlaceTool>,
 }
@@ -889,7 +892,7 @@ pub struct PlaceTool {
     pub agent: String,
     /// The model its tool is asked for.
     pub model: String,
-    /// What a placing costs the person, as far as Tasktap can tell.
+    /// What a placing costs the person, as far as Align52 can tell.
     pub pays: crate::records::Pays,
     /// About how long it takes to place a spoken thought, in milliseconds,
     /// as measured; none where it was not.
@@ -929,7 +932,7 @@ pub enum Route {
 pub enum Place {
     Project(ProjectId),
     Session(SessionId),
-    /// A project Tasktap knows that is not open: a new run there opens it.
+    /// A project Align52 knows that is not open: a new run there opens it.
     Card(CardId),
 }
 
@@ -1113,7 +1116,7 @@ pub struct Diff {
 pub const MAX_DIFF: usize = 4 << 20;
 
 /// `file.read`: the bytes of a file inside a folder the person opened in
-/// Tasktap, or inside a copy Tasktap made of one, as a stream.
+/// Align52, or inside a copy Align52 made of one, as a stream.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields = nullable))]
 pub struct ReadFile {
@@ -1383,7 +1386,7 @@ pub struct AddLook {
     pub on: Option<bool>,
 }
 
-/// `projects.offer`: what Tasktap can look at, found by `stat` alone,
+/// `projects.offer`: what Align52 can look at, found by `stat` alone,
 /// with nothing inside read: the agents whose history is on this machine
 /// and the folders a person may keep projects in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1406,7 +1409,7 @@ pub struct OfferedAgent {
 pub struct OfferedPlace {
     /// Canonical.
     pub folder: String,
-    /// The projects Tasktap knows directly in it: a folder derived from
+    /// The projects Align52 knows directly in it: a folder derived from
     /// them has some; one of the usual names (`~/projects`) may have none.
     pub projects: u32,
 }
@@ -1416,7 +1419,7 @@ pub struct OfferedPlace {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Looked {
-    /// The projects Tasktap knows now, copies not counted.
+    /// The projects Align52 knows now, copies not counted.
     pub projects: u32,
     /// Milliseconds the looking took.
     pub ms: u32,
@@ -1450,7 +1453,7 @@ pub struct Finds {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Found {
-    /// A workspace, or a project Tasktap knows that is not open.
+    /// A workspace, or a project Align52 knows that is not open.
     pub to: Place,
     pub name: String,
     /// Its folder as a person reads it: `~/work/cuegrid`.

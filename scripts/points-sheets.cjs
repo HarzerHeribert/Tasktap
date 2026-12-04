@@ -146,7 +146,7 @@ async function main() {
       } finally { await browser.close(); }
     }
     const magick = (...args) => execFileSync('magick', args, { stdio: 'inherit' });
-    const font = process.env.TASKTAP_SHEET_FONT || (process.platform === 'darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
+    const font = process.env.ALIGN52_SHEET_FONT || (process.platform === 'darwin' ? '/System/Library/Fonts/Supplemental/Arial.ttf' : 'DejaVu-Sans');
     const col = 500, pad = 14, cell = 480;
     const states = { rest: 'Row at rest', selected: 'Row selected', settled: 'Answered row' };
     const compose = ['-size', `${col * 3 + pad * 4}x${70 + 6 * (cell + 38) + 8}`, 'xc:#121317', '-font', font, '-fill', '#e6e7eb', '-pointsize', '22', '-annotate', '+14+30', 'A point with its evidence', '-pointsize', '15'];

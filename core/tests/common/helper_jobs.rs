@@ -1,9 +1,9 @@
 //! Inputs shared by the two provider tests for “The helper”. The result is a real
-//! completed Tasktap turn. Each model answer comes back through the public call.
+//! completed Align52 turn. Each model answer comes back through the public call.
 use super::*;
+use align52_proto::*;
 use serde_json::{Value, json};
 use std::path::Path;
-use tasktap_proto::*;
 
 pub fn exercise(
     core: &Core,
@@ -13,7 +13,7 @@ pub fn exercise(
     mut respond: impl FnMut(&Value),
     exact: bool,
 ) {
-    let plan = folder.join(".tasktap/project");
+    let plan = folder.join(".align52/project");
     std::fs::create_dir_all(plan.join("flow")).unwrap();
     std::fs::write(
         plan.join("flow/marée.md"),

@@ -113,9 +113,9 @@ const screens = {
     '',
     `${dim('›')} ${bold('Export the cue sheet as PDF')}`,
     '',
-    `${dim('•')} Ran tasktap project step "Paginate by scene" --at "Cue sheet export"`,
-    `${dim('•')} Ran tasktap project step "Print 28 cues to a page" --at "Cue sheet export"`,
-    `${dim('•')} Ran tasktap project component "Clock sync" --at "Stage clock"`,
+    `${dim('•')} Ran align52 project step "Paginate by scene" --at "Cue sheet export"`,
+    `${dim('•')} Ran align52 project step "Print 28 cues to a page" --at "Cue sheet export"`,
+    `${dim('•')} Ran align52 project component "Clock sync" --at "Stage clock"`,
     '',
     '• I put the export in Cue sheet export, and the clock sync in Stage clock.',
     '',
@@ -221,7 +221,7 @@ function scene(name, { now = Date.now(), changes = false } = {}) {
   };
   const idea = (text, age) => thoughts.push({ id: uid(now - age * MIN), rev: 4, text, strokes: [], source: 'typed', mode: 'note', phase: 'captured', status: 'captured',
     reason: null, live: false, project_id: null, session_id: null, brief: null, route: null, placed: 'kept', agent: 'claude', model: null, workdir: null, hold_until: null, read: false, created: now - age * MIN, updated: now - age * MIN });
-  const workdir = (files, insertions, deletions) => ({ path: '/Users/example/Library/Application Support/Tasktap/worktrees/cuegrid-export-pdf', branch: 'tasktap/cuegrid-export-pdf',
+  const workdir = (files, insertions, deletions) => ({ path: '/Users/example/Library/Application Support/Align52/worktrees/cuegrid-export-pdf', branch: 'align52/cuegrid-export-pdf',
     destination: 'main', base: '4f2a91c', left_out: false, changes: 'pending', files, insertions, deletions });
 
   const busy = name === 'busy' || name === 'workspace', normal = name === 'normal', quiet = name === 'quiet', beside = name === 'beside';
@@ -376,7 +376,7 @@ function flow(records, kind, { lang = 'en', long = false, voice = true, now = Da
   const thought = (o) => records.thoughts.push({ id, rev: 60, text, strokes: [], source: voice ? 'voice' : 'typed', mode: 'ask', phase: 'captured', status: 'captured', reason: null, live: false, project_id: null,
     session_id: null, brief: null, route: null, placed: null, agent: 'claude', model: null, workdir: null, hold_until: null, read: false, created: now - 1600, updated: now, ...o });
   const routed = (o) => thought({ phase: 'routed', status: 'routed', project_id: P.cuegrid, brief, hold_until: now + 3400, placed: 'model', ...o });
-  const GONE = 'Codex no longer offers the model Tasktap asks for placing; placing by name until Tasktap is updated';
+  const GONE = 'Codex no longer offers the model Align52 asks for placing; placing by name until Align52 is updated';
   const dictation = (o) => (speech(), (records.dictations = [{ id: uid(now, o.ago ?? 0), rev: 61, phase: 'recording', text: '', level: 0, target: { kind: 'thought' }, error: null, ...o }]));
   if (voice) speech();
   const kinds = {

@@ -1,5 +1,5 @@
 {
   "bundle": {
-    "externalBin": ["binaries/tasktap", "binaries/tasktap-speech"]
+    "externalBin": ["binaries/align52", "binaries/align52-speech"]
   }
 }

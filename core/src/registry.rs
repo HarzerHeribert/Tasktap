@@ -9,6 +9,7 @@ use crate::{
     effects, plan,
     serve::Core,
 };
+use align52_proto::*;
 pub(crate) use runs::{Loose, observe, resolved_files, suggest, unplaced};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -18,7 +19,6 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
-use tasktap_proto::*;
 pub(crate) use watch::watch;
 
 pub(crate) fn folder_start(root: &Path) -> Result<(FolderStart, Vec<String>), Error> {
@@ -66,7 +66,7 @@ pub(crate) fn folder_start(root: &Path) -> Result<(FolderStart, Vec<String>), Er
 #[test]
 fn starting_a_project_counts_extensionless_scripts() {
     let root =
-        tasktap_test_folder::root().join(format!("tasktap-script-{}", ProjectId::mint().uuid()));
+        align52_test_folder::root().join(format!("align52-script-{}", ProjectId::mint().uuid()));
     fs::create_dir(&root).unwrap();
     fs::write(root.join("build"), "#!/bin/sh\necho ready").unwrap();
     fs::write(root.join("notes"), "plain text").unwrap();
@@ -75,13 +75,13 @@ fn starting_a_project_counts_extensionless_scripts() {
     assert_eq!(start.sources, 1);
 }
 
-const FILE: &str = ".tasktap/project/code.json";
+const FILE: &str = ".align52/project/code.json";
 const MISSING: &str = "missing";
 const PAGE: usize = 96;
 
 fn failed(e: impl std::fmt::Display) -> Error {
     Error::diagnostic(
-        "Tasktap could not read the code registry. Open Map code again.",
+        "Align52 could not read the code registry. Open Map code again.",
         e,
     )
 }
@@ -120,9 +120,9 @@ fn file(path: &str) -> CodePiece {
 }
 fn valid_code(code: &CodePiece) -> Result<(), Error> {
     let path = path_of(code).trim_end_matches('/');
-    if path.split('/').any(|p| matches!(p, ".tasktap" | ".git")) {
+    if path.split('/').any(|p| matches!(p, ".align52" | ".git")) {
         return Err(invalid(
-            "Choose code outside Tasktap and Git's project data.",
+            "Choose code outside Align52 and Git's project data.",
         ));
     }
     match code {
@@ -879,7 +879,7 @@ pub(crate) fn reconcile(cx: &mut Cx, a: ReconcileCode) -> Option<Control> {
                     }
                 }
                 if files.is_empty() {
-                    return Err(invalid("This element has no code changed outside Tasktap."));
+                    return Err(invalid("This element has no code changed outside Align52."));
                 }
                 if serde_json::to_vec(&files).map_err(failed)?.len() > 64000 {
                     return Err(invalid(format!(
@@ -942,7 +942,7 @@ pub(crate) fn unmapped(root: &Path) -> Result<Vec<String>, Error> {
 
 #[test]
 fn agree_cannot_overwrite_a_mapping_saved_after_the_parse() {
-    let root = tasktap_test_folder::root().join(ProjectId::mint().uuid().to_string());
+    let root = align52_test_folder::root().join(ProjectId::mint().uuid().to_string());
     let path = root.join(FILE);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut original = Book::default();

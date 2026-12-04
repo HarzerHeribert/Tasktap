@@ -1,4 +1,4 @@
-# Join 5 — Prism in Tasktap
+# Join 5 — Prism in Align52
 
 ## Joined
 

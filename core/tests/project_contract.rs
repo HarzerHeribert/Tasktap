@@ -3,10 +3,10 @@
 
 mod common;
 
+use align52_proto::{Auth, Code, Outcome, Secret, VERSION, Versions};
 use common::{Core, EXE, Folder, raw};
 use serde_json::json;
 use std::process::Command;
-use tasktap_proto::{Auth, Code, Outcome, Secret, VERSION, Versions};
 
 #[test]
 fn command_help_works_without_a_project_or_session() {
@@ -14,7 +14,7 @@ fn command_help_works_without_a_project_or_session() {
     for (command, expected) in [
         (
             "",
-            vec!["tasktap package", "tasktap message", "tasktap project"],
+            vec!["align52 package", "align52 message", "align52 project"],
         ),
         ("ask", vec!["--choice", "--text", "standard input"]),
         ("event", vec!["--turn", "turn_finished", "--request"]),
@@ -25,7 +25,7 @@ fn command_help_works_without_a_project_or_session() {
         ("package report", vec!["standard input", "matches_picture"]),
         (
             "project show",
-            vec!["tasktap project show <file>", "--says"],
+            vec!["align52 project show <file>", "--says"],
         ),
         ("project step", vec!["[--after <step>]"]),
         (
@@ -44,8 +44,8 @@ fn command_help_works_without_a_project_or_session() {
             .arg("--help")
             .current_dir(&folder.0)
             .env("HOME", &folder.0)
-            .env_remove("TASKTAP_SOCKET")
-            .env_remove("TASKTAP_TOKEN")
+            .env_remove("ALIGN52_SOCKET")
+            .env_remove("ALIGN52_TOKEN")
             .output()
             .unwrap();
         assert!(
@@ -67,17 +67,17 @@ fn version_flag_prints_the_app_version_without_a_project_or_session() {
     let folder = Folder::new("tt-command-version");
     let conf: serde_json::Value =
         serde_json::from_str(include_str!("../../host/tauri.conf.json")).unwrap();
-    let expected = option_env!("TASKTAP_BUILD")
+    let expected = option_env!("ALIGN52_BUILD")
         .and_then(|b| b.split('+').next())
-        .or(option_env!("TASKTAP_VERSION"))
+        .or(option_env!("ALIGN52_VERSION"))
         .unwrap_or_else(|| conf["version"].as_str().unwrap());
     for flag in ["--version", "-V"] {
         let output = Command::new(EXE)
             .arg(flag)
             .current_dir(&folder.0)
             .env("HOME", &folder.0)
-            .env_remove("TASKTAP_SOCKET")
-            .env_remove("TASKTAP_TOKEN")
+            .env_remove("ALIGN52_SOCKET")
+            .env_remove("ALIGN52_TOKEN")
             .output()
             .unwrap();
         assert!(
@@ -102,7 +102,7 @@ fn the_report_help_example_supplies_a_build_outcome() {
         .lines()
         .find_map(|line| line.strip_prefix("Example: "))
         .unwrap();
-    let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
+    let report: align52_proto::BuildReport = serde_json::from_str(example).unwrap();
     assert!(!report.built.is_empty() || !report.open.is_empty());
     assert!(help.contains("at least one sentence in built or open"));
     assert_eq!(
@@ -151,7 +151,7 @@ fn help_and_the_guide_name_the_project_commands_before_a_project_exists() {
         assert_eq!(result.status.code(), Some(64), "{args:?}");
         assert!(result.stdout.is_empty());
         let error = String::from_utf8(result.stderr).unwrap();
-        assert!(error.starts_with("tasktap: "));
+        assert!(error.starts_with("align52: "));
     }
 }
 
@@ -191,8 +191,8 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
     let run = |args: &[&str], data: &[u8]| {
         let mut child = Command::new(EXE)
             .args(args)
-            .env_remove("TASKTAP_SOCKET")
-            .env_remove("TASKTAP_TOKEN")
+            .env_remove("ALIGN52_SOCKET")
+            .env_remove("ALIGN52_TOKEN")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -212,7 +212,7 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
         .lines()
         .find_map(|line| line.strip_prefix("Example: "))
         .unwrap();
-    let report: tasktap_proto::BuildReport = serde_json::from_str(example).unwrap();
+    let report: align52_proto::BuildReport = serde_json::from_str(example).unwrap();
     assert!(!report.built.is_empty() || !report.open.is_empty());
     for args in [
         &["package", "retorn"][..],
@@ -232,7 +232,7 @@ fn a_worker_can_find_report_help_and_fix_its_input_before_connecting() {
         Some(78)
     );
     let mut trailing = example.as_bytes().to_vec();
-    trailing.resize(tasktap_proto::MAX_TEXT + 1, b' ');
+    trailing.resize(align52_proto::MAX_TEXT + 1, b' ');
     trailing.extend_from_slice(b"another object");
     for bad in [&b"{broken"[..], &trailing] {
         let out = run(&["package", "report"], bad);
@@ -253,8 +253,8 @@ fn a_long_ask_on_stdin_cannot_silently_lose_the_end_of_its_detail() {
     use std::process::Stdio;
     let mut child = Command::new(EXE)
         .arg("ask")
-        .env_remove("TASKTAP_TOKEN")
-        .env_remove("TASKTAP_SOCKET")
+        .env_remove("ALIGN52_TOKEN")
+        .env_remove("ALIGN52_SOCKET")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

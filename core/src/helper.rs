@@ -5,6 +5,7 @@ use crate::{
     chatgpt, effects, own, secrets,
     store::{self, Tx},
 };
+use align52_proto::{call, *};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -12,7 +13,6 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
 };
-use tasktap_proto::{call, *};
 
 pub fn choices(tx: &Tx) -> store::Result<ModelChoices> {
     Ok(match tx.pref(PrefKey::ModelChoices)?.map(|p| p.value) {
@@ -500,7 +500,7 @@ pub(crate) fn parts_for<C: Call<Result = Option<Vec<LikelyPart>>>>(
         |tx| {
             let root = root(tx, a.project_id)?;
             Ok(Box::new(move |_| {
-                let parts = text(&root, ".tasktap/project/parts.md")?;
+                let parts = text(&root, ".align52/project/parts.md")?;
                 // Plan element keys are public identifiers. Keep them as separate values:
                 // in free text the secret filter correctly treats “Key: …” as a credential.
                 let keys = parts
@@ -602,14 +602,14 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
             "decided.md",
             "open.md",
         ] {
-            if let Ok(s) = text(&root, &format!(".tasktap/project/{f}")) {
+            if let Ok(s) = text(&root, &format!(".align52/project/{f}")) {
                 plan.push(s)
             }
         }
         let leaf = a.at.split('/').nth(1).unwrap_or("");
         let mut parent = None;
         if a.at.starts_with("package/")
-            && let Ok(package) = text(&root, &format!(".tasktap/project/packages/{leaf}.md"))
+            && let Ok(package) = text(&root, &format!(".align52/project/packages/{leaf}.md"))
         {
             parent = package
                 .lines()
@@ -620,7 +620,7 @@ fn review_input(tx: &Tx, a: FreshEyes) -> store::Result<ReadInput> {
         let part = parent.as_deref().unwrap_or(leaf);
         if !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-') {
             for section in ["flow", "states", "look"] {
-                if let Ok(s) = text(&root, &format!(".tasktap/project/{section}/{part}.md")) {
+                if let Ok(s) = text(&root, &format!(".align52/project/{section}/{part}.md")) {
                     plan.push(s)
                 }
             }
@@ -707,7 +707,7 @@ pub(crate) fn reconcile(
     generate::<call::RegistryWrite, String, Revision>(
         cx,
         |jobs| jobs.loose_code,
-        "A person is reconciling an existing plan element with code changed outside Tasktap. Use the current source as evidence. Identify the concrete behaviour that changed, including meaningful values and names. Rewrite the old text to describe what the code does now. Keep other facts that still hold. Return the revised plan sentence as the answer string.",
+        "A person is reconciling an existing plan element with code changed outside Align52. Use the current source as evidence. Identify the concrete behaviour that changed, including meaningful values and names. Rewrite the old text to describe what the code does now. Keep other facts that still hold. Return the revised plan sentence as the answer string.",
         |_| Ok(Box::new(move |_| context(input()?))),
         None,
         finish,

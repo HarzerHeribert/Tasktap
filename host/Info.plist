@@ -4,8 +4,8 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Tasktap uses the microphone for dictation, the microphone test and voice effects in Appearance. A program in a Tasktap terminal can also request microphone access.</string>
+	<string>Align52 uses the microphone for dictation, the microphone test and voice effects in Appearance. A program in an Align52 terminal can also request microphone access.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>A program or an agent running in one of Tasktap's terminals wants to control another app.</string>
+	<string>A program or an agent running in one of Align52's terminals wants to control another app.</string>
 </dict>
 </plist>

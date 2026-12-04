@@ -1,6 +1,6 @@
 //! The agents the core knows (design §7): how a run of each starts, what its
 //! hooks say in the core's one vocabulary, and what a hook that waited
-//! prints for its agent. The hook half runs in `tasktap hook`, so a payload
+//! prints for its agent. The hook half runs in `align52 hook`, so a payload
 //! the core would not understand never reaches it; the launcher reads the
 //! rest.
 //!
@@ -31,9 +31,9 @@ pub mod rules;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use align52_proto::{AgentHealth, Answer, Ask, Event, ReplyVia, SessionEvent, SessionId};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use tasktap_proto::{AgentHealth, Answer, Ask, Event, ReplyVia, SessionEvent, SessionId};
 
 /// What one hook says.
 #[derive(Debug)]
@@ -87,7 +87,7 @@ pub struct Run<'a> {
     pub resume: Option<&'a str>,
     /// This program, which the hooks run as `<hook> hook <id>`.
     pub hook: &'a Path,
-    /// The folder of Tasktap's own that holds this agent's files
+    /// The folder of Align52's own that holds this agent's files
     /// ([`Agent::files`]): `<data>/agents/<id>`.
     pub home: &'a Path,
     /// What the person lets agents do beyond their default: the
@@ -255,7 +255,7 @@ impl Watch {
 }
 
 pub trait Agent: Sync {
-    /// Its name: the shim's program name and the `<agent>` of `tasktap hook`.
+    /// Its name: the shim's program name and the `<agent>` of `align52 hook`.
     fn id(&self) -> &'static str;
 
     /// Its name as a person knows it: what every sentence about it says.
@@ -294,7 +294,7 @@ pub trait Agent: Sync {
     /// Its program, found on the PATH of the terminals.
     fn program(&self) -> &'static str;
 
-    /// Arguments that set what Tasktap sets for its runs itself, which the
+    /// Arguments that set what Align52 sets for its runs itself, which the
     /// person's command for it may not hold ([`judge`]), for an agent with
     /// no shim, whose rules say it for one with ([`rules::Rules::taken`]):
     /// what names a run's session, the file its hooks are in, where its task
@@ -319,7 +319,7 @@ pub trait Agent: Sync {
 
     /// Files its runs read their hooks from, for an agent that takes them
     /// from a file and not from its arguments: a plugin, an extension, a
-    /// settings file. Each is a path below a folder of Tasktap's own for
+    /// settings file. Each is a path below a folder of Align52's own for
     /// this agent (`<data>/agents/<id>`, `home` above) with its content.
     /// The launcher and the shim write them before a run ([`checks::keep`]):
     /// nothing of the person's is written, and their project gets no file.
@@ -425,7 +425,7 @@ pub fn usable(agent: &dyn Agent, health: Option<&AgentHealth>) -> Result<(), Str
 pub fn merged(
     last: Option<&AgentHealth>,
     found: AgentHealth,
-    now: tasktap_proto::Time,
+    now: align52_proto::Time,
 ) -> AgentHealth {
     let found = AgentHealth {
         limited: last.and_then(|last| last.limited).or(found.limited),
@@ -454,7 +454,7 @@ pub fn merged(
     }
 }
 
-/// The folder of Tasktap's own for the files of `agent`, in the data folder.
+/// The folder of Align52's own for the files of `agent`, in the data folder.
 pub fn home(data: &Path, agent: &dyn Agent) -> PathBuf {
     data.join("agents").join(agent.id())
 }
@@ -487,7 +487,7 @@ static OWN: std::sync::RwLock<Vec<&'static plain::Plain>> = std::sync::RwLock::n
 /// Takes the agents the person added as they are now, or says why one of
 /// them cannot be an agent and leaves the ones before. One that did not
 /// change stays the adapter it was.
-pub fn set_own(list: &[tasktap_proto::OwnAgent]) -> Result<(), String> {
+pub fn set_own(list: &[align52_proto::OwnAgent]) -> Result<(), String> {
     let checked = plain::own(list)?;
     let mut own = OWN.write().unwrap_or_else(|e| e.into_inner());
     let was = std::mem::take(&mut *own);
@@ -502,7 +502,7 @@ pub fn set_own(list: &[tasktap_proto::OwnAgent]) -> Result<(), String> {
 /// How the person starts the core's agents that they start their own way
 /// (the `agent_commands` preference): each agent's command word by word, or
 /// why this build refuses it as it is stored ([`judge`]). An agent whose
-/// command is refused starts as Tasktap starts it, and its row says why.
+/// command is refused starts as Align52 starts it, and its row says why.
 static COMMANDS: std::sync::RwLock<Vec<Judged>> = std::sync::RwLock::new(Vec::new());
 
 /// An agent's id, and its command word by word or why it is refused.
@@ -511,8 +511,8 @@ type Judged = (&'static str, Result<Vec<String>, String>);
 /// Takes how the person starts the core's agents as it is now, each
 /// agent's command judged by itself, so that one refused harms no other.
 /// Returns the agents whose command, or why it is refused, changed.
-pub fn set_commands(list: &[tasktap_proto::AgentCommand]) -> Vec<&'static dyn Agent> {
-    let judged = |command: &tasktap_proto::AgentCommand| {
+pub fn set_commands(list: &[align52_proto::AgentCommand]) -> Vec<&'static dyn Agent> {
+    let judged = |command: &align52_proto::AgentCommand| {
         let agent = AGENTS.iter().find(|agent| agent.id() == command.agent)?;
         let judged = judge(*agent, &command.command);
         (judged != Ok(Vec::new())).then(|| (agent.id(), judged))
@@ -525,7 +525,7 @@ pub fn set_commands(list: &[tasktap_proto::AgentCommand]) -> Vec<&'static dyn Ag
     AGENTS.iter().copied().filter(changed).collect()
 }
 
-/// The person's command for `agent`, word by word: none where Tasktap
+/// The person's command for `agent`, word by word: none where Align52
 /// starts it its own way, also where their command is refused.
 pub fn command(agent: &dyn Agent) -> Vec<String> {
     let kept = COMMANDS.read().unwrap_or_else(|e| e.into_inner());
@@ -547,8 +547,8 @@ pub fn command_refused(agent: &dyn Agent) -> Option<String> {
 /// One kept as it was (`was`) stands, so that a command stored before,
 /// which this build refuses, refuses the change of no other.
 pub fn check_commands(
-    list: &[tasktap_proto::AgentCommand],
-    was: &[tasktap_proto::AgentCommand],
+    list: &[align52_proto::AgentCommand],
+    was: &[align52_proto::AgentCommand],
 ) -> Result<(), String> {
     for (i, command) in list.iter().enumerate() {
         let id = command.agent.as_str();
@@ -559,7 +559,7 @@ pub fn check_commands(
             continue;
         }
         let agent = AGENTS.iter().find(|agent| agent.id() == id);
-        let agent = agent.ok_or_else(|| format!("Tasktap brings no agent named {id}"))?;
+        let agent = agent.ok_or_else(|| format!("Align52 brings no agent named {id}"))?;
         judge(*agent, &command.command)?;
     }
     Ok(())
@@ -568,7 +568,7 @@ pub fn check_commands(
 /// The person's command for `agent` word by word, or why it cannot be: a
 /// sentence the interface shows as it is. An empty command is none. Their
 /// arguments for the agent, the words after the last that names its
-/// program ([`theirs`]), may not set what Tasktap sets for a run: what its
+/// program ([`theirs`]), may not set what Align52 sets for a run: what its
 /// shim reads in what is typed says so ([`rules::Rules::refused`]), or for
 /// an agent with no shim [`Agent::refused`]. That changes nothing of how
 /// the command starts.
@@ -602,7 +602,7 @@ pub fn judge(agent: &dyn Agent, command: &str) -> Result<Vec<String>, String> {
     };
     match flag {
         Some(flag) => Err(format!(
-            "Tasktap sets {flag} itself for {name}: take {flag} out of the command"
+            "Align52 sets {flag} itself for {name}: take {flag} out of the command"
         )),
         None => Ok(words),
     }
@@ -668,10 +668,10 @@ pub fn bare_name(word: &str, program: &str) -> bool {
             .is_none_or(|p| p.as_os_str().is_empty())
 }
 
-/// What starts an agent, up to the arguments Tasktap gives it: the program
+/// What starts an agent, up to the arguments Align52 gives it: the program
 /// that is run, found, and the words after it, the person's command word
 /// for word. `theirs`: it is the person's command, whose program may start
-/// the agent as a child of its own, so that a check of Tasktap's ends the
+/// the agent as a child of its own, so that a check of Align52's ends the
 /// two together.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Start {
@@ -681,7 +681,7 @@ pub struct Start {
 }
 
 impl Start {
-    /// What a run or a question of Tasktap's own to the agent (its checks,
+    /// What a run or a question of Align52's own to the agent (its checks,
     /// a thought placed by its model) starts with: the program and the
     /// words after it.
     pub fn asks(&self) -> Vec<String> {
@@ -691,16 +691,16 @@ impl Start {
 
     /// The command line of a run: this, what its check added (`more`), and
     /// the arguments its adapter gives it (`launched`, as [`Agent::launch`]
-    /// gives it, whose program this stands for), so that Tasktap's come last.
+    /// gives it, whose program this stands for), so that Align52's come last.
     pub fn run(&self, more: Vec<String>, launched: Vec<String>) -> Vec<String> {
-        let tasktap = more.into_iter().chain(launched.into_iter().skip(1));
-        self.asks().into_iter().chain(tasktap).collect()
+        let align52 = more.into_iter().chain(launched.into_iter().skip(1));
+        self.asks().into_iter().chain(align52).collect()
     }
 }
 
 /// What starts the agent named `name`, whose program is `program`, as
 /// `words`, the person's command for it, say: their words as written, the
-/// first found as a program, Tasktap's arguments to follow the last; with
+/// first found as a program, Align52's arguments to follow the last; with
 /// none, its program alone. `find` finds a program named without a folder;
 /// one named with a folder is taken as written, a whole path to a file that
 /// may be run.
@@ -726,7 +726,7 @@ pub fn start(
             .filter(|path| path.is_absolute() && crate::roles::shim::runnable(path)),
     };
     let found = found.ok_or_else(|| {
-        format!("Tasktap finds no program named {first} for the command of {name}")
+        format!("Align52 finds no program named {first} for the command of {name}")
     })?;
     Ok(Start {
         program: found,
@@ -739,7 +739,7 @@ pub fn start(
 /// `program`, cannot start with `first` on Windows: there it starts with the
 /// agent's program, a file of that name with a folder or none and an
 /// extension a program has, and with no program of theirs around it, which
-/// would hand the task on without the quoting Tasktap writes for it
+/// would hand the task on without the quoting Align52 writes for it
 /// (`sys::command_line`), to a batch file through the command prompt.
 pub fn windows(name: &str, program: &str, first: &str) -> Option<String> {
     let file = first
@@ -931,10 +931,10 @@ pub(crate) fn permission(agent: &str, request: String, tool: &str, input: Option
     let detail = input.map(|i| serde_json::to_string_pretty(i).unwrap_or_default());
     Ask {
         request,
-        kind: tasktap_proto::QuestionKind::Confirm,
+        kind: align52_proto::QuestionKind::Confirm,
         prompt: fit(&format!("{agent} asks to {what}"), 1000),
         detail: detail.map(|d| fit(&d, 16 << 10)),
-        source: Some(tasktap_proto::QuestionSource::Permission),
+        source: Some(align52_proto::QuestionSource::Permission),
     }
 }
 
@@ -1111,7 +1111,7 @@ impl Agent for Fixture {
     }
 
     fn reply(&self, _: &[String], payload: &[u8], answer: &Answer) -> Option<String> {
-        use tasktap_proto::QuestionKind;
+        use align52_proto::QuestionKind;
         let choices = match Self::said(payload).ok()?.1.event {
             Event::Question { question } => match question.kind {
                 QuestionKind::Choice { choices } => choices,

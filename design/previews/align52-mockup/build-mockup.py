@@ -12,7 +12,7 @@ page = f"""<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tasktap 1.0 · Landing Page &amp; GitHub README Design Mockup</title>
+  <title>Align52 1.0 · Landing Page &amp; GitHub README Design Mockup</title>
   <link rel="icon" type="image/svg+xml" href="../../../site/assets/mark.svg">
   <link rel="stylesheet" href="mockup.css">
   <script defer src="mockup.js"></script>
@@ -21,7 +21,7 @@ page = f"""<!doctype html>
   <header class="studio-bar" aria-label="Mockup Studio Controls">
     <div class="studio-title">
       <span class="studio-badge">Design Mockup</span>
-      <span>Tasktap 1.0 · Live repo files untouched</span>
+      <span>Align52 1.0 · Live repo files untouched</span>
     </div>
 
     <div class="studio-tabs" role="tablist" aria-label="Mockup surfaces">
@@ -44,8 +44,8 @@ page = f"""<!doctype html>
       <header class="mast shell">
         <div class="brand-lockup">
           <a class="home-link" href="#lp-top">
-            <img class="brand-mark" src="../../../site/assets/tasktap-icon.webp" width="46" height="46" alt="Tasktap">
-            <span class="wordmark">Tasktap</span>
+            <img class="brand-mark" src="../../../site/assets/align52-icon.webp" width="46" height="46" alt="Align52">
+            <span class="wordmark">Align52</span>
           </a>
         </div>
         <nav aria-label="Landing navigation">
@@ -61,7 +61,7 @@ page = f"""<!doctype html>
           <div>
             <a class="eyebrow-pill" href="https://github.com/HarzerHeribert/Tasktap/releases/tag/v1.0.0">
               <span class="eyebrow-dot" aria-hidden="true"></span>
-              <span>Tasktap 1.0 · Native Mac Workspace</span>
+              <span>Align52 1.0 · Native Mac Workspace</span>
               <span aria-hidden="true" style="color:var(--accent)">↗</span>
             </a>
             <h1>A place for<br><em>the whole task.</em></h1>
@@ -80,7 +80,7 @@ page = f"""<!doctype html>
                   <button type="button" class="copy-pill" data-copy-from="hero-cmd-text">Copy</button>
                 </div>
               </div>
-              <pre class="hero-cmd-box"><span class="sigil">$</span><code id="hero-cmd-text">curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh &amp;&amp; bash tasktap-install.sh</code></pre>
+              <pre class="hero-cmd-box"><span class="sigil">$</span><code id="hero-cmd-text">curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh &amp;&amp; bash align52-install.sh</code></pre>
               <div class="hero-install-foot">
                 <span><b>✓</b> SHA256SUMS verified</span>
                 <span><b>✓</b> codesign --strict</span>
@@ -89,7 +89,7 @@ page = f"""<!doctype html>
             </div>
 
             <div class="hero-cta-row">
-              <a class="btn btn-primary" href="https://github.com/HarzerHeribert/Tasktap/releases/latest">Download App (.zip) <span aria-hidden="true">↓</span></a>
+              <a class="btn btn-primary" href="https://github.com/align52/align52/releases/latest">Download App (.zip) <span aria-hidden="true">↓</span></a>
               <a class="btn btn-ghost" href="#lp-workspace">Explore workspace <span aria-hidden="true">↘</span></a>
             </div>
             <p class="compat-note">Apple silicon · macOS 26+ · <a href="#lp-download">See installer guarantees &amp; community signing note</a></p>
@@ -132,11 +132,11 @@ page = f"""<!doctype html>
             <div class="studio-stage">
               <img class="studio-stage-bg" src="assets/studio-stage.webp" alt="">
               <div class="studio-window">
-                <img src="../../../site/assets/product/workspace.png" width="1440" height="900" alt="Tasktap actual workspace showing agent terminal beside localhost preview and Markdown notes.">
+                <img src="../../../site/assets/product/workspace.png" width="1440" height="900" alt="Align52 actual workspace showing agent terminal beside localhost preview and Markdown notes.">
               </div>
             </div>
             <figcaption class="fig-cap">
-              <span>Tasktap 1.0 · Actual macOS interface framed on bespoke smoked-glass studio stage</span>
+              <span>Align52 1.0 · Actual macOS interface framed on bespoke smoked-glass studio stage</span>
               <a class="arrow-link" href="../../../site/assets/product/workspace.png">Open full resolution <span>↗</span></a>
             </figcaption>
           </figure>
@@ -155,7 +155,7 @@ page = f"""<!doctype html>
             <article>
               <span class="pillar-num">03 · LIVE PERSISTENCE</span>
               <h3>Close a tab, keep the process.</h3>
-              <p>Closing a pane or quitting the window leaves embedded PTY sessions alive in Tasktap’s local terminal service. Reopen any running thread from Session history.</p>
+              <p>Closing a pane or quitting the window leaves embedded PTY sessions alive in Align52’s local terminal service. Reopen any running thread from Session history.</p>
             </article>
           </div>
         </section>
@@ -180,7 +180,7 @@ page = f"""<!doctype html>
               <div class="notch-art-card">
                 <img class="notch-art-bg" src="assets/notch-signal.webp" alt="">
                 <div class="notch-inner-shot">
-                  <img src="../../../site/assets/product/review.png" width="430" height="643" alt="Tasktap Review screen">
+                  <img src="../../../site/assets/product/review.png" width="430" height="643" alt="Align52 Review screen">
                 </div>
               </div>
               <figcaption class="fig-cap" style="justify-content:center">Actual review card · Reviewed task, destination &amp; frozen URL</figcaption>
@@ -193,7 +193,7 @@ page = f"""<!doctype html>
             <figure style="margin:0">
               <div class="decision-stage">
                 <span class="camera-cutout" aria-hidden="true"></span>
-                <img src="../../../site/assets/product/question.png" width="430" height="455" alt="Tasktap Notch decision card">
+                <img src="../../../site/assets/product/question.png" width="430" height="455" alt="Align52 Notch decision card">
               </div>
               <figcaption class="fig-cap" style="justify-content:center">Actual notch decision · Settle once across notch, pane &amp; notification</figcaption>
             </figure>
@@ -222,7 +222,7 @@ page = f"""<!doctype html>
             </div>
             <figure style="margin:0">
               <div class="palette-card">
-                <img src="../../../site/assets/product/appearance.png" width="630" height="267" alt="Tasktap eight appearance choices">
+                <img src="../../../site/assets/product/appearance.png" width="630" height="267" alt="Align52 eight appearance choices">
               </div>
               <figcaption class="fig-cap" style="justify-content:center">One cohesive palette across workspaces, terminals, and preferences</figcaption>
             </figure>
@@ -231,7 +231,7 @@ page = f"""<!doctype html>
 
         <section class="install-sec shell" id="lp-download">
           <div class="install-header">
-            <span class="sec-index">05 / GET TASKTAP 1.0</span>
+            <span class="sec-index">05 / GET ALIGN52 1.0</span>
             <h2>Install in one command.</h2>
             <p>Use the inspectable Terminal installer for cryptographic verification and automatic rollback backups, or download the app bundle directly.</p>
           </div>
@@ -256,14 +256,14 @@ page = f"""<!doctype html>
                 </div>
 
                 <div class="term-window">
-                  <div class="term-bar"><i></i><i></i><i></i><span>zsh — tasktap-install.sh</span></div>
-                  <pre class="term-code" id="dl-cmd-text">curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh &amp;&amp; bash tasktap-install.sh</pre>
+                  <div class="term-bar"><i></i><i></i><i></i><span>zsh — align52-install.sh</span></div>
+                  <pre class="term-code" id="dl-cmd-text">curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh &amp;&amp; bash align52-install.sh</pre>
                   <div class="term-output" id="sim-output">
-                    <div>Installing Tasktap 1.0.0…</div>
-                    <div><span class="ok">✔</span> Tasktap-1.0.0-arm64.zip: OK (SHA256SUMS matched)</div>
+                    <div>Installing Align52 1.0.0…</div>
+                    <div><span class="ok">✔</span> Align52-1.0.0-arm64.zip: OK (SHA256SUMS matched)</div>
                     <div><span class="ok">✔</span> codesign --verify --deep --strict passed (v1.0.0)</div>
-                    <div><span class="ok">✔</span> Previous app archived to ~/Library/Application Support/Tasktap/Backups</div>
-                    <div><span class="ok">✔</span> Installed ~/Applications/Tasktap.app</div>
+                    <div><span class="ok">✔</span> Previous app archived to ~/Library/Application Support/Align52/Backups</div>
+                    <div><span class="ok">✔</span> Installed ~/Applications/Align52.app</div>
                   </div>
                 </div>
 
@@ -282,7 +282,7 @@ page = f"""<!doctype html>
                   </div>
                   <div class="trust-item">
                     <strong>Atomic Rollback Backup</strong>
-                    Compresses any existing <code>Tasktap.app</code> into <code>Application Support/Tasktap/Backups</code>.
+                    Compresses any existing <code>Align52.app</code> into <code>Application Support/Align52/Backups</code>.
                   </div>
                   <div class="trust-item">
                     <strong>No Duplicate Copies</strong>
@@ -300,8 +300,8 @@ page = f"""<!doctype html>
             <div class="zip-card">
               <span class="sec-index" style="margin:0">OPTION B · DIRECT ARCHIVE</span>
               <h3>macOS App Bundle (.zip)</h3>
-              <p>Prefer Finder? Download the latest release ZIP from GitHub, unzip it, and move <strong>Tasktap.app</strong> into Applications.</p>
-              <a class="btn btn-primary" href="https://github.com/HarzerHeribert/Tasktap/releases/latest">Get for Mac (.zip) <span aria-hidden="true">↓</span></a>
+              <p>Prefer Finder? Download the latest release ZIP from GitHub, unzip it, and move <strong>Align52.app</strong> into Applications.</p>
+              <a class="btn btn-primary" href="https://github.com/align52/align52/releases/latest">Get for Mac (.zip) <span aria-hidden="true">↓</span></a>
 
               <dl class="req-list">
                 <h4>Before you begin</h4>
@@ -316,12 +316,12 @@ page = f"""<!doctype html>
       </main>
 
       <footer class="lp-footer shell">
-        <div><strong style="color:var(--ink)">Tasktap 1.0</strong> · A place for the whole task.</div>
+        <div><strong style="color:var(--ink)">Align52 1.0</strong> · A place for the whole task.</div>
         <nav aria-label="Footer">
           <a href="../../../site/install.sh" data-open-source>install.sh</a>
           <a href="../../../site/docs/index.html">User Guide</a>
-          <a href="https://github.com/HarzerHeribert/Tasktap">GitHub ↗</a>
-          <a href="https://github.com/HarzerHeribert/Tasktap/releases">Releases ↗</a>
+          <a href="https://github.com/align52/align52">GitHub ↗</a>
+          <a href="https://github.com/align52/align52/releases">Releases ↗</a>
         </nav>
       </footer>
     </div>
@@ -331,7 +331,7 @@ page = f"""<!doctype html>
       <div class="gh-shell">
         <div class="gh-repo-head">
           <div class="gh-crumb">
-            <span>HarzerHeribert</span> / <strong>Tasktap</strong>
+            <span>align52</span> / <strong>align52</strong>
             <span class="gh-public">Public</span>
           </div>
           <div class="gh-head-actions">
@@ -363,11 +363,11 @@ page = f"""<!doctype html>
 
               <div class="md-body" id="gh-rendered-pane">
                 <p style="text-align:center">
-                  <img src="assets/readme-hero.png" alt="Tasktap 1.0 Hero Banner" style="border-radius:12px">
+                  <img src="assets/readme-hero.png" alt="Align52 1.0 Hero Banner" style="border-radius:12px">
                 </p>
 
                 <div class="md-badges">
-                  <span class="md-shield"><span>Tasktap</span><span style="background:#ddba91">v1.0.0</span></span>
+                  <span class="md-shield"><span>Align52</span><span style="background:#ddba91">v1.0.0</span></span>
                   <span class="md-shield"><span>macOS</span><span style="background:#b0b1ad">26+ · Apple Silicon</span></span>
                   <span class="md-shield"><span>Installer</span><span style="background:#8fd19e">SHA-256 + codesign</span></span>
                   <span class="md-shield"><span>License</span><span style="background:#8d908d">Apache 2.0 + Commons</span></span>
@@ -375,7 +375,7 @@ page = f"""<!doctype html>
 
                 <p class="md-nav-links">
                   <strong><a href="#gh-install">Terminal Install</a></strong> ·
-                  <a href="https://github.com/HarzerHeribert/Tasktap/releases/latest">Download App (.zip)</a> ·
+                  <a href="https://github.com/align52/align52/releases/latest">Download App (.zip)</a> ·
                   <a href="#lp-top" onclick="document.querySelector('[data-view-btn=landing]').click();return false;">Product Page</a> ·
                   <a href="../../../site/docs/index.html">User Guide</a> ·
                   <a href="#gh-build">Build from Source</a>
@@ -383,7 +383,7 @@ page = f"""<!doctype html>
 
                 <hr>
 
-                <p><strong>Tasktap 1.0</strong> is a native Mac workspace for coding agents, real terminals, and the things you build. Keep an agent or shell beside a live preview or Markdown note, split panes recursively as you work, and use your MacBook’s notch (<code>⌃ ⌥ Space</code>) to capture a thought or answer an agent question from any app.</p>
+                <p><strong>Align52 1.0</strong> is a native Mac workspace for coding agents, real terminals, and the things you build. Keep an agent or shell beside a live preview or Markdown note, split panes recursively as you work, and use your MacBook’s notch (<code>⌃ ⌥ Space</code>) to capture a thought or answer an agent question from any app.</p>
 
                 <ul>
                   <li><strong>One workspace for the whole task</strong> — Real PTY terminals, tabs, nested splits (<code>⌘D</code> / <code>⇧⌘D</code>), and a calm sidebar showing only open surfaces.</li>
@@ -394,12 +394,12 @@ page = f"""<!doctype html>
 
                 <h2 id="gh-install">Install in One Command</h2>
 
-                <p><img src="assets/readme-installer.png" alt="Install or update Tasktap from Terminal" style="border-radius:10px"></p>
+                <p><img src="assets/readme-installer.png" alt="Install or update Align52 from Terminal" style="border-radius:10px"></p>
 
-                <p>The fastest way to install or update Tasktap on <strong>macOS 26+ (Apple silicon)</strong> is the official inspectable Bash installer — no blind <code>curl | sh</code> pipe required:</p>
+                <p>The fastest way to install or update Align52 on <strong>macOS 26+ (Apple silicon)</strong> is the official inspectable Bash installer — no blind <code>curl | sh</code> pipe required:</p>
 
                 <div class="md-pre-wrap">
-                  <pre><code id="gh-install-snippet">curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh &amp;&amp; bash tasktap-install.sh</code></pre>
+                  <pre><code id="gh-install-snippet">curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh &amp;&amp; bash align52-install.sh</code></pre>
                   <button type="button" class="gh-copy-code" data-copy-from="gh-install-snippet">Copy</button>
                 </div>
 
@@ -407,17 +407,17 @@ page = f"""<!doctype html>
                   <summary>Inspect the script first, pin a specific version, or see what <code>install.sh</code> verifies</summary>
                   <div style="margin-top:12px">
                     <div class="md-pre-wrap">
-                      <pre><code id="gh-pin-snippet">curl -fL --proto '=https' --tlsv1.2 https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh
-less tasktap-install.sh
-bash tasktap-install.sh 1.0.0</code></pre>
+                      <pre><code id="gh-pin-snippet">curl -fL --proto '=https' --tlsv1.2 https://align52.com/install.sh -o align52-install.sh
+less align52-install.sh
+bash align52-install.sh 1.0.0</code></pre>
                       <button type="button" class="gh-copy-code" data-copy-from="gh-pin-snippet">Copy</button>
                     </div>
                     <table class="md-table">
                       <thead><tr><th>Installer Guarantee</th><th>Behavior</th></tr></thead>
                       <tbody>
                         <tr><td><strong>Cryptographic &amp; bundle checks</strong></td><td>Verifies <code>SHA256SUMS</code> over TLS 1.2+, runs <code>codesign --verify --deep --strict</code>, and checks bundle ID + version.</td></tr>
-                        <tr><td><strong>Smart Applications target</strong></td><td>Installs fresh copies into <code>~/Applications/Tasktap.app</code> or updates <code>/Applications/Tasktap.app</code> in place; prevents duplicates.</td></tr>
-                        <tr><td><strong>Automatic rollback backup</strong></td><td>Saves your previous <code>Tasktap.app</code> as a verified <code>.zip</code> in <code>~/Library/Application Support/Tasktap/Backups</code>.</td></tr>
+                        <tr><td><strong>Smart Applications target</strong></td><td>Installs fresh copies into <code>~/Applications/Align52.app</code> or updates <code>/Applications/Align52.app</code> in place; prevents duplicates.</td></tr>
+                        <tr><td><strong>Automatic rollback backup</strong></td><td>Saves your previous <code>Align52.app</code> as a verified <code>.zip</code> in <code>~/Library/Application Support/Align52/Backups</code>.</td></tr>
                         <tr><td><strong>Zero security bypasses</strong></td><td>Never removes quarantine flags or weakens Gatekeeper. <a href="../../../site/install.sh" data-open-source>Read source (<code>site/install.sh</code>)</a>.</td></tr>
                       </tbody>
                     </table>
@@ -426,13 +426,13 @@ bash tasktap-install.sh 1.0.0</code></pre>
 
                 <h3>Alternative: Direct <code>.zip</code> Download &amp; First Launch</h3>
                 <ol>
-                  <li><strong>Download:</strong> Grab the ZIP from <a href="https://github.com/HarzerHeribert/Tasktap/releases/latest">GitHub Releases</a>, unzip it, and move <strong>Tasktap.app</strong> to <strong>Applications</strong> (later updates work via Sparkle’s signed <strong>Check for Updates…</strong>).</li>
+                  <li><strong>Download:</strong> Grab the ZIP from <a href="https://github.com/align52/align52/releases/latest">GitHub Releases</a>, unzip it, and move <strong>Align52.app</strong> to <strong>Applications</strong> (later updates work via Sparkle’s signed <strong>Check for Updates…</strong>).</li>
                   <li><strong>First launch note:</strong> Community builds are locally signed and <strong>not Apple notarized</strong>; macOS may require <strong>System Settings → Privacy &amp; Security → Open Anyway</strong> on first launch.</li>
                   <li><strong>Prerequisites:</strong> Agent sessions require <strong>Python 3</strong> and a signed-in agent CLI. Local notes work without an agent.</li>
                 </ol>
 
                 <h2>Inside the Workspace</h2>
-                <p><img src="../../../site/assets/product/workspace.png" alt="Tasktap workspace screenshot" style="border-radius:8px;border:1px solid #30363d"></p>
+                <p><img src="../../../site/assets/product/workspace.png" alt="Align52 workspace screenshot" style="border-radius:8px;border:1px solid #30363d"></p>
 
                 <div class="md-two-col">
                   <div class="md-col-card">
@@ -468,10 +468,10 @@ bash tasktap-install.sh 1.0.0</code></pre>
 
                 <h2 id="gh-build">Build and Verify from Source</h2>
                 <div class="md-pre-wrap">
-                  <pre><code>git clone https://github.com/HarzerHeribert/Tasktap.git
-cd Tasktap
+                  <pre><code>git clone https://github.com/align52/align52.git
+cd Align52
 ./scripts/build-mac.sh
-open build/Tasktap.app</code></pre>
+open build/Align52.app</code></pre>
                 </div>
               </div>
 
@@ -485,19 +485,19 @@ open build/Tasktap.app</code></pre>
             <div class="gh-side-section">
               <h4>About</h4>
               <p style="color:#e6edf3;margin:0 0 10px">A Mac workspace for coding agents, split terminals, live previews, and a thought-catching notch.</p>
-              <div>🔗 <a href="#lp-top" style="color:#58a6ff" onclick="document.querySelector('[data-view-btn=landing]').click();return false;">harzerheribert.github.io/Tasktap/</a></div>
+              <div>🔗 <a href="#lp-top" style="color:#58a6ff" onclick="document.querySelector('[data-view-btn=landing]').click();return false;">align52.com/</a></div>
               <div class="gh-topics">
                 <span>macos</span><span>coding-agents</span><span>terminal</span><span>claude-code</span><span>codex</span><span>ghostty</span><span>notch</span>
               </div>
             </div>
             <div class="gh-side-section">
               <h4>Releases</h4>
-              <strong style="color:#e6edf3">Tasktap 1.0.0</strong> <span style="color:#3fb950;border:1px solid #2ea043;border-radius:999px;padding:1px 7px;font-size:11px">Latest</span>
-              <div style="margin-top:6px">Includes <code>Tasktap-1.0.0-arm64.zip</code> + <code>SHA256SUMS</code> for verified Terminal installer.</div>
+              <strong style="color:#e6edf3">Align52 1.0.0</strong> <span style="color:#3fb950;border:1px solid #2ea043;border-radius:999px;padding:1px 7px;font-size:11px">Latest</span>
+              <div style="margin-top:6px">Includes <code>Align52-1.0.0-arm64.zip</code> + <code>SHA256SUMS</code> for verified Terminal installer.</div>
             </div>
             <div class="gh-side-section" style="border:0">
               <h4>Quick Install</h4>
-              <code style="display:block;padding:10px;border-radius:6px;background:#161b22;border:1px solid #30363d;color:#e6edf3;font:11.5px/1.5 var(--mono);overflow-wrap:anywhere">curl -fL https://harzerheribert.github.io/Tasktap/install.sh -o tasktap-install.sh &amp;&amp; bash tasktap-install.sh</code>
+              <code style="display:block;padding:10px;border-radius:6px;background:#161b22;border:1px solid #30363d;color:#e6edf3;font:11.5px/1.5 var(--mono);overflow-wrap:anywhere">curl -fL https://align52.com/install.sh -o align52-install.sh &amp;&amp; bash align52-install.sh</code>
             </div>
           </aside>
         </div>
@@ -508,7 +508,7 @@ open build/Tasktap.app</code></pre>
     <div class="compare-page" data-view-panel="audit" hidden>
       <span class="sec-index">DESIGN CRITIQUE &amp; UPGRADE NOTES</span>
       <h2 style="margin:0;font-size:2.4rem;letter-spacing:-0.045em">What we elevated — and how we spotlighted <code>install.sh</code>.</h2>
-      <p style="color:var(--muted);max-width:64ch;margin-top:10px">All changes live safely inside <code>design/previews/tasktap-mockup/</code> until you’re happy with every word, layout choice, and visual asset.</p>
+      <p style="color:var(--muted);max-width:64ch;margin-top:10px">All changes live safely inside <code>design/previews/align52-mockup/</code> until you’re happy with every word, layout choice, and visual asset.</p>
 
       <div class="compare-grid">
         <div class="compare-card">
@@ -529,13 +529,13 @@ open build/Tasktap.app</code></pre>
             <li><strong>Hero Quick-Install Dock on Landing Page</strong> — Interactive mode tabs (<em>Quick install / Inspect first / Pin v1.0.0</em>), 1-click Copy, inline <code>install.sh</code> source modal, and trust badges above the fold.</li>
             <li><strong>Featured Option A Spotlight Card in <code>#download</code></strong> — Side-by-side with Direct ZIP, complete with simulated terminal output and 4 cryptographic/rollback guarantees.</li>
             <li><strong>Headline <code>## Install in One Command</code> in <code>README.md</code></strong> — Retina composited Terminal banner + copyable Bash block + verification table right near the top.</li>
-            <li><strong>Visual Tour + Collapsible Reference</strong> — Retina Hero Banner + 2-column screenshot tour in <code>README.md</code>, keeping 100% of Tasktap’s honest technical documentation neatly organized.</li>
+            <li><strong>Visual Tour + Collapsible Reference</strong> — Retina Hero Banner + 2-column screenshot tour in <code>README.md</code>, keeping 100% of Align52’s honest technical documentation neatly organized.</li>
           </ul>
         </div>
       </div>
 
       <h3 style="margin:40px 0 8px;font-size:1.4rem;letter-spacing:-0.03em">Bespoke Google AI Studio Artwork Generated for This Mockup</h3>
-      <p style="margin:0;color:var(--muted);font-size:0.92rem">Generated under your subscription to match Tasktap’s obsidian, smoked optical glass, brushed titanium, and warm <code>#ddba91</code> champagne-brass palette — never faking UI text, always framing real app pixels:</p>
+      <p style="margin:0;color:var(--muted);font-size:0.92rem">Generated under your subscription to match Align52’s obsidian, smoked optical glass, brushed titanium, and warm <code>#ddba91</code> champagne-brass palette — never faking UI text, always framing real app pixels:</p>
 
       <div class="art-gallery">
         <div class="art-tile">
@@ -544,7 +544,7 @@ open build/Tasktap.app</code></pre>
         </div>
         <div class="art-tile">
           <img src="assets/notch-signal.webp" alt="Notch signal AI artwork">
-          <div><strong>02 · Space-Black Notch &amp; Wave</strong>Echoes Tasktap’s 19-bar metallic voice icon beneath a MacBook camera bezel in Section 02.</div>
+          <div><strong>02 · Space-Black Notch &amp; Wave</strong>Echoes Align52’s 19-bar metallic voice icon beneath a MacBook camera bezel in Section 02.</div>
         </div>
         <div class="art-tile">
           <img src="assets/terminal-monolith.webp" alt="Terminal monolith AI artwork">

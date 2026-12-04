@@ -1,11 +1,11 @@
 'use strict';
-/* Tasktap UI directions: one page of mock-ups. No build step, no dependencies.
+/* Align52 UI directions: one page of mock-ups. No build step, no dependencies.
    State lives in the URL hash so any view can be linked or captured. */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 const DIRS = [
   { n: 'Current', idea: 'The app as built today, from its own captures.' },
-  { n: 'Native', idea: 'Let macOS and the person’s terminal theme do the talking. Tasktap adds only state.' },
+  { n: 'Native', idea: 'Let macOS and the person’s terminal theme do the talking. Align52 adds only state.' },
   { n: 'Instrument', idea: 'The notch, grown to window size: black glass and polished metal, ruled like an instrument. State is the wave.' },
   { n: 'Ledger', idea: 'Your words are the interface: thoughts set like sentences in a notebook, the machine’s work beside them, almost no icons.' },
 ];
@@ -321,14 +321,14 @@ function shapeNotches(root = document) {
     for (const i of $$('.n-shape>i,.n-glow>i', el)) i.style.clipPath = `path('${d}')`;
   }
 }
-const display = (state, kind, h) => `<figure class="disp ${kind}" style="--h:${h}px"><div class="mb"><span><b>Tasktap</b>File<i>Edit</i><i>View</i></span><span>Tue 17 Nov&ensp;15:42</span></div>${kind === 'cut' ? '<div class="hw"></div>' : ''}${notch(state, kind)}</figure>`;
+const display = (state, kind, h) => `<figure class="disp ${kind}" style="--h:${h}px"><div class="mb"><span><b>Align52</b>File<i>Edit</i><i>View</i></span><span>Tue 17 Nov&ensp;15:42</span></div>${kind === 'cut' ? '<div class="hw"></div>' : ''}${notch(state, kind)}</figure>`;
 function board() {
   const rows = [['idle', 'Collapsed, nothing running', 84], ['busy', 'Collapsed: two working, one needs you. The line under it says what', 104], ['question', 'Open on a question', 332], ['capture', 'Open on capture', 196], ['result', 'Open on a result', 300]];
   return `<div class="board"><div class="board-h"><h4>Display with a camera cutout</h4><h4>Display without one</h4></div>${rows.map(([s, cap, h]) => `<div class="board-r"><p>${cap}</p>${display(s, 'cut', h)}${display(s, 'plain', h)}</div>`).join('')}${opening()}</div>`;
 }
 
 function opening() { // without a cutout: the slope straightens first, then the sheet drops; content fades in last
-  const mb = '<div class="mb"><span><b>Tasktap</b>File</span><span>15:42</span></div>';
+  const mb = '<div class="mb"><span><b>Align52</b>File</span><span>15:42</span></div>';
   const f = (cap, inner, cls = '', lean = '') => `<figure class="disp plain step"><figcaption>${cap}</figcaption>${mb}<div class="notch plain attn ${cls}" ${lean !== '' ? `data-lean="${lean}"` : ''}><div class="n-glow"><i></i></div><div class="n-shape"><i></i></div><div class="n-body"${typeof inner === 'object' ? ` style="width:${inner[0]}px;height:${inner[1]}px"` : ''}>${typeof inner === 'object' ? '' : inner}</div></div></figure>`;
   return `<div class="board-r open-steps"><p>Opening on a display without a cutout, at 0, 60, 140, 260 and 420 ms: the tab keeps its slope, the sides stand up first, then a plain rectangle drops. Shown at 60 %</p>
     ${f('0 ms · the tab', notchBody('busy', 1), 's-busy')}${f('60 ms · sides stand up', [404, 34], '', 4)}${f('140 ms · straight', [412, 92], '', 0)}${f('260 ms · dropping', [418, 188], '', 0)}${f('420 ms · the sheet', notchBody('question', 1), 'open s-question')}</div>`;
@@ -394,11 +394,11 @@ const DIAG = [
   ['splits', [196, 32, 984, 36], 'Fourteen identical icons before any content', 'Every pane repeats copy, paste, A−, A+, terminal, split right, split down. Three panes make 21 controls, all the same weight as the tab titles. The tab glyph is the same on every tab and the state is a hollow ring beside the close cross: two marks, no meaning at a glance.'],
   ['pane-question', [196, 32, 620, 64], 'The question is stated three times, each time smaller than the chrome around it', 'A “?” in the tab, a “Needs input · Deploy to staging?” strip, an amber one-pixel box drawn around the whole terminal, and a bottom bar that repeats the question with “Fixture agent needs your decision” under it.'],
   ['pane-question', [660, 700, 520, 60], 'Three button styles in one row, and the blue', 'Yes is a saturated cornflower pill with a check, No is a bordered box with a cross, Reply is grey text. The blue is the web’s default accent; nothing in the chrome identity is blue. It is also the “New task” button and every link in the notch.'],
-  ['home', [0, 0, 196, 160], 'Uniform grey, one size, labels on things that need none', '“Tasktap” is written against the window buttons. “WORKSPACES” is a tracked capital kicker. “No open workspaces” and “No active sessions.” explain an empty list. Sidebar, toolbar and metadata all sit in the same mid grey at 12 to 14 px, so nothing leads.'],
+  ['home', [0, 0, 196, 160], 'Uniform grey, one size, labels on things that need none', '“Align52” is written against the window buttons. “WORKSPACES” is a tracked capital kicker. “No open workspaces” and “No active sessions.” explain an empty list. Sidebar, toolbar and metadata all sit in the same mid grey at 12 to 14 px, so nothing leads.'],
   ['live-result-home', [233, 340, 910, 160], 'Lists made of tiles and repeated labels', 'Each agent is a tinted rounded tile with a border, then “Version” spelled out on every row and “● Signed in” on every row. Section titles start 12 px to the right of the card above them: two left edges.'],
   ['background', [396, 560, 500, 190], 'Web furniture: a toast over the terminal, a floating round button', 'The background notice is a grey pill laid over two terminals. A round button floats on the sidebar edge at a different height in every capture. The dialog style is a centred web modal: 16 px radius, one-pixel border, dimmed backdrop.'],
   ['notch-live-trust', null, 'The notch says something needs you, and truncates what', 'The headline is “A question needs you”; the question itself is cut to “Waiting in its terminal: Claude Code is asking …”. Six bordered key caps, a bordered field and a bordered dropdown surround one line of content. Amber strokes show at the top corners.'],
-  ['notch-answer', null, 'Three annotations per answer', 'Each answer carries an icon, a boxed number and a boxed global shortcut, between full-width rules. The card is a web card hung from the top edge; nothing in it could only be Tasktap.'],
+  ['notch-answer', null, 'Three annotations per answer', 'Each answer carries an icon, a boxed number and a boxed global shortcut, between full-width rules. The card is a web card hung from the top edge; nothing in it could only be Align52.'],
 ];
 function current(screen) {
   if (screen === 'specimen') return `<div class="diag"><header class="sp-h"><h1>Why the current interface reads as generated</h1><p>Each point names the element and the capture it is cut from. The cuts are at capture size.</p></header>${DIAG.map(([f, c, t, x], i) => `<article><div class="dg-n">${i + 1}</div><div class="dg-t"><h3>${t}</h3><p>${x}</p><code>current/${f}.png</code></div>${c ? `<div class="dg-crop" style="width:${Math.min(c[2], 980)}px;height:${c[3]}px;background:url(current/${f}.png) -${c[0]}px -${c[1]}px no-repeat"></div>` : `<img class="dg-crop" src="current/${f}.png" alt="">`}</article>`).join('')}</div>`;
@@ -410,11 +410,11 @@ function current(screen) {
 /* ---------- stage ---------- */
 function view(d, screen) {
   const cls = `dir d${d} ${d === 2 ? 'dark' : st.mode}`;
-  if (d === 0) return `<div class="dir d0 dark scr-${screen}">${screen === 'workspace' || screen === 'home' ? `<div class="desk"><div class="mb"><span><b>Tasktap</b>File<i>Edit</i><i>View</i><i>Session</i><i>Window</i><i>Help</i></span><span>Tue 17 Nov&ensp;15:42</span></div><div class="hw"></div>${current(screen)}</div>` : current(screen)}</div>`;
+  if (d === 0) return `<div class="dir d0 dark scr-${screen}">${screen === 'workspace' || screen === 'home' ? `<div class="desk"><div class="mb"><span><b>Align52</b>File<i>Edit</i><i>View</i><i>Session</i><i>Window</i><i>Help</i></span><span>Tue 17 Nov&ensp;15:42</span></div><div class="hw"></div>${current(screen)}</div>` : current(screen)}</div>`;
   if (screen === 'notch') return `<div class="${cls} scr-notch" data-term="${st.term}">${board()}</div>`;
   if (screen === 'homes') return `<div class="dir d2 dark scr-homes" data-term="${st.term}">${homeGrid()}</div>`;
   if (screen === 'specimen') return `<div class="${cls} scr-specimen" data-term="${st.term}">${specimen(d)}</div>`;
-  return `<div class="${cls} scr-win" data-term="${st.term}"><div class="desk"><div class="mb"><span><b>Tasktap</b>File<i>Edit</i><i>View</i><i>Session</i><i>Window</i><i>Help</i></span><span>Tue 17 Nov&ensp;15:42</span></div><div class="hw"></div>${notch(st.notch ? 'question' : 'busy', 'cut')}<div class="fit">${win(d, screen === 'home' ? 'home' : 'deck')}</div></div></div>`;
+  return `<div class="${cls} scr-win" data-term="${st.term}"><div class="desk"><div class="mb"><span><b>Align52</b>File<i>Edit</i><i>View</i><i>Session</i><i>Window</i><i>Help</i></span><span>Tue 17 Nov&ensp;15:42</span></div><div class="hw"></div>${notch(st.notch ? 'question' : 'busy', 'cut')}<div class="fit">${win(d, screen === 'home' ? 'home' : 'deck')}</div></div></div>`;
 }
 function render() {
   const d = +st.dir, stage = $('#stage');

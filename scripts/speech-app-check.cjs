@@ -97,14 +97,14 @@ function page(app) {
 }
 
 async function withFixture(shots) {
-  const tmp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-speech-app-'));
+  const tmp = temporaryFolder(path.join(os.tmpdir(), 'align52-speech-app-'));
   const model = path.join(tmp, 'model.bin'), says = path.join(tmp, 'says'), log = path.join(tmp, 'log');
   fs.writeFileSync(model, crypto.randomBytes(300000));
   fs.writeFileSync(says, 'Make the header stay on one line');
   fs.writeFileSync(log, '');
   const sum = crypto.createHash('sha256').update(fs.readFileSync(model)).digest('hex');
   const helper = path.join(root, 'host/scripts/speech-engine-fixture.py');
-  const app = await launch({ exe: DEBUG, fixture: true, env: { TASKTAP_SPEECH_EXE: helper, TASKTAP_SPEECH_SOURCE: `file://${model} ${sum} 300000`, SPEECH_FIXTURE_SAYS: says, SPEECH_FIXTURE_LOG: log } });
+  const app = await launch({ exe: DEBUG, fixture: true, env: { ALIGN52_SPEECH_EXE: helper, ALIGN52_SPEECH_SOURCE: `file://${model} ${sum} 300000`, SPEECH_FIXTURE_SAYS: says, SPEECH_FIXTURE_LOG: log } });
   try {
     await app.prepare();
     const p = page(app), file = path.join(app.tmp, 'data/models', NAME);
@@ -143,7 +143,7 @@ async function withFixture(shots) {
       await p.ask(`(__speech.talk.source = 'microphone')`);
       await p.type('');
       await p.ask(`(document.querySelector('.project-composer .mic').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1 })), document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })), 1)`);
-      const refused = await app.until('workspace', `document.querySelector('.project-composer .capture [role=alert]')?.innerText ?? ''`, 'The microphone was not allowed. Tasktap can be allowed in System Settings, Privacy & Security, Microphone.', 5);
+      const refused = await app.until('workspace', `document.querySelector('.project-composer .capture [role=alert]')?.innerText ?? ''`, 'The microphone was not allowed. Align52 can be allowed in System Settings, Privacy & Security, Microphone.', 5);
       check(refused && (await p.quiet()) && running(helper).length === 0, 'a passive run is refused the microphone: asking for it fails in the page, the recorder says so in words, and nothing listens');
     } else note('the screen is locked or asleep, so the page was not asked for the microphone: a page that is not seen is not asked, and is given nothing; the host\'s rule is held by its own test (cargo test, granted)');
     p.back();
@@ -205,13 +205,13 @@ async function withFixture(shots) {
     check(await app.until('workspace', `document.querySelector('.project-composer #capture-input').value + ' ' + __ws.records.thoughts.size`, `First this, then the header on one line ${before}`, 10) && (await p.quiet()),
       'spoken into a field that holds text, the words go to its caret and nothing is sent', await p.field());
     await p.type('');
-    // The Mac host sends the two edges to the workspace while Tasktap is in the background.
+    // The Mac host sends the two edges to the workspace while Align52 is in the background.
     // Exercise that native webview and its real core with the generated tone.
     const project = await p.ask("[...__ws.records.projects.values()].find(p => p.kind === 'folder' && p.open).id");
     await p.ask(`(__ws.show(${JSON.stringify(project)}), 1)`);
     await p.later();
     await app.ask('workspace', "(__speech.talk.source = 'tone', true)");
-    const lastProject = await app.until('workspace', "localStorage.getItem('tasktap.lastProject')", project, 5);
+    const lastProject = await app.until('workspace', "localStorage.getItem('align52.lastProject')", project, 5);
     const beforeHold = await p.ask("[...__ws.records.thoughts.keys()]");
     const edge = (action) => app.ask('workspace', `__TAURI_INTERNALS__.invoke('plugin:event|emit_to',{
       target:{kind:'WebviewWindow',label:'workspace'},event:'ui',payload:{do:${JSON.stringify(action)}}})`.replace(/\n/g,' '));
@@ -251,11 +251,11 @@ async function withFixture(shots) {
 
 async function withModel(model, shots) {
   const bytes = fs.statSync(model).size;
-  const rec = temporaryFolder(path.join(os.tmpdir(), 'tasktap-speech-rec-'));
+  const rec = temporaryFolder(path.join(os.tmpdir(), 'align52-speech-rec-'));
   // Sentences the trial found each engine could be held to; `say` writes them to files, nothing is played.
   execFileSync('python3', [path.join(root, 'trials/speech/recordings.py'), rec, 'de-5', 'en-5', 'mixs-1', 'de-8'], { stdio: 'ignore' });
   const clip = (name) => fs.readFileSync(path.join(rec, name + '.wav')).subarray(44);
-  const app = await launch({ exe: DEBUG, fixture: true, env: { TASKTAP_SPEECH_SOURCE: `file://${model} ${SHA} ${bytes}` } });
+  const app = await launch({ exe: DEBUG, fixture: true, env: { ALIGN52_SPEECH_SOURCE: `file://${model} ${SHA} ${bytes}` } });
   const helper = path.join(app.tmp, 'data/models', NAME);
   try {
     await app.prepare();

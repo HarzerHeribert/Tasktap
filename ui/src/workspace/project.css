@@ -38,7 +38,7 @@
 :root.inactive .win:has(.project-page) :not(.project-page,.project-page *)::before,
 :root.inactive .win:has(.project-page) :not(.project-page,.project-page *)::after{animation-play-state:paused}
 
-.row.new-project{font:var(--f-label);gap:var(--sp2)}
+.row.new-project{font:var(--f-label)}
 .row.w .cnt.needs{color:var(--asks);opacity:1}
 .project-settings{border:0;padding:0;margin:0}
 
@@ -269,6 +269,8 @@
 }
 .project-page.board-page{display:flex;flex-direction:column}
 .project-page.board-page>article{flex:1;min-height:0}
+.project-page:not(.board-page){scroll-padding-block-start:var(--ctl-l)}
+.project-page:not(.board-page)>.path-heading{position:sticky;top:0;z-index:var(--layer-row);background:var(--bg)}
 .part-heading.path-heading { flex-wrap: wrap; }
 .win .project-page h1.project-path {
   display: flex;
@@ -396,8 +398,8 @@
 .registry-path .dir{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .registry-path .leaf{flex:none;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-.board-status[data-review],.registry [aria-label="Changed outside Tasktap"]{color:var(--fg2)}
-.registry[aria-label="Changed outside Tasktap"]>header h2{color:var(--fg2);font:var(--f-small)}
+.board-status[data-review],.registry [aria-label="Changed outside Align52"]{color:var(--fg2)}
+.registry[aria-label="Changed outside Align52"]>header h2{color:var(--fg2);font:var(--f-small)}
 
 .project-look.expanded:not(:has(.look-theme-column)){display:flex;flex-direction:column}
 

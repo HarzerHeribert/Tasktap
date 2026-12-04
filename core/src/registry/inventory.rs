@@ -120,7 +120,7 @@ pub(super) fn source_file(root: &Path, path: &str) -> bool {
 // still allowed (it can be an extensionless build script).
 const OMIT: &[&str] = &[
     ".git",
-    ".tasktap",
+    ".align52",
     ".claude",
     ".agents",
     ".cursor",
@@ -146,7 +146,7 @@ pub(super) fn excluded_dir(path: &str) -> bool {
 pub(super) fn reserved(path: &str) -> bool {
     path.rsplit_once('/')
         .is_some_and(|(dir, _)| excluded_dir(dir))
-        || matches!(path, ".git" | ".tasktap")
+        || matches!(path, ".git" | ".align52")
 }
 pub(super) fn git_project(root: &Path) -> bool {
     root.ancestors().any(|p| p.join(".git").exists())

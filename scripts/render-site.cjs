@@ -94,7 +94,7 @@ async function main(args) {
   if (all || args.includes('embed')) embed();
   if (all || args.includes('shots')) await require('./landing-pictures.cjs').landingPictures();
   if (all || args.includes('guide')) {
-    const temp = temporaryFolder(path.join(require('node:os').tmpdir(), 'tasktap-guide-'));
+    const temp = temporaryFolder(path.join(require('node:os').tmpdir(), 'align52-guide-'));
     try {
       execFileSync(process.execPath, [path.join(__dirname,'project-picture-check.cjs'),'--pictures',temp,'--guide'], {stdio:'inherit'});
     } finally { fs.rmSync(temp,{recursive:true,force:true}); }

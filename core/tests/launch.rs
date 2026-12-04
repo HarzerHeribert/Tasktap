@@ -1,23 +1,23 @@
 //! The launcher (design §7, §14 C) through the real binary: each run is
 //! the fixture agent, found on the core's PATH as `fixture-agent`, started
 //! by the real launcher as the direct child of a terminal of its own. Its
-//! steps are typed into that terminal, and it reports through `tasktap hook`
+//! steps are typed into that terminal, and it reports through `align52 hook`
 //! with its session's token. The router is the fixture's.
 
 mod common;
 
-use common::*;
-use std::path::Path;
-use tasktap_proto::call;
-use tasktap_proto::{
+use align52_proto::call;
+use align52_proto::{
     Capture, Empty, Place, QuestionSource, QuestionState, Reason, Ref, ReplyVia, Response,
     ResultKind, Route, RunState, SessionId, SessionState, Status, TerminalId, TerminalKind,
     TerminalState, ThoughtId,
 };
+use common::*;
+use std::path::Path;
 
 /// A command the shell runs, and what only running it prints.
 #[cfg(unix)]
-const SUM: (&str, &str) = ("echo tasktap-$((6*7))", "tasktap-42");
+const SUM: (&str, &str) = ("echo align52-$((6*7))", "align52-42");
 #[cfg(windows)]
 const SUM: (&str, &str) = ("set /a 6*7+1300", "1342");
 
@@ -93,7 +93,7 @@ fn shell(prefix: &str) -> (Scene, TerminalId, Screen) {
     let core = Core::start_env(&data.0, &[], &env);
     let s = Scene::on(core, data).running("fixture");
     let shell = TerminalId::mint();
-    let start = tasktap_proto::StartTerminal {
+    let start = align52_proto::StartTerminal {
         project: None,
         argv: Vec::new(),
         title: None,
@@ -132,7 +132,7 @@ fn a_run_is_the_direct_child_of_a_new_terminal_and_has_its_sessions_token() {
     assert_eq!(canonical(&row.argv[2]), canonical(EXE));
     assert_eq!(row.argv.len(), 6);
     assert_eq!(row.argv[3], "--instructions");
-    assert!(row.argv[4].contains("tasktap project read"));
+    assert!(row.argv[4].contains("align52 project read"));
     assert_eq!(row.argv[5], "fix the build");
     // It runs, and its hooks reach its own session with its token.
     let mut agent = screen(&s, terminal);
@@ -215,7 +215,7 @@ fn what_an_agent_waits_on_in_its_terminal_before_it_is_ready_asks_to_be_answered
 #[test]
 fn a_run_finds_its_agents_own_files_and_variables() {
     // An agent that reads its hooks from a plugin folder or a settings file
-    // is given them in a folder of Tasktap's own, written before the run,
+    // is given them in a folder of Align52's own, written before the run,
     // and told where by its arguments or its environment (design §7).
     let mut s = Scene::real("lf", "fixture");
     let (_, _, terminal) = started(&mut s, "fix the build");
@@ -226,7 +226,7 @@ fn a_run_finds_its_agents_own_files_and_variables() {
     agent.line("env:FIXTURE_AGENT_HOME");
     agent.until_bytes(format!("FIXTURE_AGENT_HOME={}", home.display()).as_bytes());
     // Whole or not at all, only when it differs, and never outside the folder.
-    let keep = tasktap_core::agents::checks::keep;
+    let keep = align52_core::agents::checks::keep;
     std::fs::write(home.join("kept").join("note.txt"), "changed").unwrap();
     keep(&home, &[("kept/note.txt", "kept again\n".into())]).unwrap();
     let note = std::fs::read_to_string(home.join("kept").join("note.txt")).unwrap();
@@ -278,7 +278,7 @@ fn the_agents_exit_code_ends_its_session_and_its_terminal_goes_on_as_a_shell() {
     assert_eq!(running(&mut s), 0);
 }
 
-/// How each agent Tasktap starts in a terminal that stays ends, as the
+/// How each agent Align52 starts in a terminal that stays ends, as the
 /// real tool does when the person quits it (measured on Claude Code 2.1.328,
 /// Codex 0.169, Antigravity 1.5.12, OpenCode 2.3.0 and Copilot 1.0.83 in a
 /// terminal of their own; Pi and Qwen Code, not installed here, as the
@@ -399,8 +399,8 @@ fn when_any_agent_ends_its_terminal_is_a_usable_shell_again() {
         });
         let mut screen = Screen::open(&s.core, terminal);
         screen.until_after(RESET);
-        screen.line("echo tasktap-$((6*7))");
-        screen.until("tasktap-42");
+        screen.line("echo align52-$((6*7))");
+        screen.until("align52-42");
         let bytes = screen.bytes();
         let reset = bytes.windows(RESET.len()).position(|w| w == RESET).unwrap();
         // What the agent printed last comes before the reset, and the
@@ -411,7 +411,7 @@ fn when_any_agent_ends_its_terminal_is_a_usable_shell_again() {
         }
         let after = plain(&bytes[reset..]);
         assert!(
-            after.contains("echo tasktap-$((6*7))"),
+            after.contains("echo align52-$((6*7))"),
             "{agent}: {after:?}"
         );
         let m = &s.w.model;
@@ -494,7 +494,7 @@ fn a_follow_up_is_typed_into_its_live_agent_which_takes_it_as_its_prompt() {
 #[test]
 fn a_follow_up_about_board_entries_types_the_words_and_one_line_per_entry() {
     let mut s = Scene::real("la", "fixture");
-    let plan = s.data.0.join("app/.tasktap/project");
+    let plan = s.data.0.join("app/.align52/project");
     std::fs::create_dir_all(plan.join("states")).unwrap();
     std::fs::write(
         plan.join("parts.md"),
@@ -534,17 +534,17 @@ fn a_follow_up_about_board_entries_types_the_words_and_one_line_per_entry() {
     s.tick(HOLD_MS);
     let lines = [
         "make it ring softer",
-        "About \"Ringing\" in Alarm clock (tasktap project read --at \"states/alarm-clock/ringing\").",
-        "About \"States\" in Alarm clock (tasktap project read --at \"states/alarm-clock\").",
-        "About \"Alarm clock\" (tasktap project read --at \"part/alarm-clock\").",
-        "About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").",
+        "About \"Ringing\" in Alarm clock (align52 project read --at \"states/alarm-clock/ringing\").",
+        "About \"States\" in Alarm clock (align52 project read --at \"states/alarm-clock\").",
+        "About \"Alarm clock\" (align52 project read --at \"part/alarm-clock\").",
+        "About \"Keep it quiet\" (align52 project read --at \"decided/quiet\").",
     ];
     // On Mac and Linux the fixture agent reads the paste line by line and says
     // each line it read as a prompt.
     #[cfg(unix)]
     {
         agent
-            .until("prompt:About \"Keep it quiet\" (tasktap project read --at \"decided/quiet\").");
+            .until("prompt:About \"Keep it quiet\" (align52 project read --at \"decided/quiet\").");
         // The terminal's own echo of the paste may stand between the
         // prompts on the screen: each line is found as a prompt, in order.
         let text = agent.text();
@@ -728,7 +728,7 @@ fn a_follow_up_to_an_agent_adopted_in_a_shell_is_typed_while_its_shim_holds_it()
     let core = Core::start_env(&data.0, &[], &env);
     let mut s = Scene::on(core, data).running("fixture");
     let shell = TerminalId::mint();
-    let start = tasktap_proto::StartTerminal {
+    let start = align52_proto::StartTerminal {
         project: None,
         argv: Vec::new(),
         title: None,
@@ -845,15 +845,15 @@ fn a_follow_up_its_adopted_agent_never_read_never_reaches_the_shell() {
 #[cfg(unix)]
 #[test]
 fn a_follow_up_is_never_typed_for_a_holder_that_does_not_have_the_terminal() {
-    use tasktap_core::client::{self, Client};
-    use tasktap_proto::call::Call;
-    use tasktap_proto::{
+    use align52_core::client::{self, Client};
+    use align52_proto::call::Call;
+    use align52_proto::{
         Adopt, Auth, Control, Event as Said, Frame, Hello, Role, Secret, SessionEvent, ShimHold,
         VERSION, Versions,
     };
     let (mut s, _, mut screen) = shell("lb");
     // The shell's token, as anything the shell runs has it.
-    screen.line("echo token=$TASKTAP_TOKEN.");
+    screen.line("echo token=$ALIGN52_TOKEN.");
     let token = loop {
         let text = screen.text();
         let found = text.match_indices("token=").find_map(|(at, _)| {
@@ -943,7 +943,7 @@ fn a_restart_mid_run_interrupts_the_thought_and_starts_nothing() {
         );
         assert_eq!(s.w.model.terminals[&terminal].state, left, "{prefix}");
         assert_eq!(s.w.model.session(session).state, SessionState::Ended);
-        let record = s.w.ok::<call::PlanRecord>(&tasktap_proto::ReadRecord {
+        let record = s.w.ok::<call::PlanRecord>(&align52_proto::ReadRecord {
             project_id: Some(s.project),
             before: None,
             decisions: false,
@@ -1097,7 +1097,7 @@ fn silent_at_start_agent_leaves_starting_when_running_and_works_on_first_prompt(
     let core = Core::start_env(&data.0, &[], &env);
     let mut s = Scene::on(core, data).running("fixture");
     let shell = TerminalId::mint();
-    let start = tasktap_proto::StartTerminal {
+    let start = align52_proto::StartTerminal {
         project: Some(s.project),
         argv: Vec::new(),
         title: Some("Fixture".into()),
@@ -1167,7 +1167,7 @@ fn silent_at_start_agent_leaves_starting_when_running_and_works_on_first_prompt(
     // 2. Launched by "New session" without a task text (`thought.capture` with text: "").
     let mut s2 = Scene::real("le", "fixture");
     let empty_id = ThoughtId::mint();
-    let capture = tasktap_proto::Capture {
+    let capture = align52_proto::Capture {
         project_id: Some(s2.project),
         agent: Some("fixture".into()),
         ..typed(empty_id, "")
@@ -1192,7 +1192,7 @@ fn silent_at_start_agent_leaves_starting_when_running_and_works_on_first_prompt(
     );
     assert_eq!(
         s2.w.model.thought(empty_id).phase,
-        tasktap_proto::Phase::Done
+        align52_proto::Phase::Done
     );
     assert!(s2.w.model.thought(empty_id).read);
     let mut agent = screen(&s2, term);

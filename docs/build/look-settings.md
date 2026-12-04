@@ -36,9 +36,9 @@ The guide now describes project selection, sentence editing, agent details and r
 
 ## Words
 
-Applied “Tasktap could not read {setting}.” and “Read setting again”, the three waiting-question hints, the specific login-unavailability reasons, “To the selected agent”, “Tasktap sends the recording when you finish dictating.”, “Agent working folder”, “Keep the plan in Git” and “Local model”. Removed the unused wait choices. The command-agent instructions now distinguish the exit status from the task outcome.
+Applied “Align52 could not read {setting}.” and “Read setting again”, the three waiting-question hints, the specific login-unavailability reasons, “To the selected agent”, “Align52 sends the recording when you finish dictating.”, “Agent working folder”, “Keep the plan in Git” and “Local model”. Removed the unused wait choices. The command-agent instructions now distinguish the exit status from the task outcome.
 
-Applied “Microphone”, “Data sent to {service}”, the recording and unencrypted-connection sentences, the local-model and recognition failure sentences, “Download model” and “Try again”. Counts use “1 token” and “2 tokens”, and progress uses “50%”. About uses “Release notes for {version}”, “Tasktap could not check for updates.”, “Check again” and the installed-update restart failure sentence. The requested “Restart Tasktap” action needs host support. The plan’s three Behaviour choices remain verbatim. [Wording review](review-5-words.md)
+Applied “Microphone”, “Data sent to {service}”, the recording and unencrypted-connection sentences, the local-model and recognition failure sentences, “Download model” and “Try again”. Counts use “1 token” and “2 tokens”, and progress uses “50%”. About uses “Release notes for {version}”, “Align52 could not check for updates.”, “Check again” and the installed-update restart failure sentence. The requested “Restart Align52” action needs host support. The plan’s three Behaviour choices remain verbatim. [Wording review](review-5-words.md)
 
 ## Shared files
 
@@ -52,7 +52,7 @@ Applied “Microphone”, “Data sent to {service}”, the recording and unencr
 
 ## For the core and host
 
-The updater reports a restart failure as a versionless failed update with an English reason. The window recognises the reason emitted by this host. A typed restart-failed state and a restart-only operation would let About offer “Restart Tasktap” without checking for or reinstalling an update. The global shortcut reservation names in core/proto/src/keys.rs should match the visible command names. Core and host source were read only.
+The updater reports a restart failure as a versionless failed update with an English reason. The window recognises the reason emitted by this host. A typed restart-failed state and a restart-only operation would let About offer “Restart Align52” without checking for or reinstalling an update. The global shortcut reservation names in core/proto/src/keys.rs should match the visible command names. Core and host source were read only.
 
 ## Across the window
 

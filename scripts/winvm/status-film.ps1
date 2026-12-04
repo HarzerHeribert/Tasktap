@@ -1,5 +1,5 @@
 # Record only the fixture's own window and its native menu. PrintWindow asks the
-# owning process to draw, so another app covering Tasktap never enters the film.
+# owning process to draw, so another app covering Align52 never enters the film.
 param([int]$Owner,[long]$Workspace,[string]$Evidence)
 Add-Type -AssemblyName System.Drawing
 Add-Type @'

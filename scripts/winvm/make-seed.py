@@ -12,14 +12,14 @@ os.umask(0o077)
 stage = Path(sys.argv[1]).resolve()
 stage.mkdir(mode=0o700, exist_ok=True)
 source = Path(__file__).resolve().parent
-key = Path.home() / ".ssh/tasktap-winvm.pub"
-service = "Tasktap Windows VM local administrator"
-lookup = ["security", "find-generic-password", "-a", "tasktap", "-s", service, "-w"]
+key = Path.home() / ".ssh/align52-winvm.pub"
+service = "Align52 Windows VM local administrator"
+lookup = ["security", "find-generic-password", "-a", "align52", "-s", service, "-w"]
 result = subprocess.run(lookup, capture_output=True)
 if result.returncode == 44:
     password = "Az9!" + secrets.token_urlsafe(32)
     # security -i receives the credential on stdin. Verify that storage succeeded.
-    command = f'add-generic-password -s "{service}" -a tasktap -w "{password}"\n'
+    command = f'add-generic-password -s "{service}" -a align52 -w "{password}"\n'
     subprocess.run(["security", "-i"], input=command.encode(), capture_output=True, check=True)
     if subprocess.check_output(lookup).decode().strip() != password:
         sys.exit("Keychain verification failed")
@@ -42,5 +42,5 @@ with tempfile.TemporaryDirectory(dir=stage) as tmp:
     (seed / "allow-ssh.ps1").write_bytes((source / "allow-ssh.ps1").read_bytes())
     (seed / "client.pub").write_bytes(key.read_bytes())
     subprocess.run(["hdiutil", "makehybrid", "-iso", "-joliet", "-default-volume-name",
-                    "TASKTAPSEED", "-o", str(stage / "seed.iso"), str(seed)], check=True)
-print(f"Administrator password stored in login Keychain under {service!r}, account tasktap.")
+                    "ALIGN52SEED", "-o", str(stage / "seed.iso"), str(seed)], check=True)
+print(f"Administrator password stored in login Keychain under {service!r}, account align52.")

@@ -11,7 +11,8 @@
 # The round makes no sound: for as long as it runs, this account's sounds for the system's events and its warning
 # beep are off, and they are put back when it ends (a round that was cut short is put right by the next).
 param(
-    [string]$Out = "C:\tasktap\desktop-rounds\$(Get-Date -Format 'yyyyMMdd-HHmmss')",
+    [string]$Out = '',
+    [string]$Root = $(if ($env:ALIGN52_WIN_ROOT) { $env:ALIGN52_WIN_ROOT } else { 'C:\align52' }),
     [string]$Target = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x86_64' }),
     [string]$Only = '',
     # The checkout whose build is tried; this script's own unless it is run from somewhere else.
@@ -21,18 +22,19 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Out) { $Out = "$Root\desktop-rounds\$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
 $checkout = if ($Checkout) { $Checkout } else { Split-Path (Split-Path $PSScriptRoot -Parent) -Parent }
 $triple = "$Target-pc-windows-msvc"
-$app = "$checkout\host\target\$triple\release\Tasktap"
-$exe = "$app\tasktap-app.exe"
-$data = "$env:LOCALAPPDATA\Tasktap"
+$app = "$checkout\host\target\$triple\release\Align52"
+$exe = "$app\align52-app.exe"
+$data = "$env:LOCALAPPDATA\Align52"
 . (Join-Path $PSScriptRoot '../test-folder.ps1')
-$tmp = Get-FixtureFolder 'tasktap-desk'
+$tmp = Get-FixtureFolder 'align52-desk'
 . "$checkout\host\scripts\app.ps1"
 
 Add-Type -AssemblyName System.Drawing.Common
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -Namespace Tasktap -Name Desk -UsingNamespace System.Text, System.Collections.Generic -MemberDefinition @'
+Add-Type -Namespace Align52 -Name Desk -UsingNamespace System.Text, System.Collections.Generic -MemberDefinition @'
 public delegate bool EnumProc(IntPtr window, IntPtr none);
 [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc each, IntPtr none);
 [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -272,33 +274,33 @@ function Say($verdict, $row, $what, $evidence = '') {
 function Check($row, $what, $ok, $evidence = '') { Say $(if ($ok) { 'PASS' } else { 'FAIL' }) $row $what $evidence }
 # The window's own picture, as the system draws the window for a program that asks: the whole window with the unseen
 # margins Windows keeps around it, which are cut off. It is drawn straight into memory of the system's own kind
-# ([Tasktap.Desk]::Bits). Not through System.Drawing's Graphics: before that library lets the system draw into a
+# ([Align52.Desk]::Bits). Not through System.Drawing's Graphics: before that library lets the system draw into a
 # picture it fills its scratch memory with one colour, rgb 13 11 12, and afterwards takes every point still in that
 # colour for one that was not drawn, so each point a window really has in that colour came out as a hole. The page's
 # faint light passes through that colour: the "dark points" of the first rounds were holes in their pictures and
 # never on the screen. -Library takes the picture that old way, for the count that says so.
 function Picture([IntPtr]$window, [switch]$Library) {
-    $rect = [Tasktap.Desk+Rect]::new()
-    $null = [Tasktap.Desk]::GetWindowRect($window, [ref]$rect)
-    $frame = [Tasktap.Desk]::Frame($window)
+    $rect = [Align52.Desk+Rect]::new()
+    $null = [Align52.Desk]::GetWindowRect($window, [ref]$rect)
+    $frame = [Align52.Desk]::Frame($window)
     $w = [Math]::Max(1, $rect.Right - $rect.Left); $h = [Math]::Max(1, $rect.Bottom - $rect.Top)
     if ($Library) {
         $whole = [Drawing.Bitmap]::new($w, $h)
         $graphics = [Drawing.Graphics]::FromImage($whole)
         $dc = $graphics.GetHdc()
-        $script:drawn = [Tasktap.Desk]::PrintWindow($window, $dc, 2)
+        $script:drawn = [Align52.Desk]::PrintWindow($window, $dc, 2)
         $graphics.ReleaseHdc($dc)
         $graphics.Dispose()
     } else {
-        $whole = Bitmap-Of ([Tasktap.Desk]::Bits($window, $w, $h, $false, 0, 0)) $w $h
-        $script:drawn = [Tasktap.Desk]::Drawn
+        $whole = Bitmap-Of ([Align52.Desk]::Bits($window, $w, $h, $false, 0, 0)) $w $h
+        $script:drawn = [Align52.Desk]::Drawn
     }
     $inner = [Drawing.Rectangle]::FromLTRB([Math]::Max(0, $frame.Left - $rect.Left), [Math]::Max(0, $frame.Top - $rect.Top), [Math]::Min($whole.Width, $frame.Right - $rect.Left), [Math]::Min($whole.Height, $frame.Bottom - $rect.Top))
     $bitmap = $whole.Clone($inner, [Drawing.Imaging.PixelFormat]::Format32bppRgb)
     $whole.Dispose()
     $bitmap
 }
-# A picture of the points [Tasktap.Desk]::Bits read: four bytes a point, no alpha.
+# A picture of the points [Align52.Desk]::Bits read: four bytes a point, no alpha.
 function Bitmap-Of([byte[]]$bits, $w, $h) {
     $bitmap = [Drawing.Bitmap]::new($w, $h, [Drawing.Imaging.PixelFormat]::Format32bppRgb)
     $into = $bitmap.LockBits([Drawing.Rectangle]::new(0, 0, $w, $h), 'WriteOnly', 'Format32bppRgb')
@@ -311,7 +313,7 @@ function Bitmap-Of([byte[]]$bits, $w, $h) {
 # sidebar and the sidebar's own foot, where the faint light is). A line, a letter or a corner is never one.
 function Specks([Drawing.Bitmap]$bitmap) {
     $from = $bitmap.LockBits([Drawing.Rectangle]::new(0, 0, $bitmap.Width, $bitmap.Height), 'ReadOnly', 'Format32bppRgb')
-    try { , [Tasktap.Desk]::Specks($from.Scan0, $from.Stride, $bitmap.Width, $bitmap.Height) } finally { $bitmap.UnlockBits($from) }
+    try { , [Align52.Desk]::Specks($from.Scan0, $from.Stride, $bitmap.Width, $bitmap.Height) } finally { $bitmap.UnlockBits($from) }
 }
 # How light a picture is, 0 to 255: the mean over a grid of its points.
 function Light([Drawing.Bitmap]$bitmap) {
@@ -332,10 +334,10 @@ function Capture([IntPtr]$window, $name, [switch]$Screen) {
     $said = "$name.png ($($bitmap.Width) x $($bitmap.Height)$(if (-not $drawn) { ', the system did not draw it' }))"
     $bitmap.Dispose()
     if ($Screen) {
-        $frame = [Tasktap.Desk]::Frame($window)
-        if ([Tasktap.Desk]::GetForegroundWindow() -eq $window) {
+        $frame = [Align52.Desk]::Frame($window)
+        if ([Align52.Desk]::GetForegroundWindow() -eq $window) {
             $w = $frame.Right - $frame.Left; $h = $frame.Bottom - $frame.Top
-            $shot = Bitmap-Of ([Tasktap.Desk]::Bits([IntPtr]::Zero, $w, $h, $true, $frame.Left, $frame.Top)) $w $h
+            $shot = Bitmap-Of ([Align52.Desk]::Bits([IntPtr]::Zero, $w, $h, $true, $frame.Left, $frame.Top)) $w $h
             $shot.Save("$Out\$name-screen.png", [Drawing.Imaging.ImageFormat]::Png)
             $shot.Dispose()
             $said += "; as on the screen: $name-screen.png"
@@ -348,17 +350,17 @@ function Capture([IntPtr]$window, $name, [switch]$Screen) {
 # Three tries: on the VM a first one was now and then refused (row 3, 2026-11-21).
 function Front([IntPtr]$window) {
     for ($try = 0; $try -lt 3; $try++) {
-        if ([Tasktap.Desk]::GetForegroundWindow() -eq $window) { return $true }
-        [Tasktap.Desk]::Chord([byte[]](0x12))
-        $null = [Tasktap.Desk]::SetForegroundWindow($window)
+        if ([Align52.Desk]::GetForegroundWindow() -eq $window) { return $true }
+        [Align52.Desk]::Chord([byte[]](0x12))
+        $null = [Align52.Desk]::SetForegroundWindow($window)
         Start-Sleep -Milliseconds 400
     }
-    [Tasktap.Desk]::GetForegroundWindow() -eq $window
+    [Align52.Desk]::GetForegroundWindow() -eq $window
 }
 function Window-Of($process, $seconds) {
     $until = (Get-Date).AddSeconds($seconds)
     do {
-        $window = [Tasktap.Desk]::Windows() | Where-Object { $_.ProcessId -eq $process.Id -and $_.Title -eq 'Tasktap' } | Select-Object -First 1
+        $window = [Align52.Desk]::Windows() | Where-Object { $_.ProcessId -eq $process.Id -and $_.Title -eq 'Align52' } | Select-Object -First 1
         if ($window) { return $window }
         Start-Sleep -Milliseconds 50
     } while ((Get-Date) -lt $until -and -not $process.HasExited)
@@ -379,10 +381,10 @@ function Soon($expr, $want, $tries = 15, $page = 'workspace') {
 }
 # The native tray library's Windows message asks it to open the same popup as a right click.
 function Icon-Menu([IntPtr]$helper, [uint32]$id, $process) {
-    [Tasktap.Desk]::Tell($helper, 6002, 1, 0x205)
+    [Align52.Desk]::Tell($helper, 6002, 1, 0x205)
     for ($i = 0; $i -lt 25; $i++) {
         Start-Sleep -Milliseconds 100
-        $menu = [Tasktap.Desk]::Every() | Where-Object { $_.Class -eq '#32768' -and $_.ProcessId -eq $process.Id } | Select-Object -First 1
+        $menu = [Align52.Desk]::Every() | Where-Object { $_.Class -eq '#32768' -and $_.ProcessId -eq $process.Id } | Select-Object -First 1
         if ($menu) { return $menu }
     }
 }
@@ -391,19 +393,19 @@ function Icon-Menu([IntPtr]$helper, [uint32]$id, $process) {
 
 $rows = [ordered]@{}
 
-$rows['1'] = 'Starts the app as Explorer would, with no debug channel and its own data folder; waits for one visible window titled Tasktap and times it; reads the menu bar''s names; saves the window''s picture; looks for any new console window; lists the app''s core and web view processes; finds the tab''s window and the icon; closes the window as its close button does, after which the app must run on with its tab and its icon; opens the icon''s menu and chooses Quit, and times the app''s end; watches the core leave by itself (a minute) and ends it after 90 s if it has not.', {
-    $before = @([Tasktap.Desk]::Windows() | ForEach-Object Handle)
+$rows['1'] = 'Starts the app as Explorer would, with no debug channel and its own data folder; waits for one visible window titled Align52 and times it; reads the menu bar''s names; saves the window''s picture; looks for any new console window; lists the app''s core and web view processes; finds the tab''s window and the icon; closes the window as its close button does, after which the app must run on with its tab and its icon; opens the icon''s menu and chooses Quit, and times the app''s end; watches the core leave by itself (a minute) and ends it after 90 s if it has not.', {
+    $before = @([Align52.Desk]::Windows() | ForEach-Object Handle)
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process $exe -PassThru
     $window = Window-Of $process 30
     $ms = [int]$watch.Elapsed.TotalMilliseconds
-    Check 1 'one window titled Tasktap appears' ($null -ne $window) "after $ms ms (the checklist asks for two seconds; the web view's first start on a machine takes longer)"
+    Check 1 'one window titled Align52 appears' ($null -ne $window) "after $ms ms (the checklist asks for two seconds; the web view's first start on a machine takes longer)"
     if (-not $window) { if (-not $process.HasExited) { $process.Kill($true) }; return }
     # What the window shows from the moment it can be seen: never a light window before the page has drawn.
     $lights = @(for ($i = 0; $i -lt 12; $i++) { $first = Picture $window.Handle; Light $first; if ($i -eq 0) { $first.Save("$Out\row1-first.png", [Drawing.Imaging.ImageFormat]::Png) }; $first.Dispose(); Start-Sleep -Milliseconds 25 })
     Check 1 'the window is dark from the first moment it is seen' (($lights | Measure-Object -Maximum).Maximum -lt 60) "how light its first twelve pictures are, of 255: $($lights -join ' '); the first is row1-first.png"
     Start-Sleep -Seconds 4
-    $menu = [Tasktap.Desk]::Menu($window.Handle) -join ', '
+    $menu = [Align52.Desk]::Menu($window.Handle) -join ', '
     Check 1 'the window has no menu bar of the system''s' (-not $menu) "menu bar: $(if ($menu) { $menu } else { 'none' })"
     Say 'LOOK' 1 'the window with Home in it, and over Home Setup''s first sheet while this account''s first start was never answered: one dark surface, the page''s top row as its title bar' (Capture $window.Handle 'row1-window' -Screen)
     # The faint light at the foot of Home and of the sidebar, point by point; and the same window through the drawing
@@ -413,29 +415,29 @@ $rows['1'] = 'Starts the app as Explorer would, with no debug channel and its ow
     # Judged where the light is: over the whole window a first start's sheet, black, shows through the inside of its own
     # letters, each such point black and alone (nine of them on the VM's first start, 2026-11-21).
     Check 1 'the faint light is drawn whole: no single black point at the foot of Home and of the sidebar' ($specks[1] -eq 0) "single black points there: $($specks[1]), in the whole window: $($specks[0]); the same window taken through System.Drawing has $($lost[0]) and $($lost[1]): holes of that library's making, wherever the window is rgb 13 11 12"
-    $new = @([Tasktap.Desk]::Windows() | Where-Object { $_.Handle -notin $before -and $_.Handle -ne $window.Handle })
+    $new = @([Align52.Desk]::Windows() | Where-Object { $_.Handle -notin $before -and $_.Handle -ne $window.Handle })
     $consoles = @($new | Where-Object { $_.Class -match 'ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS' })
     Check 1 'no console window opens' (-not $consoles) "new windows besides the app's: $(($new | ForEach-Object { "$($_.Class) '$($_.Title)'" }) -join '; ')"
-    $core = Under $data | Where-Object Name -eq 'tasktap'
+    $core = Under $data | Where-Object Name -eq 'align52'
     $views = Children $process 'msedgewebview2'
-    Check 1 'the core and the web view run beside the app' ($core -and $views) "tasktap.exe: $(($core | ForEach-Object Path) -join ', '); msedgewebview2.exe under the app: $($views.Count)"
-    Check 1 'its data is in %LOCALAPPDATA%\Tasktap' (Test-Path "$data\core.db") "$data\core.db"
-    $helper = [Tasktap.Desk]::Find('tray_icon_app', $process.Id)
+    Check 1 'the core and the web view run beside the app' ($core -and $views) "align52.exe: $(($core | ForEach-Object Path) -join ', '); msedgewebview2.exe under the app: $($views.Count)"
+    Check 1 'its data is in %LOCALAPPDATA%\Align52' (Test-Path "$data\core.db") "$data\core.db"
+    $helper = [Align52.Desk]::Find('tray_icon_app', $process.Id)
     Check 1 'the fixture owns a tray icon' ($helper -ne [IntPtr]::Zero) $helper
-    [Tasktap.Desk]::Close($window.Handle)
+    [Align52.Desk]::Close($window.Handle)
     Start-Sleep -Seconds 3
-    $shown = @([Tasktap.Desk]::Windows() | Where-Object { $_.ProcessId -eq $process.Id -and $_.Title -eq 'Tasktap' })
+    $shown = @([Align52.Desk]::Windows() | Where-Object { $_.ProcessId -eq $process.Id -and $_.Title -eq 'Align52' })
     Check 1 'closing the workspace keeps its tray icon' (-not $process.HasExited -and -not $shown -and $helper -ne [IntPtr]::Zero) $helper
     # Quit, in the icon's menu: its last line, chosen with the keys a person would use in a menu.
     $menu = if (-not $process.HasExited -and $helper -ne [IntPtr]::Zero) { Icon-Menu $helper 1 $process }
     $watch.Restart()
     if ($menu) {
-        foreach ($key in 0x26, 0x0D) { [Tasktap.Desk]::Tell($menu.Handle, 0x0100, $key, 0); [Tasktap.Desk]::Tell($menu.Handle, 0x0101, $key, 0); Start-Sleep -Milliseconds 150 }
+        foreach ($key in 0x26, 0x0D) { [Align52.Desk]::Tell($menu.Handle, 0x0100, $key, 0); [Align52.Desk]::Tell($menu.Handle, 0x0101, $key, 0); Start-Sleep -Milliseconds 150 }
     }
     $ended = $process.WaitForExit(10000)
     Check 1 'Quit in the icon''s menu ends the app' ($menu -and $ended) $(if (-not $menu) { 'the menu did not open; this script ended the app' } elseif ($ended) { "gone after $([int]$watch.Elapsed.TotalMilliseconds) ms" } else { 'still running 10 s later; this script ended it' })
     if (-not $ended) { $process.Kill($true) }
-    $stayed = @(Under $data | Where-Object Name -eq 'tasktap').Count -gt 0
+    $stayed = @(Under $data | Where-Object Name -eq 'align52').Count -gt 0
     Check 1 'the core stays behind the app that quit' $stayed
     while ($watch.Elapsed.TotalSeconds -lt 90 -and (Under $data)) { Start-Sleep -Milliseconds 500 }
     $left = Under $data
@@ -453,15 +455,15 @@ $rows['2'] = 'Runs host\scripts\smoke.ps1 against the built app and the fixture 
 
 $rows['3'] = 'Checks the fixture tray menu while its workspace is closed.', {
     New-Item -ItemType Directory -Force "$tmp\data3" | Out-Null
-    $window = Start-Own @{ TASKTAP_DATA = "$tmp\data3" } 120
+    $window = Start-Own @{ ALIGN52_DATA = "$tmp\data3" } 120
     Send 'state'
     $state = ConvertFrom-Json (Until '"event":"state"' 5)
     Check 3 'only the workspace opens' (($state.windows -join ' ') -eq 'workspace') ($state.windows -join ', ')
-    Check 3 'the tray starts at rest' ($state.status.description -eq 'Tasktap') $state.status.description
+    Check 3 'the tray starts at rest' ($state.status.description -eq 'Align52') $state.status.description
     End-Own 'row3-app.txt'
 }
 
-$rows['4'] = 'Starts the app with its debug channel on a data folder of its own (it stays up for rows 5 and 8). Reads the capture-key event: the default must register and be Alt-Shift-Space. Has the page change the key to Control-Alt-T and back to the default through host.capture_key. Opens Notepad in front, presses Alt-Shift-Space as the keyboard would, and expects the tab''s sheet in front with the caret in its field and the Tasktap window where it was; Escape must give Notepad the keyboard back. Presses the key with Home in front: the caret must be in Home''s own field and nothing open over it. Switches the tab off and presses the key over Notepad: the Tasktap window must come forward with the caret in Home''s field. The keys that answer a waiting question from any app are Alt+Shift+J, Y and N here (row 14 presses Y); with a German layout a person tries all four by hand (README, row 4).', {
+$rows['4'] = 'Starts the app with its debug channel on a data folder of its own (it stays up for rows 5 and 8). Reads the capture-key event: the default must register and be Alt-Shift-Space. Has the page change the key to Control-Alt-T and back to the default through host.capture_key. Opens Notepad in front, presses Alt-Shift-Space as the keyboard would, and expects the tab''s sheet in front with the caret in its field and the Align52 window where it was; Escape must give Notepad the keyboard back. Presses the key with Home in front: the caret must be in Home''s own field and nothing open over it. Switches the tab off and presses the key over Notepad: the Align52 window must come forward with the caret in Home''s field. The keys that answer a waiting question from any app are Alt+Shift+J, Y and N here (row 14 presses Y); with a German layout a person tries all four by hand (README, row 4).', {
     $said = @($seen | Where-Object { $_ -match '"event":"capture-key"' })[-1]
     if (-not $said) { $said = Until '"event":"capture-key"' 10 }
     $default = "$said" -match '"ok":true' -and "$said" -match '"alt":true' -and "$said" -match '"shift":true' -and "$said" -match '"control":false' -and "$said" -match '"code":"Space"'
@@ -470,30 +472,30 @@ $rows['4'] = 'Starts the app with its debug channel on a data folder of its own 
     Check 4 'a Control-Alt key registers when asked for' ("$other" -match '"code":"KeyT"') $other
     $back = Js "__ws.call('host.capture_key', { key: null }).then(JSON.stringify, e => 'refused: ' + (e.message ?? e))"
     Check 4 'the default registers again when the preference is cleared' ("$back" -match '"code":"Space"' -and "$back" -match '"shift":true') $back
-    $marker = "Tasktap-desk-$PID"
+    $marker = "Align52-desk-$PID"
     Set-Content "$tmp\$marker.txt" ''
     Start-Process notepad.exe -ArgumentList "$tmp\$marker.txt"
     $notepad = $null
     for ($i = 0; $i -lt 150 -and -not $notepad; $i++) {
         Start-Sleep -Milliseconds 200
-        $notepad = [Tasktap.Desk]::Windows() | Where-Object { $_.Title -like "*$marker*" } | Select-Object -First 1
+        $notepad = [Align52.Desk]::Windows() | Where-Object { $_.Title -like "*$marker*" } | Select-Object -First 1
     }
-    if (-not $notepad) { Say 'FAIL' 4 'the shortcut brings Tasktap to the front' 'Notepad did not open, so no other program was in front'; return }
+    if (-not $notepad) { Say 'FAIL' 4 'the shortcut brings Align52 to the front' 'Notepad did not open, so no other program was in front'; return }
     # Windows lets a program in the background bring a window forward only after a key press.
-    if ([Tasktap.Desk]::GetForegroundWindow() -ne $notepad.Handle) {
-        [Tasktap.Desk]::Chord([byte[]](0x12))
-        $null = [Tasktap.Desk]::SetForegroundWindow($notepad.Handle)
+    if ([Align52.Desk]::GetForegroundWindow() -ne $notepad.Handle) {
+        [Align52.Desk]::Chord([byte[]](0x12))
+        $null = [Align52.Desk]::SetForegroundWindow($notepad.Handle)
         Start-Sleep -Milliseconds 500
     }
-    if ([Tasktap.Desk]::GetForegroundWindow() -ne $notepad.Handle) {
+    if ([Align52.Desk]::GetForegroundWindow() -ne $notepad.Handle) {
         Say 'INFO' 4 'the shortcut was not pressed: Notepad could not be put in front of the app, so a press would prove nothing'
     } else {
-        [Tasktap.Desk]::Chord([byte[]](0x12, 0x10, 0x20))
+        [Align52.Desk]::Chord([byte[]](0x12, 0x10, 0x20))
         $caret = Soon "String(!!document.activeElement?.closest('#session-menu:popover-open'))" 'true' 10
         Check 4 'the global capture key opens New session in the workspace' ($caret -eq 'true') $caret
     }
     Send 'key workspace Escape'
-    [Tasktap.Desk]::Close($notepad.Handle)
+    [Align52.Desk]::Close($notepad.Handle)
     # Nothing is open: the rows after this one start where a person would.
     $null = Js "(__ws.dismiss(), 1)"
     $closed = Soon 'String(!__ws.ui.sheet)' 'true' 5
@@ -545,7 +547,7 @@ $rows['5'] = 'In the same app: makes a folder a workspace, opens a terminal, and
     $null = Js "(__ws.type('`$PSVersionTable.PSEdition + 6*7'), 1)"
     $screen = Soon '__ws.text()' '(?m)^(Desktop|Core)42'
     Check 5 'PowerShell runs in the terminal and answers' ($screen -match '(?m)^(Desktop|Core)42') (($screen -split "`n")[-3..-1] -join ' | ')
-    $core = Under "$tmp\data" | Where-Object Name -eq 'tasktap' | Select-Object -First 1
+    $core = Under "$tmp\data" | Where-Object Name -eq 'align52' | Select-Object -First 1
     $open = Children $core 'OpenConsole'
     $system = Children $core 'conhost'
     Check 5 'the terminal''s console is OpenConsole.exe under the core, not conhost.exe' ($open -and -not $system) "OpenConsole.exe: $(($open | ForEach-Object Path) -join ', '); conhost.exe under the core: $($system.Count)"
@@ -554,17 +556,17 @@ $rows['5'] = 'In the same app: makes a folder a workspace, opens a terminal, and
     $null = Soon '__ws.text()' '(?m)^[A-Z]:\\.*>\s*$' 8
 }
 
-$rows['6'] = 'Runs cargo test -p tasktap-core --test secrets -- --ignored in the checkout (the credential store refuses a session without a desktop), then looks for an entry the test left in the store.', {
+$rows['6'] = 'Runs cargo test -p align52-core --test secrets -- --ignored in the checkout (the credential store refuses a session without a desktop), then looks for an entry the test left in the store.', {
     Push-Location "$checkout\core"
     try {
         $env:CARGO_BUILD_TARGET = $triple
-        cargo test -p tasktap-core --test secrets -- --ignored *> "$Out\row6-secrets.txt"
+        cargo test -p align52-core --test secrets -- --ignored *> "$Out\row6-secrets.txt"
         $code = $LASTEXITCODE
     } finally { Pop-Location; Remove-Item Env:CARGO_BUILD_TARGET }
     $result = @(Get-Content "$Out\row6-secrets.txt") -match '^test result'
     Check 6 'the credential store keeps and gives back a key' ($code -eq 0 -and "$result" -match 'ok\. [1-9]') "exit $code; $result; row6-secrets.txt"
-    $entries = @(cmdkey /list | Select-String -Pattern 'Tasktap test (safe to delete):' -SimpleMatch)
-    Check 6 'the test leaves no entry in the store' (-not $entries) "entries of the test's service (Tasktap test (safe to delete)): $($entries.Count) $($entries -join ' ')"
+    $entries = @(cmdkey /list | Select-String -Pattern 'Align52 test (safe to delete):' -SimpleMatch)
+    Check 6 'the test leaves no entry in the store' (-not $entries) "entries of the test's service (Align52 test (safe to delete)): $($entries.Count) $($entries -join ' ')"
 }
 
 $rows['7'] = 'Nothing: whether the web view is granted the microphone without a prompt is for a person to see.', {
@@ -593,76 +595,76 @@ $rows['10'] = 'In the same app, with its window in front and the pointer used on
     $null = Js "(__ws.show('home'), 1)"
     $front = Front $workspace
     Check 10 'the app''s window comes to the front' $front
-    $scale = [Tasktap.Desk]::GetDpiForWindow($workspace) / 96
+    $scale = [Align52.Desk]::GetDpiForWindow($workspace) / 96
     Say 'INFO' 10 "the window's display is at $([int]($scale * 100)) %; $([Windows.Forms.Screen]::AllScreens.Count) display(s): $(([Windows.Forms.Screen]::AllScreens | ForEach-Object { "$($_.Bounds.Width) x $($_.Bounds.Height)" }) -join ', ')"
-    Check 10 'the window has no menu bar of the system''s' (-not [Tasktap.Desk]::Menu($workspace))
+    Check 10 'the window has no menu bar of the system''s' (-not [Align52.Desk]::Menu($workspace))
     Start-Sleep -Milliseconds 500
     Say 'LOOK' 10 'the window restored: one dark surface to its edges, round corners, no light caption, frame or border' (Capture $workspace 'row10-restored' -Screen)
     # Where the page draws the three buttons (window.css .wbs: 46 wide each, in a top row 38 high), and the middle of
     # the top row, where nothing is pressed.
-    $buttons = { $f = [Tasktap.Desk]::Frame($workspace); foreach ($i in 2, 1, 0) { , @(($f.Right - [int]((23 + 46 * $i) * $scale)), ($f.Top + [int](21 * $scale))) } }
-    $bar = { $f = [Tasktap.Desk]::Frame($workspace); @([int]($f.Left + ($f.Right - $f.Left) * 0.55), ($f.Top + [int](21 * $scale))) }
-    $hits = { (& $buttons | ForEach-Object { [Tasktap.Desk]::HitTest($_[0], $_[1]) }) -join ' ' }
+    $buttons = { $f = [Align52.Desk]::Frame($workspace); foreach ($i in 2, 1, 0) { , @(($f.Right - [int]((23 + 46 * $i) * $scale)), ($f.Top + [int](21 * $scale))) } }
+    $bar = { $f = [Align52.Desk]::Frame($workspace); @([int]($f.Left + ($f.Right - $f.Left) * 0.55), ($f.Top + [int](21 * $scale))) }
+    $hits = { (& $buttons | ForEach-Object { [Align52.Desk]::HitTest($_[0], $_[1]) }) -join ' ' }
     $said = & $hits
     Check 10 'where the page draws Minimize, Maximize and Close, the window answers as those buttons' ($said -eq '8 9 20') "hit tests: $said (8, 9 and 20 are the three)"
-    $f = [Tasktap.Desk]::Frame($workspace)
+    $f = [Align52.Desk]::Frame($workspace)
     $middle = @([int](($f.Left + $f.Right) / 2), [int](($f.Top + $f.Bottom) / 2))
-    $edges = @([Tasktap.Desk]::HitTest($middle[0], $f.Top + 1), [Tasktap.Desk]::HitTest($f.Left - 3, $middle[1]), [Tasktap.Desk]::HitTest($f.Right + 2, $middle[1]), [Tasktap.Desk]::HitTest($middle[0], $f.Bottom + 2), [Tasktap.Desk]::HitTest($f.Right + 2, $f.Bottom + 2)) -join ' '
+    $edges = @([Align52.Desk]::HitTest($middle[0], $f.Top + 1), [Align52.Desk]::HitTest($f.Left - 3, $middle[1]), [Align52.Desk]::HitTest($f.Right + 2, $middle[1]), [Align52.Desk]::HitTest($middle[0], $f.Bottom + 2), [Align52.Desk]::HitTest($f.Right + 2, $f.Bottom + 2)) -join ' '
     Check 10 'the top, left, right and bottom edges and the bottom right corner resize' ($edges -eq '12 10 11 15 17') "hit tests: $edges (12, 10, 11, 15 and 17 are those)"
-    $pointer = [Tasktap.Desk+Point]::new()
-    $null = [Tasktap.Desk]::GetCursorPos([ref]$pointer)
-    $menus = { @([Tasktap.Desk]::Windows() | Where-Object { $_.Class -eq '#32768' }).Count }
-    $escape = { [Tasktap.Desk]::Chord([byte[]](0x1B)); Start-Sleep -Milliseconds 300 }
+    $pointer = [Align52.Desk+Point]::new()
+    $null = [Align52.Desk]::GetCursorPos([ref]$pointer)
+    $menus = { @([Align52.Desk]::Windows() | Where-Object { $_.Class -eq '#32768' }).Count }
+    $escape = { [Align52.Desk]::Chord([byte[]](0x1B)); Start-Sleep -Milliseconds 300 }
     try {
         $max = (& $buttons)[1]
-        $before = @([Tasktap.Desk]::Every() | ForEach-Object Handle)
-        [Tasktap.Desk]::Point_($max[0] - 4, $max[1])
+        $before = @([Align52.Desk]::Every() | ForEach-Object Handle)
+        [Align52.Desk]::Point_($max[0] - 4, $max[1])
         Start-Sleep -Milliseconds 150
-        [Tasktap.Desk]::Point_($max[0], $max[1])
+        [Align52.Desk]::Point_($max[0], $max[1])
         Start-Sleep -Milliseconds 1600
         $lit = Js "document.querySelector('.wb.maximize')?.className ?? 'no button'"
         Check 10 'the page lights Maximize under the pointer' ("$lit" -match 'over') "the button's classes: $lit"
-        $new = @([Tasktap.Desk]::Every() | Where-Object { $_.Handle -notin $before })
+        $new = @([Align52.Desk]::Every() | Where-Object { $_.Handle -notin $before })
         Check 10 'hovering Maximize opens the Snap layouts' ($new.Count -gt 0) "windows that appeared: $(($new | ForEach-Object { "$($_.Class) '$($_.Title)'" }) -join '; ')"
         Say 'LOOK' 10 'Maximize under the pointer, and the Snap layouts under it' (Capture $workspace 'row10-hover' -Screen)
         $away = & $bar
-        [Tasktap.Desk]::Point_($away[0], $away[1])
+        [Align52.Desk]::Point_($away[0], $away[1])
         Start-Sleep -Milliseconds 900
-        [Tasktap.Desk]::Press($max[0], $max[1], $false, 1)
+        [Align52.Desk]::Press($max[0], $max[1], $false, 1)
         Start-Sleep -Milliseconds 1200
-        Check 10 'a click on Maximize maximises the window' ([Tasktap.Desk]::IsZoomed($workspace))
+        Check 10 'a click on Maximize maximises the window' ([Align52.Desk]::IsZoomed($workspace))
         $away = & $bar
-        [Tasktap.Desk]::Point_($away[0], $away[1])
+        [Align52.Desk]::Point_($away[0], $away[1])
         Start-Sleep -Milliseconds 600
         $said = & $hits
         Check 10 'maximised, the three buttons answer where the page draws them' ($said -eq '8 9 20') "hit tests: $said"
         Say 'LOOK' 10 'the window maximised: dark to the screen''s edges' (Capture $workspace 'row10-maximized' -Screen)
         $max = (& $buttons)[1]
-        [Tasktap.Desk]::Press($max[0], $max[1], $false, 1)
+        [Align52.Desk]::Press($max[0], $max[1], $false, 1)
         Start-Sleep -Milliseconds 1200
-        Check 10 'a click on it again puts the window back' (-not [Tasktap.Desk]::IsZoomed($workspace))
+        Check 10 'a click on it again puts the window back' (-not [Align52.Desk]::IsZoomed($workspace))
         $at = & $bar
-        [Tasktap.Desk]::Press($at[0], $at[1], $false, 2)
+        [Align52.Desk]::Press($at[0], $at[1], $false, 2)
         Start-Sleep -Milliseconds 1200
-        $zoomed = [Tasktap.Desk]::IsZoomed($workspace)
+        $zoomed = [Align52.Desk]::IsZoomed($workspace)
         $at = & $bar
-        [Tasktap.Desk]::Press($at[0], $at[1], $false, 2)
+        [Align52.Desk]::Press($at[0], $at[1], $false, 2)
         Start-Sleep -Milliseconds 1200
-        Check 10 'a double click on the top row maximises the window, and another puts it back' ($zoomed -and -not [Tasktap.Desk]::IsZoomed($workspace)) "maximised after the first: $zoomed"
+        Check 10 'a double click on the top row maximises the window, and another puts it back' ($zoomed -and -not [Align52.Desk]::IsZoomed($workspace)) "maximised after the first: $zoomed"
         $at = & $bar
-        [Tasktap.Desk]::Press($at[0], $at[1], $true, 1)
+        [Align52.Desk]::Press($at[0], $at[1], $true, 1)
         Start-Sleep -Milliseconds 700
         $opened = & $menus
         & $escape
         Check 10 'a right click on the top row opens the window''s own menu' ($opened -gt 0 -and (& $menus) -eq 0) "menus open: $opened"
-        [Tasktap.Desk]::Chord([byte[]](0x12, 0x20))
+        [Align52.Desk]::Chord([byte[]](0x12, 0x20))
         Start-Sleep -Milliseconds 700
         $opened = & $menus
         & $escape
         Check 10 'Alt-Space opens the window''s own menu' ($opened -gt 0 -and (& $menus) -eq 0) "menus open: $opened"
         foreach ($key in @('Alt alone', 0x12), @('F10', 0x79)) {
             $null = Js "(__ws.menu.items = [], 1)"
-            [Tasktap.Desk]::Chord([byte[]]($key[1]))
+            [Align52.Desk]::Chord([byte[]]($key[1]))
             Start-Sleep -Milliseconds 900
             $opened = & $menus
             if ($key[1] -eq 0x12) { Say 'LOOK' 10 'the app''s menu open under its button: dark, each command with its Windows key' (Capture $workspace 'row10-menu' -Screen) }
@@ -674,31 +676,31 @@ $rows['10'] = 'In the same app, with its window in front and the pointer used on
         }
         # A browser's own keys do nothing: F5 and Ctrl+R would load the page anew, and what it holds would be gone.
         $null = Js "(window.__kept = 1, document.activeElement?.blur(), 1)"
-        [Tasktap.Desk]::Chord([byte[]](0x74))
+        [Align52.Desk]::Chord([byte[]](0x74))
         Start-Sleep -Milliseconds 400
-        [Tasktap.Desk]::Chord([byte[]](0x11, 0x52))
+        [Align52.Desk]::Chord([byte[]](0x11, 0x52))
         Start-Sleep -Milliseconds 1500
         $kept = Soon 'typeof window.__kept' 'number' 8
         Check 10 'F5 and Ctrl+R do not load the page anew' ($kept -eq 'number') "what the page kept: $kept"
         $min = (& $buttons)[0]
-        [Tasktap.Desk]::Press($min[0], $min[1], $false, 1)
+        [Align52.Desk]::Press($min[0], $min[1], $false, 1)
         Start-Sleep -Milliseconds 900
-        $gone = [Tasktap.Desk]::IsIconic($workspace)
-        $null = [Tasktap.Desk]::ShowWindow($workspace, 9)
+        $gone = [Align52.Desk]::IsIconic($workspace)
+        $null = [Align52.Desk]::ShowWindow($workspace, 9)
         Start-Sleep -Milliseconds 700
         Check 10 'a click on Minimize minimises the window' $gone
-    } finally { $null = [Tasktap.Desk]::SetCursorPos($pointer.X, $pointer.Y) }
+    } finally { $null = [Align52.Desk]::SetCursorPos($pointer.X, $pointer.Y) }
     # With another window in front: the app's window as one that is not in use.
-    $marker = "Tasktap-desk-$PID-b"
+    $marker = "Align52-desk-$PID-b"
     Set-Content "$tmp\$marker.txt" ''
     Start-Process notepad.exe -ArgumentList "$tmp\$marker.txt"
     $notepad = $null
-    for ($i = 0; $i -lt 150 -and -not $notepad; $i++) { Start-Sleep -Milliseconds 200; $notepad = [Tasktap.Desk]::Windows() | Where-Object { $_.Title -like "*$marker*" } | Select-Object -First 1 }
+    for ($i = 0; $i -lt 150 -and -not $notepad; $i++) { Start-Sleep -Milliseconds 200; $notepad = [Align52.Desk]::Windows() | Where-Object { $_.Title -like "*$marker*" } | Select-Object -First 1 }
     if ($notepad) {
         $null = Front $notepad.Handle
         Start-Sleep -Milliseconds 600
         Say 'LOOK' 10 'the window with another in front of it: as dark, its buttons quieter' (Capture $workspace 'row10-unfocused')
-        [Tasktap.Desk]::Close($notepad.Handle)
+        [Align52.Desk]::Close($notepad.Handle)
         Start-Sleep -Milliseconds 500
     }
     $null = Front $workspace
@@ -738,9 +740,9 @@ $rows['12'] = 'In the same app: makes the window larger with the terminal in fro
     Start-Sleep -Milliseconds 600
     $sizes = "(e => e ? JSON.stringify({ core: [__ws.records.terminals.get(e.id).cols, __ws.records.terminals.get(e.id).rows], screen: [e.term.cols, e.term.rows] }) : 'no terminal')(__ws.engines.get(__ws.current()?.id ?? ''))"
     $was = Js $sizes
-    $rect = [Tasktap.Desk+Rect]::new()
-    $null = [Tasktap.Desk]::GetWindowRect($workspace, [ref]$rect)
-    $null = [Tasktap.Desk]::SetWindowPos($workspace, [IntPtr]::Zero, 0, 0, $rect.Right - $rect.Left + 240, $rect.Bottom - $rect.Top + 120, 0x16)
+    $rect = [Align52.Desk+Rect]::new()
+    $null = [Align52.Desk]::GetWindowRect($workspace, [ref]$rect)
+    $null = [Align52.Desk]::SetWindowPos($workspace, [IntPtr]::Zero, 0, 0, $rect.Right - $rect.Left + 240, $rect.Bottom - $rect.Top + 120, 0x16)
     Start-Sleep -Milliseconds 1200
     $now = Js $sizes
     $null = Js "(__ws.type('cls'), 1)"
@@ -751,7 +753,7 @@ $rows['12'] = 'In the same app: makes the window larger with the terminal in fro
     $grew = (ConvertFrom-Json $was).screen[0] -lt $at.screen[0] -and (ConvertFrom-Json $was).screen[1] -lt $at.screen[1]
     Check 12 'a larger window gives the terminal more columns and rows, and the core and the console agree' ($grew -and "$($at.core)" -eq "$($at.screen)" -and $said.Count -ge 2 -and $said[1] -eq "$($at.screen[0])" -and $said[0] -eq "$($at.screen[1])") "before: $was; after: $now; mode con: $($said[1]) columns, $($said[0]) lines"
     Say 'LOOK' 12 'the larger window with its terminal: the prompt drawn once, no stray characters' (Capture $workspace 'row12-larger')
-    $null = [Tasktap.Desk]::SetWindowPos($workspace, [IntPtr]::Zero, 0, 0, $rect.Right - $rect.Left, $rect.Bottom - $rect.Top, 0x16)
+    $null = [Align52.Desk]::SetWindowPos($workspace, [IntPtr]::Zero, 0, 0, $rect.Right - $rect.Left, $rect.Bottom - $rect.Top, 0x16)
     Start-Sleep -Milliseconds 1200
     $back = Js $sizes
     Check 12 'made as it was, the terminal has its first size again' ($back -eq $was) "now: $back"
@@ -807,14 +809,14 @@ function Other-Program($marker) {
     $notepad = $null
     for ($i = 0; $i -lt 150 -and -not $notepad; $i++) {
         Start-Sleep -Milliseconds 200
-        $notepad = [Tasktap.Desk]::Windows() | Where-Object { $_.Title -like "*$marker*" } | Select-Object -First 1
+        $notepad = [Align52.Desk]::Windows() | Where-Object { $_.Title -like "*$marker*" } | Select-Object -First 1
     }
     if ($notepad -and (Front $notepad.Handle)) { $notepad }
 }
 
 $rows['9'] = 'Starts the app with no folder named for it. With its window in front presses Ctrl+Shift+O and Return, as a person opens a folder: the system''s folder dialog must appear, owned by the app''s window and modal to it; saves the screen''s points inside the dialog; presses its Cancel, after which the page has no workspace, says no failure and has the keyboard again. Opens it once more, puts a folder''s path into its field and presses its button: that folder becomes a workspace, kept as the person wrote it.', {
     New-Item -ItemType Directory -Force "$tmp\data9", "$tmp\chosen folder" | Out-Null
-    $window = Start-Own @{ TASKTAP_DATA = "$tmp\data9" } 180
+    $window = Start-Own @{ ALIGN52_DATA = "$tmp\data9" } 180
     if ($window -eq [IntPtr]::Zero) { Say 'FAIL' 9 'the app shows no window'; End-Own 'row9-app.txt'; return }
     First-Start 9 -New
     Start-Sleep -Seconds 2
@@ -822,19 +824,19 @@ $rows['9'] = 'Starts the app with no folder named for it. With its window in fro
     # Which step it stopped at is kept for the check's line: until 2026-11-20 a round could not tell.
     function Ask-Folder {
         if (-not (Front $window)) { $script:stopped = 'the app''s window could not be put in front'; return }
-        [Tasktap.Desk]::Chord([byte[]](0x11, 0x10, 0x4F))
+        [Align52.Desk]::Chord([byte[]](0x11, 0x10, 0x4F))
         $sheet = Soon "document.querySelector('.sheet')?.innerText ?? ''" 'Choose a folder' 10
-        [Tasktap.Desk]::Chord([byte[]](0x0D))
+        [Align52.Desk]::Chord([byte[]](0x0D))
         for ($i = 0; $i -lt 50; $i++) {
             Start-Sleep -Milliseconds 200
-            $dialog = [Tasktap.Desk]::Windows() | Where-Object { $_.ProcessId -eq $proc.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
+            $dialog = [Align52.Desk]::Windows() | Where-Object { $_.ProcessId -eq $proc.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
             if ($dialog) { Start-Sleep -Milliseconds 1200; return $dialog }
         }
-        $script:stopped = "no dialog 10 s after Return; the sheet said: $("$sheet".Replace("`n", ' / ')); the window in front is the app's: $([Tasktap.Desk]::GetForegroundWindow() -eq $window)"
+        $script:stopped = "no dialog 10 s after Return; the sheet said: $("$sheet".Replace("`n", ' / ')); the window in front is the app's: $([Align52.Desk]::GetForegroundWindow() -eq $window)"
     }
     function Gone($dialog, $tries = 40) {
         for ($i = 0; $i -lt $tries; $i++) {
-            if (-not ([Tasktap.Desk]::Windows() | Where-Object { $_.Handle -eq $dialog.Handle })) { return $true }
+            if (-not ([Align52.Desk]::Windows() | Where-Object { $_.Handle -eq $dialog.Handle })) { return $true }
             Start-Sleep -Milliseconds 150
         }
         $false
@@ -842,43 +844,43 @@ $rows['9'] = 'Starts the app with no folder named for it. With its window in fro
     $dialog = Ask-Folder
     Check 9 'Ctrl+Shift+O and Return open the system''s own folder dialog' ($null -ne $dialog) $(if ($dialog) { "its title: $($dialog.Title)" } else { $script:stopped })
     if (-not $dialog) { End-Own 'row9-app.txt'; return }
-    $owner = [Tasktap.Desk]::GetWindow($dialog.Handle, 4)
-    $takes = [Tasktap.Desk]::IsWindowEnabled($window)
+    $owner = [Align52.Desk]::GetWindow($dialog.Handle, 4)
+    $takes = [Align52.Desk]::IsWindowEnabled($window)
     Check 9 'the dialog belongs to the app''s window and is modal to it' ($owner -eq $window -and -not $takes) "its owner is the app's window: $($owner -eq $window); the window takes input meanwhile: $takes"
-    $inside = [Tasktap.Desk]::Inside($dialog.Handle)
+    $inside = [Align52.Desk]::Inside($dialog.Handle)
     $at = ($inside | Where-Object { $_.Class -eq 'ToolbarWindow32' -and $_.Title -like 'Address: *' } | Select-Object -First 1).Title
     Say 'INFO' 9 "where the dialog starts: $at (the first time the person's own folder, $env:USERPROFILE; afterwards where Windows keeps for this dialog)"
-    $frame = [Tasktap.Desk]::Frame($dialog.Handle)
-    if ([Tasktap.Desk]::GetForegroundWindow() -eq $dialog.Handle) {
+    $frame = [Align52.Desk]::Frame($dialog.Handle)
+    if ([Align52.Desk]::GetForegroundWindow() -eq $dialog.Handle) {
         $w = $frame.Right - $frame.Left; $h = $frame.Bottom - $frame.Top
-        $shot = Bitmap-Of ([Tasktap.Desk]::Bits([IntPtr]::Zero, $w, $h, $true, $frame.Left, $frame.Top)) $w $h
+        $shot = Bitmap-Of ([Align52.Desk]::Bits([IntPtr]::Zero, $w, $h, $true, $frame.Left, $frame.Top)) $w $h
         $shot.Save("$Out\row9-dialog-screen.png", [Drawing.Imaging.ImageFormat]::Png); $shot.Dispose()
         Say 'LOOK' 9 'the folder dialog over the app''s window: the system''s own, in the system''s own colours (light where Windows is set to light, whatever the app is)' "row9-dialog-screen.png ($w x $h): the screen's points inside the dialog's edges"
     } else { Say 'INFO' 9 'no picture of the dialog: it was not the window in front' }
-    [Tasktap.Desk]::Button($dialog.Handle, 2)
+    [Align52.Desk]::Button($dialog.Handle, 2)
     $closed = Gone $dialog
     Start-Sleep -Milliseconds 600
     $after = Js "[[...__ws.records.projects.values()].filter((p) => p.kind === 'folder').length, !__ws.ui.sheet, document.querySelector('.fail, .failure, [role=alert]')?.innerText ?? ''].join(' | ')"
-    Check 9 'Cancel closes it and is no failure: no workspace, nothing said, and the window has the keyboard again' ($closed -and "$after" -eq '0 | true | ' -and [Tasktap.Desk]::IsWindowEnabled($window) -and [Tasktap.Desk]::GetForegroundWindow() -eq $window) "workspaces, no sheet open, what the page says of a failure: $after; the window in front: $([Tasktap.Desk]::GetForegroundWindow() -eq $window)"
+    Check 9 'Cancel closes it and is no failure: no workspace, nothing said, and the window has the keyboard again' ($closed -and "$after" -eq '0 | true | ' -and [Align52.Desk]::IsWindowEnabled($window) -and [Align52.Desk]::GetForegroundWindow() -eq $window) "workspaces, no sheet open, what the page says of a failure: $after; the window in front: $([Align52.Desk]::GetForegroundWindow() -eq $window)"
     # A folder chosen through the dialog itself: its path put into the dialog's field, its own button pressed.
     $dialog = Ask-Folder
-    $field = if ($dialog) { [Tasktap.Desk]::Inside($dialog.Handle) | Where-Object { $_.Class -eq 'Edit' -and $_.Title -notlike '(hidden)*' } | Select-Object -First 1 }
+    $field = if ($dialog) { [Align52.Desk]::Inside($dialog.Handle) | Where-Object { $_.Class -eq 'Edit' -and $_.Title -notlike '(hidden)*' } | Select-Object -First 1 }
     if (-not $field) {
-        Say 'INFO' 9 'a folder was not chosen through the dialog: its field was not found (a chosen folder is rows 2 and 5, through TASKTAP_PICK)'
-        if ($dialog) { [Tasktap.Desk]::Button($dialog.Handle, 2); $null = Gone $dialog }
+        Say 'INFO' 9 'a folder was not chosen through the dialog: its field was not found (a chosen folder is rows 2 and 5, through ALIGN52_PICK)'
+        if ($dialog) { [Align52.Desk]::Button($dialog.Handle, 2); $null = Gone $dialog }
     } else {
         # As a person does it: the path typed into the field and Return, which goes into that folder; then the
         # dialog's own button, which takes the folder it is in. (While the dialog is open the app's event loop is
         # inside it: the page answers nothing until it closes, so it is never left open.)
-        [Tasktap.Desk]::SetText($field.Handle, "$tmp\chosen folder")
+        [Align52.Desk]::SetText($field.Handle, "$tmp\chosen folder")
         Start-Sleep -Milliseconds 300
-        [Tasktap.Desk]::Button($dialog.Handle, 1)
+        [Align52.Desk]::Button($dialog.Handle, 1)
         if (-not (Gone $dialog 12)) {
-            $went = ([Tasktap.Desk]::Inside($dialog.Handle) | Where-Object { $_.Class -eq 'ToolbarWindow32' -and $_.Title -like 'Address: *' } | Select-Object -First 1).Title
+            $went = ([Align52.Desk]::Inside($dialog.Handle) | Where-Object { $_.Class -eq 'ToolbarWindow32' -and $_.Title -like 'Address: *' } | Select-Object -First 1).Title
             Say 'INFO' 9 "after the path and the button the dialog is at: $went; its button once more takes that folder"
-            [Tasktap.Desk]::Button($dialog.Handle, 1)
+            [Align52.Desk]::Button($dialog.Handle, 1)
         }
-        if (-not (Gone $dialog)) { [Tasktap.Desk]::Button($dialog.Handle, 2); $null = Gone $dialog }
+        if (-not (Gone $dialog)) { [Align52.Desk]::Button($dialog.Handle, 2); $null = Gone $dialog }
         $want = "$tmp\chosen folder"
         $got = ''
         for ($i = 0; $i -lt 20 -and $got -ne $want; $i++) { Start-Sleep -Milliseconds 300; $got = "$(Js "[...__ws.records.projects.values()].filter((p) => p.kind === 'folder').map((p) => p.folder).join(' | ')" 2)" }
@@ -890,17 +892,17 @@ $rows['9'] = 'Starts the app with no folder named for it. With its window in fro
 $rows['14'] = 'Runs a fixture task from the global key and opens its waiting terminal through the tray menu.', {
     $fixtures = "$checkout\host\binaries\fixtures"
     New-Item -ItemType Directory -Force "$tmp\data14", "$tmp\project14", "$tmp\agents" | Out-Null
-    Copy-Item "$fixtures\tasktap.exe" "$tmp\agents\fixture-agent.exe"
-    Copy-Item "$fixtures\tasktap.exe" "$tmp\agents\fixture.exe"
-    $window = Start-Own @{ TASKTAP_DATA = "$tmp\data14"; TASKTAP_PICK = "$tmp\project14"; TASKTAP_CORE_EXE = "$fixtures\tasktap.exe"; TASKTAP_CORE_BUILD = (Get-Content "$fixtures\build.txt" -Raw).Trim(); PATH = "$tmp\agents;$env:PATH" } 300
+    Copy-Item "$fixtures\align52.exe" "$tmp\agents\fixture-agent.exe"
+    Copy-Item "$fixtures\align52.exe" "$tmp\agents\fixture.exe"
+    $window = Start-Own @{ ALIGN52_DATA = "$tmp\data14"; ALIGN52_PICK = "$tmp\project14"; ALIGN52_CORE_EXE = "$fixtures\align52.exe"; ALIGN52_CORE_BUILD = (Get-Content "$fixtures\build.txt" -Raw).Trim(); PATH = "$tmp\agents;$env:PATH" } 300
     if ($window -eq [IntPtr]::Zero) { Say 'FAIL' 14 'the app shows no window'; End-Own 'row14-app.txt'; return }
     First-Start 14 -New
     foreach ($call in 'put {"c":"prefs","id":"agent","patch":"fixture"}', 'put {"c":"prefs","id":"hold","patch":2}', 'agents.detect {}') { Send "call $call"; $null = Until '"event":"reply"' 5 }
     $null = Js "(__ws.call('project.add', { id: __ws.uuid7(), folder: '$("$tmp\project14".Replace('\', '\\'))' }), 1)"
     $project = Soon "[...__ws.records.projects.values()].find((p) => p.kind === 'folder')?.id ?? ''" '-' 10
-    $notepad = Other-Program "Tasktap-flow-$PID"
+    $notepad = Other-Program "Align52-flow-$PID"
     if (-not $notepad) { Say 'FAIL' 14 'not run: Notepad could not be put in front of the app, so no other program was in front'; End-Own 'row14-app.txt'; return }
-    [Tasktap.Desk]::Chord([byte[]](0x12,0x10,0x20))
+    [Align52.Desk]::Chord([byte[]](0x12,0x10,0x20))
     $caret = Soon "String(!!document.activeElement?.closest('#session-menu:popover-open'))" 'true' 10
     Check 14 'the global key opens New session' ($caret -eq 'true') $caret
     Send "type workspace fixture"
@@ -917,17 +919,17 @@ $rows['14'] = 'Runs a fixture task from the global key and opens its waiting ter
         if (-not $waits) {Start-Sleep -Milliseconds 250}
     }
     Check 14 'the tray lists the waiting terminal and its prompt' ($waits.label -like '*Which cue starts the timer?*') $waits.label
-    $process = Get-Process -Id ([Tasktap.Desk]::Every() | Where-Object Handle -eq $window | Select-Object -First 1).ProcessId
-    $helper = [Tasktap.Desk]::Find('tray_icon_app',$process.Id)
+    $process = Get-Process -Id ([Align52.Desk]::Every() | Where-Object Handle -eq $window | Select-Object -First 1).ProcessId
+    $helper = [Align52.Desk]::Find('tray_icon_app',$process.Id)
     $menu = Icon-Menu $helper 1 $process
     if ($menu) {
         foreach ($key in 0x28,0x0D) {
-            [Tasktap.Desk]::Tell($menu.Handle,0x0100,$key,0)
-            [Tasktap.Desk]::Tell($menu.Handle,0x0101,$key,0)
+            [Align52.Desk]::Tell($menu.Handle,0x0100,$key,0)
+            [Align52.Desk]::Tell($menu.Handle,0x0101,$key,0)
         }
     }
     Check 14 'choosing the prompt gives its terminal the keyboard' ($menu -and (Soon 'document.activeElement === __ws.engines.get(__ws.current()?.id)?.term.textarea' 'true' 8) -eq 'true')
-    [Tasktap.Desk]::Close($notepad.Handle)
+    [Align52.Desk]::Close($notepad.Handle)
     $null = Front $window
     $null = Js "(__ws.dismiss(), 1)"
     Start-Sleep -Milliseconds 600
@@ -939,8 +941,8 @@ $rows['14'] = 'Runs a fixture task from the global key and opens its waiting ter
     $left | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
-$rows['13'] = 'Starts the app once more with the system''s own title bar in the page''s colours (TASKTAP_CHROME=native), for one picture to set beside the app''s own top row as the title bar; then tells it to quit.', {
-    Start-App $exe @{ TASKTAP_DATA = "$tmp\data"; TASKTAP_PICK = "$tmp\project"; TASKTAP_CHROME = 'native' } 120
+$rows['13'] = 'Starts the app once more with the system''s own title bar in the page''s colours (ALIGN52_CHROME=native), for one picture to set beside the app''s own top row as the title bar; then tells it to quit.', {
+    Start-App $exe @{ ALIGN52_DATA = "$tmp\data"; ALIGN52_PICK = "$tmp\project"; ALIGN52_CHROME = 'native' } 120
     $null = Until '"event":"ready"' 45
     $null = Soon 'typeof __ws' 'object'
     Send 'state'
@@ -963,9 +965,9 @@ $rows['13'] = 'Starts the app once more with the system''s own title bar in the 
 $needs = [ordered]@{
     'the built app' = $exe
     'the bundled console beside it' = "$app\OpenConsole.exe"
-    'the fixture core for the smoke script' = "$checkout\host\binaries\fixtures\tasktap.exe"
+    'the fixture core for the smoke script' = "$checkout\host\binaries\fixtures\align52.exe"
     'the smoke script' = "$checkout\host\scripts\smoke.ps1"
-    'the desktop helper' = 'C:\tasktap\desk.ps1'
+    'the desktop helper' = "$Root\desk.ps1"
 }
 $missing = @($needs.Keys | Where-Object { -not (Test-Path $needs[$_]) })
 $session = (Get-Process -Id $PID).SessionId
@@ -973,14 +975,14 @@ $session = (Get-Process -Id $PID).SessionId
 if ($DryRun) {
     New-Item -ItemType Directory -Force $Out | Out-Null
     function Tell($line) { Write-Host $line; Add-Content "$Out\dry-run.txt" $line }
-    Tell "Dry run in session $session (the active desktop is session $([Tasktap.Desk]::WTSGetActiveConsoleSessionId())): nothing is started."
-    Tell "The window helpers compiled; $(@([Tasktap.Desk]::Windows()).Count) visible windows in this session; pictures as $([Drawing.Imaging.ImageFormat]::Png)."
+    Tell "Dry run in session $session (the active desktop is session $([Align52.Desk]::WTSGetActiveConsoleSessionId())): nothing is started."
+    Tell "The window helpers compiled; $(@([Align52.Desk]::Windows()).Count) visible windows in this session; pictures as $([Drawing.Imaging.ImageFormat]::Png)."
     foreach ($need in $needs.Keys) { Tell ('{0,-7} {1}: {2}' -f $(if ($need -in $missing) { 'MISSING' } else { 'there' }), $need, $needs[$need]) }
     try {
         $scheduler = New-Object -ComObject Schedule.Service
         $scheduler.Connect()
-        $task = $scheduler.GetFolder('\').GetTask('Tasktap Desktop')
-        Tell "there   the task the helper starts: Tasktap Desktop, enabled $($task.Enabled), state $($task.State)"
+        $task = $scheduler.GetFolder('\').GetTask('Align52 Desktop')
+        Tell "there   the task the helper starts: Align52 Desktop, enabled $($task.Enabled), state $($task.State)"
     } catch { Tell "MISSING the task the helper starts: $($_.Exception.Message)" }
     Tell "Would write to $Out"
     foreach ($row in $rows.Keys) { Tell ('row {0,-2} {1}' -f $row, $rows[$row][0]) }
@@ -988,18 +990,18 @@ if ($DryRun) {
 }
 
 if ($missing) { throw "Missing: $($missing -join ', '). Run scripts/winvm/host.sh --tower first." }
-if ($session -eq 0 -or $session -ne [Tasktap.Desk]::WTSGetActiveConsoleSessionId()) { throw "This account's desktop is not the one on the screen (session $session). Switch the screen to it first." }
-$desktop = [Tasktap.Desk]::OpenInputDesktop(0, $false, 0x0001)
+if ($session -eq 0 -or $session -ne [Align52.Desk]::WTSGetActiveConsoleSessionId()) { throw "This account's desktop is not the one on the screen (session $session). Switch the screen to it first." }
+$desktop = [Align52.Desk]::OpenInputDesktop(0, $false, 0x0001)
 if ($desktop -eq [IntPtr]::Zero) { throw 'The desktop is locked. Unlock it first.' }
-$null = [Tasktap.Desk]::CloseDesktop($desktop)
-$null = [Tasktap.Desk]::SetProcessDPIAware()
+$null = [Align52.Desk]::CloseDesktop($desktop)
+$null = [Align52.Desk]::SetProcessDPIAware()
 try {
 New-Item -ItemType Directory -Force $Out, "$tmp\data", "$tmp\project" | Out-Null
 # No test run may change the checkout meanwhile: it is held here, unless the job that built the app holds it for
 # this round. Another job's end is waited for, five minutes at most.
 $lock = $null
 for ($tries = 0; -not $lock -and -not $Locked; $tries++) {
-    try { $lock = [IO.File]::Open('C:\tasktap\checkout.lock', 'OpenOrCreate', 'ReadWrite', 'None') } catch {
+    try { $lock = [IO.File]::Open("$Root\checkout.lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch {
         if ($tries -ge 60) { throw 'Another job has held the checkout for five minutes.' }
         Start-Sleep -Seconds 5
     }
@@ -1018,7 +1020,7 @@ try {
         try {
             if ($row -eq '4') {
                 # Rows 4, 5, 8, 10, 11 and 12 share one app, driven through its debug channel.
-                Start-App $exe @{ TASKTAP_DATA = "$tmp\data"; TASKTAP_PICK = "$tmp\project" } 600
+                Start-App $exe @{ ALIGN52_DATA = "$tmp\data"; ALIGN52_PICK = "$tmp\project" } 600
                 $ready = Until '"event":"ready"' 45
                 $page = Soon 'typeof __ws' 'object'
                 Send 'state'

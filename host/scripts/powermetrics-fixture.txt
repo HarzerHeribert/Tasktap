@@ -12,7 +12,7 @@ Boot time: Thu Oct 22 23:20:11 2026
 Name                               ID     CPU ms/s  User%  Deadlines (<2 ms, 2-5 ms)  Wakeups (Intr, Pkg idle)  GPU ms/s
 WindowServer                       607    10.52     31.20  0.00    0.00               118.58  59.29             6.10
 com.apple.WebKit.GPU               4242   3.10      40.00  0.00    0.00               12.00   5.00              2.40
-tasktap-app                        4200   1.20      60.00  0.00    0.00               4.00    2.00              0.00
+align52-app                        4200   1.20      60.00  0.00    0.00               4.00    2.00              0.00
 com.apple.WebKit.WebContent        4243   0.80      70.00  0.00    0.00               2.00    1.00              0.00
 Code Helper (GPU)                  5120   0.40      55.00  0.00    0.00               3.00    0.00              0.75
 node 18                            5300   0.20      90.00  0.00    0.00               1.00    1.00              0.00
@@ -36,7 +36,7 @@ GPU Power: 14 mW
 Name                               ID     CPU ms/s  User%  Deadlines (<2 ms, 2-5 ms)  Wakeups (Intr, Pkg idle)  GPU ms/s
 WindowServer                       607    12.01     30.00  0.00    0.00               120.88  61.00             7.30
 com.apple.WebKit.GPU               4242   4.50      41.00  0.00    0.00               14.98   6.99              3.60
-tasktap-app                        4200   1.00      62.00  0.00    0.00               4.00    2.00              0.20
+align52-app                        4200   1.00      62.00  0.00    0.00               4.00    2.00              0.20
 ALL_TASKS                          -2     38.90     44.10  0.00    0.00               401.12  170.40            11.10
 
 **** GPU usage ****

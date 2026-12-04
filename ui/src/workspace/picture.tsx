@@ -113,7 +113,7 @@ function groupOf(source: string): Group {
 function pointsOf(xml: Document): Point[] {
   // “The picture panel”: agents use an id on SVG metadata or a named child inside it.
   // Both carry the same numbered questions and must pass the same schema.
-  const text = (xml.getElementById('tasktap-points') ?? xml.querySelector('metadata > tasktap-points'))?.textContent;
+  const text = (xml.getElementById('align52-points') ?? xml.querySelector('metadata > align52-points'))?.textContent;
   if (!text) return [];
   const points = JSON.parse(text);
   if (

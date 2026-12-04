@@ -33,6 +33,8 @@ async function main() {
     assert.equal(full.headers.get('accept-ranges'), 'bytes');
     assert.equal(full.headers.get('content-length'), String(size));
     assert.equal(full.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(full.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+    assert.equal(full.headers.get('connection'), 'close');
     assert.deepEqual(Buffer.from(await full.arrayBuffer()), bytes);
 
     // WebKit initial 2-byte probe
@@ -40,6 +42,8 @@ async function main() {
     assert.equal(probe.status, 206);
     assert.equal(probe.headers.get('content-range'), `bytes 0-1/${size}`);
     assert.equal(probe.headers.get('content-length'), '2');
+    assert.equal(probe.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+    assert.equal(probe.headers.get('connection'), 'close');
     assert.deepEqual(Buffer.from(await probe.arrayBuffer()), bytes.subarray(0, 2));
 
     // Open-ended range

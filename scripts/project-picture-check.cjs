@@ -75,6 +75,7 @@ function serveMedia(req, res, file, onLog) {
     bytesSent: 0,
     ended: false,
     closed: false,
+    at: started,
     ms: 0,
   };
   onLog?.(entry);
@@ -83,9 +84,6 @@ function serveMedia(req, res, file, onLog) {
     entry.closed = true;
     entry.ms = Date.now() - started;
   };
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Connection', 'close');
   let start = 0, end = size - 1;
   if (rangeHeader !== undefined) {
@@ -95,7 +93,7 @@ function serveMedia(req, res, file, onLog) {
       res.statusCode = 416;
       res.setHeader('Content-Range', 'bytes */' + size);
       res.setHeader('Content-Length', 0);
-      entry.headers = { 'content-range': 'bytes */' + size, 'content-length': '0', 'accept-ranges': 'bytes' };
+      entry.headers = { 'content-range': 'bytes */' + size, 'content-length': '0', connection: 'close' };
       res.once('close', finish);
       return res.end();
     }
@@ -105,12 +103,21 @@ function serveMedia(req, res, file, onLog) {
     res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
   }
   const length = size ? end - start + 1 : 0;
+  const csp = "sandbox; default-src 'none'";
   res.setHeader('Content-Type', contentType);
   res.setHeader('Content-Length', length);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', csp);
   entry.headers = {
     'content-type': contentType,
     'content-length': String(length),
     'accept-ranges': 'bytes',
+    'access-control-allow-origin': '*',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': csp,
+    connection: 'close',
     ...(entry.status === 206 ? { 'content-range': 'bytes ' + start + '-' + end + '/' + size } : {}),
   };
   if (req.method === 'HEAD' || length === 0) {
@@ -427,7 +434,83 @@ async function main() {
     const keyboard = () => page.evaluate(() => document.activeElement === window.pictureKeyboard);
     await page.evaluate(() => {
       window.pictureKeyboard = document.activeElement;
+      const EVENTS = ['loadstart', 'loadedmetadata', 'loadeddata', 'canplay', 'progress', 'stalled', 'suspend', 'waiting', 'error', 'abort', 'emptied'];
+      window.__mediaTrace = {};
+      const watch = (el) => {
+        const tag = el.tagName.toLowerCase();
+        const src = el.getAttribute('src') || el.currentSrc || '';
+        if (!src) return;
+        const prev = window.__mediaTrace[tag];
+        if (prev && prev.el === el && prev.src === src) return;
+        const now = performance.now();
+        const trace = {
+          el,
+          src,
+          srcAt: now,
+          metadataMs: el.readyState >= 1 ? 0 : null,
+          readyMs: el.readyState >= 2 ? 0 : null,
+          events: [],
+        };
+        window.__mediaTrace[tag] = trace;
+        if (!el.__traced) {
+          el.__traced = true;
+          for (const type of EVENTS) {
+            el.addEventListener(type, () => {
+              const cur = window.__mediaTrace[tag];
+              if (!cur || cur.el !== el) return;
+              const ms = Math.round(performance.now() - cur.srcAt);
+              if (type === 'loadedmetadata' && cur.metadataMs === null) cur.metadataMs = ms;
+              if ((type === 'loadeddata' || type === 'canplay') && cur.readyMs === null) cur.readyMs = ms;
+              if (cur.events.length < 24) cur.events.push({ e: type, ms, rs: el.readyState, ns: el.networkState });
+            });
+          }
+        }
+      };
+      const scan = () => {
+        for (const el of document.querySelectorAll('.picture-panel audio, .picture-panel video')) watch(el);
+      };
+      new MutationObserver(scan).observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src'],
+      });
+      scan();
     });
+    const isWebKit = process.argv.includes('--webkit');
+    const mediaTimeout = isWebKit ? 60000 : 9000;
+    const requestsFor = (name) => {
+      const list = mediaLog.filter((r) => r.file === name);
+      const firstAt = list[0]?.at ?? 0;
+      return list.map(({ at, ...rest }) => ({ ...rest, atMs: at - firstAt }));
+    };
+    const mediaState = (tag) => page.evaluate((t) => {
+      const el = document.querySelector('.picture-panel ' + t);
+      const tr = window.__mediaTrace?.[t];
+      return el && {
+        readyState: el.readyState,
+        networkState: el.networkState,
+        preload: el.preload,
+        duration: Number.isFinite(el.duration) ? el.duration : String(el.duration),
+        error: el.error ? { code: el.error.code, message: el.error.message } : null,
+        src: el.currentSrc.replace(/^.*\//, ''),
+        buffered: Array.from({ length: el.buffered.length }, (_, i) => [el.buffered.start(i), el.buffered.end(i)]),
+        page: document.visibilityState,
+        elapsedMs: tr ? Math.round(performance.now() - tr.srcAt) : null,
+        metadataMs: tr ? tr.metadataMs : null,
+        readyMs: tr ? tr.readyMs : null,
+        events: tr ? tr.events : [],
+      };
+    }, tag).catch(() => 'the page did not answer');
+    const logMediaTiming = (name, tag, state, reqs) => {
+      const engine = isWebKit ? 'webkit' : 'chromium';
+      const meta = state && typeof state === 'object' ? (state.metadataMs ?? state.elapsedMs) : '?';
+      const ready = tag === 'video' && state && typeof state === 'object' && state.readyMs != null ? ` (ready ${state.readyMs}ms)` : '';
+      const reqSummary = reqs
+        .map((r) => `${r.method} ${r.range ?? 'full'} @+${r.atMs}ms ${r.status} ${r.bytesSent}B (${r.ms}ms)`)
+        .join(', ');
+      console.log(`media [${engine}] ${name}: metadata ${meta}ms${ready}; requests=[${reqSummary}]`);
+    };
     for (const [file, kind, caption] of [
       ['diagram.svg', 'svg', 'The dial and the time share one face.'],
       ['key.html', 'html', 'The part uses the rehearsal colours.'],
@@ -464,24 +547,14 @@ async function main() {
       if (kind === 'thumbnail') await panel.locator('img').evaluate(img=>img.decode());
       if (kind === 'local') await page.frameLocator('.picture-panel iframe').getByText('Live project').waitFor();
       if (kind === 'audio') {
-        await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0).catch(async (error) => {
-          const state = await page.evaluate(() => {
-            const a = document.querySelector('.picture-panel audio');
-            return a && {
-              readyState: a.readyState,
-              networkState: a.networkState,
-              duration: Number.isFinite(a.duration) ? a.duration : String(a.duration),
-              error: a.error ? { code: a.error.code, message: a.error.message } : null,
-              src: a.currentSrc.replace(/^.*\//, ''),
-              buffered: Array.from({ length: a.buffered.length }, (_, i) => [a.buffered.start(i), a.buffered.end(i)]),
-              page: document.visibilityState,
-            };
-          }).catch(() => 'the page did not answer');
-          const audioReqs = mediaLog.filter((r) => r.file === 'note.wav');
+        await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0, null, { timeout: mediaTimeout }).catch(async (error) => {
+          const state = await mediaState('audio');
+          const audioReqs = requestsFor('note.wav');
           throw new Error(
             `The panel's audio never loaded metadata: ${JSON.stringify({ audio: state, requests: audioReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
           );
         });
+        logMediaTiming('note.wav', 'audio', await mediaState('audio'), requestsFor('note.wav'));
         await panel.locator('audio').evaluate((audio) => {
           audio.muted = true;
           return audio.play();
@@ -494,25 +567,15 @@ async function main() {
       if (kind === 'video') {
         const movie = panel.locator('video');
         // A loaded runner took longer than the page's usual wait to hand WebKit the film's first frames (still loading,
-        // no error, twice on GitHub), so this wait is given the time a slow machine takes.
-        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: 45000 }).catch(async (error) => {
-          // Say what the video was doing, what the server sent, and what WebKit logged when the wait runs out.
-          const state = await page.evaluate(() => {
-            const v = document.querySelector('.picture-panel video');
-            return v && {
-              readyState: v.readyState,
-              networkState: v.networkState,
-              error: v.error ? { code: v.error.code, message: v.error.message } : null,
-              src: v.currentSrc.replace(/^.*\//, ''),
-              buffered: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]),
-              page: document.visibilityState,
-            };
-          }).catch(() => 'the page did not answer');
-          const filmReqs = mediaLog.filter((r) => r.file === 'motion.mp4');
+        // no error, twice on GitHub), so WebKit gets a bounded wait of up to 60 s and always logs its timing.
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: mediaTimeout }).catch(async (error) => {
+          const state = await mediaState('video');
+          const filmReqs = requestsFor('motion.mp4');
           throw new Error(
             `The panel's video never became playable: ${JSON.stringify({ video: state, requests: filmReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
           );
         });
+        logMediaTiming('motion.mp4', 'video', await mediaState('video'), requestsFor('motion.mp4'));
         await movie.evaluate(async (el) => {
           el.muted = true;
           await el.play();

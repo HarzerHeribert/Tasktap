@@ -13,7 +13,10 @@ webkit() { check "$@" --webkit; }
 
 lane() {
   case "$1" in
-    flat) check flat-check ;;
+    flat)
+      check media-range-check
+      check flat-check
+      ;;
     alignment)
       check models-check
       check windows-check --pictures "$out/windows"

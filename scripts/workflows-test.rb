@@ -303,7 +303,7 @@ class WorkflowTest < Minitest::Test
         assert_equal args.first == 'layout', checks.include?('type-check.cjs')
       end
       calls = File.readlines(inventory, chomp: true).map(&:split)
-      expected = %w[fixture-core flat-check models-check windows-check motion-pages instrument-shots
+      expected = %w[fixture-core media-range-check flat-check models-check windows-check motion-pages instrument-shots
         settings-rows-check late-cleanup-check starting-check words-check part-view-check part-delivery-shots vision-build-check
         z-shell-check rows-check closing-check composer-check type-check earlier-check project-registry-check same-page-service test-folder-check
         value-check motion-check frames-check record-check look-project-check]

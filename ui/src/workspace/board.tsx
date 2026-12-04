@@ -187,7 +187,9 @@ export function ProjectBoard(props: Props) {
   const isDocked = (i: BoardItem) => !!scope && docks(i) && byKey.has(i.part!);
   const entries = useMemo(() => (scope ? entriesOf(page, scope) : []), [scope, page]);
   const fresh = (key: string) => !!props.fresh?.(key) || !!reader.newWrites(key).length;
-  const [tool, setTool] = useState<ToolName>('select');
+  const [tool, setToolState] = useState<ToolName>('select');
+  const toolRef = useRef<ToolName>('select');
+  const setTool = (next: ToolName) => { toolRef.current = next; setToolState(next); };
   const [targets, askTarget] = useState<PlanTool>();
   const [from, connectFrom] = useState('');
   const inkPart = useRef<string | null>(null);
@@ -417,22 +419,32 @@ export function ProjectBoard(props: Props) {
     const at = new Map<string, XY>();
     if (scope) return at;
     const ranks = placements.current.ranks;
-    const byHand = (i: BoardItem) => !!(i.by_person || i.pin || ranks.has(i.key));
-    const ordered = items.filter(i => !isDocked(i)).sort((a,b) =>
-      Number(byHand(b)) - Number(byHand(a)) || (ranks.get(a.key) ?? 0) - (ranks.get(b.key) ?? 0));
+    const loosePin = (i: BoardItem) => !!(i.pin && !i.by_person);
+    const byHand = (i: BoardItem) => !loosePin(i) && !!(i.by_person || ranks.has(i.key));
+    const tier = (i: BoardItem) => byHand(i) ? 0 : i.key === 'purpose' ? 1 : loosePin(i) ? 2 : 3;
+    const rank = (i: BoardItem) => ranks.get(i.key) ?? Infinity;
+    const ordered = items.filter(i => !isDocked(i)).sort((a,b) => {
+      const t = tier(a) - tier(b);
+      if (t) return t;
+      const ra = rank(a), rb = rank(b);
+      return ra === rb ? 0 : ra - rb;
+    });
     const taken: CanvasBox[] = [], placedBoxes: CanvasBox[] = [];
     for (const item of ordered) {
       const shape = shapeOf(item), {x: w, y: h} = nearSize(item.key);
       const start = grown(item);
       const box = shape ? bounds({...item, w:shape.w, h:shape.h}) : {...start, w, h:item.key === 'purpose' ? purposeRest.current : h};
-      // Files pasted together and freehand ink keep their relative coordinates. A card
-      // or explicitly moved box reserves its visible bounds against either kind.
-      const loosePin = item.pin && !item.by_person;
-      const place = freeSpot(box, loosePin ? placedBoxes : taken, [], byHand(item) ? 0 : PROJECT_PITCH, PROJECT_PITCH, {x:0, y:0});
+      // Hand-placed cards and shapes stay where dropped (later overlaps yield at 0 clearance).
+      // Unmoved purpose clears hand-placed cards but not free pins. Free pins and ink keep their
+      // coordinates. Automatic parts clear everything by PROJECT_PITCH.
+      const t = tier(item);
+      const place = t === 2
+        ? box
+        : freeSpot(box, t < 2 ? placedBoxes : taken, [], t === 0 ? 0 : PROJECT_PITCH, PROJECT_PITCH, {x:0, y:0});
       if (place.x !== box.x || place.y !== box.y) at.set(item.key, {x:start.x + place.x-box.x, y:start.y + place.y-box.y});
       const occupied = {...box, ...place};
       taken.push(occupied);
-      if (!loosePin) placedBoxes.push(occupied);
+      if (t !== 2) placedBoxes.push(occupied);
     }
     return at;
   }, [scope, page.items, page.board, sizes, grownBy, placementVersion]);
@@ -747,9 +759,10 @@ export function ProjectBoard(props: Props) {
   // “Tools”. Resolve the target at the press, before a file picker or editor
   // can change focus. A detached part and a pin on it share the same owner.
   const useAt = (id: string, point: XY) => {
+    const active = toolRef.current;
     const part = scope ? (byKey.has(id) ? id : null) : id.startsWith('part/') ? id : byKey.get(id)?.part ?? null;
-    if (tool === 'select' || tool === 'pen') return false;
-    if (tool === 'connection') {
+    if (active === 'select' || active === 'pen') return false;
+    if (active === 'connection') {
       if (id && byKey.has(id) && !isLine(byKey.get(id)!)) {
         if (from && from !== id) {
           connections.make(from, id, connections.kindFor(from), page.rev);
@@ -761,14 +774,14 @@ export function ProjectBoard(props: Props) {
       }
       return true;
     }
-    if (tool === 'note') note(attachedPlace(part, point), part);
-    else if (tool === 'picture') {
+    if (active === 'note') note(attachedPlace(part, point), part);
+    else if (active === 'picture') {
       filePlace.current = { point: attachedPlace(part, point), part };
       file.current?.click();
-    } else if (!part && !scope && tool !== 'look' && tool !== 'decision') {
-      askTarget(tool);
+    } else if (!part && !scope && active !== 'look' && active !== 'decision') {
+      askTarget(active);
       return true;
-    } else usePlanTool(tool, scope ?? part);
+    } else usePlanTool(active, scope ?? part);
     pickTool('select');
     return true;
   };
@@ -1423,7 +1436,7 @@ export function ProjectBoard(props: Props) {
   };
   const choose = (i: BoardItem) => (event: MouseEvent) => {
     if (event.detail === 0 && !useAt(i.key, i)) select([i.key]);
-    else if (event.detail === 1 && tool === 'select' && !event.shiftKey && !event.altKey &&
+    else if (event.detail === 1 && toolRef.current === 'select' && !event.shiftKey && !event.altKey &&
       !selection(project).includes(i.key)) select([i.key]);
   };
   // A thing reached with the keyboard outside the view brings the camera to it; a docked row brings its part's card.

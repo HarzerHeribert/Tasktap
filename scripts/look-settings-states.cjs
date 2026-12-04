@@ -43,7 +43,7 @@ async function special(browser, url, screen, state) {
     await page.evaluate(at=>__ws.open({kind:'settings',at}),section);
     await page.locator('.set-pane').waitFor();
     const pane=page.locator('.set-pane'), button=name=>pane.getByRole('button',{name,exact:true});
-    if(state==='details' || state==='command-failure') await button('Claude Code, details').click();
+    if(state==='details' || state==='command-failure') await button('Claude Code details').click();
     if(state==='agent-edit') {await button('Add your own agent').click();await page.locator('#own-name').fill('京都 🎼 Rehearsal');}
     if(state==='role-menu') await button('Draws the plan').click();
     if(state==='editing' && section==='models') await button('Change').click();
@@ -82,9 +82,10 @@ async function usage(browser,url,screen,state) {
     await page.waitForFunction(()=>window.__ws?.ui.ready);
     await page.evaluate(()=>__ws.open({kind:'settings',at:'agents'}));
     if (state!=='empty') {
-      const target=state==='failing' ? page.getByRole('button',{name:'Read usage again'}).first() : page.locator('.agent-usage').first();
+      await page.getByRole('button',{name:'Claude Code details',exact:true}).click();
+      const target=state==='failing' ? page.getByRole('button',{name:'Read usage again'}).first() : page.locator('.ag-d .usage-detail').first();
       await target.scrollIntoViewIfNeeded();
-      if (state==='longest') {await target.focus();await target.hover();}
+      if (state==='longest') await target.hover();
     }
     return page;
   } catch(e) {await page.context().close();throw e;}

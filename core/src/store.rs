@@ -738,6 +738,9 @@ impl<'s> Tx<'s> {
             "DELETE FROM questions WHERE data ->> 'source' = 'router'",
             [],
         )?;
+        // Task weights were retired; any stored mapping is ignored and dropped.
+        self.db
+            .execute("DELETE FROM prefs WHERE id = 'agent_weights'", [])?;
         for q in self.open_questions()? {
             let ended = match q.session_id {
                 Some(s) => self

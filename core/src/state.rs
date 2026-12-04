@@ -28,11 +28,11 @@ use sha2::{Digest, Sha256};
 use tasktap_proto::{
     Answer, AttemptId, Capture, CardId, Changes, Code, DeviceId, Event as A, Evidence, Isolate,
     MAX_OPEN_QUESTIONS, MAX_PREVIEWS, MAX_SESSION_QUESTIONS, Mode, Offset, Outcome, Phase as P,
-    Placed, PrefKey, PrefValue, Preview, PreviewBy, PreviewId, PreviewKind, Project, ProjectId,
-    ProjectKind, Question, QuestionId, QuestionKind, QuestionSource, QuestionState as Q, Reason,
-    ReplyVia, Response, ResultKind, Rev, Routing, Secret, Session, SessionId, SessionState as S,
-    Source, Status, Terminal, TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time,
-    TurnResult, Weight, Workdir,
+    Placed, Preview, PreviewBy, PreviewId, PreviewKind, Project, ProjectId, ProjectKind, Question,
+    QuestionId, QuestionKind, QuestionSource, QuestionState as Q, Reason, ReplyVia, Response,
+    ResultKind, Rev, Routing, Secret, Session, SessionId, SessionState as S, Source, Status,
+    Terminal, TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult,
+    Workdir,
 };
 
 use crate::store::{self, Attempt, AttemptKind, AttemptOutcome, Hash, Tx};
@@ -48,13 +48,16 @@ const SETTLING: &str = "its changes are being kept or discarded; try again once 
 /// The activity line a turn starts with.
 pub const TURN_STARTED: &str = "Started on the prompt";
 
+/// Whether a captured thought only opens an interactive session without a task text.
+fn empty_task(t: &Thought) -> bool {
+    t.text.trim().is_empty() && t.strokes.is_empty() && t.brief.is_none()
+}
+
 /// Everything that can move a thought, a session or a question.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// `thought.capture`, with the agent a new run of the thought would use.
     Capture { capture: Capture, agent: String },
-    /// The person picks where a captured thought goes.
-    Pick { thought: ThoughtId, to: Destination },
     /// The thought's hold timer fired. The core mints the attempt.
     HoldEnded {
         thought: ThoughtId,
@@ -257,7 +260,6 @@ pub struct Launch {
     pub agent: String,
     pub local_server: Option<String>,
     pub model: Option<String>,
-    pub effort: Option<String>,
     /// What the run is told: the thought's brief, or its text.
     pub prompt: String,
     /// The person's own words, when `prompt` is a brief that says them
@@ -418,6 +420,7 @@ impl Launcher for FixtureLauncher {
         }
         Ok(Terminal {
             worker: None,
+            agent: Some(launch.agent.clone()),
             id: TerminalId::try_from(launch.session.uuid()).map_err(|e| e.to_string())?,
             rev: Rev::ZERO,
             project_id: Some(if self.unrecordable {
@@ -522,9 +525,6 @@ impl Machine<'_, '_> {
             (E::Capture { .. }, _, Some(_), ..) => Err(Error::Conflict(
                 "this task's id was used for another capture",
             )),
-            (E::Pick { to, .. }, _, Some(P::Captured | P::Routed), ..) => {
-                self.send_to(some(thought)?, to)
-            }
             // hold ends, or thought.start: routed → working once the attempt
             // is written. A hold that ends while the router still writes the
             // brief launches nothing: the brief's arrival does.
@@ -548,7 +548,7 @@ impl Machine<'_, '_> {
             (E::LaunchFailed { attempt, error }, ..) => {
                 self.launch_failed(thought, session, attempt, error)
             }
-            (E::Launched { terminal, .. }, ..) => self.launched(session, terminal),
+            (E::Launched { terminal, .. }, ..) => self.launched(thought, session, terminal),
             // A launch's worktree was made: its owner records it, and the
             // run's session works in it.
             (E::Prepared { workdir, .. }, ..) => self.prepared(some(thought)?, session, workdir),
@@ -571,11 +571,27 @@ impl Machine<'_, '_> {
             ) => self.adopt(id, terminal, agent, cwd),
             (E::Adopt { .. }, ..) => Err(Error::Conflict("an agent already runs in this terminal")),
             // ready: starting → idle; what it showed in its terminal before
-            // closes as answered there.
+            // closes as answered there. An agent that reports its own start
+            // after an empty-task launch or shim adoption already moved the
+            // session to idle still closes terminal prompts and keeps its resume handle.
             (_, Some(A::Ready), _, Some(S::Starting), _) => self.ready(some(session)?),
+            (_, Some(A::Ready), _, Some(S::Idle), _)
+                if session
+                    .as_ref()
+                    .is_some_and(|s| s.turn == 0 && s.thought_id.is_none()) =>
+            {
+                self.ready(some(session)?)
+            }
             // shown: what an agent waits on in its terminal before it is
             // ready opens as a question answered there.
             (E::Shown { prompt, .. }, _, _, Some(S::Starting), _) => {
+                self.shown(some(session)?, prompt)
+            }
+            (E::Shown { prompt, .. }, _, _, Some(S::Idle), _)
+                if session
+                    .as_ref()
+                    .is_some_and(|s| s.turn == 0 && s.thought_id.is_none()) =>
+            {
                 self.shown(some(session)?, prompt)
             }
             // turn_started: → working. Binds the waiting thought, or makes one
@@ -726,10 +742,9 @@ impl Machine<'_, '_> {
                 }
                 s.thought = self.tx.thought(capture.id)?;
             }
-            Event::Pick { thought, .. }
-            | Event::Stop { thought }
-            | Event::Retry { thought }
-            | Event::Read { thought } => self.of_thought(&mut s, *thought)?,
+            Event::Stop { thought } | Event::Retry { thought } | Event::Read { thought } => {
+                self.of_thought(&mut s, *thought)?
+            }
             Event::HoldEnded { thought, attempt } | Event::Start { thought, attempt } => {
                 let kind = AttemptKind::Launch(*thought);
                 if self.repeated(*attempt, kind, launch_hash(*thought))? {
@@ -946,7 +961,6 @@ impl Machine<'_, '_> {
             agent: Some(agent),
             local_server: c.local_server,
             model: c.model,
-            weight: c.weight,
             workdir: None,
             hold_until: None,
             read: false,
@@ -1121,24 +1135,6 @@ impl Machine<'_, '_> {
                 .as_ref()
                 .map_or_else(|| t.local_server.clone(), |s| s.local_server.clone());
             let model = kept.or_else(|| t.model.clone());
-            // A new run starts on the person's ladder for its weight; a continued one on what its session ran on.
-            let (effort, weight) = match &target {
-                Some(s) => (s.effort.clone(), s.weight),
-                None => (None, None),
-            };
-            let (model, effort, weight) = match (&target, crate::agents::find(&agent)) {
-                (None, Some(a)) if local_server.is_none() => {
-                    let ladder = match self.tx.pref(PrefKey::AgentWeights)?.map(|p| p.value) {
-                        Some(PrefValue::AgentWeights(list)) => list,
-                        _ => Vec::new(),
-                    };
-                    let said = t.weight.unwrap_or(Weight::Standard);
-                    let (m, e) = crate::agents::weighed(a, said, &ladder);
-                    let given = m.is_some() || e.is_some();
-                    (model.or(m), e, given.then_some(said))
-                }
-                _ => (model, effort, weight),
-            };
             // A new run is named by the title a model gave the work.
             let title = t.route.as_ref().and_then(|r| r.title.clone());
             let package = self.tx.package_job(t.id)?.is_some();
@@ -1161,8 +1157,6 @@ impl Machine<'_, '_> {
                 name: title,
                 local_server: local_server.clone(),
                 model: model.clone(),
-                effort: effort.clone(),
-                weight,
                 cwd,
                 exit: None,
                 error: None,
@@ -1180,7 +1174,6 @@ impl Machine<'_, '_> {
                 agent,
                 local_server,
                 model,
-                effort,
                 prompt: if generated.is_some() {
                     t.text.clone()
                 } else {
@@ -1203,11 +1196,12 @@ impl Machine<'_, '_> {
             self.effects.push(Effect::Unhold(t.id));
         }
         self.effects.push(effect);
-        if let Some(session) = t
-            .session_id
-            .map(|id| self.tx.session(id))
-            .transpose()?
-            .flatten()
+        if !empty_task(&t)
+            && let Some(session) = t
+                .session_id
+                .map(|id| self.tx.session(id))
+                .transpose()?
+                .flatten()
         {
             self.record_run(&session, Some(&t), "started")?;
         }
@@ -1256,7 +1250,12 @@ impl Machine<'_, '_> {
         self.save(t)
     }
 
-    fn launched(&mut self, session: Option<Session>, terminal: Option<TerminalId>) -> Result<()> {
+    fn launched(
+        &mut self,
+        thought: Option<Thought>,
+        session: Option<Session>,
+        terminal: Option<TerminalId>,
+    ) -> Result<()> {
         let (Some(mut s), Some(terminal)) = (session, terminal) else {
             return Ok(());
         };
@@ -1267,6 +1266,18 @@ impl Machine<'_, '_> {
                 session: s.id,
                 terminal: Some(terminal),
             });
+        } else if s.state == S::Starting && thought.as_ref().is_some_and(empty_task) {
+            // A session launched without a task text waits at its prompt once
+            // its process runs in the terminal.
+            s.state = S::Idle;
+            s.thought_id = None;
+            if let Some(mut t) = thought {
+                t.phase = P::Done;
+                t.status = Status::Done;
+                t.read = true;
+                t.updated = self.now;
+                self.tx.update_thought(&t)?;
+            }
         }
         Ok(self.tx.update_session(&s)?)
     }
@@ -1337,7 +1348,7 @@ impl Machine<'_, '_> {
         agent: String,
         cwd: String,
     ) -> Result<()> {
-        let shell = self.tx.terminal(terminal)?.ok_or(Error::Gone)?;
+        let mut shell = self.tx.terminal(terminal)?.ok_or(Error::Gone)?;
         if shell.kind != TerminalKind::Shell || shell.state != TerminalState::Running {
             return Err(Error::Invalid(
                 "an agent is adopted only in a running shell",
@@ -1353,6 +1364,10 @@ impl Machine<'_, '_> {
             Some(project) => project,
             None => self.tx.scratch()?.ok_or(Error::Gone)?.id,
         };
+        if shell.agent.as_deref() != Some(agent.as_str()) {
+            shell.agent = Some(agent.clone());
+            self.tx.update_terminal(&shell)?;
+        }
         let session = Session {
             id,
             rev: Rev::ZERO,
@@ -1368,8 +1383,6 @@ impl Machine<'_, '_> {
             named_at: None,
             local_server: None,
             model: None,
-            effort: None,
-            weight: None,
             cwd,
             exit: None,
             error: None,
@@ -1401,7 +1414,7 @@ impl Machine<'_, '_> {
     }
 
     fn start_turn(&mut self, mut s: Session, prompt: Option<String>) -> Result<()> {
-        if s.state == S::Starting {
+        if s.state == S::Starting || s.turn == 0 {
             self.went_on(&s)?;
         }
         s.turn = s.turn.saturating_add(1);
@@ -1458,7 +1471,6 @@ impl Machine<'_, '_> {
             agent: Some(s.agent.clone()),
             local_server: s.local_server.clone(),
             model: s.model.clone(),
-            weight: s.weight,
             workdir: None,
             hold_until: None,
             read: false,
@@ -1957,6 +1969,14 @@ impl Machine<'_, '_> {
         s.exit = exit.or(s.exit);
         s.error = error.or(s.error);
         self.tx.update_session(&s)?;
+        if s.adopted
+            && let Some(tid) = s.terminal_id
+            && let Some(mut t) = self.tx.terminal(tid)?
+            && t.agent.is_some()
+        {
+            t.agent = None;
+            self.tx.update_terminal(&t)?;
+        }
         let id = s.id;
         self.close(|q| q.session_id == Some(id), Q::Withdrawn)
     }

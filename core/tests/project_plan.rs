@@ -615,6 +615,7 @@ fn a_real_terminal_uses_its_project_and_publishes_its_picture() {
                 .chain(args.iter().map(|s| s.to_string()))
                 .collect(),
             title: None,
+            agent: None,
         })
     };
     let mut read = common::Screen::start(&b._core, terminal, start(&["project", "read"]));
@@ -675,6 +676,7 @@ fn a_codex_hook_opens_the_existing_external_picture_in_its_own_terminal() {
                 EXE.into(),
             ],
             title: None,
+            agent: None,
         }),
     );
     screen.ended();

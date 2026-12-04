@@ -170,6 +170,77 @@ mod tty {
             }
         }
     }
+
+    /// Inspects a pseudo-terminal's current line discipline for `ICANON`.
+    /// On macOS the master descriptor shares the slave's `struct tty`; on Linux
+    /// `tcgetattr` on the master reads the master side, so we briefly open the
+    /// slave device with `O_NOCTTY | O_NONBLOCK` and close it immediately.
+    pub struct PtyLine {
+        #[cfg(target_os = "macos")]
+        master: Option<std::os::fd::OwnedFd>,
+        #[cfg(not(target_os = "macos"))]
+        tty: std::path::PathBuf,
+    }
+
+    impl PtyLine {
+        #[cfg(target_os = "macos")]
+        pub fn new(master_fd: Option<std::os::fd::RawFd>, _tty: std::path::PathBuf) -> Self {
+            use std::os::fd::BorrowedFd;
+            let master = master_fd.and_then(|fd| {
+                // SAFETY: `master_fd` is live for the duration of `new`.
+                unsafe { BorrowedFd::borrow_raw(fd) }
+                    .try_clone_to_owned()
+                    .ok()
+            });
+            Self { master }
+        }
+
+        #[cfg(not(target_os = "macos"))]
+        pub fn new(_master_fd: Option<std::os::fd::RawFd>, tty: std::path::PathBuf) -> Self {
+            Self { tty }
+        }
+
+        /// Returns the terminal's `VEOF` byte while canonical line mode (`ICANON`)
+        /// is active, so a long pasted line can be flushed past `MAX_CANON`
+        /// without inserting a line break. Returns `None` in raw mode (`-icanon`)
+        /// or when `VEOF` is disabled.
+        pub fn canonical_eof(&self) -> Option<u8> {
+            #[cfg(target_os = "macos")]
+            {
+                use std::os::fd::AsRawFd;
+                canonical_eof_fd(self.master.as_ref()?.as_raw_fd())
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                use std::os::fd::AsRawFd;
+                use std::os::unix::fs::OpenOptionsExt;
+                let slave = std::fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
+                    .open(&self.tty)
+                    .ok()?;
+                canonical_eof_fd(slave.as_raw_fd())
+            }
+        }
+    }
+
+    fn canonical_eof_fd(fd: std::os::fd::RawFd) -> Option<u8> {
+        let mut modes = std::mem::MaybeUninit::<libc::termios>::zeroed();
+        // SAFETY: `modes` is valid for writes by `tcgetattr` on a live TTY descriptor.
+        if unsafe { libc::tcgetattr(fd, modes.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        // SAFETY: `tcgetattr` succeeded and initialized `modes`.
+        let modes = unsafe { modes.assume_init() };
+        if modes.c_lflag & libc::ICANON == 0 {
+            return None;
+        }
+        let eof = modes.c_cc[libc::VEOF];
+        if eof == libc::_POSIX_VDISABLE {
+            return None;
+        }
+        Some(eof)
+    }
 }
 
 /// Windows has no terminal modes to restore from here, no foreground group
@@ -199,6 +270,14 @@ mod tty {
 
     #[cfg(feature = "fixtures")]
     pub fn let_go() {}
+
+    pub struct PtyLine;
+
+    impl PtyLine {
+        pub fn canonical_eof(&self) -> Option<u8> {
+            None
+        }
+    }
 }
 
 #[cfg(unix)]

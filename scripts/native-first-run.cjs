@@ -17,7 +17,7 @@ const {captureSource,recordWindow,contentOnly}=require('./native-recording.cjs')
 async function main() {
   fs.mkdirSync(dest,{recursive:true});
   const app = await launch({exe:bundle,active:!contentOnly,width:1280,height:800,env:{DISABLE_AUTOUPDATER:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'},
-    prefs:{setup_hidden:true,agent,agent_weights:['light','standard','heavy'].map(weight=>({agent,weight,model,effort:agent==='codex'?'low':''}))}});
+    prefs:{setup_hidden:true,agent}});
   let stop, win, complete=false;
   const ask = expr => app.ask('workspace',expr,undefined,6000);
   const click = selector => ask('document.querySelector('+JSON.stringify(selector)+').click()');

@@ -158,8 +158,14 @@ export function OfferKey({ project, surface }: { project: string; surface?: stri
     if (!o?.undo) return;
     const press = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.code !== 'KeyZ' || e.defaultPrevented || standingOffer(project, surface) !== o) return;
-      const board = host.current?.closest('.project-board');
-      if (!board || historySurface(e.target as Element) !== board) return;
+      const target = e.target as Element | null;
+      if (!host.current?.isConnected || !host.current.getClientRects().length || host.current.closest('[inert],[hidden]')) return;
+      if (target?.closest?.('input,textarea,[contenteditable=true],.xterm,.scratch-paper,.side,.sheet,.capture,.picture-panel') ||
+          document.querySelector('.popup-layer:not([inert]) .sheet,[popover]:popover-open')) return;
+      const pane = host.current.closest('.pane');
+      if (pane && !pane.matches('.focus:not([hidden])')) return;
+      const board = host.current.closest('.project-board');
+      if (board && target && target !== document.body && historySurface(target) !== board) return;
       e.preventDefault();
       e.stopPropagation();
       take();

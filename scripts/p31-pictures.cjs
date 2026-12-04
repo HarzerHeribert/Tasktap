@@ -65,9 +65,10 @@ async function capture() {
     await home.locator('.light .band [data-style=slats] canvas').waitFor();
     await home.waitForTimeout(550);
     await home.screenshot({path:path.join(out,'home.png')});
+    const bands=await home.locator('.band:visible').count();
     await home.locator('.bar .newt').click();
-    await home.getByRole('dialog').waitFor();
-    assert.equal(await home.locator('.band:visible').count(),0);
+    await home.getByRole('menu',{name:'New session'}).waitFor();
+    assert.equal(await home.locator('.band:visible').count(),bands);
     await home.screenshot({path:path.join(out,'popup.png')});
     await home.context().close();
   } finally {

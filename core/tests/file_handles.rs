@@ -95,6 +95,7 @@ fn open_terminal(c: &mut Client, id: ProjectId, argv: Vec<String>) {
                 project: Some(id),
                 argv,
                 title: None,
+                agent: None,
             }),
             cols: 80,
             rows: 24,

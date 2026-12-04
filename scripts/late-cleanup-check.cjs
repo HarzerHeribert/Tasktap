@@ -72,8 +72,9 @@ async function leftWhileAsking(browser, url, system) {
 }
 
 async function stablePrompt(browser, url, system) {
-  const page = await open(browser, {label:'workspace', records:scene('normal'), url, system});
-  await page.locator('.bar .newt').click();
+  const {records,plan,id} = require('./craft-scenes.cjs').fixture('many','board');
+  const page = await open(browser, {label:'workspace', records:{...records,projectPlan:plan}, url, system});
+  await require('./motion-pages.cjs').projectComposer(page,id);
   const field = page.locator('#capture-input');
   await field.focus();
   await page.waitForTimeout(5100);

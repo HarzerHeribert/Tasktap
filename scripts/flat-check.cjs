@@ -12,7 +12,7 @@ function inspect() {
   // and their pixels, the window frame, and the terminal's own screen.
   const keys =
     'button:not(.part-card),kbd,[role=switch],.surface-chip,.folder-evidence :is(code,span),.plan-status';
-  const pictures = 'img,video,canvas,iframe,svg,.ring-o,.glyph,.wmark,.sw,.st,.brand,.plan-mark';
+  const pictures = 'img,video,canvas,iframe,svg,.ring-o,.glyph,.sw,.st,.brand,.plan-mark';
   const frame = '.win,.main,.side,.bar,.rail,.deck,.pane,.surface,.tabs,.tabw,.scrim';
   // “Craft” (docs/build/craft-foundation.md): inside one surface, the tile that carries its state and the well that
   // holds its material are that surface's own parts, not a second card.
@@ -111,7 +111,7 @@ async function checkpoint(page, name) {
     // into a new window arrangement. The active terminal and its pad stay paired.
     const constraint = await page.addStyleTag({
       content:
-        '.pane,.welcome,.main>.project-page,.main>.project-composer,.saved-tasks,.sheet,.result-pane {max-width:480px!important}',
+        '.pane,.welcome,.main>.project-page,.main>.project-composer,.sheet,.result-pane {max-width:480px!important}',
     });
     try {
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -133,7 +133,6 @@ function sheetStates(ids) {
       'reply',
       'session',
       'settle',
-      'send',
       'speech',
     ].map((kind) => ({
       kind,
@@ -154,14 +153,7 @@ async function sheets() {
       project = records.projects.find((p) => p.id === terminal.project_id);
     project.name = 'Tea card';
     project.folder = '/Users/example/projects/Tea card';
-    records.prefs.push(
-      { id: 'agent', value: 'claude', rev: 1 },
-      {
-        id: 'agent_weights',
-        value: [{ agent: 'claude', weight: 'standard', model: '', effort: 'medium' }],
-        rev: 1,
-      },
-    );
+    records.prefs.push({ id: 'agent', value: 'claude', rev: 1 });
     const page = await open(browser, {
       label: 'workspace',
       records,
@@ -170,9 +162,6 @@ async function sheets() {
       dpr: 1,
     });
     await page.waitForFunction(() => window.__ws?.ui.ready);
-    await page.evaluate(() => __ws.show('later'));
-    await page.getByRole('searchbox', { name: 'Find finished tasks' }).waitFor();
-    await checkpoint(page, 'for-later');
     await page.evaluate((id) => __ws.focusSession(id), terminal.id);
     await page.locator('.xterm-helper-textarea:visible').first().focus();
     await page.mouse.move(0, 0);
@@ -201,42 +190,29 @@ async function sheets() {
     await page.evaluate((id) => __ws.focusSession(id), terminal.id);
     const list = sheetStates(ids);
     for (const sheet of list) {
-      await page.evaluate(
-        (s) =>
-          s.kind === 'capture'
-            ? __ws.command('new-task')
-            : __ws.open(s.kind === 'session' ? { ...s, id: s.session } : s),
-        sheet,
-      );
+      if (sheet.kind === 'capture') {
+        await page.locator('.newt').click();
+        await page.locator('#session-menu').waitFor();
+        await checkpoint(page, 'new-session-agents');
+        await page.keyboard.press('ArrowRight');
+        await checkpoint(page, 'new-session-projects');
+        await page.keyboard.press('Escape');
+        continue;
+      }
+      await page.evaluate(s => __ws.open(s.kind === 'session' ? { ...s, id: s.session } : s),sheet);
       await page.locator('.sheet').waitFor();
       await page.waitForTimeout(250);
       await checkpoint(
         page,
         sheet.at
           ? 'settings-' + (sheet.at === 'thoughts' ? 'tasks' : sheet.at) + '-after'
-          : sheet.kind === 'capture'
-            ? 'new-task-after'
-            : 'sheet-' + sheet.kind,
+          : 'sheet-' + sheet.kind,
       );
       if (sheet.at === 'agents') {
         await page.locator('.ag button[aria-expanded=false]').first().click();
         await checkpoint(page, 'settings-agent-details');
         await page.getByRole('button', { name: 'Add your own agent' }).click();
         await checkpoint(page, 'settings-agent-editor');
-      }
-      if (sheet.kind === 'capture') {
-        for (const [key, list] of [
-          ['.cap-to', 'project'],
-          ['.cap-agent:not(.cap-weight)', 'agent'],
-          ['.cap-weight', 'weight'],
-        ]) {
-          if (list === 'weight') await page.locator('.sheet .cap>.cap-agent').click();
-          const button = page.locator('.sheet ' + key);
-          if (list === 'project' && !(await button.count())) await page.keyboard.press('Meta+k');
-          else await button.click();
-          await checkpoint(page, 'new-task-' + list);
-          await page.keyboard.press('Escape');
-        }
       }
       await page.evaluate(() => __ws.dismiss());
     }

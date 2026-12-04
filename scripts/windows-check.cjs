@@ -116,10 +116,10 @@ async function main() {
   await page.evaluate(() => window.__ws.command('open-workspace'));
   calls = await asked(page);
   check(calls.filter((c) => c.do === 'menu').map((c) => c.id).join() === 'settings,open-workspace' && !(await page.evaluate(() => !!window.__ws.ui.sheet)), 'Settings and opening a folder are left to the main window');
-  await page.evaluate(() => window.__ws.command('new-task'));
-  await page.waitForTimeout(100);
-  check(await page.evaluate((p) => window.__ws.ui.sheet?.kind === 'capture' && window.__speech.cap.usual === p, cuegrid), 'a task begun in it is placed in its workspace');
-  await page.evaluate(() => window.__ws.dismiss());
+  await page.keyboard.press('Meta+n');
+  const destination = page.locator('#session-menu .session-project');
+  check((await destination.innerText()).includes(r.projects.find(p => p.id === cuegrid).name), 'New session starts in this detached workspace');
+  await page.keyboard.press('Escape');
   if (pictures) await page.screenshot({ path: path.join(pictures, 'workspace-window.png') });
   await page.evaluate((p) => window.__fake.emit({ do: 'where', front: true, window: `ws-${p}` }), cuegrid);
   await page.waitForTimeout(100);

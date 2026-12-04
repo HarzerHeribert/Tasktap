@@ -1607,7 +1607,6 @@ fn forge(s: &mut Scene, workdir: Workdir) -> ThoughtId {
         placed: None,
         agent: Some(SILENT.into()),
         model: None,
-        weight: None,
         workdir: Some(workdir),
         hold_until: None,
         read: false,
@@ -2056,6 +2055,7 @@ fn review_10_a_shell_of_the_core_that_went_into_a_worktree_holds_it() {
         project: Some(s.project),
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut shell = Screen::start(&s.core, TerminalId::mint(), Some(start));
     let (said, shown) = if cfg!(windows) {
@@ -2207,6 +2207,7 @@ fn review2_8_a_process_the_core_cannot_see_holds_a_worktree() {
         project: Some(s.project),
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let id = TerminalId::mint();
     let mut shell = Screen::start(&s.core, id, Some(start));

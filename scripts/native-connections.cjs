@@ -33,12 +33,6 @@ async function main() {
     prefs: {
       setup_hidden: true,
       agent: 'claude',
-      agent_weights: ['light', 'standard', 'heavy'].map((weight) => ({
-        agent: 'claude',
-        model: 'claude-haiku-5-5',
-        weight,
-        effort: '',
-      })),
     },
   });
   let complete = false,

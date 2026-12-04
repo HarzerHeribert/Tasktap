@@ -162,10 +162,9 @@ export const endedSays = (t: Pick<Thought, 'agent'>) =>
   `${agentName(t.agent)} ended without reporting an outcome.`;
 /** Whether an agent can be picked to run something: its program is here, and it runs on this system. */
 export const runs = (a: AgentHealth | undefined) => !!a?.installed && a.supported;
-/** What a project is called: a workspace, or a project Tasktap knows that is not open (ids never meet). */
-export const projectName = (id: string | null | undefined) => (id && (records.projects.get(id)?.name)) || 'For later';
-/** Both capture and moving a saved thought take an open project ID. */
-export const placeArgs = (id: string) => ({project_id:id});
+/** What a project is called: its stored name, else the Scratch project's name. */
+export const projectName = (id: string | null | undefined) =>
+  (id && records.projects.get(id)?.name) || [...records.projects.values()].find((p) => p.kind === 'scratch')?.name || 'Scratch';
 export const title = (t: Thought | undefined) => {
   const line = t?.text.trim().split('\n')[0] ?? '';
   return line.length > 90 ? line.slice(0, 89) + '…' : line;

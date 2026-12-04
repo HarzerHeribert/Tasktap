@@ -13,7 +13,7 @@ use std::time::Duration;
 use tasktap_core::client::{self, Client};
 use tasktap_proto::call::{self, Call, Code, Error};
 use tasktap_proto::{
-    Action, AddProject, AnswerQuestion, Ask, Assign, AttemptId, CallId, Capture, Changes, Control,
+    Action, AddProject, AnswerQuestion, Ask, AttemptId, CallId, Capture, Changes, Control,
     Event as Said, Frame, History, Input, Limit, Mode, Outcome, Phase, PrefPatch, ProjectId, Put,
     PutTarget, QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, Ref, ReplyVia,
     Response, ResultKind, Retire, Rev, Role, Route, Secret, SessionState, Settle, Source, Start,
@@ -121,23 +121,8 @@ fn a_capture_repeats_by_id_and_calls_that_do_not_fit_are_refused() {
     s.script(Route::Unknown, None);
     let idea = s.capture("an idea");
     assert_eq!(code(start(&mut s, idea, AttemptId::mint())), Code::Conflict);
-    // A working thought cannot be picked again.
     s.tick(HOLD_MS);
     assert_eq!(s.w.model.status(id), Status::Working);
-    let pick = Assign {
-        card_id: None,
-        id,
-        project_id: Some(s.project),
-        session_id: None,
-    };
-    assert_eq!(code(s.w.call::<call::ThoughtUpdate>(&pick)), Code::Conflict);
-    let nowhere = Assign {
-        card_id: None,
-        id: idea,
-        project_id: Some(ProjectId::mint()),
-        session_id: None,
-    };
-    assert_eq!(code(s.w.call::<call::ThoughtUpdate>(&nowhere)), Code::Gone);
 }
 
 #[test]
@@ -262,7 +247,6 @@ fn settling_keeps_or_discards_pending_changes_through_the_launcher() {
         placed: None,
         agent: Some("claude".into()),
         model: None,
-        weight: None,
         workdir: Some(Workdir {
             conflict_files: None,
             path: "/worktrees/one".into(),

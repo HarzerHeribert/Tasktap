@@ -118,8 +118,8 @@ async function main() {
     await press('f');
     await shot('board-first-layout-after');
     // A part is always preserved by the board deletion key.
-    await el(part).getByRole('button').first().click();
-    await page.waitForFunction(() => document.querySelector('[data-part="part/tea-picker"]').ariaPressed === 'true');
+    await el(part).locator('.part-card').click();
+    await page.waitForFunction(() => document.querySelector('[data-part="part/tea-picker"]')?.getAttribute('aria-current') === 'true');
     await press('Delete');
     assert.ok(await el(part).isVisible());
     const before = (await read()).board.find((i) => i.key === part);

@@ -184,6 +184,75 @@ impl Rules {
         });
         if own { &[] } else { self.default }
     }
+
+    /// Whether `args` already gives the agent a task prompt to begin working on.
+    pub fn has_prompt(&self, args: &[String]) -> bool {
+        const PROMPT_FLAGS: &[&str] = &["-i", "--prompt-interactive", "--interactive", "--prompt"];
+        let mut i = 0;
+        let mut saw_resume = false;
+        while i < args.len() {
+            let arg = &args[i];
+            if arg == "--" {
+                return args[i + 1..].iter().any(|a| !a.trim().is_empty());
+            }
+            if let Some((flag, val)) = arg.split_once('=') {
+                if PROMPT_FLAGS.contains(&flag) && !val.trim().is_empty() {
+                    return true;
+                }
+                i += 1;
+                continue;
+            }
+            if PROMPT_FLAGS.contains(&arg.as_str()) {
+                if args.get(i + 1).is_some_and(|v| !v.trim().is_empty()) {
+                    return true;
+                }
+                i += 2;
+                continue;
+            }
+            if arg.starts_with("--") {
+                let next = args.get(i + 1);
+                let takes = if arg == "--resume" {
+                    next.is_some_and(|n| !n.starts_with('-'))
+                } else {
+                    takes_value(arg, next)
+                };
+                i += if takes { 2 } else { 1 };
+                continue;
+            }
+            if arg.starts_with('-') && arg.len() >= 2 {
+                let short = &arg[..2];
+                if short == "-i" && arg.len() > 2 {
+                    let val = arg[2..].strip_prefix('=').unwrap_or(&arg[2..]);
+                    if !val.trim().is_empty() {
+                        return true;
+                    }
+                    i += 1;
+                    continue;
+                }
+                let next = args.get(i + 1);
+                let takes = if self.agent == "claude" && short == "-c" {
+                    false
+                } else if short == "-r" {
+                    arg.len() == 2 && next.is_some_and(|n| !n.starts_with('-'))
+                } else {
+                    arg.len() == 2 && takes_value(short, next)
+                };
+                i += if takes { 2 } else { 1 };
+                continue;
+            }
+            if self.agent == "codex" && !saw_resume && arg == "resume" {
+                saw_resume = true;
+                let takes_id = args.get(i + 1).is_some_and(|n| !n.starts_with('-'));
+                i += if takes_id { 2 } else { 1 };
+                continue;
+            }
+            if !arg.trim().is_empty() {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
 }
 
 /// The rules of the agent named `agent`, whether or not it runs here.
@@ -206,6 +275,141 @@ fn supported() -> impl Iterator<Item = &'static Rules> {
 /// The agents a shim is named after.
 pub fn shimmed() -> impl Iterator<Item = &'static str> {
     supported().map(|rules| rules.agent)
+}
+
+/// Canonical key for comparing an option in configured start arguments against
+/// an option typed by hand, so typed options override configured ones.
+fn option_key(flag: &str, value: Option<&str>) -> String {
+    match flag {
+        "-m" | "--model" => "--model".into(),
+        "-c" | "--config" => match value.and_then(|v| v.split_once('=')) {
+            Some((k, _)) if !k.is_empty() => format!("--config:{k}"),
+            _ => "--config".into(),
+        },
+        "-p" | "--profile" => "--profile".into(),
+        "-s" | "--sandbox" => "--sandbox".into(),
+        "-C" | "--cd" => "--cd".into(),
+        "-a" | "--ask-for-approval" => "--ask-for-approval".into(),
+        "-i" | "--prompt-interactive" => "--prompt-interactive".into(),
+        "-r" | "--resume" | "--conversation" => "--resume".into(),
+        other => other.into(),
+    }
+}
+
+fn takes_value(flag: &str, next: Option<&String>) -> bool {
+    if flag == "--sandbox" {
+        // Codex `--sandbox <mode>` takes a value; Antigravity `--sandbox` is a switch.
+        return next.is_some_and(|n| !n.starts_with('-'));
+    }
+    (VALUE_OPTIONS.contains(&flag) || flag == "-r") && next.is_some()
+}
+
+enum ParsedArg<'a> {
+    Option { key: String, tokens: &'a [String] },
+    Other(&'a [String]),
+}
+
+fn parse_args(args: &[String]) -> Vec<ParsedArg<'_>> {
+    let mut items = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--" {
+            items.push(ParsedArg::Other(&args[i..]));
+            break;
+        }
+        if arg.starts_with("--") {
+            if let Some((name, val)) = arg.split_once('=') {
+                items.push(ParsedArg::Option {
+                    key: option_key(name, Some(val)),
+                    tokens: &args[i..i + 1],
+                });
+                i += 1;
+            } else if takes_value(arg, args.get(i + 1)) {
+                items.push(ParsedArg::Option {
+                    key: option_key(arg, Some(&args[i + 1])),
+                    tokens: &args[i..i + 2],
+                });
+                i += 2;
+            } else {
+                items.push(ParsedArg::Option {
+                    key: option_key(arg, None),
+                    tokens: &args[i..i + 1],
+                });
+                i += 1;
+            }
+        } else if arg.starts_with('-') && arg.len() >= 2 {
+            let short = &arg[..2];
+            if VALUE_OPTIONS.contains(&short) || short == "-r" {
+                if arg.len() > 2 {
+                    let val = arg[2..].strip_prefix('=').unwrap_or(&arg[2..]);
+                    items.push(ParsedArg::Option {
+                        key: option_key(short, Some(val)),
+                        tokens: &args[i..i + 1],
+                    });
+                    i += 1;
+                } else if let Some(next) = args.get(i + 1) {
+                    items.push(ParsedArg::Option {
+                        key: option_key(short, Some(next)),
+                        tokens: &args[i..i + 2],
+                    });
+                    i += 2;
+                } else {
+                    items.push(ParsedArg::Option {
+                        key: option_key(short, None),
+                        tokens: &args[i..i + 1],
+                    });
+                    i += 1;
+                }
+            } else {
+                items.push(ParsedArg::Option {
+                    key: option_key(arg, None),
+                    tokens: &args[i..i + 1],
+                });
+                i += 1;
+            }
+        } else {
+            items.push(ParsedArg::Other(&args[i..i + 1]));
+            i += 1;
+        }
+    }
+    items
+}
+
+/// Configured start arguments that are not overridden by `typed`: where both
+/// name the same option (before `--`), the typed argument wins and the
+/// configured one is omitted.
+pub fn merge_configured(configured: &[String], typed: &[String]) -> Vec<String> {
+    if configured.is_empty() {
+        return Vec::new();
+    }
+    let typed_keys: std::collections::HashSet<String> = parse_args(typed)
+        .into_iter()
+        .filter_map(|item| match item {
+            ParsedArg::Option { key, .. } => Some(key),
+            ParsedArg::Other(_) => None,
+        })
+        .collect();
+    let mut out = Vec::new();
+    for item in parse_args(configured) {
+        match item {
+            ParsedArg::Option { key, tokens } if typed_keys.contains(&key) => {
+                let _ = tokens;
+            }
+            ParsedArg::Option { tokens, .. } | ParsedArg::Other(tokens) => {
+                out.extend(tokens.iter().cloned());
+            }
+        }
+    }
+    out
+}
+
+/// Configured arguments merged with typed arguments: kept configured options
+/// first, then all typed arguments verbatim.
+pub fn merge_args(configured: &[String], typed: &[String]) -> Vec<String> {
+    let mut out = merge_configured(configured, typed);
+    out.extend(typed.iter().cloned());
+    out
 }
 
 #[cfg(test)]
@@ -366,6 +570,47 @@ mod tests {
     }
 
     #[test]
+    fn has_prompt_distinguishes_bare_and_flag_starts_from_prompted_starts() {
+        let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+        let codex = of("codex").unwrap();
+        assert!(!codex.has_prompt(&s(&[])));
+        assert!(!codex.has_prompt(&s(&[
+            "--model",
+            "gpt-5",
+            "-c",
+            "model_reasoning_effort=high"
+        ])));
+        assert!(!codex.has_prompt(&s(&["resume"])));
+        assert!(!codex.has_prompt(&s(&["resume", "thr_123"])));
+        assert!(!codex.has_prompt(&s(&["resume", "--last"])));
+        assert!(codex.has_prompt(&s(&["hello"])));
+        assert!(codex.has_prompt(&s(&["--", "hello"])));
+        assert!(codex.has_prompt(&s(&["resume", "thr_123", "continue"])));
+        assert!(codex.has_prompt(&s(&["resume", "--last", "continue"])));
+
+        let claude = of("claude").unwrap();
+        assert!(!claude.has_prompt(&s(&[])));
+        assert!(!claude.has_prompt(&s(&["-c"])));
+        assert!(!claude.has_prompt(&s(&["--resume", "sess-1"])));
+        assert!(!claude.has_prompt(&s(&["--resume", "--model", "opus"])));
+        assert!(claude.has_prompt(&s(&["-c", "fix the test"])));
+        assert!(claude.has_prompt(&s(&["fix the test"])));
+
+        let agy = of("agy").unwrap();
+        assert!(!agy.has_prompt(&s(&["--mode", "auto"])));
+        assert!(agy.has_prompt(&s(&["-i", "hello"])));
+        assert!(agy.has_prompt(&s(&["--prompt-interactive=hello"])));
+
+        let copilot = of("copilot").unwrap();
+        assert!(!copilot.has_prompt(&s(&["--resume=abc"])));
+        assert!(copilot.has_prompt(&s(&["--interactive=hello"])));
+
+        let opencode = of("opencode").unwrap();
+        assert!(!opencode.has_prompt(&s(&["--standalone"])));
+        assert!(opencode.has_prompt(&s(&["--prompt=hello"])));
+    }
+
+    #[test]
     fn only_an_agent_with_an_adapter_has_a_shim() {
         assert!(named(OsStr::new("aider")).is_none());
         for agent in shimmed() {
@@ -415,5 +660,80 @@ mod tests {
                 "{agent} {args:?}"
             );
         }
+    }
+
+    #[test]
+    fn antigravity_bare_is_interactive_and_subcommands_step_aside() {
+        let agy = rules("agy");
+        assert!(agy.interactive(&words(&[])));
+        assert!(agy.interactive(&words(&["--mode", "plan"])));
+        assert!(!agy.interactive(&words(&["usage"])));
+        assert!(!agy.interactive(&words(&["usage", "--json"])));
+        assert!(!agy.interactive(&words(&["conversations", "list"])));
+        assert!(!agy.interactive(&words(&["--help"])));
+    }
+
+    #[test]
+    fn typed_arguments_win_over_configured_ones_for_the_same_option() {
+        // Bare invocation keeps all configured arguments.
+        assert_eq!(
+            merge_args(
+                &words(&["--mode", "auto", "--model", "gemini-4-pro"]),
+                &words(&[])
+            ),
+            words(&["--mode", "auto", "--model", "gemini-4-pro"])
+        );
+        // Same option typed as two words or with `=` replaces the configured one.
+        assert_eq!(
+            merge_args(
+                &words(&["--mode", "auto", "--model", "gemini-4-pro"]),
+                &words(&["--mode", "plan"]),
+            ),
+            words(&["--model", "gemini-4-pro", "--mode", "plan"])
+        );
+        assert_eq!(
+            merge_args(
+                &words(&["--mode=auto", "--model", "gemini-4-pro"]),
+                &words(&["--mode", "plan"]),
+            ),
+            words(&["--model", "gemini-4-pro", "--mode", "plan"])
+        );
+        assert_eq!(
+            merge_args(
+                &words(&["--mode", "auto"]),
+                &words(&["--mode=accept-edits"]),
+            ),
+            words(&["--mode=accept-edits"])
+        );
+        // Short/long aliases override each other.
+        assert_eq!(
+            merge_args(
+                &words(&["--approve-for-me", "--model", "o3"]),
+                &words(&["-m", "o4-mini"]),
+            ),
+            words(&["--approve-for-me", "-m", "o4-mini"])
+        );
+        // Repeatable `-c key=value` replaces only the matching key.
+        assert_eq!(
+            merge_args(
+                &words(&["-c", "approval_policy=never", "-c", "model=o3"]),
+                &words(&["-c", "model=o4-mini"]),
+            ),
+            words(&["-c", "approval_policy=never", "-c", "model=o4-mini"])
+        );
+        // Arguments after `--` are positional and do not override configured options.
+        assert_eq!(
+            merge_args(
+                &words(&["--mode", "auto"]),
+                &words(&["--", "--mode", "plan"]),
+            ),
+            words(&["--mode", "auto", "--", "--mode", "plan"])
+        );
+        // Configured policy prevents duplicating the default approval flag.
+        let agy = rules("agy");
+        let merged = merge_args(&words(&["--mode", "plan"]), &words(&[]));
+        assert!(agy.approval(&merged).is_empty());
+        let no_policy = merge_args(&words(&["--model", "gemini-4-pro"]), &words(&[]));
+        assert_eq!(agy.approval(&no_policy), &["--mode", "auto"]);
     }
 }

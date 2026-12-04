@@ -397,19 +397,38 @@ pub fn status_line(p: &Value, read: Time) -> Vec<UsageLimit> {
 pub fn agy_quota(p: &Value, read: Time) -> Vec<UsageLimit> {
     let mut out = vec![];
     for (bucket, b) in p["quota"].as_object().into_iter().flatten() {
-        let Some(remaining) = b["remaining_fraction"].as_f64() else {
-            continue;
-        };
-        if !(0. ..=1.).contains(&remaining) {
+        if bucket.trim().is_empty() || bucket.len() > 256 {
             continue;
         }
+        let state = if b["disabled"] == true {
+            LimitState::Absent
+        } else if let Some(remaining) = b["remaining_fraction"].as_f64() {
+            if !(0. ..=1.).contains(&remaining) {
+                continue;
+            }
+            let resets = time_of(b.get("reset_time")).or_else(|| {
+                let secs = b["reset_in_seconds"].as_f64()?;
+                if !secs.is_finite() || secs < 0. {
+                    return None;
+                }
+                let ms = (secs * 1000.).round() as u64;
+                Time::new(read.get().checked_add(ms)?)
+            });
+            LimitState::Used {
+                percent: (1. - remaining) * 100.,
+                resets,
+            }
+        } else if b["remaining_amount"].as_f64().is_some_and(|n| n >= 0.) {
+            LimitState::Unknown {
+                why: "Antigravity reported an amount remaining without a percentage.".into(),
+            }
+        } else {
+            continue;
+        };
         out.push(UsageLimit {
             kind: kind_named(bucket).unwrap_or(LimitKind::Other),
             name: bucket.clone(),
-            state: LimitState::Used {
-                percent: (1. - remaining) * 100.,
-                resets: time_of(b.get("reset_time")),
-            },
+            state,
             read,
             source: LimitSource::StatusPayload,
         });
@@ -687,19 +706,103 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_quota_is_the_share_used() {
+    fn antigravity_reads_only_reported_windows() {
+        let read = t(1_800_000_000_000);
         let rows = agy_quota(
-            &json!({"quota": {"gemini-5h": {"remaining_fraction": 0.75, "reset_time": "2026-12-01T10:00:00Z"}, "odd": {"remaining_fraction": 2}}}),
-            t(1),
+            &json!({"quota": {
+                "gemini-weekly": {"remaining_fraction": 0.75, "reset_time": "2027-01-15T08:00:00Z", "reset_in_seconds": 18},
+                "gemini-5h": {"remaining_fraction": 0, "reset_in_seconds": 90},
+                "credits": {"remaining_amount": 120},
+                "off": {"disabled": true, "remaining_fraction": 0},
+                "odd": {"remaining_fraction": 2}
+            }}),
+            read,
         );
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].kind, LimitKind::FiveHour);
-        assert!(matches!(
-            rows[0].state,
+        assert_eq!(rows.len(), 4);
+        assert!(
+            rows.iter()
+                .all(|w| w.read == read && w.source == LimitSource::StatusPayload)
+        );
+        let row = |name| rows.iter().find(|w| w.name == name).unwrap();
+        assert_eq!(row("gemini-weekly").kind, LimitKind::Weekly);
+        assert_eq!(
+            row("gemini-weekly").state,
             LimitState::Used {
                 percent: 25.,
-                resets: Some(_)
+                resets: Time::new(1_800_000_000_000),
             }
-        ));
+        );
+        assert_eq!(row("gemini-5h").kind, LimitKind::FiveHour);
+        assert_eq!(
+            row("gemini-5h").state,
+            LimitState::Used {
+                percent: 100.,
+                resets: Time::new(read.get() + 90_000),
+            }
+        );
+        assert!(matches!(row("credits").state, LimitState::Unknown { .. }));
+        assert_eq!(row("off").state, LimitState::Absent);
+    }
+
+    #[test]
+    fn antigravity_skips_missing_or_malformed_quota() {
+        for p in [
+            json!({}),
+            json!({"quota": []}),
+            json!({"quota": {
+                "gemini-5h": {"remaining_fraction": "half"}, "bad": {"remaining_fraction": -1},
+                "empty": {}, " ": {"remaining_fraction": 1}
+            }}),
+        ] {
+            assert!(agy_quota(&p, t(1)).is_empty());
+        }
+    }
+
+    #[test]
+    fn antigravity_reads_documented_statusline_payload_and_fractional_countdown() {
+        let read = t(1_800_000_000_000);
+        let documented = json!({
+            "cwd": "/tmp/demo",
+            "session_id": "12345678-abcd-ef01-2345-6789abcdef01",
+            "conversation_id": "12345678-abcd-ef01-2345-6789abcdef01",
+            "transcript_path": "/tmp/demo/transcript.jsonl",
+            "model": {"id": "Gemini 4 Argon (Medium)", "display_name": "Gemini 4 Argon (Medium)", "effort": "medium"},
+            "version": "1.5.23",
+            "product": "antigravity",
+            "quota": {
+                "gemini-weekly": {
+                    "remaining_fraction": 0.9378,
+                    "reset_time": "2026-07-06T07:50:32Z",
+                    "reset_in_seconds": 560580
+                },
+                "gemini-5h": {
+                    "remaining_fraction": 0.5,
+                    "reset_in_seconds": 12.5
+                }
+            },
+            "agent_state": "idle",
+            "plan_tier": "Pro"
+        });
+        let rows = agy_quota(&documented, read);
+        assert_eq!(rows.len(), 2);
+        let weekly = rows.iter().find(|r| r.name == "gemini-weekly").unwrap();
+        assert_eq!(weekly.kind, LimitKind::Weekly);
+        assert_eq!(weekly.source, LimitSource::StatusPayload);
+        match weekly.state {
+            LimitState::Used { percent, resets } => {
+                assert!((percent - 6.22).abs() < 0.01);
+                assert_eq!(resets, time_of(Some(&json!("2026-07-06T07:50:32Z"))));
+            }
+            ref other => panic!("unexpected weekly state: {other:?}"),
+        }
+        let five_h = rows.iter().find(|r| r.name == "gemini-5h").unwrap();
+        assert_eq!(five_h.kind, LimitKind::FiveHour);
+        assert_eq!(
+            five_h.state,
+            LimitState::Used {
+                percent: 50.,
+                resets: Some(t(read.get() + 12_500)),
+            }
+        );
     }
 }

@@ -8,7 +8,6 @@ import { cap } from './capture.tsx';
 import { agent, agentName, call, core, openQuestions, page, records, redraw, runs } from './page.ts';
 import { shortcut } from './keys.ts';
 import { Glyph, I, Key } from './ui.tsx';
-import { WeightControl, WeightList } from './weights.tsx';
 import { listed, ring } from './way.ts';
 
 /** More agents than this, and the list has a field that narrows it by what is typed. */
@@ -36,7 +35,7 @@ function facts(a: AgentHealth, s: { n: number; s: string }) {
 export const AGENT_KEY = '⌘J';
 
 /** Foundry change 13. Name the agent beside its product mark before the task.
- * The menu owns the shortcut and weight. A follow-up keeps its session's agent. “Same page”: a field paired with a
+ * The menu owns the shortcut. A follow-up keeps its session's agent. “Same page”: a field paired with a
  * terminal names that terminal's `title` after the agent, so the person sees where the words go. */
 export function AgentControl({ session, title }: { session?: string; title?: string }) {
   const { a, fixed } = chosen(session);
@@ -66,7 +65,7 @@ export function AgentControl({ session, title }: { session?: string; title?: str
 let opener: HTMLElement | null = null;
 export function open(on: boolean, source?: HTMLElement) {
   if (on) opener = source ?? document.activeElement as HTMLElement;
-  Object.assign(cap, { agents: on, weights: false, findAgent: '' });
+  Object.assign(cap, { agents: on, findAgent: '' });
   if (on) cap.choosing = false;
   page.focus = on ? '#agent-find, .agent-list [aria-selected=true]' : '#capture-input';
   redraw();
@@ -99,7 +98,7 @@ export function arrows(e: KeyboardEvent) {
  *  the thought selected. With more than six a field narrows them by what is typed, a name that begins with it first.
  *  Picking one is for this thought alone; one signed out leads to where it is signed in, and so does the list's last
  *  row while one is. */
-export function AgentList({ signIn, weights }: { signIn?: (row:HTMLButtonElement) => void; weights?: boolean }) {
+export function AgentList({ signIn }: { signIn?: (row:HTMLButtonElement) => void }) {
   const agents = [...records.agents.values()], name = (a: AgentHealth) => agentName(a.id);
   const all = listed(agents, name), shown = listed(agents, name, cap.findAgent), on = chosen().a?.id, said = says(), words = cap.findAgent.trim();
   const panel = usePicker(menu => menu.closest('.cap')?.querySelector('.cap-agent') ?? null, cancel => {
@@ -135,8 +134,6 @@ export function AgentList({ signIn, weights }: { signIn?: (row:HTMLButtonElement
       })}
       {words && !shown.length && !all.some(a => { const local = localChoice(a.id); return local && (name(a) + " on " + local.model).toLowerCase().includes(words.toLowerCase()); }) && <p class="cap-none">No agent by that name.</p>}
       </div>
-      {weights && <WeightControl />}
-      {cap.weights && <WeightList />}
       {out.length > 0 && signIn && (
         <button type="button" class="sign" onClick={e => (open(false), signIn(e.currentTarget))}><I n="arrow" /><span>{out.some((a) => a.id === on) ? `Sign in to ${agentName(on)}…` : out.length === 1 ? `Sign in to ${agentName(out[0]!.id)}…` : 'Sign in to an agent…'}</span></button>
       )}

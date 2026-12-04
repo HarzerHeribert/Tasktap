@@ -213,7 +213,7 @@ export function boardStepWords(page: PlanPage | undefined, put: BoardItem[], rem
   for (const i of put) {
     const w = was.get(i.key);
     if (!w) { added.push(i.key); continue; }
-    const { x, y, ...now } = i, { x: wx, y: wy, ...before } = w;
+    const { x, y, by_person: _bp, ...now } = i, { x: wx, y: wy, by_person: _wbp, ...before } = w;
     (JSON.stringify(now) === JSON.stringify(before) && (x !== wx || y !== wy) ? moved : changed).push(i.key);
   }
   for (const key of remove) if (held(key)) removed.push(key);

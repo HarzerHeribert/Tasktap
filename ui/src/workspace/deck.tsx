@@ -21,7 +21,7 @@ import * as L from './layout.ts';
 import { type Item, popup } from './menu.ts';
 import {
   LOOSE, agentName, attach, call, closeTerminal, closeTab, projectName, copy, cue, details, fail, focusTerminal, keepInBackground, label, layout, newTerminal, popOut, open, paste, questionOf,
-  endedSays, openBeside, partOf, putsOf, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, textSize, textSizeBy, thoughtOf, ui, unheard,
+  endedSays, openBeside, partOf, putsOf, readSoon, records, redraw, resultOf, runs, sessionOf, setLayout, show, store, pref, awaitAgentTab, textSize, textSizeBy, thoughtOf, ui, unheard,
 } from './model.ts';
 import { EndingRows } from './countdown.tsx';
 import { TerminalFind } from './terminal-find.tsx';
@@ -36,12 +36,18 @@ import { engine, engines, flushFits, queueFit } from './terminal.ts';
 /** “Agents on a local model”: a local terminal gets a provider for this run only.
  * Ordinary terminals still start the agent through its shell command. */
 export function startAgent(project: string, agent: string, into?: string, local?: ReturnType<typeof localChoice>) {
-  if (!local) return newTerminal(project, { into, title: agentName(agent), type: agent });
+  localStorage.setItem('tasktap.lastSessionAgent', agent);
+  localStorage.setItem('tasktap.lastSessionTime', String(Date.now()));
+  const health = records.agents.get(agent);
+  const managed = health?.shell_observer === false || health?.own || pref('agent_commands').some(c => c.agent === agent);
+  if (!local && (!managed || project === LOOSE)) return newTerminal(project, { into, title: agentName(agent), type: health?.program || agent, agent });
+  // The core attaches the adapter when the shell cannot observe this command.
   show(project);
-  if (into) setLayout(project, L.select(layout(project), into));
+  const id = uuid7();
+  const cancel = awaitAgentTab(id, project, into ?? L.selectedPane(layout(project))?.id);
   return call('thought.capture', {
-    id: uuid7(), source: 'typed', text: '', strokes: [], project_id: project, agent, ...local,
-  }).catch(fail);
+    id, source: 'typed', text: '', strokes: [], project_id: project, agent, ...local,
+  }).catch(error => { cancel(); fail(error); });
 }
 
 export function agentStarts(project: string, into?: string): Item[] {
@@ -212,7 +218,7 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
       {id === L.PROJECT && <ProjectPage project={project} visible={!!rect} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}
       {id && ui.openErrors.has(id) ? <div class="strip" data-open-error={id}>
-        <Failed>Tasktap could not open a terminal in {project === LOOSE ? 'Scratch' : projectName(project)}.</Failed>
+        <Failed>Tasktap could not open a terminal in {projectName(project)}.</Failed>
         <p class="said">{ui.openErrors.get(id)}</p>
         <button type="button" class="btn" onClick={() => void attach(id, true)}>Open terminal again</button>
       </div> : refused && id ? (
@@ -405,7 +411,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
         {result || id === L.DRAW ? <i class="st" aria-hidden="true"><I n={result ? 'ret' : 'pad'} /></i> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
-          : <Seat agent={sessionOf(id)?.agent} s={c.s} label={c.words} />}<span class="lbl" data-name data-full={typeof words === 'string' && words !== name ? name : undefined}>{words}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
+          : <Seat agent={sessionOf(id)?.agent} started={records.terminals.get(id)?.agent ?? ui.starting.get(id)?.agent} s={c.s} label={c.words} />}<span class="lbl" data-name data-full={typeof words === 'string' && words !== name ? name : undefined}>{words}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>
         : <button type="button" class="x" title={tip('Close tab', '⌘W')} aria-label={`Close ${name}`} onClick={() => closeTab(project, id)}><I n="x" /></button>}

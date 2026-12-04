@@ -166,12 +166,9 @@ function NowRow({ n }: { n: UsageNow }) {
 }
 
 function LimitsBand({ view, at }: { view: UsageView; at: number }) {
-  const used = new Set(R.perDay(view).agents.map((a) => a.agent));
   const order = view.sources.map((s) => s.agent), rank = (a: string) => order.indexOf(a) + 1 || order.length + 1;
-  // Every agent that used tokens this week has its column, an agent whose limits were never read with that said.
-  const none = (agent: string): AgentLimits => ({ agent, plan: null, limited: null, windows: [], reading: false, provider: null });
-  const limits = [...view.limits.filter((l) => l.windows.length || l.limited === false || used.has(l.agent)),
-    ...[...used].filter((a) => !view.limits.some((l) => l.agent === a)).map(none)].sort((a, b) => rank(a.agent) - rank(b.agent));
+  // An agent stands here only once it has reported something: a window, or that it has no limit.
+  const limits = view.limits.filter((l) => l.windows.length || l.limited === false).sort((a, b) => rank(a.agent) - rank(b.agent));
   if (!limits.length) return null;
   return <section class="stat-band" aria-label="Limits">
     <Head title="Limits" />
@@ -183,11 +180,13 @@ function AgentLimitsBlock({ l, at }: { l: AgentLimits; at: number }) {
   const meters = R.meters(l, at);
   const namedInWeek = new Set(meters.flatMap(m => m.split?.models.map(model => model.name) ?? []));
   const read = Math.max(0, ...l.windows.map((w) => w.read));
-  const none = !l.windows.length && l.limited !== false;
+  const name = agentName(l.agent);
+  const terminalStatus = l.windows.some(w => w.source === 'status_payload');
   const modelColor = l.agent === 'claude' ? 'var(--agent-claude, #d97757)' : `var(--agent-${CSS.escape(l.agent)}, var(--fg))`;
   return <Surface class="stat-agent-limits" data-agent={l.agent} style={{ '--model-color': modelColor }}>
-    <Said tile={<Glyph agent={l.agent} size={16} />} statement={agentName(l.agent)}
-      facts={none ? <span class="stat-limits-none">No limits read</span> : <>{l.plan && <span class="stat-plan">{R.planWords(l.plan)}</span>}
+    <Said tile={<Glyph agent={l.agent} size={16} />} statement={name}
+      facts={<>{l.plan && <span class="stat-plan">{R.planWords(l.plan)}</span>}
+        {terminalStatus && <span>terminal status</span>}
         {read > 0 && <span data-figure="limits-read" data-value={read}>read at {clock(read)}</span>}
         {meters.some((m) => m.state === 'used') && <Known k="measured" />}</>} />
     {(meters.length > 0 || l.limited === false) && <div class="stat-meters">
@@ -210,14 +209,13 @@ function MeterRow({ m, order, ownAllowance }: { m: R.Meter; order: number; ownAl
               style={{ width: m.split.fractionOfFill * 100 + '%' }} />}
           </i>
         </span>
-        {m.elapsed !== undefined && <span class="stat-time-tick" aria-hidden="true" style={{ left: m.elapsed * 100 + '%' }} />}
+        {m.elapsed !== undefined && <span class="stat-time-tick" aria-hidden="true" data-figure="elapsed" data-known="estimated" data-value={m.elapsed * 100} style={{ left: m.elapsed * 100 + '%' }} />}
       </span>
       <Figure name="limit" value={m.fraction * 100}>{m.value}</Figure>
       {facts && <div class="stat-meter-words">
         {m.split?.models.map(model => <span key={model.name}><span class="stat-model-name">{model.name}</span> {R.percent(model.percent)}</span>)}
         {m.split && <span><span class="stat-other-name">Other</span> {R.percent(m.split.other)}</span>}
         {ownAllowance && <span>of its own allowance</span>}
-        {m.elapsed !== undefined && <span data-figure="elapsed" data-known="estimated" title="Estimated from the reset time" data-value={m.elapsed * 100}>{R.percent(m.elapsed * 100)} {m.span} gone</span>}
         {m.resets != null && <span>resets {RESET_DAY.format(m.resets)} at {clock(m.resets)}</span>}
       </div>}
     </>}

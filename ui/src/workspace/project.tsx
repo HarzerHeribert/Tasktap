@@ -770,7 +770,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         : part ? (selected && get(selected) ? selected : pointed?.body.kind === 'package' ? pointed.key : part.key) : undefined;
       const about = picked.length ? picked : at ? [at] : list && selected ? [selected] : [];
       return <div class="project-composer">
-        <Capture key={(part?.key ?? 'board') + (paired ? ' ' + paired.session : '')} raised weights line="Task" part={at} project={project} shortcut={COMPOSER_KEY}
+        <Capture key={(part?.key ?? 'board') + (paired ? ' ' + paired.session : '')} raised line="Task" part={at} project={project} shortcut={COMPOSER_KEY}
           session={paired?.session} beside={paired && { title: label(paired.terminal), about }}
           agents={() => open({ kind:'settings', at:'agents' })} speech={() => open({ kind:'settings', at:'voice' })} />
       </div>;

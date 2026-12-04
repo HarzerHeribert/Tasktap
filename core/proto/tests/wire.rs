@@ -221,23 +221,12 @@ fn every_call_round_trips() {
         session_id: Some(id(3)),
         agent: None,
         model: Some("sonnet".into()),
-        weight: None,
         current: Some(id(4)),
         view: None,
         auto: false,
         taken: None,
     };
     round_trip::<call::ThoughtCapture>(capture, (), seen);
-    round_trip::<call::ThoughtUpdate>(
-        Assign {
-            id: id(1),
-            project_id: Some(id(2)),
-            card_id: None,
-            session_id: None,
-        },
-        (),
-        seen,
-    );
     round_trip::<call::ThoughtStart>(
         Start {
             id: id(1),
@@ -428,6 +417,7 @@ fn every_call_round_trips() {
         id: "codex".into(),
         name: "Codex".into(),
         program: "codex".into(),
+        shell_observer: Some(true),
         command_fails: None,
         supported: true,
         own: false,
@@ -446,7 +436,6 @@ fn every_call_round_trips() {
         resume: true,
         permissions: Some(ReplyVia::Core),
         questions: Some(ReplyVia::Terminal),
-        passes: None,
     };
     let detect = DetectAgents {
         agents: Some(vec!["codex".into()]),
@@ -482,6 +471,7 @@ fn every_call_round_trips() {
                 project: Some(id(2)),
                 argv: vec!["claude".into(), "--".into(), "Fix it".into()],
                 title: Some("Fix it".into()),
+                agent: Some("claude".into()),
             }),
             Some(Offset::new(1 << 40).unwrap()),
         ),
@@ -624,7 +614,6 @@ fn every_call_round_trips() {
         session_id: None,
         agent: None,
         model: None,
-        weight: None,
         current: None,
         view: None,
         auto: false,
@@ -831,7 +820,7 @@ fn every_call_round_trips() {
 
     seen.dedup();
     assert_eq!(seen.as_slice(), Name::ALL, "every call in table order");
-    assert_eq!(Name::ALL.len(), 127);
+    assert_eq!(Name::ALL.len(), 126);
 }
 
 #[test]
@@ -888,7 +877,7 @@ fn access_follows_the_authorization_table() {
         ]
     );
     assert!(by(Access::Device).contains(&"plan.board_file"));
-    assert_eq!(by(Access::Device).len(), 86);
+    assert_eq!(by(Access::Device).len(), 85);
     // An agent shows a preview beside its own terminal, as a device does beside any.
     assert_eq!(
         by(Access::Either),
@@ -1768,7 +1757,7 @@ fn no_recorded_key_is_a_key_of_tasktaps_own_window_nor_one_every_app_has() {
     // As the pages write them (ui/src/keys.ts `spell`, whose own test holds the same words).
     for (key, mac, says) in [
         ("⌘N", true, "⌘N"),
-        ("⌘N", false, "Ctrl+Shift+N"),
+        ("⌘N", false, "Ctrl+N"),
         ("⇧⌘D", false, "Ctrl+Shift+E"),
         ("⌘[", false, "Alt+←"),
         ("⌘↓", false, "Ctrl+End"),
@@ -1807,10 +1796,7 @@ fn what_a_core_of_2_0_0_answers_is_read_without_the_fields_that_came_after_it() 
         "limited": null, "events": true, "resume": true, "permissions": "core", "questions": "core"
     });
     let read: AgentHealth = serde_json::from_value(agent).unwrap();
-    assert_eq!(
-        (read.program.as_str(), read.command_fails, read.passes),
-        ("", None, None)
-    );
+    assert_eq!((read.program.as_str(), read.command_fails), ("", None));
     let terms = json!({
         "instructions": "You are the router of Tasktap.", "sends": ["the task, as you said or typed it"],
         "terms": 3, "tools": [{"agent": "claude", "model": "haiku", "pays": "plan", "ms": 3700}]

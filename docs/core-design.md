@@ -58,10 +58,10 @@ type Frame =                                   // kind 0: one JSON object
 
 Calls without a mark are built in Phase 1; (2) and (3) name the phase that added the rest; "not built" marks those no phase has added yet. The protocol crate's test checks this table against the call names in `core/proto/src/call.rs`. The rebuild calls use the typed contract in `core/proto/src/project.rs`. Their implementations are listed below.
 
-| Area | Core calls (125: 110 built, 0 contract only, 9 retired, 6 not built) |
+| Area | Core calls (124: 109 built, 0 contract only, 9 retired, 6 not built) |
 | --- | --- |
 | Records | `sub`, `put`, `delete`, `history` |
-| Thoughts | `thought.capture`, `thought.update`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
+| Thoughts | `thought.capture`, `thought.start`, `thought.stop`, `thought.retry`, `thought.read`, `thought.settle` (3), `thought.changes` (3) |
 | Questions | `question.ask`, `question.answer`, `question.withdraw`, `question.received`, `question.focus` |
 | Sessions | `session.event`, `session.adopt` (2), `session.resume` (not built) |
 | Terminals (2) | `terminal.open`, `terminal.resize`, `terminal.stop`, `terminal.runs` (what runs in a terminal, asked when it is closed, §9) |

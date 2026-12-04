@@ -416,9 +416,18 @@ async function check(browser, url, width) {
     // then “The key stays inside its row”): the way back of the point removed above took room at the List's foot, and
     // when it went, --t-offer after its press, the List lost that room; scrolled to its end, every row slid down by it,
     // once between the row's measure and its press, once before its key was read. A part view's way back took its
-    // foot's row and the gap before it. Now a way back takes no room. A point of the timer set aside in its part view
-    // gives a fresh way back; the List takes it over, the Stage clock's row selected with its key, the List at its end.
+    // foot's row and the gap before it. Now a way back takes no room. Each surface owns its own way back: removing an
+    // open point on the List gives a fresh way back there, the Stage clock's row selected with its key, the List at its end.
     await backToList();
+    const listEntry = entry('decided/timer/source');
+    await listEntry.locator('.plan-line').click();
+    await listEntry.locator('.row-keys .take-back').click();
+    await page.locator('.view-foot .way-back').waitFor();
+    if (!/\bselected\b/.test(await clock.getAttribute('class'))) await clock.locator('td[data-column=Part]').click();
+    await clock.locator('.row-end-key .craft-key').waitFor();
+    await page.mouse.move(2, 2);
+    restsWhileWayBackGoes(await wayBackGoes(page, '.view-foot', 'tr.outline-row.selected', '.row-end-key .craft-key'), 'List');
+    // The same in the timer's long part view, read at its last section's heading.
     await part('part/timer').focus();
     await page.keyboard.press('Enter');
     // Timer's attached entries give it a canvas. Its Challenges section lives in the part's List.
@@ -435,24 +444,11 @@ async function check(browser, url, width) {
     await questions.locator('.section-toggle').click();
     const challenges = page.locator('.part-section[aria-label=Challenges]');
     await challenges.locator('.section-toggle').click();
-    const setAside = async (n) => {
-      await challenges.locator('.challenge-words').nth(n).click();
-      await page.getByRole('button', { name: 'Close this point unanswered', exact: true }).click();
-      await page.locator('.way-back').waitFor();
-      // The pointer on the way back keeps it; away, it goes --t-linger later.
-      await page.mouse.move(2, 2);
-    };
-    await setAside(0);
-    await backToList();
-    if (!/\bselected\b/.test(await clock.getAttribute('class'))) await clock.locator('td[data-column=Part]').click();
-    await clock.locator('.row-end-key .craft-key').waitFor();
+    await challenges.locator('.challenge-words').first().click();
+    await page.getByRole('button', { name: 'Close this point unanswered', exact: true }).click();
+    await page.locator('.part-foot .way-back').waitFor();
+    // The pointer on the way back keeps it; away, it goes --t-linger later.
     await page.mouse.move(2, 2);
-    restsWhileWayBackGoes(await wayBackGoes(page, '.view-foot', 'tr.outline-row.selected', '.row-end-key .craft-key'), 'List');
-    // The same in the timer's long part view, read at its last section's heading.
-    await part('part/timer').focus();
-    await page.keyboard.press('Enter');
-    if (await challenges.locator('.section-toggle').getAttribute('aria-expanded') !== 'true') await challenges.locator('.section-toggle').click();
-    await setAside(1);
     restsWhileWayBackGoes(await wayBackGoes(page, '.part-foot', '.part-worktable .part-tool-heading'), 'part view');
     assert.deepEqual(page.errors, []);
     console.log(name, width, 'outline rows, keyboard, backlog, detail, Show on board and the way back passed');

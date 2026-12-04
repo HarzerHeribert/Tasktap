@@ -106,7 +106,6 @@ fn thought(project: Option<ProjectId>, phase: Phase) -> Thought {
         placed: None,
         agent: Some("claude".into()),
         model: None,
-        weight: None,
         workdir: None,
         hold_until: None,
         read: false,
@@ -126,6 +125,7 @@ fn finished(project: ProjectId) -> Thought {
 fn terminal(project: Option<ProjectId>, state: TerminalState) -> Terminal {
     Terminal {
         worker: None,
+        agent: None,
         id: TerminalId::mint(),
         rev: Rev::ZERO,
         project_id: project,
@@ -162,8 +162,6 @@ fn session(
         name: None,
         named_at: None,
         model: None,
-        effort: None,
-        weight: None,
         cwd: "/work".into(),
         exit: None,
         error: None,
@@ -1666,4 +1664,31 @@ fn deleting_a_run_releases_its_challenge_and_upgrading_cleans_older_orphans() {
     assert!(tx.delete_thought(t.id).unwrap());
     tx.commit().unwrap();
     assert_eq!(count(), 0);
+}
+
+#[test]
+fn stored_weights_are_ignored_and_dropped_on_open() {
+    let dir = Dir::new("drop-weights");
+    let (store, _) = open(&dir.db());
+    drop(store);
+    let db = rusqlite::Connection::open(dir.db()).unwrap();
+    db.execute(
+        "INSERT INTO prefs (id, rev, data) VALUES ('agent_weights', 1, ?1)",
+        [r#"{"id":"agent_weights","value":[{"agent":"claude","weight":"heavy","model":"opus","effort":"high"}]}"#],
+    )
+    .unwrap();
+    drop(db);
+    let (mut store, _) = open(&dir.db());
+    let tx = store.begin().unwrap();
+    let live = tx.live(Collection::Prefs).unwrap().unwrap();
+    assert!(matches!(live, Set::Prefs(rows) if rows.put.is_empty()));
+    let remaining: i64 = rusqlite::Connection::open(dir.db())
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM prefs WHERE id = 'agent_weights'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(remaining, 0);
 }

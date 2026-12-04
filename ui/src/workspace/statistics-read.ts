@@ -105,7 +105,8 @@ export function meters(l: AgentLimits, at: number): Meter[] {
   return [...l.windows].sort((a, b) => order[a.kind] - order[b.kind]).flatMap((w): Meter[] => {
     if (w.state.state === 'absent') return [];
     const multiple = l.windows.some(o => o !== w && o.kind === w.kind && o.state.state !== 'absent');
-    const label = KIND_LABEL[w.kind] ? KIND_LABEL[w.kind] + (multiple ? ', ' + w.name : '') : w.name;
+    // A window of a known kind is called by its kind; a terminal's own bucket name stands only where it has to tell two of a kind apart.
+    const label = !KIND_LABEL[w.kind] || (multiple && w.source === 'status_payload') ? w.name : KIND_LABEL[w.kind] + (multiple ? ', ' + w.name : '');
     const base = { key: w.kind + ':' + w.name, label, kind: w.kind, read: w.read };
     if (w.state.state === 'unknown') return [{ ...base, state: 'unknown', value: 'unknown', words: w.state.why }];
     const { percent: p, resets } = w.state;

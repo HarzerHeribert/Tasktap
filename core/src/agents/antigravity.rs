@@ -34,7 +34,6 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use tasktap_proto::{Ask, Event, MAX_LINE, QuestionKind, QuestionSource, ReplyVia, SessionEvent};
 
-use super::Weights;
 use super::rules::Rules;
 use super::{
     Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, fit, line, permission, quoted, said,
@@ -45,8 +44,8 @@ pub struct Antigravity;
 #[rustfmt::skip]
 pub const RULES: Rules = Rules {
     agent: "agy",
-    passthrough: &["acp", "agent", "agents", "changelog", "help", "install", "mcp", "mic-serve",
-        "models", "plugin", "plugins", "remote-control", "update"],
+    passthrough: &["acp", "agent", "agents", "changelog", "conversations", "help", "install",
+        "mcp", "mic-serve", "models", "plugin", "plugins", "remote-control", "update", "usage"],
     noninteractive: &["-p", "--prompt"],
     policy: &["--mode", "--dangerously-skip-permissions"],
     // Its own default stands: the mode the person set, `auto` where it has one.
@@ -244,13 +243,6 @@ impl Agent for Antigravity {
             permissions: Some(ReplyVia::Terminal),
             questions: Some(ReplyVia::Terminal),
         }
-    }
-
-    fn weights(&self) -> Option<Weights> {
-        Some(Weights {
-            model: &["--model"],
-            effort: &[],
-        })
     }
 
     fn launch(&self, run: &Run) -> Vec<String> {

@@ -169,8 +169,8 @@ async function main() {
     await sample('composer', '.project-composer textarea');
     await sample('composer-empty', '.project-composer textarea', true);
     await ask("__ws.command('new-task')");
-    await sample('new-task', '.sheet textarea');
-    await ask("__ws.command('close-tab')");
+    await until("!!document.activeElement?.closest('#session-menu') && !document.querySelector('#session-menu textarea,#session-menu input')");
+    await keys.key(53);
     await ask("__ws.open({kind:'settings',at:'behaviour'})");
     await sample('settings', '.settings textarea');
     // This extra check needs a Mac whose current settings enable spelling.
@@ -212,8 +212,8 @@ async function main() {
     await focusByClick('#find-thought');
     await sample('earlier', '#find-thought');
     await ask("__ws.show('later')");
-    await ask("__ws.command('new-task')");
-    await click('.sheet #dest-chip');
+    await require('./app-driver.cjs').openProjectComposer(app);
+    await ask("document.querySelector('.project-composer textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}))");
     await sample('projects', '#cap-find');
     await ask("__ws.command('close-tab')");
     if (!before) {

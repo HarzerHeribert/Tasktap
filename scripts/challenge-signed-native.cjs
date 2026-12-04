@@ -34,8 +34,6 @@ async function run() {
     await rpc('put',{c:'prefs',id:'setup_hidden',patch:true});
     await rpc('put',{c:'prefs',id:'agent_roles',patch:{draw:'codex',challenge:'claude',build:'codex',check:'claude'}});
     const agents=[['codex','gpt-5.6-luna','low'],['claude','claude-haiku-5-5','']];
-    await rpc('put',{c:'prefs',id:'agent_weights',patch:agents.flatMap(([agent,model,effort])=>
-      ['light','standard','heavy'].map(weight=>({agent,weight,model,effort})))});
     const project=await rpc('project.add',{id:'01930000-0000-7000-8000-000000002610',folder:app.project});
     await rpc('put',{c:'projects',id:project,patch:{isolate:'never'}});
     const args={project_id:project}, read=()=>rpc('plan.read',args);

@@ -11,16 +11,15 @@ use std::time::Instant;
 
 use serde_json::Value;
 use tasktap_core::state::{
-    self, Deliver, Destination, Effect, Error, Event, FixtureLauncher, Ignored, Launch, Launcher,
-    Report,
+    self, Deliver, Effect, Error, Event, FixtureLauncher, Ignored, Launch, Launcher, Report,
 };
 use tasktap_core::store::{AttemptKind, AttemptOutcome, Store, Tx};
 use tasktap_proto::{
     AttemptId, Capture, Change, Changes, Code, Collection, Device, DeviceId, Event as Said,
-    Isolate, Mode, Offset, Outcome, Phase, Placed, PrefValue, Project, ProjectId, ProjectKind,
-    Question, QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, ReplyVia, Response,
+    Isolate, Mode, Offset, Outcome, Phase, Placed, Project, ProjectId, ProjectKind, Question,
+    QuestionId, QuestionKind, QuestionSource, QuestionState, Reason, ReplyVia, Response,
     ResultKind, Rev, Secret, Session, SessionId, SessionState, Set, Source, Status, Terminal,
-    TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Weight, Workdir,
+    TerminalId, TerminalKind, TerminalState, Thought, ThoughtId, Time, TurnResult, Workdir,
 };
 
 /// A fresh folder under the system's temporary folder, removed afterwards.
@@ -88,7 +87,6 @@ fn capture(id: ThoughtId, text: &str) -> Capture {
         session_id: None,
         agent: None,
         model: None,
-        weight: None,
         current: None,
         view: None,
         auto: false,
@@ -523,11 +521,11 @@ fn a_follow_up_to_an_ended_session_continues_it_in_a_new_one() {
         code: Some(0),
         silent: false,
     });
-    let f = w.capture("one more thing");
-    let effects = w.ok(Event::Pick {
-        thought: f,
-        to: Destination::Session(s),
-    });
+    let f = ThoughtId::mint();
+    let effects = w.ok(captured(Capture {
+        session_id: Some(s),
+        ..capture(f, "one more thing")
+    }));
     let attempt = match &effects[0] {
         Effect::Deliver(d) => d.attempt,
         Effect::Launch(l) => l.attempt,
@@ -543,7 +541,6 @@ fn a_follow_up_to_an_ended_session_continues_it_in_a_new_one() {
         cwd: FOLDER.into(),
         agent: AGENT.into(),
         model: None,
-        effort: None,
         prompt: "one more thing".into(),
         resume: Some("conversation-1".into()),
         worktree: None,
@@ -553,79 +550,14 @@ fn a_follow_up_to_an_ended_session_continues_it_in_a_new_one() {
     assert_eq!(w.thought(f).session_id, Some(session));
 }
 
-/// The person's ladder for Claude Code: Light on `haiku` with a low effort, Heavy on `opus` with a high one.
-fn ladder(w: &mut World) {
-    let line = |weight, model: &str, effort: &str| tasktap_proto::AgentWeight {
-        agent: AGENT.into(),
-        weight,
-        model: model.into(),
-        effort: effort.into(),
-    };
-    let list = vec![
-        line(Weight::Light, "haiku", "low"),
-        line(Weight::Heavy, "opus", "high"),
-    ];
-    w.write(|tx| tx.put_pref(&PrefValue::AgentWeights(list)).unwrap());
-}
-
-#[test]
-fn a_new_run_starts_on_the_ladder_of_its_weight() {
-    let mut w = World::new("weights");
-    ladder(&mut w);
-    for (weight, model, effort, kept) in [
-        (
-            Some(Weight::Light),
-            Some("haiku"),
-            Some("low"),
-            Some(Weight::Light),
-        ),
-        (
-            Some(Weight::Heavy),
-            Some("opus"),
-            Some("high"),
-            Some(Weight::Heavy),
-        ),
-        // A weight with no line, and none said: the agent's own, and nothing recorded.
-        (Some(Weight::Standard), None, None, None),
-        (None, None, None, None),
-    ] {
-        let id = ThoughtId::mint();
-        w.ok(captured(Capture {
-            weight,
-            ..capture(id, "fix the build")
-        }));
-        let to = Destination::New(w.project);
-        let effects = w.ok(Event::Pick { thought: id, to });
-        let Effect::Launch(launch) = &effects[0] else {
-            panic!()
-        };
-        assert_eq!(
-            (launch.model.as_deref(), launch.effort.as_deref()),
-            (model, effort),
-            "{weight:?}"
-        );
-        let session = w.session(launch.session);
-        assert_eq!(
-            (
-                session.model.as_deref(),
-                session.effort.as_deref(),
-                session.weight
-            ),
-            (model, effort, kept),
-            "{weight:?}"
-        );
-    }
-}
-
 #[test]
 fn a_continued_session_keeps_what_it_runs_on() {
-    let mut w = World::new("weights-follow-up");
-    ladder(&mut w);
+    let mut w = World::new("model-follow-up");
     let (_, s) = w.turn();
     w.write(|tx| {
         let mut session = tx.session(s).unwrap().unwrap();
         session.resume = Some("conversation-1".into());
-        (session.model, session.effort) = (Some("sonnet".into()), Some("medium".into()));
+        session.model = Some("sonnet".into());
         tx.update_session(&session).unwrap();
     });
     w.say(s, Said::TurnFinished { answer: None }).unwrap();
@@ -635,22 +567,15 @@ fn a_continued_session_keeps_what_it_runs_on() {
         silent: false,
     });
     let f = ThoughtId::mint();
-    w.ok(captured(Capture {
-        weight: Some(Weight::Heavy),
+    let effects = w.ok(captured(Capture {
+        session_id: Some(s),
         ..capture(f, "one more thing")
     }));
-    let effects = w.ok(Event::Pick {
-        thought: f,
-        to: Destination::Session(s),
-    });
     let Effect::Launch(launch) = &effects[0] else {
         panic!()
     };
     assert_eq!(launch.resume.as_deref(), Some("conversation-1"));
-    assert_eq!(
-        (launch.model.as_deref(), launch.effort.as_deref()),
-        (Some("sonnet"), Some("medium"))
-    );
+    assert_eq!(launch.model.as_deref(), Some("sonnet"));
 }
 
 #[test]
@@ -693,9 +618,11 @@ fn row_launch_fails_fails_the_thought_says_why_and_ends_its_session() {
     // A follow-up that cannot be delivered fails without ending its session.
     w.launcher.refuse = None;
     let (_, s) = w.turn();
-    let f = w.capture("more");
-    let to = Destination::Session(s);
-    let effects = w.ok(Event::Pick { thought: f, to });
+    let f = ThoughtId::mint();
+    let effects = w.ok(captured(Capture {
+        session_id: Some(s),
+        ..capture(f, "more")
+    }));
     w.launcher.refuse = Some("the terminal is gone".into());
     w.carry(&effects);
     assert_eq!(
@@ -708,6 +635,50 @@ fn row_launch_fails_fails_the_thought_says_why_and_ends_its_session() {
         (why.kind, why.session_id, why.summary.as_str()),
         (ResultKind::Failure, Some(s), "the terminal is gone")
     );
+}
+
+#[test]
+fn empty_task_launch_becomes_idle_when_launched_and_works_on_first_turn() {
+    let mut w = World::new("empty-launch");
+    let t = ThoughtId::mint();
+    let effects = w.ok(captured(Capture {
+        project_id: Some(w.project),
+        ..capture(t, "")
+    }));
+    let [Effect::Launch(l)] = &effects[..] else {
+        panic!("expected Launch, got {effects:?}");
+    };
+    let s = l.session;
+    // Before the process is launched, the session is starting.
+    assert_eq!(w.session(s).state, SessionState::Starting);
+    assert_eq!(w.session(s).thought_id, Some(t));
+    // Once launched without a task text, the session waits at its prompt.
+    assert!(w.carry(&effects).is_empty());
+    assert_eq!(w.session(s).state, SessionState::Idle);
+    assert_eq!(w.session(s).thought_id, None);
+    assert_eq!(w.session(s).turn, 0);
+    assert_eq!(w.thought(t).phase, Phase::Done);
+    assert!(w.thought(t).read);
+    // An agent that later reports its own start keeps its resume handle and stays idle.
+    let mut ready = w.report(s, Said::Ready);
+    ready.resume = Some("thread-1".into());
+    assert_eq!(w.ok(Event::Report(ready)), NONE);
+    assert_eq!(w.session(s).state, SessionState::Idle);
+    assert_eq!(w.session(s).resume.as_deref(), Some("thread-1"));
+    // The first prompt moves the session to working and creates a real thought.
+    w.say(
+        s,
+        Said::TurnStarted {
+            prompt: Some("hello".into()),
+        },
+    )
+    .unwrap();
+    let sess = w.session(s);
+    assert_eq!((sess.state, sess.turn), (SessionState::Working, 1));
+    let first = sess.thought_id.expect("turn thought");
+    assert_ne!(first, t);
+    assert_eq!(w.thought(first).text, "hello");
+    assert_eq!(w.thought(first).phase, Phase::Working);
 }
 
 #[test]
@@ -1175,6 +1146,7 @@ fn row_exited_fails_a_working_thought_or_finishes_a_silent_one() {
 fn shell(tx: &mut Tx, project: ProjectId) -> TerminalId {
     let t = Terminal {
         worker: None,
+        agent: None,
         id: TerminalId::mint(),
         rev: Rev::ZERO,
         project_id: Some(project),
@@ -1437,7 +1409,6 @@ fn finished(project: ProjectId, updated: u64) -> Thought {
         placed: None,
         agent: Some(AGENT.into()),
         model: None,
-        weight: None,
         workdir: None,
         hold_until: None,
         read: true,
@@ -1472,8 +1443,6 @@ fn session_in(
         name: None,
         named_at: None,
         model: None,
-        effort: None,
-        weight: None,
         cwd: FOLDER.into(),
         exit: Some(0),
         error: None,
@@ -1929,10 +1898,6 @@ fn an_event_that_does_not_fit_changes_nothing() {
             thought: t,
             attempt: AttemptId::mint(),
         },
-        Event::Pick {
-            thought: t,
-            to: Destination::New(w.project),
-        },
         Event::Settle {
             thought: t,
             attempt: AttemptId::mint(),
@@ -2173,6 +2138,7 @@ fn run(tx: &mut Tx, now: Time, step: &Step) -> Result<Vec<Effect>, Error> {
             let terminal = tx.session(own(*attempt)).unwrap().map(|s| {
                 let t = Terminal {
                     worker: None,
+                    agent: None,
                     id: TerminalId::try_from(attempt.uuid()).unwrap(),
                     rev: Rev::ZERO,
                     project_id: Some(s.project_id),
@@ -2354,14 +2320,16 @@ impl Sweep {
 
     /// Every event the state can be fed, with fresh ids where an event brings one.
     fn moves(&mut self, tx: &Tx, known: &Known, path: &[Step]) -> Vec<Step> {
-        let p = Destination::New(self.project);
         // Either the first thought runs and the second follows it up, or an
         // agent adopted in a shell, from the start, takes the second.
         let launched = tx.thought(self.first).unwrap().and_then(|t| t.session_id);
         let adopted = tx.session(self.adopted).unwrap().map(|s| s.id);
         let mut moves = Vec::new();
         if adopted.is_none() {
-            moves.push(captured(capture(self.first, "fix the build")));
+            moves.push(captured(Capture {
+                project_id: Some(self.project),
+                ..capture(self.first, "fix the build")
+            }));
         }
         if path.is_empty() {
             moves.push(Event::Adopt {
@@ -2383,7 +2351,6 @@ impl Sweep {
                 continue;
             };
             moves.extend([
-                Event::Pick { thought: id, to: p },
                 Event::HoldEnded {
                     thought: id,
                     attempt: AttemptId::mint(),
@@ -2956,7 +2923,6 @@ fn every_event_in_every_reachable_state_keeps_the_rules() {
     let every = [
         "Capture",
         "Adopt",
-        "Pick",
         "Stop",
         "Retry",
         "Read",
@@ -3016,7 +2982,6 @@ mod dictations {
             session_id: None,
             agent: None,
             model: None,
-            weight: None,
             current: None,
             view: None,
             auto: false,

@@ -1,5 +1,5 @@
 import { historySurface } from './board-keys.tsx';
-// The workspace window: the sidebar, the title bar, saved tasks or a workspace's panes, the rail at its foot, and
+// The workspace window: the sidebar, the title bar, a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
 import { timing } from '../motion/timing.ts';
 import { zoomFocusedBoard } from './board-view.ts';
@@ -37,7 +37,6 @@ import { CoreUpdate } from './core-update.tsx';
 import { EndingRows, endingAt } from './countdown.tsx';
 import { Deck, startAgent } from './deck.tsx';
 import { follow, refresh, reload, stop, swap } from './preview.tsx';
-import { EmptyWindow, ForLater } from './later.tsx';
 import { Statistics } from './statistics.tsx';
 import { Welcome, firstStart, welcome } from './welcome.tsx';
 import { effectsOf, power } from '../motion/motion.tsx';
@@ -55,6 +54,7 @@ import type { Where } from '../client.ts';
 import type { BesideAt } from './model.ts';
 import { SECTIONS, shown } from './settings.tsx';
 import { askUpdate, heard as updateSaid, waiting } from './update.tsx';
+import { NewSession, receiveSession } from './new-session.tsx';
 import { Sheets } from './sheets.tsx';
 import { Sidebar } from './sidebar.tsx';
 import { engines, flushFits, setLook } from './terminal.ts';
@@ -95,13 +95,13 @@ export function command(id: string) {
       }));
       return;
     }
-    case 'new-task':
-      // A thought begun in a workspace goes to its folder unless the person, a session it follows or a model say
-      // otherwise: in this sheet, until it is put away.
-      Object.assign(cap, { usual: c && c.project !== LOOSE ? c.project : undefined });
-      cap.current = c?.id ? (sessionOf(c.id)?.id ?? null) : null;
-      page.focus = '#capture-input';
-      return open({ kind: 'capture' });
+    case 'new-task': {
+      if (ui.sheet) { dismiss(); page.focus = ''; }
+      const key = document.querySelector<HTMLButtonElement>('.bar .newt:enabled');
+      if (key) key.click();
+      else requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.bar .newt:enabled')?.click());
+      return;
+    }
     case 'new-terminal':
       return c ? void newTerminal(c.project, { into: pane }) : open({ kind: 'open-workspace' });
     case 'open-workspace':
@@ -131,7 +131,6 @@ export function command(id: string) {
     case 'preview':
       return swap();
     case 'find':
-      if (ui.view === 'later') { focus('#find-thought'); return; }
       return c?.id && open({ kind: 'find', id: c.id });
     case 'copy':
       return c?.id && void copy(c.id);
@@ -307,9 +306,9 @@ function Bar({ project }: { project: string | null }) {
   const panes = project && !planWindow && !drawWindow ? L.panes(layout(project)).length : 0;
   const focused = !!project && panes > 1 && layout(project).focus;
   const focusLabel = focused ? 'Show all panes' : 'Focus pane';
-  const newTask = <button type="button" class="newt" aria-label="New task" title={tip('New task', '⌘N')} onClick={() => command('new-task')}><span><I n="plus" /><span class="new-task-label">New task</span></span><Key k="⌘N" /></button>;
+
   return (
-    <header class={`bar${project || ui.view === 'later' || ui.view === 'statistics' ? '' : ' bare'}`} data-tauri-drag-region>
+    <header class={`bar${project || ui.view === 'statistics' ? '' : ' bare'}`} data-tauri-drag-region>
       {/* Room for the window's buttons, and the way back to the sidebar: there while it is away, and on its way. */}
       {!side && <span class="lead">{!mac && <MenuButton run={command} />}{!ui.only && !ui.slide && !ui.peek && <button type="button" class="ib" title={tip(ui.peek ? 'Hide sidebar' : 'Show sidebar', '⌃⌘S')} aria-label={ui.peek ? 'Hide sidebar' : 'Show sidebar'} onClick={() => command('sidebar')}><I n="sidebar" /></button>}</span>}
       {project ? (
@@ -317,20 +316,18 @@ function Bar({ project }: { project: string | null }) {
           <b>{p?.name ?? 'Scratch'}</b>
           {p?.folder && <><span class="path" dir="rtl"><bdi dir="ltr">{shownPath(p.folder)}</bdi></span><span class="full-path" aria-hidden="true">{p.folder}</span></>}
         </span>
-      ) : <span class="crumb" data-tauri-drag-region>{ui.view === 'later' && <b>For later</b>}{ui.view === 'statistics' && <b>Statistics</b>}</span>}
+      ) : <span class="crumb" data-tauri-drag-region>{ui.view === 'statistics' && <b>Statistics</b>}</span>}
       {where.place === 'line' && ui.active && <AsksLine />}
 
-      {(project || ui.view === 'later' || ui.view === 'statistics') && (
-        <span class="bar-r">
+      <span class="bar-r">
           {project && serves('picture.pad') && !drawWindow && <button type="button" class="ib" title="Draw" aria-label="Draw" onClick={() => openPad(project ?? undefined)}><I n="pad" /></button>}
           {project && !planWindow && !drawWindow && <><button type="button" class="ib" title={tip('Split right', '⌘D')} aria-label="Split right" onClick={() => command('split-right')}><I n="splitr" /></button>
           <button type="button" class="ib" title={tip('Split down', '⇧⌘D')} aria-label="Split down" onClick={() => command('split-down')}><I n="splitd" /></button></>}
           {panes > 1 && <button type="button" class={focused ? 'btn pane-focus on' : 'ib pane-focus'} aria-pressed={focused}
             aria-label={focusLabel} title={focusLabel} onClick={()=>command('focus')}>
             <I n="bg"/>{focused && <><span class="focus-label">{focusLabel}</span><span class="focus-count" aria-hidden="true">1/{panes}</span></>}</button>}
-          {newTask}
-        </span>
-      )}
+          <NewSession />
+      </span>
       {titled && <Caps />}
     </header>
   );
@@ -385,6 +382,11 @@ function Rail() {
       </span>
     </footer>
   );
+}
+
+function EmptyWindow() {
+  return <section class="empty-window"><h1>{[...records.projects.values()].some(p => p.open && p.kind === 'folder') ? 'No project in this window' : 'No project open'}</h1>
+    <button class="key" onClick={() => open({kind:'open-workspace'})}><I n="ret"/>Open a folder…</button></section>;
 }
 
 let leaving = false;
@@ -448,7 +450,7 @@ function App() {
   // “The workspace”. The folder invitation and commands depend on the first set of records.
   if (!ui.ready) return <div class="win solo">
     <main class="main"><header class="bar" data-tauri-drag-region>
-      <span class="bar-r"><button class="newt" disabled>New task</button></span>{titled && <Caps />}
+      <span class="bar-r"><button class="newt" disabled>New session</button></span>{titled && <Caps />}
     </header><div class="starting-room">{page.error
       ? <button class="btn" onClick={() => location.reload()}>Try again</button>
       : <Loading label="Starting…" />}</div></main><Rail />
@@ -461,7 +463,7 @@ function App() {
         <Bar project={project} />
         {records.glance?.retiring && <CoreUpdate />}
         {(!project || drawWindow || planWindow) && <EndingRows />}
-        {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'later' ? <ForLater /> : ui.view === 'statistics' ? <Statistics /> : welcome.on ? <Welcome /> : <EmptyWindow />}
+        {project && drawWindow ? <Draw project={project} /> : project && planWindow ? <ProjectPage key={project} project={project} /> : project ? <Deck key={project} project={project} /> : ui.view === 'statistics' ? <Statistics /> : welcome.on ? <Welcome /> : <EmptyWindow />}
       </main>
       <Rail />
       <Sheets />
@@ -481,14 +483,14 @@ function listenToSpeech() {
 records.onchange = () => {
   followSpeech();
   listenToSpeech();
-  if (ui.ready && !ui.only && !['empty','later','statistics',LOOSE].includes(ui.view) && !records.projects.get(ui.view)?.open) {
+  if (ui.ready && !ui.only && !['empty','statistics',LOOSE].includes(ui.view) && !records.projects.get(ui.view)?.open) {
     const next = [...records.projects.values()].filter(p => p.kind === 'folder' && p.open && !ui.out.has(p.id));
     show(next.map(p => p.id).sort().at(-1) ?? 'empty');
   }
   reconcile();
   redraw();
 };
-/** The global capture key opens New task over the current page, or focuses the sheet already open. */
+/** A tap opens the session menu. A follow-up already in progress keeps its draft. */
 function captureKey() {
   if (!ui.ready) { pendingDestination = 'capture:new-task'; return; }
   if (ui.sheet?.kind === 'capture') {
@@ -521,6 +523,7 @@ function arrive(at: string) {
   if (!ui.ready) { pendingDestination = at; return; }
   const section = SECTIONS.find(([id]) => at === `settings:${id}`)?.[0];
   if (section) open({ kind: 'settings', at: section });
+  else if (at.startsWith('new-session:')) void receiveSession(at.slice('new-session:'.length)).catch(fail);
   else if (at.startsWith('pointer:')) {
     const session = records.sessions.get(at.slice(8));
     if (session) followPointer(session);
@@ -589,7 +592,7 @@ function followWhere(w: Partial<Where>) {
   redraw();
   if (here && !was) (greet(region || 'main'), refresh());
 }
-// “Terminals first”. A tap opens New task. Holding the global shortcut starts
+// “Terminals first”. A tap opens New session. Holding the global shortcut starts
 // voice in this workspace while the other application keeps the keyboard.
 let held = false, speaking = false, holdTimer = 0;
 function backgroundKey(down: boolean, talkOnly: boolean) {
@@ -597,11 +600,14 @@ function backgroundKey(down: boolean, talkOnly: boolean) {
   held = down;
   if (down) {
     holdTimer = window.setTimeout(() => {
+      const last = records.projects.get(localStorage.getItem('tasktap.lastProject') ?? '');
+      const project = (last?.open && last.kind === 'folder' ? last : undefined)
+        ?? [...records.projects.values()].find((p) => p.open && p.kind === 'folder')
+        ?? [...records.projects.values()].find((p) => p.kind === 'scratch');
+      if (!project) return;
       speaking = true;
       if (talk.id) cancel();
-      const project = records.projects.get(localStorage.getItem('tasktap.lastProject') ?? '');
-      void begin({kind:'thought', id:uuid7(), text:'', source:'voice', strokes:[],
-        ...(project?.open && project.kind === 'folder' ? {project_id:project.id} : {mode:'note'})},null);
+      void begin({kind:'thought', id:uuid7(), text:'', source:'voice', strokes:[], project_id:project.id}, null);
     },180);
   } else {
     clearTimeout(holdTimer);

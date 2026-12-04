@@ -9,7 +9,7 @@ use crate::conn::{Link, Peer};
 use crate::effects::{self, stored};
 use crate::handshake::SUPPORTED;
 use crate::serve::{BUILD, Core};
-use crate::state::{self, Destination, Event};
+use crate::state::{self, Event};
 use crate::store::AttemptKind;
 use crate::{questions, records, terminal};
 use serde_json::Value;
@@ -69,7 +69,6 @@ fn handler(name: Name) -> Option<Handler> {
         Name::ThoughtCapture => {
             |cx, args| now::<call::ThoughtCapture>(cx, args, |cx, c| capture(cx.core, c))
         }
-        Name::ThoughtUpdate => |cx, args| now::<call::ThoughtUpdate>(cx, args, update),
         Name::ThoughtStart => |cx, args| {
             event::<call::ThoughtStart>(cx, args, |s| Event::Start {
                 thought: s.id,
@@ -606,22 +605,6 @@ fn event<C: Call<Result = ()>>(
     Some(C::reply(cx.id, result))
 }
 
-/// `thought.update`: sends a thought to a workspace, or to a project
-/// Tasktap knows that opens when the thought starts there.
-fn update(cx: &mut Cx, a: tasktap_proto::Assign) -> Result<(), Error> {
-    let to = match (a.project_id, a.card_id, a.session_id) {
-        (Some(project), None, None) => Destination::New(project),
-
-        (None, None, Some(session)) => Destination::Session(session),
-        _ => {
-            let why = "a task goes to one place: a workspace, a project Tasktap knows or a session";
-            return Err(Error::new(Code::Invalid, why));
-        }
-    };
-    let pick = Event::Pick { thought: a.id, to };
-    effects::call(cx.core, "thought.update", pick)
-}
-
 fn status(cx: &mut Cx, _: Empty) -> Result<CoreStatus, Error> {
     Ok(CoreStatus {
         build: BUILD.to_owned(),
@@ -1110,6 +1093,7 @@ pub fn agent_commands(core: &mut Core, changed: bool) {
         _ => Vec::new(),
     };
     let agents = crate::agents::set_commands(&list);
+    crate::roles::shim::save_commands(core.terminals.data());
     if !changed || agents.is_empty() {
         return;
     }

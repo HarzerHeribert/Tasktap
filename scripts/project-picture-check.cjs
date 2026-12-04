@@ -533,11 +533,10 @@ async function main() {
       await page.evaluate(()=>__ws.command('new-terminal'));
       await page.waitForFunction(()=>__ws.current()?.id && ![...__ws.records.sessions.values()].some(s=>s.terminal_id===__ws.current().id));
     }
-    await page.evaluate(() => __ws.command('new-task'));
     await page.evaluate(() => {
       __speech.cap.agent = 'unselected-agent';
     });
-    await page.locator('.cap-draw:visible').last().click();
+    await page.locator('.bar').getByRole('button',{name:'Draw',exact:true}).click();
     await page.getByRole('button',{name:'Part',exact:true}).click();
     await page.getByRole('menuitemradio',{name:'Core',exact:true}).click();
     const pad = page.getByLabel('Drawing canvas'),
@@ -898,16 +897,14 @@ async function native() {
       console.log('Native Workspace pictures passed: SVG, sealed HTML, video, audio, PDF, Quick Look and terminal focus.');
       return;
     }
-    app.send('capture');
-    await until("!!document.querySelector('.sheet #capture-input')");
-    await ask(
-      `(() => { const f=document.querySelector('.sheet #capture-input'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.cap-draw').click(); return true; })()`,
-    );
+    await ask("(document.querySelector('.bar [aria-label=Draw]').click(), true)");
+    await until("!!document.querySelector('.scratch-pad input[aria-label]')");
+    await ask(`(() => { const f=document.querySelector('.scratch-pad input[aria-label="What the sketch shows"]'); f.value='The blue area opens the project.'; f.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
     await until(
       "document.querySelector('.scratch-pad input[aria-label]')?.value === 'The blue area opens the project.' || [...document.querySelectorAll('.scratch-pad input')].some(f=>f.value==='The blue area opens the project.')",
     );
     console.log(
-      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and Draw from the capture shortcut.',
+      'Native pictures passed: SVG, isolated HTML, decoded MP4 and WAV, Slats, PDF, Quick Look, saved package audio, terminal focus and the Draw key and its caption.',
     );
   } finally {
     await app.quit();

@@ -38,7 +38,6 @@ pub fn thought() -> Thought {
         brief: Some("Make the login page return to the page that sent the person there".into()),
         agent: Some("claude".into()),
         model: None,
-        weight: None,
         workdir: Some(Workdir {
             conflict_files: None,
             path: "/data/worktrees/login".into(),
@@ -134,8 +133,6 @@ pub fn change() -> Change {
         name: Some("Login redirect".into()),
         named_at: Some(time(900)),
         model: None,
-        effort: None,
-        weight: None,
         cwd: "/Users/someone/tasktap".into(),
         exit: None,
         error: None,
@@ -144,6 +141,7 @@ pub fn change() -> Change {
     };
     let terminal = Terminal {
         worker: None,
+        agent: None,
         id: id(4),
         rev: rev(4),
         project_id: Some(id(2)),
@@ -495,7 +493,6 @@ pub fn samples() -> Vec<(&'static str, Frame)> {
                     session_id: None,
                     agent: Some("claude".into()),
                     model: None,
-                    weight: None,
                     current: None,
                     view: None,
                     auto: false,

@@ -928,7 +928,6 @@ fn tell_conflict(core: &mut Core, id: ThoughtId, error: &Error) {
                 agent: None,
                 local_server: None,
                 model: None,
-                weight: None,
                 current: None,
                 view: None,
                 auto: false,

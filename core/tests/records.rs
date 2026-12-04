@@ -230,7 +230,6 @@ fn thought(id: ThoughtId, mode: Mode, phase: Phase, text: &str) -> Thought {
         placed: None,
         agent: None,
         model: None,
-        weight: None,
         workdir: None,
         hold_until: None,
         read: false,
@@ -762,7 +761,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
     let mac = cfg!(target_os = "macos");
     let as_json = |k: &tasktap_proto::Shortcut| serde_json::to_value(k).unwrap();
     let new_task = tasktap_proto::keys::shortcut("⌘N", mac).unwrap();
-    let says = if mac { "⌘N" } else { "Ctrl+Shift+N" };
+    let says = if mac { "⌘N" } else { "Ctrl+N" };
     for id in [
         "capture_key",
         "talk_key",
@@ -770,7 +769,7 @@ fn the_settings_preferences_are_stored_refused_in_a_sentence_and_restored_by_del
         "yes_key",
         "no_key",
     ] {
-        let why = format!("Tasktap uses {says} for New task");
+        let why = format!("Tasktap uses {says} for New session");
         assert_eq!(said(&mut w, id, as_json(&new_task)), invalid(&why), "{id}");
     }
     let alone = json!({"control": !mac, "alt": false, "shift": false, "meta": mac, "code": "KeyB"});

@@ -71,22 +71,18 @@ async function main() {
     const first = await page.locator('.set-pane > .set > .t').first().textContent();
     expect(first === 'New tasks start with', `Agents: the first row is "${first}"`);
     expect(await page.locator('.sh-hint').textContent() === '', 'the foot is empty at rest');
-    await page.locator('.line.ag[data-agent=claude] .chev').click();
-    await page.locator('.line.ag[data-agent=opencode] .chev').click();
+    await page.getByRole('button', { name: 'Claude Code details', exact: true }).click();
     await page.waitForTimeout(200);
     await sheet(page, 'agents-open');
     expect(await page.locator('.ag-d .set > .t:text-is("Status")').count() === 0, 'an opened row has no Status line');
-    const chev = await page.evaluate(() => [...document.querySelectorAll('.line.ag')].map((l) => {
-      const c = l.querySelector('.chev'), b = l.querySelector('.acts .btn');
+    const chev = await page.evaluate(() => [...document.querySelectorAll('.line.ag .chev')].map((c) => {
+      const l = c.closest('.line.ag'), b = l.querySelector('.acts .btn');
       return { bg: getComputedStyle(c).backgroundColor, gap: b ? c.getBoundingClientRect().left - b.getBoundingClientRect().right : 99 };
     }));
     expect(chev.every((c) => c.bg === 'rgba(0, 0, 0, 0)' && c.gap >= 12), `every chevron is plain, with a gap from any button (${JSON.stringify(chev)})`);
-    // The first field of the opened row is the start command's; the weights' model and effort fields follow it.
-    const start = page.locator('.line.ag[data-agent=claude] + .ag-d input').first();
+    const start = page.locator('.line.ag[data-agent=claude] input.ag-cmd');
     await start.focus();
     await page.waitForTimeout(200);
-    const hint = await page.locator('.sh-hint').textContent();
-    expect(/^Write how you start Claude Code/.test(hint), `the start command's field has the keyboard: the foot says "${hint}"`);
     await sheet(page, 'agents-start-command');
     await page.context().close();
 

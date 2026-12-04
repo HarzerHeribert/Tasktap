@@ -188,9 +188,9 @@ async function main() {
     assert.equal(await group.getByRole('img', {name:'A terminal waits'}).count(), 1);
     assert.equal(await group.locator('.srow').count(), 0);
     await group.locator('.fold').click();
-    assert.equal(await page.locator('.tree > :last-child').textContent(), 'For later');
-    assert.equal(await page.locator('.tree > :nth-last-child(2) .name .lbl').textContent(), 'Loose sessions');
-    assert.equal(await page.locator('.tree > :nth-last-child(3)').textContent(), 'New project');
+    assert.equal(await page.locator('.tree > :last-child .name .lbl').textContent(), 'Loose sessions');
+    assert.equal(await page.locator('.tree > :nth-last-child(2)').textContent(), 'New project');
+    assert.equal(await page.getByRole('button', { name: 'For later', exact: true }).count(), 0);
     await page.locator(`[data-workspace="${id}"] .name`).click();
     const projectTab = page.getByRole('tab', { name: 'Project', exact: true });
     assert.equal(await page.locator('.tab').first().getAttribute('data-id'), 'project');

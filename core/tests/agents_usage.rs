@@ -1,7 +1,7 @@
 //! “Home”: the normal hooks and device calls, on a real socket in a temporary home.
 mod common;
 
-use common::{EXE, Scene, clear, typed};
+use common::{EXE, Scene, clear};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -9,8 +9,7 @@ use std::{
     process::{Command, Stdio},
 };
 use tasktap_proto::{
-    Assign, Capture, Empty, Known, LimitKind, LimitState, Mode, PlanUsage, ReadUsage, Secret,
-    Status, ThoughtId, UsageView, call,
+    Empty, Known, LimitKind, LimitState, PlanUsage, ReadUsage, Secret, UsageView, call,
 };
 
 fn usage(scene: &mut Scene) -> Vec<PlanUsage> {
@@ -103,27 +102,6 @@ fn waiting_counts_sessions_across_projects_and_a_saved_thought_starts_once() {
     b.ask("other", "May I build?");
     b.sync();
     assert_eq!(waiting(&mut s), 2);
-
-    let id = ThoughtId::mint();
-    let note = Capture {
-        mode: Some(Mode::Note),
-        ..typed(id, "Keep the full thought\nincluding its second line")
-    };
-    s.w.ok::<call::ThoughtCapture>(&note);
-    let before = s.log().launched.len();
-    let send = Assign {
-        id,
-        project_id: Some(project),
-        session_id: None,
-        card_id: None,
-    };
-    s.w.ok::<call::ThoughtUpdate>(&send);
-    let t = s.w.model.thought(id);
-    assert_eq!(t.text, note.text);
-    assert_eq!(t.status, Status::Working);
-    assert_eq!(t.project_id, Some(project));
-    s.w.refused::<call::ThoughtUpdate>(&send);
-    assert_eq!(s.log().launched.len(), before + 1);
 }
 
 #[test]

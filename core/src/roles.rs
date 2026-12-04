@@ -169,6 +169,7 @@ pub fn hook(args: Vec<OsString>) -> ExitCode {
             }
             Ok(_) => {}
         }
+        crate::usage::record_hook_diagnostic(agent.id(), args, &payload);
         // A refused direct write never becomes activity.
         // The core being unavailable cannot veto a tool ("How agents use the surface").
         if agent.id() == "codex" {

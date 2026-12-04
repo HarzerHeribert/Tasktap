@@ -27,12 +27,11 @@ export const LOOSE = 'loose';
 
 export type Sheet =
   | { kind: 'move'; project: string; id: string }
-  | { kind: 'capture'; session?: string }
+  | { kind: 'capture'; session: string }
   | { kind: 'reply'; question: string }
   | { kind: 'settings'; at?: 'thoughts' | 'behaviour' | 'models' | 'projects' | 'voice' | 'agents' | 'appearance' | 'terminal' | 'about' }
   | { kind: 'speech' }
   | { kind: 'settle'; thought: string }
-  | { kind: 'send'; thought: string }
   | { kind: 'session'; id: string };
 
 /** The workspace this window is for, when it is a workspace's own window (`?project=`, host/src/workspace.rs): it shows
@@ -45,7 +44,7 @@ export const windowLabel = ONLY ? `ws-${planWindow ? 'plan-' : drawWindow ? 'dra
 const lastTerminal = new Map<string, string>();
 
 export const ui = {
-  /** 'empty', 'later', 'statistics', a project id, or LOOSE. */
+  /** 'empty', 'statistics', a project id, or LOOSE. */
   view: ONLY ?? 'empty',
   only: ONLY,
   /** The workspaces that are out, each in a window of its own: this page lets them go, and a click on their rows brings
@@ -125,9 +124,9 @@ export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; r
 export const dismiss = () => {
   draftBehindSettings = null;
   if (ui.sheet && opener instanceof HTMLElement && opener !== document.body && opener.isConnected) page.focus = opener;
-  else if (ui.sheet) page.focus = ui.view === 'empty' ? '.empty-window .key' : ui.view === 'later' ? '#find-thought' : '.pane.focus .tab[aria-selected=true]';
+  else if (ui.sheet) page.focus = ui.view === 'empty' ? '.empty-window .key' : '.pane.focus .tab[aria-selected=true]';
   opener = null;
-  Object.assign(cap, {agents:false, weights:false, choosing:false, moving:null});
+  Object.assign(cap, {agents:false, choosing:false});
   ui.sheet = null;
   const usual = ui.view;
   Object.assign(cap, { current: null, usual: usual && records.projects.get(usual)?.kind === 'folder' ? usual : undefined });
@@ -218,6 +217,12 @@ export function workspaces() {
 const running = (project: string) =>
   [...records.terminals.values()].filter((t) => (t.project_id ?? LOOSE) === project && t.state === 'running' && !ui.stopping.has(t.id));
 
+const agentTabs = new Map<string,{project: string; pane?: string}>();
+export function awaitAgentTab(request: string, project: string, pane?: string) {
+  agentTabs.set(request, {project,pane});
+  return () => agentTabs.delete(request);
+}
+
 let receivedSnapshot = false;
 const pictureRevisions = new Map<string, number>();
 
@@ -241,7 +246,24 @@ export function reconcile(widening?: boolean) {
     const beside = previewsOf(project);
     for (const p of beside) known.add(p.id);
     if (hasProjectTab(project)) known.add(L.PROJECT);
-    const l = layout(project);
+    let l = layout(project);
+    // Keep an explicitly started session in the requested pane even if its
+    // terminal arrives in an earlier snapshot than its session record.
+    for (const [id, target] of agentTabs) {
+      if (target.project !== project) continue;
+      const thought = records.thoughts.get(id);
+      const terminal = records.sessions.get(thought?.session_id ?? '')?.terminal_id;
+      if (terminal && known.has(terminal)) {
+        const from = L.paneOf(l, terminal);
+        if (from && target.pane && from.id !== target.pane) l = L.move(l, terminal, target.pane);
+        l = L.open(l, terminal, target.pane);
+        agentTabs.delete(id);
+        focusTerminal(terminal);
+      } else if (thought?.phase === 'failed') {
+        agentTabs.delete(id);
+        fail(why(thought));
+      }
+    }
     if (!ui.drawsOut.has(project)) known.add(L.DRAW);
     for (const tab of L.tabs(l)) if (tab.startsWith('result:') && (records.thoughts.has(tab.slice(7)) || past.thoughts.some(t => t.id === tab.slice(7)))) known.add(tab);
     const incoming = running(project).map(t=>t.id);
@@ -340,7 +362,7 @@ export const textSize = (id: string) => layout(projectOf(id)).sizes[id] ?? curre
  *  preview in front in it. */
 export function current() {
   const project = ui.view;
-  if (project === 'empty' || project === 'later' || project === 'statistics') return undefined;
+  if (project === 'empty' || project === 'statistics') return undefined;
   if (drawWindow) return { project, surface:L.DRAW };
   if (planWindow) return { project, projectTab: true, pane: undefined, id: undefined, preview: undefined };
   const pane = L.selectedPane(layout(project)), at = pane?.active ?? undefined;
@@ -351,14 +373,16 @@ export function current() {
 
 export function show(view: string) {
   if (ui.only && view !== ui.only) return;
-  if (ui.ready && !['empty','later','statistics',LOOSE].includes(view) && !records.projects.get(view)?.open) return;
+  if (ui.ready && !['empty','statistics',LOOSE].includes(view) && !records.projects.get(view)?.open) return;
   if (ui.out.has(view)) return void call('host.window', { do: 'front', project: view }).catch(fail);
   ui.peek = false;
   if (view === 'empty') page.focus = '.empty-window .key';
-  if (view === 'later') page.focus = '#find-thought';
-  if (records.projects.get(view)?.kind === 'folder') localStorage.setItem('tasktap.lastProject', view);
+  if (records.projects.get(view)?.kind === 'folder') {
+    localStorage.setItem('tasktap.lastProject', view);
+    localStorage.setItem('tasktap.visited.' + view, String(Date.now()));
+  }
   ui.view = view;
-  if (view !== 'empty' && view !== 'later' && view !== 'statistics') {
+  if (view !== 'empty' && view !== 'statistics') {
     const pane = L.selectedPane(layout(view));
     if (pane?.active) focusTerminal(pane.active);
   }
@@ -374,12 +398,12 @@ function terminalTab(project: string) {
   return candidates.find((id): id is string => !!id && id !== L.PROJECT && id !== L.DRAW && !id.startsWith('result:') && !records.previews.has(id) && !!L.paneOf(l, id));
 }
 export function openPad(target?: string, provided: DrawIntent = cap) {
-  const { draft, agent, local, weight, current: from } = provided;
+  const { draft, agent, local, current: from } = provided;
   const folder = (id?: string | null) => id && records.projects.get(id)?.kind === 'folder' && records.projects.get(id)?.open ? id : undefined;
   const project = (provided.face || provided.question ? folder(target) : undefined) ?? folder(ui.view) ?? folder(target) ?? folder(localStorage.getItem('tasktap.lastProject')) ?? workspaces().find(p=>p.kind==='folder')?.id;
-  if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,weight,current:from}});
+  if (!project) return open({kind:'open-workspace', drawing:{draft,agent,local,current:from}});
   if (ui.sheet) dismiss();
-  const intent = { draft, agent, local, weight, current: from, face: provided.face, challengePoint:provided.challengePoint, boardPin: provided.boardPin, question: provided.question };
+  const intent = { draft, agent, local, current: from, face: provided.face, challengePoint:provided.challengePoint, boardPin: provided.boardPin, question: provided.question };
   const out = ui.drawsOut.has(project);
   if (!drawWindow && (out || ui.out.has(project) || planWindow)) {
     const key = 'tasktap.draw.' + uuid7();
@@ -392,7 +416,7 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
   const terminal = (from && records.sessions.get(from)?.project_id === project && records.sessions.get(from)?.terminal_id) ||
     (drawWindow ? route.terminal : terminalTab(project));
   if (!route.request || intent.face || intent.question || intent.boardPin) {
-    if (provided !== cap) Object.assign(cap, { agent, local, weight });
+    if (provided !== cap) Object.assign(cap, { agent, local });
     if (route.intent.boardPin !== intent.boardPin) void closePad(project, route.intent.boardPin);
     rememberRoute(project, { terminal, intent });
     // The pad takes the sentence when it has none, also when it is open already and reads no more on its own.
@@ -421,7 +445,7 @@ export function drawingTarget(project: string) {
   const current = terminal ? sessionOf(terminal) : undefined;
   const role = roleAgent('draw');
   const session = current && current.state !== 'ended' && current.agent === role.agent && (current.local_server ?? undefined) === role.local?.local_server ? current : undefined;
-  const choice = {agent:role.agent, local:role.local, weight:undefined, available:role.available};
+  const choice = {agent:role.agent, local:role.local, available:role.available};
   return { terminal, session, choice };
 }
 
@@ -430,13 +454,13 @@ export async function sendDrawing(project: string, part: string | undefined, tex
   const { terminal, session, choice } = drawingTarget(project);
   if (!choice.available) throw Error('The drawing agent needs its local model in Settings.');
   rememberRoute(project, { ...route, savedAnswer:undefined, terminal, part, request,
-    intent: { ...route.intent, agent: choice.agent, local: choice.local, weight: choice.weight, current: session?.id ?? null },
+    intent: { ...route.intent, agent: choice.agent, local: choice.local, current: session?.id ?? null },
     before: Object.fromEntries([...records.previews.values()].map(p => [p.id, p.rev])),
   });
   redraw();
   try {
     await call('thought.capture', { id: request, work_at:part ? {at:part,word: 'drawing'} : undefined, text, source: 'generated', strokes: [], project_id: project,
-      ...(session ? {session_id: session.id} : {agent: choice.agent, ...choice.local, weight: choice.weight}) });
+      ...(session ? {session_id: session.id} : {agent: choice.agent, ...choice.local}) });
   } catch (error) {
     if (drawRoute(project).request === request) rememberRoute(project, route);
     redraw();
@@ -586,9 +610,9 @@ export function focusTerminal(id: string) {
 /** A new terminal in a workspace: a login shell, or `argv`; in pane `into`, or in a new pane
  *  beside it along `axis`. With `type`, that command is typed into the shell once it is live, so
  *  an agent started this way runs under the shell's observer like one the person typed. */
-export function newTerminal(project: string, opts: { into?: string; axis?: 'x' | 'y'; argv?: string[]; title?: string; type?: string } = {}) {
+export function newTerminal(project: string, opts: { into?: string; axis?: 'x' | 'y'; argv?: string[]; title?: string; type?: string; agent?: string } = {}) {
   const id = uuid7();
-  ui.starting.set(id, { project: project === LOOSE ? null : project, argv: opts.argv ?? [], ...(opts.title ? { title: opts.title } : {}) });
+  ui.starting.set(id, { project: project === LOOSE ? null : project, argv: opts.argv ?? [], ...(opts.title ? { title: opts.title } : {}), ...(opts.agent ? { agent: opts.agent } : {}) });
   if (opts.type) ui.typing.set(id, opts.type);
   const l = layout(project);
   const into = opts.into ?? L.selectedPane(l)?.id;
@@ -932,7 +956,7 @@ export async function popOut(project: string, tab?: 'project' | 'draw') {
     const route=drawRoute(project);
     if (!route.request) {
       const terminal=L.drawNeighbor(layout(project),route.terminal,new Set(records.terminals.keys()));
-      rememberRoute(project, { ...route, terminal, intent: { ...route.intent, agent: cap.agent, local: cap.local, weight: cap.weight } });
+      rememberRoute(project, { ...route, terminal, intent: { ...route.intent, agent: cap.agent, local: cap.local } });
     }
     try { await padFor(project,route.intent.boardPin).flush(); } catch (e) { return fail(e); }
   }

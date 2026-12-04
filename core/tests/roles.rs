@@ -666,6 +666,7 @@ fn an_agent_typed_in_a_shell_of_the_core_is_adopted() {
             project: None,
             argv: Vec::new(),
             title: None,
+            agent: None,
         }),
         cols: 80,
         rows: 24,

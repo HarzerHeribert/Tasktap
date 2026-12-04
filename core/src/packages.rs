@@ -364,7 +364,6 @@ fn launch(
         current: None,
         view: None,
         auto: false,
-        weight: None,
         taken: None,
     };
     let job = Job {

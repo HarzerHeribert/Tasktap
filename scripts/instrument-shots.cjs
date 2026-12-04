@@ -19,7 +19,7 @@ function shots() {
     'settings-agents': ws(S('busy'), sheet({kind:'settings',at:'agents'})),
     'settings-appearance': ws(S('busy'), sheet({kind:'settings',at:'appearance'})),
     'ws': ws(S('workspace'), show('cuegrid')),
-    'ws-capture': ws(S('workspace'), both(show('cuegrid'), sheet({ kind: 'capture' }))),
+    'ws-new-session': ws(S('workspace'), both(show('cuegrid'), p => p.locator('.newt').click())),
     'ws-review': ws(S('workspace'), both(show('cuegrid'), (p,r) => p.evaluate(id=>__ws.open({kind:'review',thought:id}),r.ids.pdf.thought))),
     'ws-discard': ws(S('workspace'), both(show('cuegrid'), sheet((r) => ({ kind: 'settle', thought: r.ids.pdf.thought })))),
     'ws-result': ws(S('workspace'), both(show('cuegrid'), (p, r) => p.evaluate((id) => {

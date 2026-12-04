@@ -260,6 +260,7 @@ pub fn fixture_shell(
         None => {
             let shell = Terminal {
                 worker: None,
+                agent: None,
                 id: state::fresh(now)?,
                 rev: Rev::ZERO,
                 project_id: None,

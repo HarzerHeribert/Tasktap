@@ -13,7 +13,7 @@ pub struct AppKey {
     pub id: &'static str,
     /// Its key, as the Mac has it (`⌘N`): the modifiers ⌃⌥⇧⌘, then the key.
     pub key: &'static str,
-    /// What it does, as a sentence says it after "for" (`New task`).
+    /// What it does, as a sentence says it after "for" (`New session`).
     pub name: &'static str,
     /// It is in the menu (the Mac's, and the page's own on Windows): the pages act on it by its id.
     pub menu: bool,
@@ -31,7 +31,7 @@ const fn app(id: &'static str, key: &'static str, name: &'static str, menu: bool
 /// Every key Tasktap's own window acts on with Command (Control on Windows): the menu's commands, Settings' sections,
 /// the field for a thought's lists, and the keys a terminal and a sheet take.
 pub const APP_KEYS: &[AppKey] = &[
-    app("new-task", "⌘N", "New task", true),
+    app("new-task", "⌘N", "New session", true),
     app("new-terminal", "⌘T", "New terminal", true),
     app("open-workspace", "⌘O", "New project", true),
     app("pop-out", "⇧⌘N", "Open project in new window", true),
@@ -71,7 +71,6 @@ pub const APP_KEYS: &[AppKey] = &[
     app("section-about", "⌘9", "About in Settings", false),
     app("agents", "⌘J", "Choose agent", false),
     app("places", "⌘K", "Choose destination", false),
-    app("weights", "⌘L", "Choose task weight", false),
     app("undo", "⌘Z", "Undo", false),
     app("copy", "⌘C", "Copy", false),
     app("paste", "⌘V", "Paste", false),
@@ -113,7 +112,8 @@ pub const FIELD_KEYS: &[FieldKey] = &[
 pub const WINDOWS_KEYS: &[(&str, &str)] = &[
     // ⌘D is Ctrl+Shift+D already: the split below it takes the key beside it.
     ("⇧⌘D", "⌃⇧E"),
-    // ⌘N is Ctrl+Shift+N already: opening a workspace in a window takes the key beside it.
+    // Start a session with Control-N. Keep the existing pop-out shortcut.
+    ("⌘N", "⌃N"),
     ("⇧⌘N", "⌃⇧M"),
     // ⌘U is Ctrl+Shift+U already: the plan beside the terminal takes Y, beside U. No command, no text field and no
     // key a person records has Ctrl+Shift+Y, and a terminal's program never receives Control and Shift with a letter.
@@ -249,7 +249,7 @@ fn global(id: PrefKey) -> bool {
 }
 
 /// Why `key` cannot be the key preference `id` on this system (`mac`) beside Tasktap's own window: the key of one of
-/// its commands ("Tasktap uses ⌘N for New task"), and for the key held to talk, which is held in a text field, one of a
+/// its commands ("Tasktap uses ⌘N for New session"), and for the key held to talk, which is held in a text field, one of a
 /// field's own keys ("A text field uses ⌘A for Select all"). None when it may be. That it is none of Tasktap's other
 /// recorded keys is `clash`, asked next; that it is no key every app has is `every_app`, asked last.
 pub fn own_key(id: PrefKey, key: &Shortcut, mac: bool) -> Option<String> {

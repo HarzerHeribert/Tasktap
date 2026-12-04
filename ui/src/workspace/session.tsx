@@ -5,7 +5,7 @@ import { Failed } from '../signs/index.tsx';
 // thought that began it, in the person's words, with the brief if one was written and how it came by its place; then,
 // in their order, what was asked and how that was answered, and what came back. All of it is from records the page
 // holds; turns that left the live set are read from the core's history (past.ts), as many pages as it takes to find them.
-import type { Question, Session, Thought, TurnResult, Weight } from '../../../core/proto/protocol.ts';
+import type { Question, Session, Thought, TurnResult } from '../../../core/proto/protocol.ts';
 import { useEffect, useRef } from 'preact/hooks';
 import { cap } from '../capture.tsx';
 import { pending, Status, Told } from '../changes.tsx';
@@ -16,10 +16,6 @@ import { briefOf } from '../way.ts';
 import { agentName, closeTerminal, cue, dismiss, focusSession, label, open, page, projectOf, records, why } from './model.ts';
 import { older, past } from './past.ts';
 import { type Act, Frame } from './sheets.tsx';
-import { WEIGHTS } from '../weights.tsx';
-
-/** A weight in Tasktap's word. */
-const named = (w: Weight) => WEIGHTS.find(([id]) => id === w)![1];
 
 /** How a question was answered, in words. */
 function answered(q: Question): string {
@@ -63,8 +59,9 @@ function Turn({ t, s, questions, results }: { t: Thought; s: Session; questions:
 export function SessionSheet({ id }: { id: string }) {
   const s = records.sessions.get(id);
   const seen = new Set<string>();
-  const turns = [...records.thoughts.values(), ...past.thoughts]
+  const sessionThoughts = [...records.thoughts.values(), ...past.thoughts]
     .filter((t) => t.session_id === id && !seen.has(t.id) && (seen.add(t.id), true)).sort((a, b) => b.created - a.created);
+  const turns = sessionThoughts.filter((t) => t.text.trim() || t.strokes.length);
   // Turns the page does not hold are further back in the core's history: read on until they are found or it ends.
   const pages = useRef(0);
   const missing = !!s && turns.length < s.turn && past.more;
@@ -75,12 +72,11 @@ export function SessionSheet({ id }: { id: string }) {
   const term = s.terminal_id ?? '', c = cue(term), project = records.projects.get(s.project_id);
   const home = (path: string) => shownPath(path);
   // The copy it works in is its thoughts': the newest that has one says what became of the changes.
-  const copy = turns.find((t) => t.workdir), w = copy?.workdir;
+  const copy = sessionThoughts.find((t) => t.workdir), w = copy?.workdir;
   const place = project?.name ?? 'the project folder';
   const folder = w ? `A copy of ${place}` : place;
   const branch = w ? `${w.branch}${w.destination ? ` → ${w.destination}` : ''}` : home(s.cwd || project?.folder || '');
-  const model = [s.weight && named(s.weight), s.model, s.effort && `${s.effort} effort`].filter(Boolean).join(', ');
-  const changes = turns.find((t) => pending(t));
+  const changes = sessionThoughts.find((t) => pending(t));
   const live = records.terminals.get(term)?.state === 'running';
   const all = (t: Thought) => [...records.questions.values(), ...past.questions.values()].filter((q, i, a) => q.thought_id === t.id && a.findIndex((x) => x.id === q.id) === i);
   const acts: Act[] = [
@@ -105,11 +101,11 @@ export function SessionSheet({ id }: { id: string }) {
           <span class="x"><span class="sx-s" title={c.words}><Mark s={c.s} label="" />{c.words}</span>{c.activity && c.s === 'working' && <span class="sx-m">{c.activity}</span>}</span>
           <span class="x sx-turns">{plural(s.turn, 'turn', 'turns')}</span>
         </div>
-        {(s.model || s.effort) && (
+        {s.model && (
           <div class="line">
-            <I n="weight" />
+            <Glyph agent="own" size={16} tone="quiet" />
             <span class="t">Model</span>
-            <span class="x" title={model}>{model}</span>
+            <span class="x" title={s.model}>{s.model}</span>
           </div>
         )}
         <div class="line">

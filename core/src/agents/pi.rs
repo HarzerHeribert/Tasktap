@@ -37,7 +37,6 @@ use std::path::Path;
 use serde_json::Value;
 use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia};
 
-use super::Weights;
 use super::rules::Rules;
 use super::{Agent, Caps, Choice, Detect, Heard, Payload, Prompt, Run, WORDS, activity};
 use super::{fit, line, said};
@@ -205,13 +204,6 @@ impl Agent for Pi {
         }]
     }
 
-    fn weights(&self) -> Option<Weights> {
-        Some(Weights {
-            model: &["--model"],
-            effort: &["--thinking"],
-        })
-    }
-
     fn launch(&self, run: &Run) -> Vec<String> {
         let mut argv = vec![self.program().to_owned()];
         // Also for a resume, which is then on the model its session had.
@@ -219,11 +211,6 @@ impl Agent for Pi {
             run.model
                 .into_iter()
                 .flat_map(|m| ["--model".into(), m.into()]),
-        );
-        argv.extend(
-            run.effort
-                .into_iter()
-                .flat_map(|e| ["--thinking".into(), e.into()]),
         );
         let attached = self.attach(run.hook, run.home).into_iter();
         argv.extend(attached.map(|a| a.to_string_lossy().into_owned()));

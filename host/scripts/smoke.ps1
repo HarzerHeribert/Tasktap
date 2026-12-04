@@ -444,7 +444,7 @@ try {
         Pass 'the workspace and resting tray icon are available'
     } else { Fail 'the workspace and resting tray icon' }
     Send 'capture'
-    if (Has "document.activeElement?.id" 'capture-input' 6) { Pass 'the global capture key opens New task' } else { Fail 'global capture' }
+    if (Has "String(!!document.activeElement?.closest('#session-menu:popover-open'))" 'true' 6) { Pass 'the global capture key opens New session' } else { Fail 'global capture' }
     Send 'key workspace Escape'
     Send 'state'
     if (Until '"event":"state"' 5) { Pass 'the app says its state' } else { Fail 'the app says its state' }

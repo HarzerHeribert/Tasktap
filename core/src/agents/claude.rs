@@ -36,7 +36,6 @@ use std::path::Path;
 use serde_json::{Value, json};
 use tasktap_proto::{Answer, Ask, Event, MAX_LINE, MAX_TEXT, QuestionKind, ReplyVia, Response};
 
-use super::Weights;
 use super::rules::Rules;
 use super::{
     Agent, Caps, Detect, Heard, Payload, Prompt, Run, WORDS, activity, digest, fit, line,
@@ -195,13 +194,6 @@ impl Agent for Claude {
         }
     }
 
-    fn weights(&self) -> Option<Weights> {
-        Some(Weights {
-            model: &["--model"],
-            effort: &["--effort"],
-        })
-    }
-
     fn launch(&self, run: &Run) -> Vec<String> {
         let mut argv = vec![self.program().to_owned()];
         // As 1.2: a resumed conversation keeps its model.
@@ -210,11 +202,6 @@ impl Agent for Claude {
                 run.model
                     .into_iter()
                     .flat_map(|m| ["--model".into(), m.into()]),
-            );
-            argv.extend(
-                run.effort
-                    .into_iter()
-                    .flat_map(|e| ["--effort".into(), e.into()]),
             );
         }
         argv.extend([

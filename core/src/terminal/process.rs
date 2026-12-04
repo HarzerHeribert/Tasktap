@@ -143,11 +143,11 @@ impl Process {
     /// other terminal, and reports [`Report::Started`] or
     /// [`Report::Failed`] before any output.
     pub fn start(plan: Plan) -> io::Result<Started> {
-        let (master, slave, reader, writer) = open(plan.size)?;
+        let (master, slave, reader, writer, line) = open(plan.size)?;
         let (tx, rx) = mpsc::channel(QUEUE);
         let (input, inputs) = plain::channel();
         let wrote = tx.clone();
-        thread("terminal-input", move || write(writer, inputs, wrote))?;
+        thread("terminal-input", move || write(writer, line, inputs, wrote))?;
         thread("terminal-output", move || read(slave, plan, reader, tx))?;
         let process = Process {
             master: Some(master),
@@ -281,7 +281,13 @@ impl Process {
     }
 }
 
-type Ends = (Master, Slave, Box<dyn Read + Send>, Box<dyn Write + Send>);
+type Ends = (
+    Master,
+    Slave,
+    Box<dyn Read + Send>,
+    Box<dyn Write + Send>,
+    sys::PtyLine,
+);
 
 #[cfg(unix)]
 fn pty_size(size: Size) -> PtySize {
@@ -306,14 +312,21 @@ fn open(size: Size) -> io::Result<Ends> {
         .master
         .tty_name()
         .ok_or_else(|| io::Error::other("the terminal has no device name"))?;
-    Ok((pair.master, (pair.slave, tty), reader, writer))
+    let line = sys::PtyLine::new(pair.master.as_raw_fd(), tty.clone());
+    Ok((pair.master, (pair.slave, tty), reader, writer, line))
 }
 
 #[cfg(windows)]
 fn open(size: Size) -> io::Result<Ends> {
     let (console, output, input) = sys::console::open(size.0, size.1)?;
     let console = Arc::new(console);
-    Ok((console.clone(), console, Box::new(output), Box::new(input)))
+    Ok((
+        console.clone(),
+        console,
+        Box::new(output),
+        Box::new(input),
+        sys::PtyLine,
+    ))
 }
 
 fn thread(name: &str, run: impl FnOnce() + Send + 'static) -> io::Result<()> {
@@ -487,11 +500,12 @@ pub fn folder(path: PathBuf) -> PathBuf {
 /// reported written.
 fn write(
     mut writer: Box<dyn Write + Send>,
+    line_mode: sys::PtyLine,
     inputs: plain::Receiver<Input>,
     tx: mpsc::Sender<Report>,
 ) {
     while let Ok(input) = inputs.recv() {
-        let report = match pieces(&mut *writer, &input) {
+        let report = match pieces(&mut *writer, &line_mode, &input) {
             Ok(whole) => Report::Wrote(whole),
             Err(e) => Report::Unwritable(e.to_string()),
         };
@@ -505,17 +519,41 @@ fn write(
 /// Writes a chunk: a client's whole, what the core types a piece at a
 /// time until it is written or the core gives up on it. Whether it was
 /// written whole.
-fn pieces(writer: &mut dyn Write, input: &Input) -> io::Result<bool> {
+fn pieces(writer: &mut dyn Write, line_mode: &sys::PtyLine, input: &Input) -> io::Result<bool> {
     let Some(cancel) = &input.cancel else {
         writer.write_all(&input.bytes)?;
         return writer.flush().map(|()| true);
     };
-    for piece in input.bytes.chunks(PIECE) {
-        if cancel.load(Ordering::SeqCst) {
-            return Ok(false);
+    for line in input.bytes.split_inclusive(|&b| b == b'\n' || b == b'\r') {
+        let (body, end) = match line.last() {
+            Some(b'\n' | b'\r') => (&line[..line.len() - 1], &line[line.len() - 1..]),
+            _ => (line, &[][..]),
+        };
+        let mut chunks = body.chunks(PIECE).peekable();
+        while let Some(piece) = chunks.next() {
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            writer.write_all(piece)?;
+            writer.flush()?;
+            // In canonical mode (ICANON), macOS caps a single unread line at MAX_CANON
+            // (1,024 bytes) and drops anything past it with BEL. Flushing each piece with
+            // VEOF delivers the bytes to the reader without inserting a newline; raw-mode
+            // terminals return None and receive the bytes untouched.
+            if chunks.peek().is_some()
+                && let Some(eof) = line_mode.canonical_eof()
+            {
+                writer.write_all(&[eof])?;
+                writer.flush()?;
+            }
         }
-        writer.write_all(piece)?;
-        writer.flush()?;
+        if !end.is_empty() {
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            writer.write_all(end)?;
+            writer.flush()?;
+        }
     }
     Ok(true)
 }

@@ -42,7 +42,7 @@ const DAYS: u64 = 30;
 const KEEP_UP: Duration = Duration::from_secs(300);
 /// Bytes read in one batch before its findings are written.
 const BATCH: u64 = 128 << 20;
-/// How old Claude Code's last limits reading may be when a turn ends.
+/// How long a plan reading stays fresh.
 const FRESH: u64 = 5 * 60_000;
 /// Turns given per session and in all in one `usage.read`, to keep its answer within a frame.
 const TURNS_PER_SESSION: usize = 120;
@@ -564,6 +564,19 @@ fn merge_limits(
     if let Some(source) = source {
         l.windows.retain(|w| w.source != source);
     }
+    // A title command can repeat the same snapshot several times a second.
+    // Keep its reading time while fresh so repeats do not wake every usage view.
+    let mut windows = windows;
+    windows.retain(|w| {
+        w.source != LimitSource::StatusPayload
+            || !l.windows.iter().any(|old| {
+                old.source == w.source
+                    && old.name == w.name
+                    && old.kind == w.kind
+                    && old.state == w.state
+                    && w.read.get().saturating_sub(old.read.get()) < FRESH
+            })
+    });
     read::merge(&mut l.windows, windows);
     l.plan = plan.or(l.plan);
     l.limited = limited.or(l.limited);
@@ -1205,8 +1218,8 @@ fn tokens(agent: &str, plan: &str, used: Option<u64>) -> Option<PlanUsage> {
 
 /// What a hook tells the service at a turn's end: the session file to read
 /// on, and limits its payload carries. Claude Code and Codex name their
-/// transcript at `Stop`, Antigravity names its own and its quota once idle
-/// in a conversation, Copilot names its session at `agentStop`.
+/// transcript at `Stop`, Antigravity reports quota through its title command
+/// and names its transcript when idle, Copilot names its session at `agentStop`.
 pub(crate) fn turn_from_hook(agent: &str, args: &[String], payload: &[u8]) -> Option<TurnUsage> {
     let p: Value = serde_json::from_slice(payload).ok()?;
     let transcript = p["transcript_path"].as_str().map(str::to_owned);
@@ -1217,11 +1230,16 @@ pub(crate) fn turn_from_hook(agent: &str, args: &[String], payload: &[u8]) -> Op
                 ..Default::default()
             })
         }
-        "agy" if p["agent_state"] == "idle" && p["conversation_id"].is_string() => {
-            Some(TurnUsage {
-                transcript,
+        "agy" => {
+            let limits = limits::agy_quota(&p, effects::wall());
+            let ended = p["agent_state"] == "idle"
+                && p["conversation_id"]
+                    .as_str()
+                    .is_some_and(|id| !id.is_empty());
+            (ended || !limits.is_empty()).then_some(TurnUsage {
+                transcript: transcript.filter(|_| ended),
                 session: None,
-                limits: limits::agy_quota(&p, Time::ZERO),
+                limits,
             })
         }
         "copilot" if args.first().is_some_and(|a| a == "agentStop") => Some(TurnUsage {
@@ -1241,6 +1259,177 @@ pub(crate) fn from_status_line(payload: &[u8]) -> Option<TurnUsage> {
         limits,
         ..Default::default()
     })
+}
+
+/// Quiet per-agent hook diagnostic file inside the service's data folder.
+pub const HOOK_DIAGNOSTIC: &str = "hook-diagnostic.json";
+
+/// Reduces a JSON value to field names and value types only (never any scalar
+/// value), bounded in depth and breadth so the diagnostic file stays small.
+pub(crate) fn value_shape(v: &Value) -> Value {
+    shape_at(v, 0)
+}
+
+fn shape_at(v: &Value, depth: usize) -> Value {
+    match v {
+        Value::Null => Value::String("null".into()),
+        Value::Bool(_) => Value::String("bool".into()),
+        Value::Number(_) => Value::String("number".into()),
+        Value::String(_) => Value::String("string".into()),
+        Value::Array(items) => {
+            if items.is_empty() || depth >= 4 {
+                Value::String("array".into())
+            } else {
+                Value::Array(vec![shape_at(&items[0], depth + 1)])
+            }
+        }
+        Value::Object(map) => {
+            if depth >= 4 {
+                return Value::String("object".into());
+            }
+            let mut out = serde_json::Map::new();
+            for (k, val) in map.iter().take(64) {
+                out.insert(k.clone(), shape_at(val, depth + 1));
+            }
+            Value::Object(out)
+        }
+    }
+}
+
+fn format_utc(ms: u64) -> Option<String> {
+    let nanos = i128::from(ms) * 1_000_000;
+    let dt = time::OffsetDateTime::from_unix_timestamp_nanos(nanos).ok()?;
+    Some(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        dt.year(),
+        dt.month() as u8,
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second(),
+    ))
+}
+
+/// Quietly records per-agent hook and status-payload diagnostic timestamps (and
+/// for a status payload with no readable limit windows, its field names and
+/// value types only) into `<data>/hook-diagnostic.json`. Never fails a hook.
+pub(crate) fn record_hook_diagnostic(agent: &str, args: &[String], payload: &[u8]) {
+    let Some(data) = std::env::var_os("TASKTAP_DATA")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os(crate::roles::SOCKET)
+                .and_then(|s| Path::new(&s).parent().map(Path::to_path_buf))
+        })
+    else {
+        return;
+    };
+    let now = effects::wall();
+    record_hook_diagnostic_at(&data, agent, args, payload, now);
+}
+
+pub(crate) fn record_hook_diagnostic_at(
+    data: &Path,
+    agent: &str,
+    args: &[String],
+    payload: &[u8],
+    now: Time,
+) {
+    let parsed = serde_json::from_slice::<Value>(payload).ok();
+    let (is_status, limits_read) = match agent {
+        "agy" => (
+            true,
+            parsed
+                .as_ref()
+                .is_some_and(|p| !limits::agy_quota(p, now).is_empty()),
+        ),
+        "claude" if args.first().is_some_and(|a| a == "status-line") => (
+            true,
+            parsed
+                .as_ref()
+                .is_some_and(|p| !limits::status_line(p, Time::ZERO).is_empty()),
+        ),
+        _ => {
+            let status_like = parsed.as_ref().is_some_and(|p| {
+                p.as_object()
+                    .is_some_and(|o| o.contains_key("quota") || o.contains_key("rate_limits"))
+            });
+            (status_like, false)
+        }
+    };
+    let unreadable_shape = (is_status && !limits_read).then(|| match &parsed {
+        Some(p) => value_shape(p),
+        None => Value::String("non-json".into()),
+    });
+
+    let Ok(lock_file) = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(data.join("hook-diagnostic.lock"))
+    else {
+        return;
+    };
+    if lock_file.lock().is_err() {
+        return;
+    }
+
+    let path = data.join(HOOK_DIAGNOSTIC);
+    let mut root = std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}));
+    let agents = root
+        .as_object_mut()
+        .expect("object")
+        .entry("agents")
+        .or_insert_with(|| serde_json::json!({}));
+    if !agents.is_object() {
+        *agents = serde_json::json!({});
+    }
+    let entry = agents
+        .as_object_mut()
+        .expect("object")
+        .entry(agent.to_owned())
+        .or_insert_with(|| serde_json::json!({}));
+    if !entry.is_object() {
+        *entry = serde_json::json!({});
+    }
+    let obj = entry.as_object_mut().expect("object");
+    let ms = now.get();
+    let at = format_utc(ms);
+    obj.insert("last_hook_ms".into(), Value::from(ms));
+    if let Some(ref ts) = at {
+        obj.insert("last_hook_at".into(), Value::from(ts.clone()));
+    }
+    if is_status {
+        obj.insert("last_status_ms".into(), Value::from(ms));
+        if let Some(ref ts) = at {
+            obj.insert("last_status_at".into(), Value::from(ts.clone()));
+        }
+        if limits_read {
+            obj.insert("last_limits_ms".into(), Value::from(ms));
+            if let Some(ref ts) = at {
+                obj.insert("last_limits_at".into(), Value::from(ts.clone()));
+            }
+        } else if let Some(shape) = unreadable_shape {
+            obj.insert("last_unreadable_status_ms".into(), Value::from(ms));
+            if let Some(ref ts) = at {
+                obj.insert("last_unreadable_status_at".into(), Value::from(ts.clone()));
+            }
+            obj.insert("last_unreadable_status_shape".into(), shape);
+        }
+    }
+
+    let Ok(bytes) = serde_json::to_vec_pretty(&root) else {
+        return;
+    };
+    let tmp = data.join(format!("{HOOK_DIAGNOSTIC}.{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    drop(lock_file);
 }
 
 /// The readings an agent's hook payload carries itself, for the agents
@@ -1386,6 +1575,12 @@ mod tests {
         let named = turn_from_hook("agy", &[], agy).unwrap();
         assert_eq!(named.limits.len(), 1);
         assert!(named.transcript.is_some());
+        let working = include_bytes!("../tests/fixtures/agents/agy/state-working.json");
+        let live = turn_from_hook("agy", &[], working).unwrap();
+        assert_eq!(live.limits.len(), 1);
+        assert!(live.transcript.is_none());
+        let ready = include_bytes!("../tests/fixtures/agents/agy/state-ready.json");
+        assert!(turn_from_hook("agy", &[], ready).is_none());
     }
 
     #[test]
@@ -1435,5 +1630,82 @@ mod tests {
         assert_eq!(reading.plan.as_deref(), Some("max"));
         assert_eq!(reading.windows[0].state, LimitState::Absent);
         assert!(ask_claude(dir.join("none").to_str().unwrap(), &dir).is_err());
+    }
+
+    #[test]
+    fn hook_diagnostic_records_times_and_field_types_without_values() {
+        let dir = std::env::temp_dir().join(format!("tt-diag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let no_quota = serde_json::json!({
+            "cwd": "/secret/path",
+            "email": "private@example.com",
+            "agent_state": "authenticating",
+            "context_window": {
+                "total_input_tokens": 12345,
+                "current_usage": null
+            },
+            "sandbox": {"enabled": false},
+            "subagents": [{"name": "hidden", "status": "running"}]
+        });
+        let t1 = Time::new(1_800_000_000_000).unwrap();
+        record_hook_diagnostic_at(
+            &dir,
+            "agy",
+            &[],
+            &serde_json::to_vec(&no_quota).unwrap(),
+            t1,
+        );
+
+        let raw = std::fs::read_to_string(dir.join(HOOK_DIAGNOSTIC)).unwrap();
+        assert!(!raw.contains("/secret/path"));
+        assert!(!raw.contains("private@example.com"));
+        assert!(!raw.contains("authenticating"));
+        assert!(!raw.contains("12345"));
+        assert!(!raw.contains("hidden"));
+        let doc: Value = serde_json::from_str(&raw).unwrap();
+        let agy = &doc["agents"]["agy"];
+        assert_eq!(agy["last_hook_ms"], t1.get());
+        assert_eq!(agy["last_status_ms"], t1.get());
+        assert_eq!(agy["last_unreadable_status_ms"], t1.get());
+        assert_eq!(agy["last_unreadable_status_shape"]["cwd"], "string");
+        assert_eq!(agy["last_unreadable_status_shape"]["email"], "string");
+        assert_eq!(
+            agy["last_unreadable_status_shape"]["sandbox"]["enabled"],
+            "bool"
+        );
+        assert_eq!(
+            agy["last_unreadable_status_shape"]["context_window"]["total_input_tokens"],
+            "number"
+        );
+        assert_eq!(
+            agy["last_unreadable_status_shape"]["context_window"]["current_usage"],
+            "null"
+        );
+        assert_eq!(
+            agy["last_unreadable_status_shape"]["subagents"][0]["name"],
+            "string"
+        );
+
+        let with_quota = serde_json::json!({
+            "agent_state": "idle",
+            "quota": {"gemini-weekly": {"remaining_fraction": 0.8}}
+        });
+        let t2 = Time::new(1_800_000_060_000).unwrap();
+        record_hook_diagnostic_at(
+            &dir,
+            "agy",
+            &[],
+            &serde_json::to_vec(&with_quota).unwrap(),
+            t2,
+        );
+        let doc: Value =
+            serde_json::from_slice(&std::fs::read(dir.join(HOOK_DIAGNOSTIC)).unwrap()).unwrap();
+        let agy = &doc["agents"]["agy"];
+        assert_eq!(agy["last_hook_ms"], t2.get());
+        assert_eq!(agy["last_status_ms"], t2.get());
+        assert_eq!(agy["last_limits_ms"], t2.get());
+        assert_eq!(agy["last_unreadable_status_ms"], t1.get());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

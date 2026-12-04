@@ -1,5 +1,5 @@
 // Thoughts that left the live set, read from the core a page at a time (`history`), each with its questions and
-// results for For later and a session's older turns. Held while the page runs; nothing is stored. A page is cut
+// results for a session's older turns. Held while the page runs; nothing is stored. A page is cut
 // where its rows stop fitting, also among one thought's questions and results: then the next is asked for from there
 // (`after`). A short page is not the end; an empty one is.
 import type { Question, Thought } from '../../../core/proto/protocol.ts';

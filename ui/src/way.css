@@ -6,7 +6,6 @@
 .capture .cap>.cap-agent{grid-column:1;grid-row:1;max-width:100%;height:var(--ctl-h);padding-inline:var(--sp1);gap:var(--sp1)}
 .capture .cap>.cap-agent+.cap-agent,.capture .cap>.cap-agent+textarea{grid-column:2;grid-row:1}
 .cap .agent-options{display:grid;min-width:0}
-.cap-weight kbd{margin-left:auto}
 .task-actions .board-task-chip{display:inline-flex;align-items:center;gap:var(--sp1);min-width:0}
 .board-task-chip .selection-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board-task-chip span:last-child{flex:none}

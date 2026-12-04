@@ -33,8 +33,8 @@ async function emptyWindow(browser, url) {
   const after = await until(() => rail(page), (v) => v !== 'Starting…');
   expect(after && after !== 'Starting…', `The window once the core has answered: the status line says "${after}"`);
   expect(await until(() => page.evaluate(() => !!document.querySelector('.empty-window,.deck')), (v) => v), 'The window once the core has answered shows its heading or project');
-  expect(await page.locator('.home .capture').count() === 0, 'The window has its New task key in the top bar');
-  expect(await page.locator('.empty-window .key').isVisible() && !await page.locator('.bar-r button').count(), 'Empty The window has one action to open a folder.');
+  expect(await page.locator('.home .capture').count() === 0, 'The window has its New session key in the top bar');
+  expect(await page.locator('.empty-window .key').isVisible() && await page.locator('.bar-r button').count() === 1 && await page.getByRole('button',{name:'New session',exact:true}).isVisible(), 'The empty window offers Open a folder and the session menu.');
   for (const e of page.errors) failures.push(`[${ENGINE}] Home, a first start: page: ${e}`);
   await page.context().close();
 
@@ -48,9 +48,11 @@ async function emptyWindow(browser, url) {
   expect(await captures(page)===0,'Startup sent a task before the snapshot');
   await welcome(page);
   await page.locator('.newt:enabled').click();
-  await page.locator('#capture-input').fill('fix the export in ledger-api');
-  await page.locator('#capture-input').press('Enter');
-  expect(await until(()=>captures(page),n=>n>0)===1,'The first connected task was not sent once');
+  await page.getByRole('menu',{name:'New session'}).waitFor();
+  const before = await page.evaluate(() => __ws.current()?.id);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(old => __ws.current()?.id && __ws.current().id !== old && document.activeElement?.closest('.xterm'), before);
+  expect(await captures(page) === 0,'The connected session opens a terminal without capturing a task');
   await page.context().close();
 
   // The global shortcut works while the core supplies its first records.

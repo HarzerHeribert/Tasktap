@@ -49,8 +49,7 @@ async function visit(browser, url, screen, state, prepare, video) {
   try {
     if (!query) {
       await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
-      if (screen === 'later') await page.evaluate(() => __ws.show('later'));
-      else if (screen === 'startup') await page.locator('.deck,.empty-window,.welcome').first().waitFor();
+      if (screen === 'startup') await page.locator('.deck,.empty-window,.welcome').first().waitFor();
       else if (screen === 'terminal' || screen === 'preview' || screen === 'find') {
         await page.evaluate((id) => __ws.show(id), id);
         if (screen === 'find') {
@@ -119,11 +118,11 @@ async function visit(browser, url, screen, state, prepare, video) {
           await page.locator('.wc-skip').click();
         }
       } else if (screen === 'capture') {
-        await page.evaluate(() => __ws.command('new-task'));
-        await page.locator('#capture-input').waitFor();
+        await page.locator('.bar .newt').click();
+        await page.locator('#session-menu').waitFor();
       } else if (screen === 'agent-menu') {
-        await page.evaluate(() => __ws.open({kind:'capture'}));
-        if (state !== 'empty') await page.locator('.cap>.cap-agent').click();
+        await require('./motion-pages.cjs').projectComposer(page,id);
+        if (state !== 'empty') await page.locator('.cap>.cap-agent:visible').click();
       } else {
         const sheet = screen.startsWith('settings-')
           ? { kind: 'settings', at: screen.substring(9) }
@@ -161,21 +160,6 @@ async function visit(browser, url, screen, state, prepare, video) {
     } else if (screen === 'editor' && state !== 'failing') {
       await page.locator('[data-element="purpose"] .board-card').click();
       await page.getByRole('button', { name: 'Edit Purpose', exact: true }).click();
-    }
-    if (screen === 'capture' && ['one','many','longest'].includes(state)) {
-      const field = page.locator('.sheet .capture textarea');
-      if (state === 'longest') await field.fill('Check the remaining rehearsal time after the conductor changes the running order.');
-      await field.evaluate((el,{id,state}) => {
-        const data = new DataTransfer();
-        data.setData('application/x-tasktap-board-reference',JSON.stringify({project:id, keys:state==='many' ? ['part/timer','part/list'] : ['part/timer']}));
-        el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
-      },{id,state});
-    }
-    if (state === 'failing' && screen === 'capture') {
-      const input = page.locator('#capture-input');
-      await input.fill('Update the rehearsal timer');
-      await input.press('Enter');
-      await page.locator('[role=alert]').first().waitFor();
     }
     if (screen.startsWith('settings-')) await page.getByRole('tabpanel').filter({ visible: true }).first().waitFor();
     if (screen === 'board' && state === 'failing') {
@@ -254,7 +238,7 @@ async function matrix({ dist, out, selected = screens, variants = states, sizes 
                   );
                 }
                 // A resized Composer fits its draft after the resize observer runs. Photograph its final height.
-                if (['capture','agent-menu'].includes(screen)) {
+                if (screen === 'agent-menu') {
                   await page.waitForFunction(()=>{
                     const field=document.querySelector('#capture-input');
                     return !field || field.clientHeight+1>=Math.min(field.scrollHeight,parseFloat(getComputedStyle(field).maxHeight));

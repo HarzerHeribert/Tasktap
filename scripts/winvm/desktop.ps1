@@ -489,9 +489,10 @@ $rows['4'] = 'Starts the app with its debug channel on a data folder of its own 
         Say 'INFO' 4 'the shortcut was not pressed: Notepad could not be put in front of the app, so a press would prove nothing'
     } else {
         [Tasktap.Desk]::Chord([byte[]](0x12, 0x10, 0x20))
-        $caret = Soon "document.activeElement?.id" 'capture-input' 10
-        Check 4 'the global capture key opens New task in the workspace' ($caret -eq 'capture-input') $caret
+        $caret = Soon "String(!!document.activeElement?.closest('#session-menu:popover-open'))" 'true' 10
+        Check 4 'the global capture key opens New session in the workspace' ($caret -eq 'true') $caret
     }
+    Send 'key workspace Escape'
     [Tasktap.Desk]::Close($notepad.Handle)
     # Nothing is open: the rows after this one start where a person would.
     $null = Js "(__ws.dismiss(), 1)"
@@ -521,13 +522,13 @@ $rows['5'] = 'In the same app: makes a folder a workspace, opens a terminal, and
     Check 5 'the first prompt is drawn once, on one line' (@($first | Where-Object { $_ -match '^[A-Z]:\\.*>' }).Count -ge 1 -and -not ($screen -match '(?m)^.{1,2}$\n^.{1,2}$\n^.{1,2}$')) (($first -join ' | '))
     # A sheet over the terminal, as a person meets it: the pane keeps its size and so does the terminal.
     $null = Js "(__ws.command('new-task'), 1)"
-    $open = Soon 'String(!!__ws.ui.sheet)' 'true' 5
+    $open = Soon "String(!!document.querySelector('#session-menu:popover-open'))" 'true' 5
     Start-Sleep -Milliseconds 700
     $under = Js $sizes
-    $null = Js "(__ws.dismiss(), 1)"
+    Send 'key workspace Escape'
     Start-Sleep -Milliseconds 500
     $after = Js $sizes
-    Check 5 'New Task opened over the terminal leaves its size alone, and so does closing it' ($open -eq 'true' -and $under -eq $size -and $after -eq $size) "under the sheet: $under; after it: $after"
+    Check 5 'New session opened over the terminal leaves its size alone, and so does closing it' ($open -eq 'true' -and $under -eq $size -and $after -eq $size) "under the sheet: $under; after it: $after"
     $null = Js "(__ws.type('cls'), 1)"
     $null = Js "(__ws.type('set /a 6*7'), 1)"
     $screen = Soon '__ws.text()' '(?m)^42'
@@ -718,8 +719,8 @@ $rows['11'] = 'In the same app: reads every key hint and tooltip in the workspac
     $read['Home'] = Js $hints
     $null = Js "(__ws.command('new-task'), 1)"
     Start-Sleep -Milliseconds 700
-    $read['New Task'] = Js $hints
-    $null = Js "(__ws.dismiss(), 1)"
+    $read['New session'] = Js $hints
+    Send 'key workspace Escape'
     foreach ($section in 'thoughts', 'agents', 'projects', 'voice', 'appearance', 'terminal', 'about') {
         $null = Js "(__ws.open({ kind: 'settings', at: '$section' }), 1)"
         Start-Sleep -Milliseconds 900
@@ -897,16 +898,14 @@ $rows['14'] = 'Runs a fixture task from the global key and opens its waiting ter
     foreach ($call in 'put {"c":"prefs","id":"agent","patch":"fixture"}', 'put {"c":"prefs","id":"hold","patch":2}', 'agents.detect {}') { Send "call $call"; $null = Until '"event":"reply"' 5 }
     $null = Js "(__ws.call('project.add', { id: __ws.uuid7(), folder: '$("$tmp\project14".Replace('\', '\\'))' }), 1)"
     $project = Soon "[...__ws.records.projects.values()].find((p) => p.kind === 'folder')?.id ?? ''" '-' 10
-    $words = 'Ship the header from Notepad'
-    $thought = "[...__ws.records.thoughts.values()].find((t) => t.text === '$words')"
     $notepad = Other-Program "Tasktap-flow-$PID"
     if (-not $notepad) { Say 'FAIL' 14 'not run: Notepad could not be put in front of the app, so no other program was in front'; End-Own 'row14-app.txt'; return }
     [Tasktap.Desk]::Chord([byte[]](0x12,0x10,0x20))
-    $caret = Soon 'document.activeElement?.id' 'capture-input' 10
-    Check 14 'the global key brings New task forward' ($caret -eq 'capture-input') $caret
-    Send "type workspace $words"
+    $caret = Soon "String(!!document.activeElement?.closest('#session-menu:popover-open'))" 'true' 10
+    Check 14 'the global key opens New session' ($caret -eq 'true') $caret
+    Send "type workspace fixture"
     Send 'key workspace Enter'
-    $terminal = Soon "(__ws.records.sessions.get(($thought)?.session_id)?.terminal_id ?? '')" '-' 20
+    $terminal = Soon "(__ws.current()?.project === '$project' && document.activeElement?.closest('.xterm') ? __ws.current()?.id : '')" '-' 20
     Check 14 'the task starts in its project terminal' ([bool]$terminal) $terminal
     $null = Front $notepad.Handle
     $null = Js "__ws.type('ask:Which cue starts the timer?')"

@@ -17,115 +17,65 @@ async function cycle(page, root) {
 }
 
 async function popupChecks(browser,url) {
-  const page = await visit(browser,url,'startup','many',({records:r})=>{
-    r.prefs = r.prefs.filter(p=>p.id!=='motion_ambient').concat({id:'motion_ambient',value:'breathing',rev:20});
-    r.agents.find(a=>a.id==='codex').signed_in=false;
-  });
-  await page.evaluate(()=>__ws.show('later'));
-  const dialog = page.getByRole('dialog'), opener = page.locator('.bar .newt');
-  const menu = page.locator(live), agent = dialog.locator('.cap>.cap-agent');
+  const {open, scene} = require('./motion-pages.cjs');
+  for (const system of ['mac','windows']) {
+    const records = scene('normal');
+    const page = await open(browser,{label:'workspace',url,records,system});
+    const shortcut = system === 'windows' ? 'Control+n' : 'Meta+n';
+    const key = page.getByRole('button',{name:'New session',exact:true});
+    const menu = page.locator('#session-menu:popover-open');
+    try {
+      const first = records.projects.find(p => p.kind === 'folder');
+      const other = records.projects.find(p => p.kind === 'folder' && p.id !== first.id);
+      await page.evaluate(id=>__ws.show(id),first.id);
+      const opener = page.getByRole('button',{name:'Split right',exact:true});
+      await opener.focus();
+      await page.keyboard.press(shortcut);
+      assert.equal(await menu.locator('.session-project').innerText().then(s=>s.split(/\s+/)[0]),first.name);
+      await page.keyboard.press('Escape');
+      assert(await opener.evaluate(el=>document.activeElement===el),'Escape restores the control where the shortcut was pressed');
+      await key.click();
+      await page.locator('.rail').click({position:{x:5,y:5}});
+      await menu.waitFor({state:'detached'});
+      await page.keyboard.press(shortcut);
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await menu.getByRole('menuitem').first().getAttribute('value'),first.id);
+      await page.keyboard.type(other.name);
+      assert.equal(await menu.getByRole('menuitem').count(),1);
+      await page.keyboard.press('Enter');
+      assert((await menu.locator('.session-project').innerText()).includes(other.name));
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.type('cla');
+      assert.equal(await menu.getByRole('menuitem').last().getAttribute('value'),'claude');
+      assert.equal(await menu.locator('.session-query').innerText(),'cla');
+      const pane = await page.evaluate(id=>__ws.L.selectedPane(__ws.layout(id))?.id,other.id);
+      const previous = await page.evaluate(id=>__ws.L.tabs(__ws.layout(id)),other.id);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.activeElement?.closest('.xterm'));
+      const started = await page.evaluate(()=>__ws.current());
+      assert.equal(started.project,other.id);
+      if (pane) assert.equal(started.pane,pane);
+      assert(started.id && !previous.includes(started.id));
+      assert.equal(await page.evaluate(()=>__fake.calls.filter(c=>c==='thought.capture').length),0);
+      await page.keyboard.press(shortcut);
+      assert.equal(await menu.getByRole('menuitem').nth(1).getAttribute('value'),'claude');
+      assert.equal(await page.evaluate(()=>document.activeElement.value),'claude');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(old=>__ws.current()?.id && __ws.current().id !== old && document.activeElement?.closest('.xterm'),started.id);
+      assert.deepEqual(page.errors,[]);
+    } finally {await page.context().close();}
+  }
+
+  const empty = await open(browser,{label:'workspace',url,records:{...scene('normal'),agents:[]}});
   try {
-    for (const reduced of [true,false]) {
-      await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
-      await opener.click();
-      const field=dialog.locator('textarea'), start=dialog.locator('[type=submit]');
-      await field.fill('');
-      const disabledFace=await start.evaluate(el=>getComputedStyle(el).backgroundImage);
-      await field.fill('Inspect the timer');
-      assert.notEqual(await start.evaluate(el=>getComputedStyle(el).backgroundImage),disabledFace);
-      await cycle(page,dialog);
-      // Control size and position are measured after the sheet has reached its resting size.
-      await dialog.evaluate(el=>el.getAnimations().forEach(a=>a.finish()));
-      assert((await dialog.locator('.cap-draw').boundingBox()).height>=24);
-      await field.fill('One\nTwo\nThree\nFour\nFive');
-      assert(await field.evaluate(el=>el.clientHeight===3*parseFloat(getComputedStyle(el).lineHeight)),'Exactly three lines fit in the scrollport');
-      await field.fill('Inspect the timer');
-      const focusKey = async key => {
-        await key.focus();
-        await key.press('Enter');
-        await menu.waitFor();
-        const times=await menu.evaluate(el=>el.getAnimations().map(a=>a.effect.getTiming().duration));
-        assert.deepEqual(times,reduced?[]:[220]);
-        await cycle(page,menu);
-        // Read the exit in the browser at insertion, even on a loaded test machine.
-        await page.evaluate(() => {
-          window.pickerFold = null;
-          const observer = new MutationObserver(() => {
-            const copy = document.querySelector('[data-folding-picker]');
-            if (copy) {window.pickerFold=copy.inert && copy.getAnimations().some(a=>a.effect.getTiming().duration===140);observer.disconnect();}
-          });
-          window.stopFoldObserver=()=>observer.disconnect();
-          observer.observe(document.body,{childList:true,subtree:true});
-        });
-        await page.keyboard.press('Escape');
-        await menu.waitFor({state:'detached'});
-        assert(await key.evaluate(el=>el===document.activeElement),'Escape restores the picker key');
-        if (!reduced) {
-          const fold=page.locator('[data-folding-picker]');
-          assert(await page.evaluate(()=>window.pickerFold),'The inert fold lasts 140 ms');
-          await fold.waitFor({state:'detached'});
-        }
-        await page.evaluate(()=>window.stopFoldObserver());
-      };
-      await focusKey(agent);
-      await page.setViewportSize({width:360,height:400});
-      const before=await dialog.boundingBox(),dest=dialog.locator('#dest-chip');
-      await dest.click();await menu.waitFor();
-      const after=await dialog.boundingBox(),box=await menu.boundingBox();
-      assert.equal(after.y,before.y,'Picking a project preserves the sheet position');
-      assert(box.y>=0 && box.y+box.height<=400 && box.x>=0 && box.x+box.width<=360);
-      assert(await menu.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollHeight>el.clientHeight && el.scrollTop>0;}));
-      await page.keyboard.press('Escape');
-      assert(await dest.evaluate(el=>el===document.activeElement));
-      await field.focus();
-      const beforeCaps = await dialog.evaluate(sheet => {
-        // Read the last live face and the first exit frame in the web view itself.
-        // A folding picker occupies a separate top layer above the sheet.
-        const caps = el => [...el.querySelectorAll('kbd.keycap')].filter(k=>!k.closest('[popover]') && k.offsetWidth)
-          .map(k=>[k.textContent,k.offsetWidth]);
-        window.exitCaps = null;
-        const observer = new MutationObserver(() => {
-          const copy = document.querySelector('.sheet[inert]');
-          if (copy) {window.exitCaps=caps(copy);observer.disconnect();}
-        });
-        window.stopExitObserver=()=>observer.disconnect();
-        observer.observe(document.body,{subtree:true,childList:true});
-        return caps(sheet);
-      });
-      assert(beforeCaps.length);
-      await page.keyboard.press('Escape');
-      await dialog.waitFor({state:'detached'});
-      if (!reduced) {
-        assert.deepEqual(await page.evaluate(()=>window.exitCaps),beforeCaps,'The exit preserves every visible shortcut');
-        await page.locator('.sheet[inert]').waitFor({state:'detached'});
-      }
-      await page.evaluate(()=>window.stopExitObserver());
-      assert(await opener.evaluate(el=>el===document.activeElement));
-      await page.setViewportSize({width:720,height:760});
-    }
-    await opener.click();
-    const talk=dialog.locator('.mic[data-off]');
-    await talk.hover();
-    await page.mouse.down();
-    await page.waitForTimeout(400);
-    assert(await talk.evaluate(el=>el.matches(':active')),'A hold keeps the microphone pressed in New task before voice setup');
-    await page.mouse.up();
-    assert(await talk.isVisible());
-    await talk.click();
-    await page.locator('.settings [role=tab][aria-selected=true]').filter({hasText:'Voice'}).waitFor();
-    await page.keyboard.press('Escape');
-    assert(await talk.evaluate(el=>el===document.activeElement),'Leaving Voice setup returns to Talk in the draft');
-    await agent.click();
-    const sign=menu.locator('.sign');
-    await sign.click();
-    await page.locator('.settings [role=tab][aria-selected=true]').filter({hasText:'Agents'}).waitFor();
-    await page.keyboard.press('Escape');
-    assert(await sign.evaluate(el=>el===document.activeElement),'Leaving agent setup returns to the sign-in row');
-    await page.keyboard.press('Escape');
-    assert(await agent.evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Escape');
-    assert(await opener.evaluate(el=>el===document.activeElement));
-  } finally {await page.context().close();}
+    await empty.keyboard.press('Meta+n');
+    const menu = empty.getByRole('menu',{name:'New session'});
+    assert.equal(await menu.innerText(),'No agent command found on this machine');
+    assert.equal(await menu.getByRole('menuitem').count(),0);
+    await empty.keyboard.press('Escape');
+    await menu.waitFor({state:'detached'});
+  } finally {await empty.context().close();}
 
   const settings = await visit(browser,url,'settings-agents','many');
   try {
@@ -140,7 +90,7 @@ async function popupChecks(browser,url) {
     assert(await trigger.evaluate(el=>el===document.activeElement),'Escape from a Settings choice restores its key');
   } finally {await settings.context().close();}
 
-  for (const screen of ['reply','session','move','send','speech','settle']) {
+  for (const screen of ['reply','session','move','speech','settle']) {
     const page = await visit(browser,url,screen,'many',({records:r})=>{
       if(screen==='reply')Object.assign(r.questions[0],{kind:'choice',choices:['Keep the rehearsal timer running through the interval. '.repeat(5),'Stop the timer']});
       if(screen==='session'){
@@ -169,12 +119,147 @@ async function popupChecks(browser,url) {
       else await dialog.waitFor({state:'detached'});
     } finally {await page.context().close();}
   }
+  await tabMarkChecks(browser, url);
   console.log('passed popup focus cycles, scroll bounds, entry, exit and shortcut faces');
 }
-module.exports = {popupChecks};
+
+async function tabMarkChecks(browser, url) {
+  if (process.platform === 'win32') return;
+  const fs = require('node:fs'), net = require('node:net'), os = require('node:os'), path = require('node:path');
+  const { once } = require('node:events'), { randomUUID } = require('node:crypto');
+  const { temporaryFolder } = require('./test-folder.cjs');
+  const { open, scene } = require('./motion-pages.cjs');
+  const { planService } = require('./project-surface-check.cjs');
+  const uuid7 = () => {
+    const hex = Date.now().toString(16).padStart(12, '0') + randomUUID().replace(/-/g, '').slice(12);
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  };
+  const built = path.resolve(__dirname, '../core/target/debug/tasktap');
+  if (!process.env.TASKTAP_FIXTURE_CORE && fs.existsSync(built)) process.env.TASKTAP_FIXTURE_CORE = built;
+  const temp = temporaryFolder(path.join(os.tmpdir(), 'tasktap-tab-'));
+  const programs = path.join(temp, 'bin'), projectRoot = path.join(temp, 'proj'), hold = path.join(temp, 'hold');
+  fs.mkdirSync(programs, { recursive: true });
+  fs.mkdirSync(projectRoot, { recursive: true });
+  fs.writeFileSync(hold, '1');
+  // Stand-in agent that never reports hooks and exits once the hold file is removed.
+  fs.writeFileSync(path.join(programs, 'fixture'), `#!/bin/sh\nwhile [ -f "${hold}" ]; do sleep 0.05; done\nexit 0\n`, { mode: 0o755 });
+  const core = await planService(temp, programs, { ...process.env, SHELL: '/bin/sh' });
+  let streamSocket, page;
+  try {
+    const base = scene('normal');
+    const proj = base.projects.find(p => p.kind === 'folder');
+    proj.folder = projectRoot;
+    base.terminals = [];
+    base.sessions = [];
+    base.layouts = [];
+    await core.rpc('project.add', { id: proj.id, folder: projectRoot });
+    const queued = [];
+    let pushToPage = (change) => queued.push(change);
+    const sub = await core.connect((change) => { if (!change.snap) pushToPage(change); });
+    await sub('sub', { collections: ['terminals', 'sessions'] });
+
+    // Dedicated socket for terminal.open so binary stream frames do not disturb JSON RPC.
+    streamSocket = net.createConnection(core.address);
+    await once(streamSocket, 'connect');
+    const pending = new Map();
+    let rest = Buffer.alloc(0), nextId = 1;
+    const sendControl = (frame) => new Promise((resolve, reject) => {
+      pending.set(frame.id ?? 0, { resolve, reject });
+      const json = Buffer.from(JSON.stringify(frame)), header = Buffer.alloc(5);
+      header.writeUInt32LE(json.length + 1);
+      streamSocket.write(Buffer.concat([header, json]));
+    });
+    const sendBytes = (s, text) => {
+      const payload = Buffer.from(text, 'utf8'), header = Buffer.alloc(9);
+      header.writeUInt32LE(5 + payload.length, 0);
+      header.writeUInt8(1, 4);
+      header.writeUInt32LE(s, 5);
+      streamSocket.write(Buffer.concat([header, payload]));
+    };
+    streamSocket.on('data', (bytes) => {
+      rest = Buffer.concat([rest, bytes]);
+      while (rest.length >= 5 && rest.length >= 4 + rest.readUInt32LE()) {
+        const len = rest.readUInt32LE(), kind = rest.readUInt8(4), end = len + 4;
+        if (kind === 0) {
+          const frame = JSON.parse(rest.toString('utf8', 5, end));
+          const reply = pending.get(frame.id ?? 0);
+          if (reply) {
+            pending.delete(frame.id ?? 0);
+            if (frame.err || frame.t === 'refuse') reply.reject(new Error(JSON.stringify(frame.err ?? frame)));
+            else reply.resolve(frame.t === 'welcome' ? frame : frame.ok);
+          }
+        }
+        rest = rest.subarray(end);
+      }
+    });
+    await sendControl(core.hello);
+
+    page = await open(browser, { label: 'workspace', url, records: base, init: `localStorage.setItem('tasktap.lastProject',${JSON.stringify(proj.id)})` });
+    await page.waitForFunction(id => window.__ws?.ui.ready && __ws.ui.view === id, proj.id);
+    let pageRev = 7000;
+    const forward = (change) => page.evaluate(c => window.__fake.push(c), { ...change, rev: ++pageRev }).catch(() => {});
+    pushToPage = forward;
+    for (const c of queued.splice(0)) await forward(c);
+
+    // 1. Plain shell terminal: shows the plain-shell sign and no agent mark.
+    const shellId = uuid7();
+    await sendControl({ t: 'call', id: nextId++, name: 'terminal.open', args: {
+      id: shellId, start: { project: proj.id, argv: [], title: 'zsh' }, cols: 80, rows: 24, credit: 1 << 20,
+    } });
+    const shellTab = page.locator(`.tab[data-id="${shellId}"]`);
+    await shellTab.waitFor();
+    assert.equal(await shellTab.locator('.st[data-s="shell"] svg.i').count(), 1, 'plain shell shows shell sign');
+    assert.equal(await shellTab.locator('svg.amark').count(), 0, 'plain shell has no agent mark');
+
+    // 2. Registered agent just started with no session yet: shows its maker mark, without animation.
+    const agyId = uuid7();
+    await sendControl({ t: 'call', id: nextId++, name: 'terminal.open', args: {
+      id: agyId, start: { project: proj.id, argv: [], title: 'Antigravity', agent: 'agy' }, cols: 80, rows: 24, credit: 1 << 20,
+    } });
+    const agyTab = page.locator(`.tab[data-id="${agyId}"]`);
+    await agyTab.locator('.st.of svg.amark path').waitFor();
+    assert.equal(await agyTab.locator('svg.amark[data-working]').count(), 0, 'started agent mark does not animate before a session reports');
+    assert.equal(await agyTab.locator('.st[data-s="shell"] svg.i').count(), 0, 'started agent tab does not show plain-shell sign');
+
+    // 3. Stand-in agent that never reports hooks: mark is present right after start, stays while running, and is gone once its process ends.
+    const agentId = uuid7();
+    const opened = await sendControl({ t: 'call', id: nextId++, name: 'terminal.open', args: {
+      id: agentId, start: { project: proj.id, argv: [], title: 'Fixture', agent: 'fixture' }, cols: 80, rows: 24, credit: 1 << 20,
+    } });
+    const agentTab = page.locator(`.tab[data-id="${agentId}"]`);
+    await agentTab.locator('.st.of svg.amark').waitFor();
+    assert.equal(await page.evaluate(id => [...__ws.records.sessions.values()].filter(s => s.terminal_id === id).length, agentId), 0);
+
+    // Run the stand-in agent in the shell so Tasktap's shim adopts it; it never sends hooks.
+    sendBytes(opened.s, 'fixture\n');
+    await page.waitForFunction(id => [...__ws.records.sessions.values()].some(s => s.terminal_id === id && s.agent === 'fixture' && s.state === 'idle'), agentId, { timeout: 10000 });
+    assert.equal(await agentTab.locator('.st.of svg.amark').count(), 1, 'adopted stand-in agent keeps its mark without reporting hooks');
+    assert.equal(await agentTab.locator('svg.amark[data-working]').count(), 0, 'agent sitting at its prompt has no working motion on its tab mark');
+    assert.equal(await agentTab.locator('.st.of[data-s="ended"]').count(), 1, 'agent sitting at its prompt uses the quiet waiting state');
+    const agentRow = page.locator(`.row.s[data-id="${agentId}"]`);
+    assert.equal(await agentRow.locator('svg.amark[data-working]').count(), 0, 'agent sitting at its prompt has no working motion in the sidebar');
+
+    // End the stand-in agent process: the terminal returns to a plain shell and the mark is gone.
+    fs.unlinkSync(hold);
+    await page.waitForFunction(id => {
+      const t = __ws.records.terminals.get(id);
+      const s = [...__ws.records.sessions.values()].find(x => x.terminal_id === id);
+      return t && !t.agent && (!s || s.state === 'ended');
+    }, agentId, { timeout: 10000 });
+    await agentTab.locator('.st[data-s="shell"] svg.i').waitFor();
+    assert.equal(await agentTab.locator('svg.amark').count(), 0, 'agent mark is gone once its process ends');
+    assert.deepEqual(page.errors, []);
+  } finally {
+    if (fs.existsSync(hold)) fs.unlinkSync(hold);
+    streamSocket?.destroy();
+    if (page) await page.context().close();
+    await core.close();
+  }
+}
+module.exports = {popupChecks, tabMarkChecks};
 
 if (require.main === module) (async () => {
   const server = await require('./motion-pages.cjs').serve(require('node:path').resolve('ui/dist'));
-  const browser = await require('./check-browser.cjs').launch();
-  try {await popupChecks(browser,server.url);} finally {await browser.close();await server.close();}
+  let browser;
+  try {browser = await require('./check-browser.cjs').launch();await popupChecks(browser,server.url);} finally {await browser?.close();await server.close();}
 })().catch(error => {console.error(error);process.exitCode=1;});

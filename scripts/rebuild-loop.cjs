@@ -186,10 +186,6 @@ async function record() {
       const settings = await core.rpc('settings.models', { set: null });
       await core.rpc('settings.models', { set: { ...settings.choices, helper: { kind: 'off' } } });
       if (!usual) {
-        const weights = ['light', 'standard', 'heavy'].map(weight => ({
-          agent, weight, model, effort: agent === 'codex' ? 'low' : '',
-        }));
-        await core.rpc('put', { c: 'prefs', id: 'agent_weights', patch: weights });
       }
       const observer = await core.connect(change => {
         for (const set of change.sets) {

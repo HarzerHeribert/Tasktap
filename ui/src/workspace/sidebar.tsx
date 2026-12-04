@@ -105,7 +105,7 @@ function Session({ project, id, bg }: { project: string; id: string; bg: boolean
       <button type="button" class={`row s${selected ? ' sel' : ''}${bg ? ' bg' : ''}${shell ? ' shl' : ''}${told ? ' told' : ''}`} data-s={c.s} data-local={s?.local_server ? true : undefined} data-id={id} onClick={() => focusSession(id)}
         data-reveal={told ? 'down' : undefined}
         onContextMenu={(e) => popup(e, menu)} onKeyDown={(e) => e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && details(id) && e.preventDefault()}>
-        <Seat agent={s?.agent} s={c.s} bg={bg} label={`${c.words}${bg ? ', in background' : ''}`} />
+        <Seat agent={s?.agent} started={records.terminals.get(id)?.agent ?? ui.starting.get(id)?.agent} s={c.s} bg={bg} label={`${c.words}${bg ? ', in background' : ''}`} />
         {told ? <span class="lbl"><Task text={name} /><Told project={project} id={id} /></span>
           : <span class="lbl" title={s?.local_server ? name + (s.model ? `, ${s.model}` : '') : name}>{s?.local_server
           ? <><span class="session-name">{name}</span><span class="model-name" title={s.model ?? undefined}>{s.model}</span></>
@@ -171,8 +171,6 @@ export function Sidebar() {
         {open_.filter((p) => p.kind === 'folder').map((p) => <Workspace key={p.id} id={p.id} name={p.name} folder={p.folder} waits={waiting.has(p.id)} />)}
         <button type="button" class="row new-project" title={tip('New project', '⌘O')} onClick={() => open({ kind: 'open-workspace' })}><I n="plus" /><span class="lbl">New project</span></button>
         <Workspace id={scratch?.id ?? LOOSE} name={scratch?.name ?? 'Scratch'} loose={!!scratch} waits={waiting.has(scratch?.id ?? LOOSE) || waiting.has(LOOSE)} />
-        <button type="button" class={`row saved${ui.view === 'later' ? ' sel' : ''}`} aria-current={ui.view === 'later' ? 'page' : undefined} onClick={() => show('later')}>
-          <I n="search"/><span class="lbl">For later</span></button>
       </nav>
     </aside>
   );

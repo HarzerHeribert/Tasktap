@@ -101,8 +101,8 @@ async function run(browser, url) {
   } finally {await p.context().close();}
   await screen('startup','many',async p => {
     await p.setViewportSize({width:1100,height:760});
-    assert.equal(await p.locator('.tree > .ws:last-of-type .name .lbl').innerText(),'My loose sessions');
-    assert.equal(await p.locator('.tree > :last-child').innerText(),'For later');
+    assert.equal(await p.locator('.tree > :last-child .name .lbl').innerText(),'My loose sessions');
+    assert.equal(await p.getByRole('button',{name:'For later',exact:true}).count(),0);
   },({records})=>{records.projects.find(r=>r.kind==='scratch').name='My loose sessions';});
   await screen('part','many',async p=>{
     const heading=p.locator('.path-heading h1');
@@ -111,11 +111,6 @@ async function run(browser, url) {
       await p.waitForFunction(size=>getComputedStyle(document.querySelector('.path-heading h1')).fontSize===size+'px',size);
       assert(await heading.isVisible());
     }
-  });
-  await screen('later','many',async p => {
-    assert.equal(await p.locator('.light,.band').count(),0);
-    await p.getByRole('searchbox',{name:'Find finished tasks'}).fill('timer');
-    assert(!/need you|to keep/.test(await p.locator('.rail-l').innerText()));
   });
   for (const [route,state,selector] of [['vision','longest','.vision-line'],['package','failing','.brief-line']]) {
     await screen(route,state,async page=>{
@@ -167,14 +162,6 @@ async function run(browser, url) {
       records.prefs=records.prefs.filter(p=>p.id!=='text_size').concat({id:'text_size',value:'large',rev:100});
     });
   }
-  await screen('send','many',async p=>{
-    const dest=p.locator('.choices button').first();
-    await dest.click();
-    await p.getByText(/Tasktap could not send the task. Folder unavailable/).waitFor();
-    await p.evaluate(()=>delete __fake.records.faults['thought.update']);
-    await dest.click();
-    await p.getByRole('dialog').waitFor({state:'detached'});
-  },({records})=>{records.faults={'thought.update':'Folder unavailable'};});
   await screen('settings-about','one',async p=>{
     await p.getByText('Tasktap could not check for updates.').waitFor();
     await p.evaluate(()=>{delete __fake.records.faults['host.update'];__fake.records.checked={state:'current',version:'4.1'};});
@@ -196,12 +183,10 @@ async function run(browser, url) {
     assert.equal(await p.evaluate(()=>__fake.updates.filter(a=>a.install).length),0);
   },({records})=>{records.faults={'host.update':'Update service unavailable'};});
   await screen('capture','empty',async p=>{
-    const field=p.locator('#capture-input');
-    assert.equal(await field.getAttribute('placeholder'),'Task');
-    assert.equal(await p.locator('.cap>.cap-agent').count(),0);
-    const a=await field.boundingBox(), b=await p.locator('.task-actions').boundingBox();
-    assert(b.y>=a.y+a.height-1);
-    await picture(p,'composer');
+    const menu=p.getByRole('menu',{name:'New session'});
+    assert.equal(await menu.innerText(),'No agent command found on this machine');
+    assert.equal(await menu.locator('button').count(),0);
+    await picture(p,'session-menu');
   });
   await screen('preview','longest',async p=>{
     await p.evaluate(()=>__ws.menu.dry=true);
@@ -233,7 +218,7 @@ async function run(browser, url) {
     assert((await option.getAttribute('title')).includes('Codex'));
     assert.equal(await option.locator('.agent-name').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     for (const reading of await p.locator('.agent-options em').all())
-      assert(await reading.evaluate(el=>el.closest('button').offsetHeight===28 && el.closest('button').title.includes(el.textContent)),
+      assert(await reading.evaluate(el=>el.closest('button').offsetHeight===parseFloat(getComputedStyle(el).getPropertyValue('--row-h')) && el.closest('button').title.includes(el.textContent)),
         'An agent reading keeps one row and its full text is available on hover');
     await picture(p,'agents');
     await option.press('Enter');
@@ -258,8 +243,8 @@ async function run(browser, url) {
     await p.waitForFunction(()=>__ws.ui.ready);
     await ground(p);
     await key.click();
-    await p.locator('#capture-input').fill('Write a task after startup');
-    console.log('passed delayed startup and first connected task');
+    await p.getByRole('menu',{name:'New session'}).waitFor();
+    console.log('passed delayed startup and first connected session menu');
 
   } finally {await p.context().close();}
   await screen('welcome-projects','empty',async p=>{

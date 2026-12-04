@@ -118,6 +118,9 @@ pub fn found(agent: &dyn Agent) -> AgentHealth {
         id: agent.id().into(),
         name: agent.name().into(),
         program: agent.program().into(),
+        shell_observer: Some(
+            !agent.own() && super::rules::named(agent.program().as_ref()).is_some(),
+        ),
         supported: agent.supported(),
         own: agent.own(),
         note: agent.note().map(Into::into),
@@ -143,14 +146,6 @@ pub fn found(agent: &dyn Agent) -> AgentHealth {
         resume: caps.resume,
         permissions: caps.permissions,
         questions: caps.questions,
-        passes: agent.weights().map(|w| {
-            let (model_named, effort_named) = super::named(agent);
-            tasktap_proto::Passes {
-                effort: !w.effort.is_empty(),
-                model_named,
-                effort_named,
-            }
-        }),
     };
     let start = super::started(agent);
     health.installed = start.is_ok();

@@ -72,13 +72,13 @@ async function main() {
       document.documentElement.dataset.effects='full';
       __ws.command('new-task');
     });
-    await popup.getByRole('dialog').waitFor();
+    await popup.getByRole('menu',{name:'New session'}).waitFor();
     await popup.evaluate(() => {
-      const sheet=document.querySelector('.sheet');
+      const sheet=document.querySelector('#session-menu');
       for(const a of sheet.getAnimations({subtree:true})) { a.pause(); a.currentTime=80; }
     });
     await popup.screenshot({path:local('popup-in')});
-    await popup.evaluate(()=>document.querySelector('.sheet').getAnimations({subtree:true}).forEach(a=>a.finish()));
+    await popup.evaluate(()=>document.querySelector('#session-menu').getAnimations({subtree:true}).forEach(a=>a.finish()));
     await popup.waitForTimeout(500);
     await popup.screenshot({path:local('popup-rest')});
     const refused = await browser.newPage({viewport:{width:1280,height:760},deviceScaleFactor:3});
@@ -106,7 +106,7 @@ async function main() {
        [state('part'),'The agreed picture and its challenges'],[local('answer'),'A press opens the full resolution']],
       [[state('build'),'Build order, agent and state'],[state('record'),'The project Record, by day'],
        [local('list'),'The List reads the five stage facts for each part'],[state('part','failing'),'The failed picture takes one line above its caption']],
-      [[local('popup-in'),'New task arriving'],[local('popup-rest'),'New task ready for input'],
+      [[local('popup-in'),'New session opening'],[local('popup-rest'),'New session ready'],
        [local('drop-target'),'The part under a dropped file'],[local('drop-refused'),'The board refuses the file at the drop'],
        [local('refused-moving'),'Refused field at its furthest left, enlarged 3×'],[local('refused-rest'),'The complete placeholder and its reason at rest, enlarged 3×']],
       [[film('prism-drop',0.6),'Steep timer springs back at the drop'],[film('prism-drop',1.65),'The saved card at rest'],

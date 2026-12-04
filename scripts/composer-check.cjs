@@ -2,43 +2,55 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const checkEngines = require('./check-engines.cjs');
-const { serve, open, scene } = require('./motion-pages.cjs');
+const { serve, open, projectComposer: showComposer } = require('./motion-pages.cjs');
 
 async function check(engine, url) {
   const browser = await engine.launch();
   try {
-    const records = scene('normal');
+    const {records, plan} = require('./craft-scenes.cjs').fixture('many','board');
+    records.projectPlan = plan;
     const project = records.projects.find(p => p.kind === 'folder' && p.open);
     const session = records.sessions.find(s => s.state === 'working');
     records.registry = [{code:{kind:'file',path:'clock.rs'},ownership:{kind:'with_part',at:'part/tide-clock',last_session:session.id,agreed_hash:null}}];
     records.hints = { [project.name]: {confidence:'clear', to:{project:project.id}, brief:'', said:null} };
     const page = await open(browser, {label:'workspace', records, url});
-    const newTask = page.locator('.bar .newt');
-    await page.getByRole('button',{name:'For later',exact:true}).click();
-    await newTask.press('Enter');
-    const input = page.locator('.sheet #capture-input');
+    await showComposer(page, project.id);
+    const input = page.locator('.project-composer textarea:visible');
     await input.focus();
     const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent));
     assert.equal(await input.getAttribute('writingsuggestions'), mac ? 'false' : null);
     const send = async text => { await input.fill(text); await input.press('Enter'); };
-    await send('Consider the next tide');
-    await page.waitForFunction(() => window.__fake.sent?.mode === 'note');
-    await send(project.name);
-    await page.waitForFunction(id => window.__fake.shown?.at === 'project:' + id && window.__ws.ui.view === id, project.id);
-    assert.equal(await page.evaluate(() => window.__fake.calls.filter(c => c === 'thought.capture').length), 1);
-    await page.evaluate(id => {window.__ws.show(id); window.__ws.command('new-task');}, project.id);
+    await input.press('Meta+k');
+    const places = page.locator('.places-list:visible');
+    await places.waitFor();
+    assert.equal(await places.locator('[data-to=later]').count(), 0);
+    assert.equal(await places.getByText('For later', { exact: true }).count(), 0);
+    await places.locator(`[data-to="${project.id}"]`).click();
+    await places.waitFor({ state: 'detached' });
     await send('Draw the clock');
     await page.waitForFunction(() => window.__fake.sent?.text === 'Draw the clock');
     assert.equal(await page.evaluate(() => window.__fake.sent.project_id), project.id);
-    assert.equal(await page.locator('.cap-ask,.cap-hold').count(), 0);
-    await page.evaluate(id => {window.__ws.show(id); window.__ws.command('new-task');}, session.project_id);
+    await showComposer(page, project.id);
+    await send(project.name);
+    await page.waitForFunction(id => window.__fake.shown?.at === 'project:' + id && window.__ws.ui.view === id, project.id);
+    assert.equal(await page.evaluate(() => window.__fake.calls.filter(c => c === 'thought.capture').length), 1);
+    assert.equal(await page.locator('.cap-ask,.cap-hold,.cap-weight,.weight-list').count(), 0);
+    await showComposer(page, project.id);
+    await input.press('Meta+j');
+    const agentsMenu = page.locator('.agent-list:visible');
+    await agentsMenu.waitFor();
+    assert.equal(await agentsMenu.locator('.cap-weight').count(), 0);
+    await page.keyboard.press('Escape');
+    await agentsMenu.waitFor({ state: 'detached' });
+    await input.press('Meta+l');
+    assert.equal(await page.locator('.weight-list').count(), 0);
     await input.fill('Update the tide clock');
     await page.locator('.capture button').filter({hasText:/^Send to /}).click();
     await page.waitForFunction(id => window.__fake.sent?.session_id === id, session.id);
     assert.deepEqual(page.errors, []);
-    console.log(engine.name() + ' passed For later, project switching and direct capture.');
-    const refused = await open(browser, {label:'workspace', records:{...scene('normal'),refuse:'The project closed.'}, url});
-    await refused.getByRole('button', {name: /New task/}).first().click();
+    console.log(engine.name() + ' passed place list, project switching and direct capture.');
+    const refused = await open(browser, {label:'workspace', records:{...records,refuse:'The project closed.'}, url});
+    await showComposer(refused, project.id);
     const retry = refused.locator('#capture-input');
     await retry.fill('Keep my words');
     await retry.press('Enter');
@@ -130,6 +142,10 @@ async function projectComposer(browser, url, name) {
 }
 (async () => {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  try { for (const engine of checkEngines()) await check(engine,server.url); }
+  const failures = [];
+  try { for (const engine of checkEngines()) {
+    try { await check(engine,server.url); } catch (error) { failures.push(error); }
+  } }
   finally { await server.close(); }
+  if (failures.length) throw new AggregateError(failures,'Composer checks failed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

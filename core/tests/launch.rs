@@ -97,6 +97,7 @@ fn shell(prefix: &str) -> (Scene, TerminalId, Screen) {
         project: None,
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let screen = Screen::start(&s.core, shell, Some(start));
     (s, shell, screen)
@@ -120,6 +121,7 @@ fn a_run_is_the_direct_child_of_a_new_terminal_and_has_its_sessions_token() {
             "fixture"
         )
     );
+    assert_eq!(row.agent.as_deref(), Some("fixture"));
     assert_eq!(row.cwd, s.w.model.projects[&s.project].folder);
     // The adapter's command line, its program found on the PATH: no shell.
     let program = Path::new(&row.argv[0]);
@@ -257,7 +259,10 @@ fn the_agents_exit_code_ends_its_session_and_its_terminal_goes_on_as_a_shell() {
         let m = &s.w.model;
         assert_eq!(m.session(session).exit, Some(code));
         let shell = &m.terminals[&terminal];
-        assert_eq!((shell.state, shell.exit), (TerminalState::Running, None));
+        assert_eq!(
+            (shell.state, shell.exit, shell.agent.as_deref()),
+            (TerminalState::Running, None, None)
+        );
         #[cfg(unix)]
         assert_eq!(shell.argv, ["/bin/sh"]);
         let th = m.thought(t);
@@ -727,6 +732,7 @@ fn a_follow_up_to_an_agent_adopted_in_a_shell_is_typed_while_its_shim_holds_it()
         project: None,
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut screen = Screen::start(&s.core, shell, Some(start));
     screen.line("fixture");
@@ -757,6 +763,20 @@ fn a_follow_up_to_an_agent_adopted_in_a_shell_is_typed_while_its_shim_holds_it()
     });
     screen.line("event:turn_finished:Tests added.");
     s.w.until("the follow-up is done", |m| m.status(f) == Status::Done);
+
+    // A follow-up well over macOS's 1,024-byte canonical line limit (MAX_CANON)
+    // reaches the adopted agent whole without truncation.
+    let long = format!("begin-{}end-marker", "long-follow-up-word ".repeat(120));
+    assert!(long.len() > 2048);
+    let long_f = follow_up(&mut s, session, &long);
+    screen.until(&format!("prompt:{long}"));
+    s.w.until("the long follow-up runs", |m| {
+        m.session(session).thought_id == Some(long_f)
+    });
+    screen.line("event:turn_finished:Long done.");
+    s.w.until("the long follow-up is done", |m| {
+        m.status(long_f) == Status::Done
+    });
 
     // Stopping a run of it has its shim end the agent, and never the
     // person's shell, which reads the next line: were the agent still
@@ -1061,4 +1081,133 @@ fn a_client_attached_answers_what_a_run_asks_and_the_core_does_not() {
     screen.write(answers);
     screen.until(&format!("answered:{}", answers.escape_ascii()));
     assert!(!screen.text().contains(ANSWERED));
+}
+
+#[cfg(unix)]
+#[test]
+fn silent_at_start_agent_leaves_starting_when_running_and_works_on_first_prompt() {
+    // 1. Adopted by the shim: a stand-in agent that never sends a startup event
+    //    leaves "starting" as soon as its process runs, turns to "working" on
+    //    its first prompt, and returns its tab to a plain shell if it exits early.
+    let data = Folder::new("ls");
+    let real = data.0.join("real");
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::copy(EXE, real.join("fixture")).unwrap();
+    let env = [("SHELL", "/bin/sh"), ("PATH", &path_with(&real))];
+    let core = Core::start_env(&data.0, &[], &env);
+    let mut s = Scene::on(core, data).running("fixture");
+    let shell = TerminalId::mint();
+    let start = tasktap_proto::StartTerminal {
+        project: Some(s.project),
+        argv: Vec::new(),
+        title: Some("Fixture".into()),
+        agent: Some("fixture".into()),
+    };
+    let mut tty = Screen::start(&s.core, shell, Some(start));
+    tty.line("fixture");
+    tty.until("fixture-agent --hook");
+    s.w.until("adopted session waits at prompt without hooks", |m| {
+        m.sessions
+            .values()
+            .any(|x| x.adopted && x.state == SessionState::Idle)
+    });
+    let adopted =
+        s.w.model
+            .sessions
+            .values()
+            .find(|x| x.adopted)
+            .unwrap()
+            .clone();
+    assert_eq!(
+        (adopted.state, adopted.turn, adopted.thought_id),
+        (SessionState::Idle, 0, None)
+    );
+    assert_eq!(
+        s.w.model.terminals[&shell].agent.as_deref(),
+        Some("fixture")
+    );
+    // Sending a prompt triggers TurnStarted -> Working.
+    tty.line("hello");
+    tty.until("prompt:hello");
+    s.w.until("adopted session turns working on prompt", |m| {
+        m.session(adopted.id).state == SessionState::Working && m.session(adopted.id).turn == 1
+    });
+    let tid = s.w.model.session(adopted.id).thought_id.unwrap();
+    assert_eq!(s.w.model.thought(tid).text, "hello");
+    tty.line("exit:0");
+    s.w.until("adopted session ended", |m| {
+        m.session(adopted.id).state == SessionState::Ended
+    });
+    assert_eq!(s.w.model.terminals[&shell].agent, None);
+
+    // Exiting before any hook report ends the session and clears Terminal.agent.
+    tty.line("fixture");
+    tty.until("fixture-agent --hook");
+    s.w.until("second adopted session waits at prompt", |m| {
+        m.sessions
+            .values()
+            .any(|x| x.adopted && x.id != adopted.id && x.state == SessionState::Idle)
+    });
+    let early =
+        s.w.model
+            .sessions
+            .values()
+            .find(|x| x.adopted && x.id != adopted.id)
+            .unwrap()
+            .id;
+    tty.line("exit:0");
+    s.w.until("early exit clears agent mark", |m| {
+        m.sessions
+            .get(&early)
+            .is_none_or(|x| x.state == SessionState::Ended)
+            && m.terminals[&shell].agent.is_none()
+    });
+    assert_eq!(s.w.model.terminals[&shell].kind, TerminalKind::Shell);
+
+    // 2. Launched by "New session" without a task text (`thought.capture` with text: "").
+    let mut s2 = Scene::real("le", "fixture");
+    let empty_id = ThoughtId::mint();
+    let capture = tasktap_proto::Capture {
+        project_id: Some(s2.project),
+        agent: Some("fixture".into()),
+        ..typed(empty_id, "")
+    };
+    s2.w.ok::<call::ThoughtCapture>(&capture);
+    s2.w.until("empty-task launch waits at prompt once running", |m| {
+        m.thoughts
+            .get(&empty_id)
+            .and_then(|t| t.session_id)
+            .and_then(|id| m.sessions.get(&id))
+            .is_some_and(|x| x.terminal_id.is_some() && x.state == SessionState::Idle)
+    });
+    let sid = s2.w.model.thought(empty_id).session_id.unwrap();
+    let term = s2.w.model.session(sid).terminal_id.unwrap();
+    assert_eq!(
+        (
+            s2.w.model.session(sid).state,
+            s2.w.model.session(sid).turn,
+            s2.w.model.session(sid).thought_id
+        ),
+        (SessionState::Idle, 0, None)
+    );
+    assert_eq!(
+        s2.w.model.thought(empty_id).phase,
+        tasktap_proto::Phase::Done
+    );
+    assert!(s2.w.model.thought(empty_id).read);
+    let mut agent = screen(&s2, term);
+    agent.line("hello");
+    agent.until("prompt:hello");
+    s2.w.until("empty-task launch turns working on prompt", |m| {
+        m.session(sid).state == SessionState::Working && m.session(sid).turn == 1
+    });
+    let turn_thought = s2.w.model.session(sid).thought_id.unwrap();
+    assert_ne!(turn_thought, empty_id);
+    assert_eq!(s2.w.model.thought(turn_thought).text, "hello");
+    agent.line("exit:0");
+    s2.w.until("empty-task terminal becomes plain shell on exit", |m| {
+        m.session(sid).state == SessionState::Ended
+            && m.terminals[&term].kind == TerminalKind::Shell
+            && m.terminals[&term].agent.is_none()
+    });
 }

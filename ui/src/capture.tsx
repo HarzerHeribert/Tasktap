@@ -5,7 +5,7 @@ import { selectBoard, selection, selectionBrief } from './workspace/board-select
 import { entryOf } from './workspace/beside.ts';
 import { planFor } from './workspace/plan-reader.ts';
 import { useSessionHint } from './session-hint.ts';
-import type { Dictation, DictationTarget, Route, Weight } from '../../core/proto/protocol.ts';
+import type { Dictation, DictationTarget, Route } from '../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useState, useRef } from 'preact/hooks';
 import { uuid7 } from './client.ts';
 import { hit, keyName, spell } from './keys.ts';
@@ -13,43 +13,44 @@ import { type Icon, rows } from './place.ts';
 import { talkKey } from './page.ts';
 
 import { AGENT_KEY, AgentControl, AgentList, chosen, open as openAgents } from './rings.tsx';
-import { WEIGHT_KEY, WeightList, open as openWeights, shows as weighs } from './weights.tsx';
 import { cancel, control, end, follow, mine, needs, place, recoverVoice, setAim, talk, voiced, voiceRecovery } from './speech/record.ts';
 import { I, Key, Level, Mark, madeAt } from './ui.tsx';
-import { agentName, call, core, coreIn, fail, openQuestions, page, placeArgs, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
+import { agentName, call, core, coreIn, fail, openQuestions, page, pref, projectName, projects, serves, records, redraw, sessionName } from './page.ts';
 import { clock } from './way.ts';
 import { Shimmer } from './craft/index.tsx';
 
 // “Routing”: the field, its project and the agent chosen for this one thought.
 export const cap = {
   draft:'', dest:undefined as string|undefined, usual:undefined as string|undefined, current:null as string|null,
-  agent:undefined as string|undefined, local:undefined as {model:string;local_server:string}|undefined, weight:undefined as Weight|undefined,
-  choosing:false,agents:false,findAgent:'',weights:false,moving:null as string|null,find:'',
+  agent:undefined as string|undefined, local:undefined as {model:string;local_server:string}|undefined,
+  choosing:false,agents:false,findAgent:'',find:'',
   sending:0, sent:null as {id:string;to:string}|null, spoken:'',refused:'',hint:null as {text:string;route:Route}|null,
 };
 export const routing=()=>cap.sending>0;
-const folder=(id?:string)=>id && id!=='later' && records.projects.get(id)?.kind==='folder' && records.projects.get(id)?.open ? id : undefined;
+const folder=(id?:string)=>id && records.projects.get(id)?.kind==='folder' && records.projects.get(id)?.open ? id : undefined;
 const namedProject=(route?:Route)=>route?.confidence==='clear' && 'project' in route.to ? folder(route.to.project) : undefined;
-function where(){
-  return cap.dest==='later'?'later':folder(cap.dest) ?? namedProject(cap.hint?.text===cap.draft.trim()?cap.hint.route:undefined) ?? folder(cap.usual) ?? 'later';
+function where(fallback?:string){
+  return folder(cap.dest) ?? namedProject(cap.hint?.text===cap.draft.trim()?cap.hint.route:undefined) ?? folder(cap.usual) ?? folder(fallback);
 }
 function switchProject(id:string){
   cap.usual=id;
   void call('host.show',{surface:'workspace',at:'project:'+id}).catch(fail);
 }
 
-export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local' | 'weight'> & { challengePoint?:string; boardPin?:string; question?: string; face?: { part: string; brief?: string } };
+export type DrawIntent = Pick<typeof cap, 'draft' | 'current' | 'agent' | 'local'> & { challengePoint?:string; boardPin?:string; question?: string; face?: { part: string; brief?: string } };
 
 // “The picture panel”: Draw on the workspace opens the pad in the window. Carry
 // the sentence and the agent chosen in this Composer, including on first open.
 function draw(project: string | undefined, hooks: Hooks) {
   if (hooks.draw) return hooks.draw(project);
-  const { draft, current, agent, local, weight } = cap;
+  const { draft, current, agent, local } = cap;
   const key = 'tasktap.draw.' + uuid7();
-  localStorage.setItem(key, JSON.stringify({project, intent: { draft, current, agent, local, weight }}));
+  localStorage.setItem(key, JSON.stringify({project, intent: { draft, current, agent, local }}));
   void call('host.show', { surface:'workspace', at:'draw:'+key }).catch(error => { localStorage.removeItem(key); fail(error); });
 }
-export async function takeDrawing(key: string): Promise<{project?: string; intent: DrawIntent}> {
+export const takeDrawing = (key: string) => takeWindowRequest<{project?: string; intent: DrawIntent}>(key);
+
+export async function takeWindowRequest<T>(key: string): Promise<T> {
   // The host can raise the other web view before WebKit delivers its storage change.
   const stored = localStorage.getItem(key) ?? await new Promise<string>((resolve, reject) => {
     const changed = (event: StorageEvent) => {
@@ -60,7 +61,7 @@ export async function takeDrawing(key: string): Promise<{project?: string; inten
     };
     const timer = setTimeout(() => {
       removeEventListener('storage', changed);
-      reject(new Error('The drawing draft could not be opened.'));
+      reject(new Error('The request could not be opened in the other window.'));
     }, 10000);
     addEventListener('storage', changed);
   });
@@ -81,13 +82,11 @@ type Hooks = {
 };
 
 async function addProject(hooks: Hooks): Promise<string | undefined> {
-  const moving = cap.moving;
-  Object.assign(cap, { choosing: false, moving: null });
+  cap.choosing = false;
   try {
     const chosen = await call('host.pick', { folder: true });
     const added = chosen ? await call('project.add', { id: uuid7(), folder: chosen }) : undefined;
-    if (added && moving) await call('thought.update', { id: moving, project_id: added });
-    else if (added) cap.dest = added;
+    if (added) cap.dest = added;
   } catch (e) {
     fail(e);
   }
@@ -97,36 +96,37 @@ async function addProject(hooks: Hooks): Promise<string | undefined> {
   return folder(cap.dest);
 }
 
-async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;place?:string},session?:string,about?:{project:string;keys:string[]}){
+async function send(e:Event,hooks:Hooks,board?:{project:string;details:string;place?:string},session?:string,about?:{project:string;keys:string[]},project?:string){
   e.preventDefault();
   const text=cap.draft.trim();
   if(!text) return;
-  const {dest,usual,agent,weight,local}=cap;
+  const {dest,usual,agent,local}=cap;
   const id=uuid7();
-  Object.assign(cap,{draft:'',agent:undefined,local:undefined,weight:undefined,dest:undefined,hint:null,refused:'',sending:cap.sending+1});
+  Object.assign(cap,{draft:'',agent:undefined,local:undefined,dest:undefined,hint:null,refused:'',sending:cap.sending+1});
   redraw();
   try{
     if(!core.in) await coreIn;
     const match=session ? undefined : await call('route.hint',{text});
     const named=namedProject(match);
-    const to=dest === 'later' ? 'later' : folder(dest) ?? named ?? folder(usual);
+    const to=folder(dest) ?? named ?? folder(usual) ?? folder(project);
+    if(!session && !to) throw new Error('Open a project folder first.');
     if(dest || !(named && match?.confidence==='clear' && !match.brief)){
       const target = session ? records.sessions.get(session)?.project_id : to;
       const context = board?.project === target ? board : undefined;
       await call('thought.capture', {
-        id, text, strokes:[], source:'typed', agent, weight, ...local,
+        id, text, strokes:[], source:'typed', agent, ...local,
         board_context:context?.details, work_at:context?.place ? {at:context.place,word:'reading'} : undefined,
         ...(about?.keys.length ? {about:about.keys} : {}),
-        ...(session ? {session_id:session} : to && to!=='later' ? {project_id:to} : {mode:'note'}),
+        ...(session ? {session_id:session} : {project_id:to}),
       });
       if(context)selectBoard(context.project,[]);
       if(about && selection(about.project).length)selectBoard(about.project,[]);
-      cap.sent={id,to:to??'later'};
+      cap.sent={id,to:target ?? ''};
     }
-    if (to && to !== 'later' && !session) switchProject(to);
-    if(to && to!=='later') hooks.started?.();
+    if (to && !session) switchProject(to);
+    if(to) hooks.started?.();
   }catch(e){
-    if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,weight,local});}else cap.draft=text+'\n'+cap.draft;
+    if(!cap.draft){Object.assign(cap,{draft:text,dest,agent,local});}else cap.draft=text+'\n'+cap.draft;
     cap.refused = e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : 'Tasktap could not send the task.';
   }finally{cap.sending--;redraw();}
 }
@@ -154,9 +154,8 @@ let destinationOpener: HTMLElement | null = null;
 export function choose(open: boolean, source?:HTMLElement) {
   if (open) destinationOpener = source ?? document.activeElement as HTMLElement;
   cap.choosing = open;
-  if (open) Object.assign(cap, { agents: false, weights: false });
+  if (open) cap.agents = false;
   cap.find = '';
-  if (!open) cap.moving = null;
   // The field to find a project has the keyboard; the arrows reach the rows under it.
   page.focus = open ? '#cap-find' : '#capture-input';
 
@@ -164,16 +163,10 @@ export function choose(open: boolean, source?:HTMLElement) {
 }
 
 function pick(dest: string) {
-  const moving = cap.moving;
-  // The list was opened from a kept thought's line: it starts there, as from For later.
-  if (moving) void call('thought.update', { id: moving, ...placeArgs(dest) }).catch(fail);
-  else Object.assign(cap, { dest, back: undefined });
-  Object.assign(cap, { choosing: false, moving: null });
+  Object.assign(cap, { dest, choosing: false });
   page.focus = '#capture-input';
   redraw();
 }
-
-/** Opens the list to send a thought kept for later to a folder. */
 
 /** The arrows move from the field through the destinations under it and back; Return in the field takes the first,
  *  the browser's Enter and Space press a row; Escape leaves everything as it was. Left and Right stay the field's. */
@@ -203,10 +196,10 @@ function recent() {
   return projects().sort((a, b) => Number(a.kind === 'scratch') - Number(b.kind === 'scratch') || (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0) || a.name.localeCompare(b.name));
 }
 
-/** “Routing”. Search the open projects; the anchored list also offers a folder and For later. */
+/** “Routing”. Search the open projects; the anchored list also offers opening a folder. */
 function Places({ w, hooks }: { w: ReturnType<typeof where>; hooks: Hooks }) {
   const typed=cap.find.trim().toLowerCase();
-  const list=rows({open:recent().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().includes(typed))),moving:!!cap.moving});
+  const list=rows({open:recent().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().includes(typed)))});
   const on=(to:string)=>to===w;
   const panel = usePicker(menu => menu.closest('.cap')?.querySelector('#dest-chip') ?? menu.closest('.cap')?.querySelector('textarea') ?? null, cancel => {
     choose(false);
@@ -232,8 +225,8 @@ function Places({ w, hooks }: { w: ReturnType<typeof where>; hooks: Hooks }) {
     </div>
   );
 }
-/** A row's or the chip's icon (place.ts), For later's being its mark. */
-const icon = (m: Icon) => (m === 'later' ? <Mark s="later" label="" /> : <I n={m} />);
+/** A row's or the chip's icon (place.ts). */
+const icon = (m: Icon) => <I n={m} />;
 
 // ——— Voice ———
 
@@ -241,12 +234,12 @@ const icon = (m: Icon) => (m === 'later' ? <Mark s="later" label="" /> : <I n={m
 // place the same way. Anything else is words for the field: one that holds text, a reply, a thought taken back.
 setAim((field):DictationTarget=>{
   if(field?.id!=='capture-input'||field.value.trim()) return {kind:'text'};
-  const id=uuid7(),{agent,weight,local,dest,usual}=cap;
+  const id=uuid7(),{agent,local,dest,usual}=cap;
   const { boardContext, workAt } = field.dataset;
   cap.spoken=id;
-  return {kind:'thought',id,text:'',strokes:[],source:'voice',agent,weight,...local,
+  return {kind:'thought',id,text:'',strokes:[],source:'voice',agent,...local,
     board_context:boardContext,work_at:workAt ? {at:workAt,word:'reading'} : undefined,
-    ...(dest==='later'?{mode:'note'}:folder(dest)?{project_id:dest}:{view:folder(usual)})};
+    ...(folder(dest)?{project_id:dest}:{view:folder(usual)})};
 });
 export function followSpeech(){
   const d=mine();
@@ -259,9 +252,9 @@ export function followSpeech(){
   follow();
   const t=cap.spoken && records.thoughts.get(cap.spoken);
   if(t){
-    cap.sent={id:t.id,to:t.project_id??'later'};
+    cap.sent={id:t.id,to:t.project_id??''};
     if(t.project_id && t.project_id!==cap.usual) switchProject(t.project_id);
-    Object.assign(cap,{spoken:'',dest:undefined,agent:undefined,local:undefined,weight:undefined});
+    Object.assign(cap,{spoken:'',dest:undefined,agent:undefined,local:undefined});
   }
 }
 const here=()=>!talk.field || talk.field.id==='capture-input';
@@ -317,7 +310,7 @@ function Failed({ d }: { d: Dictation }) {
 /** `beside`: the field addresses the session of the terminal that Project stands paired with (workspace/model.ts
  *  besideOf): its who-place names the agent and the terminal's `title`, and the words go to that terminal about the
  *  entries `about` names, one chip each, without the board's selection brief. */
-export function Capture({ raised = false, asks = false, weights = false, line, part, project, session, beside, visibleProject = project, shortcut, ...hooks }: Hooks & { raised?: boolean; asks?: boolean; weights?: boolean; line?: string; session?: string; beside?: { title: string; about: string[] }; part?: string; project?: string; visibleProject?: string; shortcut?: string }) {
+export function Capture({ raised = false, line, part, project, session, beside, visibleProject = project, shortcut, ...hooks }: Hooks & { raised?: boolean; line?: string; session?: string; beside?: { title: string; about: string[] }; part?: string; project?: string; visibleProject?: string; shortcut?: string }) {
   // The Composer that owns the microphone opens its voice settings.
   useEffect(() => {
     if (talk.said === 'service' && hooks.speech) {
@@ -325,13 +318,14 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       hooks.speech();
     }
   });
-  const w=session ? records.sessions.get(session)?.project_id ?? where() : where(),later=w==='later';
+  const w=session ? records.sessions.get(session)?.project_id ?? where(project) : where(project);
   const [removed, remove] = useState(false);
   const paired = !!beside && !!session && records.sessions.has(session);
   // A chip taken out of the field: a selected entry leaves the selection; the part the field stands in, this field.
   const aboutKeys = beside?.about.join('\n') ?? '', [dropped, drop] = useState({ of: '', keys: [] as string[] });
-  const about = paired ? beside!.about.filter((k) => dropped.of !== aboutKeys || !dropped.keys.includes(k)) : [];
+  const about = paired && w ? beside!.about.filter((k) => dropped.of !== aboutKeys || !dropped.keys.includes(k)) : [];
   const unpick = (key: string) => {
+    if (!w) return;
     const picked = selection(w);
     if (picked.includes(key)) selectBoard(w, picked.filter((k) => k !== key));
     else drop({ of: aboutKeys, keys: [...(dropped.of === aboutKeys ? dropped.keys : []), key] });
@@ -339,14 +333,14 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
   const who = paired ? agentName(records.sessions.get(session!)?.agent) : '';
   // While the session waits for an answer to its own question, the field keeps the words and sends nothing.
   const waits = paired && openQuestions().some((q) => q.session_id === session && q.source === 'agent');
-  const board = !paired && project === w && !later ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
-  const context=board?{project:w,details:board.details,place:board.place}:undefined;
-  const chip={name:later?'For later':projectName(w),mark:(later?'later':'folder') as Icon};
+  const board = !paired && project && project === w ? selectionBrief(planFor(w).page, part ? (removed ? [] : [part]) : undefined) : undefined;
+  const context=board && w ? {project:w,details:board.details,place:board.place}:undefined;
+  const chip={name:projectName(w),mark:'folder' as Icon};
   const has=!!cap.draft.trim(),busy=!has&&cap.sending>0;
   const d=mine(),service=voiced(),hearing=here()&&(talk.asking||d?.phase==='recording'||d?.phase==='transcribing'),said=hearing&&!raised&&!cap.draft;
-  const related = useSessionHint(w, session ? '' : cap.draft);
-  const does = cap.refused ? 'Send again' : paired ? 'Send to its terminal' : session ? 'Send' : core.in && later ? 'Save for later' : 'Start';
-  const topic = paired ? { project: w, keys: about } : undefined;
+  const related = useSessionHint(w ?? '', session ? '' : cap.draft);
+  const does = cap.refused ? 'Send again' : paired ? 'Send to its terminal' : session ? 'Send' : 'Start';
+  const topic = paired && w ? { project: w, keys: about } : undefined;
   // Let layout wrap the draft and size its field in one pass. Older webviews need a measured height.
   const area = useRef<HTMLTextAreaElement>(null), fitted = useRef({ text: '', width: -1, size: '' });
   const fit = (width = fitted.current.width) => {
@@ -392,16 +386,12 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           field.dispatchEvent(new Event('input', {bubbles:true}));
         }
       })}
-      onSubmit={(e) => waits ? e.preventDefault() : void send(e,hooks,context,session,topic)}
+      onSubmit={(e) => waits ? e.preventDefault() : void send(e,hooks,context,session,topic,project)}
       onKeyDown={(e) => {
         if (hit(AGENT_KEY, e) && !chosen(session).fixed && !hearing) {
           // Who runs it, from anywhere in the Composer (the agent control's key).
           e.preventDefault();
           openAgents(!cap.agents);
-        } else if (weights && hit(WEIGHT_KEY, e) && weighs(session) && !hearing) {
-          // How heavy it is, from anywhere in the Composer (the weight control's key).
-          e.preventDefault();
-          openWeights(!cap.weights);
         }
       }}>
 
@@ -431,27 +421,26 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
             // Return sends, once however long it is held, and Shift-Return starts a new line; or, as the person set it
             // (`return_sends`), Return starts a new line and Command-Return sends (Control-Return off the Mac).
             const sends = e.key === 'Enter' && !e.isComposing && (pref('return_sends') ? !e.shiftKey : e.metaKey || e.ctrlKey);
-            if (sends) e.repeat || waits ? e.preventDefault() : void send(e, hooks, context, session, topic);
+            if (sends) e.repeat || waits ? e.preventDefault() : void send(e, hooks, context, session, topic, project);
             else if (!session && hit('⌘K', e)) {
               // The list, from the field: where it goes, chosen without the pointer.
               e.preventDefault();
               choose(true);
             }
           }} />
-        {cap.agents && <AgentList signIn={hooks.agents} weights={weights} />}
+        {cap.agents && <AgentList signIn={hooks.agents} />}
         {cap.choosing && <Places w={w} hooks={hooks} />}
-        {!cap.agents && cap.weights && weights && weighs(session) && <WeightList session={session} />}
         {hearing ? <Hearing d={d} raised={raised} said={said} /> : (
           // Foundry changes 13–14 keep the selected place beside the task and leave its full name on the chip.
           <div key="foot" class="cap-row task-actions">
-            {board && <button type="button" class="btn board-task-chip" title={'Takes ' + board.label + ' out of my message'} aria-label={'Take ' + board.label + ' out of my message'}
+            {board && w && <button type="button" class="btn board-task-chip" title={'Takes ' + board.label + ' out of my message'} aria-label={'Take ' + board.label + ' out of my message'}
               onClick={() => part ? remove(true) : selectBoard(w, [])}><span class="selection-name">{board.label}</span> <span aria-hidden="true">×</span></button>}
-            {about.length > 0 && <span class="about-chips">{about.map((key) => {
+            {about.length > 0 && w && <span class="about-chips">{about.map((key) => {
               const name = entryOf(planFor(w).page, key).name;
               return <button type="button" class="btn about-chip" key={key} data-about={key} title={'Takes ' + name + ' out of my message'} aria-label={'Take ' + name + ' out of my message'}
                 onClick={() => unpick(key)}><span class="about-name">{name}</span><span aria-hidden="true">×</span></button>;
             })}</span>}
-            {!session && (later || w !== visibleProject) && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
+            {!session && w && w !== visibleProject && <button type="button" class="cap-to" id="dest-chip" aria-haspopup="listbox" aria-expanded={cap.choosing} data-starting={!core.in || undefined}
               aria-label={`Choose destination, ${chip.name}`} title="Choose destination" onClick={e => choose(!cap.choosing,e.currentTarget)}
               onKeyDown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), e.stopPropagation(), choose(true,e.currentTarget))}>
               {icon(chip.mark)}<b>{chip.name}</b>
@@ -473,7 +462,7 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
           </div>
         )}
       </div>
-      {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,context,related.id)}>Send to {related.name ?? sessionName(related.id)}</button>}
+      {related && <button class="btn" type="button" onClick={e=>void send(e,hooks,context,related.id,undefined,project)}>Send to {related.name ?? sessionName(related.id)}</button>}
       {talk.said && (talk.said !== 'service' || !hooks.speech) &&
         <Failure>{talk.said === 'service' ? needs() : talk.said}{voiceRecovery() && <button type="button" class="btn" onClick={() => recoverVoice(area.current)}>{voiceRecovery()}</button>}</Failure>}
       {cap.refused && <Refused id="capture-refused">{cap.refused}</Refused>}

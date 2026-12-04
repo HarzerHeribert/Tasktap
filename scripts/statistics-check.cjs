@@ -199,7 +199,9 @@ async function main() {
     Object.assign(shown.projects.find((p) => p.id === P), { name: 'tapped', folder: root });
     Object.assign(shown.projects.find((p) => p.id === Q), { folder: notes });
     Object.assign(shown.projects.find((p) => p.id === L), { folder: ledger });
-    shown.agents.push({ ...shown.agents.find((a) => a.id === 'claude'), id: 'agy', name: 'Antigravity' });
+    for (const [id, name] of [['agy', 'Antigravity'], ['copilot', 'Copilot'], ['cursor-agent', 'Cursor']]) {
+      shown.agents.push({ ...shown.agents.find((a) => a.id === 'claude'), id, name });
+    }
     shown.liveFromService = true;
     delete shown.projectPlan;
     const VIEW = { width: 1440, height: 900 };
@@ -297,13 +299,14 @@ async function main() {
     assert.deepEqual([weekly.label, weekly.value, weekly.state], ['Weekly', '24.9 %', 'used']);
     assert.ok(Math.abs(weekly.fill - 0.249) < 0.01, 'the weekly meter is filled to its share: ' + weekly.fill);
     assert.ok(Math.abs(weekly.gone - 100 * 2 / 7) < 0.5 && weekly.tick, 'the elapsed tick extends beyond the bar at two of seven days: ' + weekly.gone);
-    assert.deepEqual(weekly.words.slice(0, -1), ['Fable 8 %', 'Other 16.9 %', '28.6 % of the week gone']);
+    assert.deepEqual(weekly.words.slice(0, -1), ['Fable 8 %', 'Other 16.9 %'], 'the time gone is the tick alone, without a sentence');
     assert.equal(weekly.elapsedKnown, 'estimated');
     assert.match(weekly.words.at(-1), /^resets \S/);
     assert.deepEqual([fable.label, fable.value, fable.gone, fable.words], ['Fable', '17 %', null, ['of its own allowance']]);
     const [cxWeekly, cxFive] = limits[1].rows;
     assert.deepEqual([cxWeekly.value, cxFive.label, cxFive.value, cxFive.meter, cxFive.said], ['1.2 %', 'Five hours', null, false, 'The agent named no share used.'], 'an unknown window says so and draws no meter');
-    assert.deepEqual([limits[2].facts, limits[2].rows[0].label, limits[2].rows[0].value], [['read at ' + await hm(T - 3 * MIN), 'measured'], 'gemini-pro', '38 %']);
+    assert.deepEqual([limits[2].facts, limits[2].rows[0].label, limits[2].rows[0].value], [['terminal status', 'read at ' + await hm(T - 3 * MIN), 'measured'], 'gemini-pro', '38 %']);
+    assert.equal(limits.length, 3, 'an agent that reported nothing has no surface: ' + limits.map(l => l.statement));
     assert.equal(await page.locator('.stat-agent-limits .stat-meter:not(:has(.stat-meter-track > i))').count(), 0, 'no bar stands empty for a window without a figure');
     step('limits: a surface per agent, aligned meters with reset and elapsed tick, absent windows omitted and unknown windows explained');
 

@@ -55,7 +55,7 @@ const SHOTS = [
   ['composer-failed-heard', 'workspace', 'normal', 'failed-heard', { lang: 'de' }, mine(), '.capture'],
   ['speech-no-service', 'workspace', 'normal', 'no-service', { voice: false }, sheet({ kind: 'speech' }), '.sheet'],
   ['composer-rings', 'workspace', 'busy', 'plain', {}, '', '.capture'],
-  ['sheet-held', 'workspace', 'workspace', 'held', {}, `(__ws.show(Object.values(__fake.records.ids.projects)[0]), ${sheet({ kind: 'capture' })})`, '.sheet'],
+  ['sheet-held', 'workspace', 'workspace', 'held', {}, `(__ws.show(Object.values(__fake.records.ids.projects)[0]), __ws.open({kind:'capture',session:[...__ws.records.sessions.keys()][0]}))`, '.sheet'],
 ];
 
 async function main(out, only = '') {
@@ -71,11 +71,14 @@ async function main(out, only = '') {
         // A folder is open, an agent signed in, and nothing was ever captured: the moment placing is offered unasked.
         if (sc === 'first-folder') Object.assign(base, { thoughts: [], sessions: [], terminals: [], questions: [], results: [], layouts: [] });
         const records = flow(base, kind, opts);
+        if (cut === '.capture') {
+          records.projectPlan = {...require('./craft-scenes.cjs').fixture('many','board').plan,
+            project_id: records.projects.find(p => p.kind === 'folder' && p.open).id};
+        }
         const page = await open(browser, { label, records, url: server.url, dpr, viewport: { width: 1180, height: 820 } });
         if (label === 'workspace') await page.waitForFunction(() => window.__ws?.ui.ready);
         if (cut === '.capture') {
-          await page.locator('.bar .newt').click();
-          await page.getByRole('dialog').locator('.capture').waitFor();
+          await require('./motion-pages.cjs').projectComposer(page,records.projectPlan.project_id);
         }
         if (act) {
           await page.evaluate(`${act}; window.__motion.redraw()`);

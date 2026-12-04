@@ -91,11 +91,6 @@ pub struct Thought {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_server: Option<String>,
     pub model: Option<String>,
-    /// How heavy the person said the task is, when they did: the line of
-    /// the agent's ladder (`agent_weights`) its new run starts on. None is
-    /// Standard.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub weight: Option<Weight>,
     pub workdir: Option<Workdir>,
     pub hold_until: Option<Time>,
     pub read: bool,
@@ -469,13 +464,6 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_server: Option<String>,
     pub model: Option<String>,
-    /// The effort its run was started with, when one was named.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effort: Option<String>,
-    /// The weight its run was started on, when the person's ladder gave it
-    /// a model or an effort.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub weight: Option<Weight>,
     pub cwd: String,
     pub exit: Option<u32>,
     pub error: Option<String>,
@@ -499,6 +487,11 @@ pub struct Terminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub worker: Option<crate::WorkerKind>,
+    /// The agent started in this terminal, while it runs; cleared when the
+    /// terminal becomes a plain shell again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub agent: Option<String>,
     pub id: TerminalId,
     pub rev: Rev,
     pub project_id: Option<ProjectId>,
@@ -796,10 +789,6 @@ pub enum PrefValue {
     /// own way: a command line each, which stands where the agent's program
     /// would. An agent that is not here is started as Tasktap starts it.
     AgentCommands(Vec<AgentCommand>),
-    /// The person's ladder for each agent: the model and the effort a new run
-    /// of it starts with at each weight. A weight that is not here, or has
-    /// both empty, starts the agent as it starts on its own.
-    AgentWeights(Vec<AgentWeight>),
     AgentRoles(crate::AgentRoles),
     /// The person put Setup away on Home (design/ui-directions/NOTES.md §13):
     /// its one-time offers stay in Settings, and Home shows it no more.
@@ -897,23 +886,6 @@ pub struct AgentCommand {
     /// Its command line, apart by spaces, with quotes around a word that
     /// has spaces: `caffeinate -i claude --model opus`.
     pub command: String,
-}
-
-words! {
-    /// How heavy a task is, as the person says it when they start it.
-    pub enum Weight { Light, Standard, Heavy }
-}
-
-/// One line of an agent's ladder: what a new run of `agent` at `weight`
-/// asks for, each as the agent itself takes it. An empty one is the agent's
-/// own.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct AgentWeight {
-    pub agent: String,
-    pub weight: Weight,
-    pub model: String,
-    pub effort: String,
 }
 
 /// A key combination in a portable form: the modifiers held, and the key
@@ -1210,7 +1182,7 @@ words! {
         TerminalFont, TerminalSize, TerminalLineHeight, SpeechBy, SpeechLanguages, Keys,
         ReturnSends, CaptureKey, TalkKey, KeepDays, TerminalBoldBright, TerminalContrast, TextSize,
         AgentOptions, OwnAgents, SetupHidden, UpdateChecks, QuestionKey, YesKey, NoKey,
-        AgentCommands, Chatgpt, OwnModel, AgentWeights, ModelChoices, AgentRoles,
+        AgentCommands, Chatgpt, OwnModel, ModelChoices, AgentRoles,
     }
 }
 
@@ -1268,7 +1240,6 @@ impl PrefKey {
             PrefKey::NoKey => PrefValue::NoKey(None),
             PrefKey::AgentCommands => PrefValue::AgentCommands(Vec::new()),
             PrefKey::AgentRoles => PrefValue::AgentRoles(Default::default()),
-            PrefKey::AgentWeights => PrefValue::AgentWeights(Vec::new()),
             PrefKey::Chatgpt => PrefValue::Chatgpt(None),
             PrefKey::ModelChoices => PrefValue::ModelChoices(None),
             PrefKey::OwnModel => PrefValue::OwnModel(None),
@@ -1304,7 +1275,6 @@ impl PrefValue {
             PrefValue::NoKey(_) => PrefKey::NoKey,
             PrefValue::AgentCommands(_) => PrefKey::AgentCommands,
             PrefValue::AgentRoles(_) => PrefKey::AgentRoles,
-            PrefValue::AgentWeights(_) => PrefKey::AgentWeights,
             PrefValue::Chatgpt(_) => PrefKey::Chatgpt,
             PrefValue::ModelChoices(_) => PrefKey::ModelChoices,
             PrefValue::OwnModel(_) => PrefKey::OwnModel,

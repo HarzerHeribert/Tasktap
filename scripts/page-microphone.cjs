@@ -79,11 +79,18 @@ const askedForVoice = (asked) => asked.length === 1 && !asked[0]?.video && asked
  *  or what `wavSamples` read. */
 const microphone = (target, sound) => target.addInitScript(standIn, sound);
 
-// “The 23 changes”. The workspace Composer lives under New task. Wait for
-// the key to settle before measuring a pointer press at its centre.
+// The spoken-task fixture records from the project composer.
 async function talkKeyCentre(page) {
-  const talk = page.getByRole('button', { name: 'Talk', exact: true });
-  if (!(await talk.isVisible())) await page.locator('.bar .newt').click();
+  const talk = page.getByRole('button', { name: 'Talk', exact: true }).filter({visible:true});
+  if (!(await talk.isVisible())) {
+    const plan = require('./craft-scenes.cjs').fixture('many','board').plan;
+    const project = await page.evaluate(plan => {
+      const id = [...__ws.records.projects.values()].find(p => p.kind === 'folder' && p.open).id;
+      __fake.records.projectPlan = {...plan, project_id:id};
+      return id;
+    },plan);
+    await require('./motion-pages.cjs').projectComposer(page,project);
+  }
   await talk.scrollIntoViewIfNeeded();
   const box = await talk.boundingBox();
   return [box.x + box.width / 2, box.y + box.height / 2];

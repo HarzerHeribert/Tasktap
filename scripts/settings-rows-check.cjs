@@ -100,7 +100,7 @@ async function login(browser, url, system) {
   };
   const page = await start({ login: { state: 'off' } });
   const labels = await page.evaluate(() => [...document.querySelectorAll('.set-pane .set > .t')].map((t) => t.textContent));
-  expect(labels[0] === 'Key to start a task, from any app' && labels[1] === NAME, `${at}: right under the capture key (${labels.slice(0, 3).join(' | ')})`);
+  expect(labels[0] === 'Key to start a session, from any app' && labels[1] === NAME, `${at}: right under the capture key (${labels.slice(0, 3).join(' | ')})`);
   const row = page.locator(`.set-pane .set:has(> .t:text-is("${NAME}"))`);
   const toggle = row.locator('[role=switch]');
   const asked = () => page.evaluate(() => JSON.stringify(window.__fake.logins.splice(0)));
@@ -169,7 +169,7 @@ async function answerKeys(browser, url, system) {
   const records = { ...scene('busy'), taken: ['KeyT', 'KeyB'] };
   const page = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(page, 'thoughts');
-  const LABELS = ['Key to start a task, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app'];
+  const LABELS = ['Key to start a session, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app'];
   const labels = await page.evaluate(() => [...document.querySelectorAll('.set-pane .set > .t')].map((t) => t.textContent));
   expect(JSON.stringify(labels.slice(0, 4)) === JSON.stringify(LABELS), `${at}: the three rows follow the capture key (${labels.slice(0, 4).join(' | ')})`);
   const row = (n) => page.locator(`.set-pane .set:has(> .t:text-is("${LABELS[n]}"))`);
@@ -206,7 +206,7 @@ async function answerKeys(browser, url, system) {
   await tries(mac ? 'Alt+Space' : 'Control+Space', 'Tasktap already uses that combination as the key to hold while you talk.', 'the key held to talk');
   // Tasktap's own window's keys, named; and the system's command modifier alone, which every app has.
   await tries(mac ? 'Meta+KeyJ' : 'Control+Shift+KeyJ', `Tasktap uses ${mac ? '⌘J' : 'Ctrl+Shift+J'} for Choose agent.`, `${mac ? '⌘J' : 'Ctrl+Shift+J'}`);
-  await tries(mac ? 'Meta+KeyN' : 'Control+Shift+KeyN', `Tasktap uses ${mac ? '⌘N' : 'Ctrl+Shift+N'} for New task.`, `${mac ? '⌘N' : 'Ctrl+Shift+N'}`);
+  await tries(mac ? 'Meta+KeyN' : 'Control+KeyN', `Tasktap uses ${mac ? '⌘N' : 'Ctrl+N'} for New session.`, `${mac ? '⌘N' : 'Ctrl+N'}`);
   await tries(mac ? 'Meta+Comma' : 'Control+Comma', `Tasktap uses ${mac ? '⌘,' : 'Ctrl+,'} for Settings.`, `${mac ? '⌘,' : 'Ctrl+,'}`);
   await tries(mac ? 'Meta+Digit3' : 'Control+Digit3', `Tasktap uses ${mac ? '⌘3' : 'Ctrl+3'} for Behaviour in Settings.`, `${mac ? '⌘3' : 'Ctrl+3'}`);
   await tries(mac ? 'Meta+Digit4' : 'Control+Digit4', `Tasktap uses ${mac ? '⌘4' : 'Ctrl+4'} for Models in Settings.`, `${mac ? '⌘4' : 'Ctrl+4'}`);
@@ -289,7 +289,7 @@ async function noKeys(browser, url, system) {
   const page = await open(browser, { label: 'workspace', records: { ...scene('busy'), takes: false }, url, dpr: 2, system });
   await section(page, 'thoughts');
   const NO = 'This copy is Tasktap Review, which takes no keys from other apps, so they stay your own Tasktap’s.';
-  for (const name of ['Key to start a task, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app']) {
+  for (const name of ['Key to start a session, from any app', 'Key to go to an agent’s question, from any app', 'Key to answer Yes, from any app', 'Key to answer No, from any app']) {
     const row = page.locator(`.set-pane .set:has(> .t:text-is("${name}"))`);
     const v = await row.locator('.v').textContent().catch(() => ''), hint = await hintOf(page, row).catch(() => '');
     expect(await row.locator('.rec').count() === 0 && v === 'None for this copy' && hint === (await row.locator('> .t').evaluate(el=>el.scrollWidth>el.clientWidth) ? name + ' — ' + NO : NO), `${at}: "${name}" has no recorder and says so: "${v}" / "${hint}"`);
@@ -373,19 +373,25 @@ async function starts(browser, url, system) {
   expect(roles?.draw==='codex' && roles.challenge==='claude' && roles.build==='claude' && roles.check==='codex',
     system+' saves four roles and keeps the drawing and challenging agents distinct');
   const IDS = { 'Claude Code': 'claude', Codex: 'codex' };
-  // A row of Agents is opened by its chevron (closed to begin with, not remembered): the command that starts the agent is in it.
-  const opened = async () => { for (const id of Object.values(IDS)) await click(page, page.locator(`.set-pane .line.ag[data-agent=${id}] .chev`)); };
-  await opened();
-  const row = (name) => page.locator(`.set-pane .line.ag[data-agent=${IDS[name]}] + .ag-d .set:has(> .t:text-is("Start command"))`);
+  const agentRow = (name) => page.locator(`.set-pane .line.ag[data-agent=${IDS[name]}]`);
+  const cmdField = (name) => agentRow(name).locator('input.ag-cmd');
+  const detailsBtn = (name) => page.getByRole('button', { name: `${name} details`, exact: true });
   const stored = () => page.evaluate(() => JSON.stringify((window.__fake.records.prefs || []).find((p) => p.id === 'agent_commands')?.value ?? null));
-  for (const [name, program, example] of [['Claude Code', 'claude', system === 'mac' ? 'caffeinate -i claude' : 'claude --verbose'], ['Codex', 'codex', system === 'mac' ? 'caffeinate -i codex' : '']]) {
-    const field = row(name).locator('input');
-    expect(await row(name).count() === 1 && await field.inputValue() === '' && await field.getAttribute('placeholder') === program, `${at}: ${name} has its row, empty, with ${program} in its field`);
-    const hint = await hintOf(page, row(name));
-    const says = `Write how you start ${name}${example ? `, such as ${example}` : ''}, without shell aliases; leave the field empty for Tasktap's own start.`;
-    expect(hint === says, `${at}: ${name}'s row says in one sentence how to write a start${example ? `, with ${example} for an example` : ', with no example'}: "${hint}"`);
+  // At rest, without unfolding: each installed agent row has its start command field in plain sight (default command in placeholder), version, and real details button; no usage summary at rest.
+  expect(await page.locator('.set-pane .line.ag .agent-usage').count() === 0, `${at}: usage summary leaves the row at rest`);
+  for (const [name, program] of [['Claude Code', 'claude'], ['Codex', 'codex']]) {
+    const field = cmdField(name);
+    expect(await field.count() === 1 && await field.inputValue() === '' && await field.getAttribute('placeholder') === program, `${at}: ${name} has its start command field in plain sight with resting value ${program}`);
+    expect(await detailsBtn(name).count() === 1, `${at}: ${name} fold arrow is a real button named "${name} details"`);
+    expect(await agentRow(name).locator('.ag-ver').count() === 1, `${at}: ${name} shows its version at rest`);
   }
   await picture(page, 'agents', system);
+  // Unfolding shows only Usage, Account, Questions (only those with values), and no Start command or Light/Standard/Heavy weights.
+  await click(page, detailsBtn('Claude Code'));
+  const detailLabels = await page.locator('.set-pane .ag-d[data-agent=claude] .set > .t').allTextContents();
+  expect(detailLabels.length > 0 && detailLabels.every((l) => ['Usage', 'Account', 'Questions'].includes(l)), `${at}: unfolded Claude Code holds only Usage/Account/Questions (${detailLabels.join(', ')})`);
+  expect(await page.locator('.set-pane .ladder').count() === 0 && !detailLabels.some((l) => ['Start command', 'Light', 'Standard', 'Heavy'].includes(l)), `${at}: no weight ladder and no Start command row inside unfolded details`);
+  await click(page, detailsBtn('Claude Code'));
   // The first row chooses who starts new tasks, among the agents that can run now: Codex by the pointer is `put prefs agent`.
   const chooser = page.getByRole('radiogroup', { name: 'New tasks start with' });
   const names = await chooser.getByRole('radio').allTextContents();
@@ -396,50 +402,64 @@ async function starts(browser, url, system) {
   expect(put?.id === 'agent' && put?.patch === 'codex' && await chooser.getByRole('radio', { name: 'Codex' }).getAttribute('aria-checked') === 'true', `${at}: Codex by the pointer sets the agent for new tasks, \`put prefs agent\` (${JSON.stringify(put)})`);
   const shown = await page.locator('.set-pane').innerText();
   expect(!/Use for new tasks|Runs new tasks|·/.test(shown) && await page.locator('.set-pane .ring-o').count() === 0, `${at}: no button on any row for it, no "·", no ring`);
-  // A click in the field, the command, Tab: kept.
-  const field = row('Claude Code').locator('input');
+  // Tab moves through the start command fields from agent to agent; typing and Tab keep the command without saving prefixes.
+  const field = cmdField('Claude Code');
+  await page.evaluate(() => window.__fake.puts.splice(0));
   await click(page, field);
   await page.keyboard.type('caffeinate -i claude --verbose');
+  const beforeCommit = await page.evaluate(() => window.__fake.puts.filter((p) => p.id === 'agent_commands').length);
+  expect(beforeCommit === 0, `${at}: typing prefixes never writes agent_commands before commit (${beforeCommit})`);
   await key(page, 'Tab');
   const kept = JSON.stringify([{ agent: 'claude', command: 'caffeinate -i claude --verbose' }]);
   expect(await stored() === kept, `${at}: a click in Claude Code's field, a command and Tab keep it (${await stored()})`);
-  // One that holds what Tasktap sets for a run, then Return: refused in the core's sentence, and the one before stays.
+  await key(page, 'Tab');
+  expect(await page.evaluate(() => document.activeElement?.id) === 'command-codex', `${at}: Tab moves from Claude Code to Codex's start command field`);
+  // One that holds what Tasktap sets for a run, then Return: refused in the core's sentence in the row, and the one before stays.
+  await click(page, field);
   await field.selectText();
   await page.keyboard.type('claude --resume abc');
   await key(page, 'Enter');
-  const err = row('Claude Code').locator('[data-sign=refused]');
+  const err = agentRow('Claude Code').locator('[data-sign=refused]');
   const why = (await err.count()) ? await err.textContent() : '';
-  expect(why === 'Tasktap sets --resume itself for Claude Code: take --resume out of the command.' && await stored() === kept, `${at}: a command with --resume, then Return, is refused under the field and the one before stays: "${why}"`);
+  expect(why === 'Tasktap sets --resume itself for Claude Code: take --resume out of the command.' && await stored() === kept, `${at}: a command with --resume, then Return, is refused in the row and the one before stays: "${why}"`);
   await picture(page, 'agents-refused', system);
-  // The pointer rests on the field's row: the hint (markup) there gave way to the refusal, and the foot says nothing now.
-  expect(((await page.locator('.sheet .sh-hint').textContent()) ?? '').trim() === '', `${at}: the refusal replaces the row's hint in the foot, the pointer resting on the row`);
-  // The refusal belongs to what the field holds: the section left and shown again, the field holds the one kept.
+  // Escape restores the earlier valid value, clears the refusal, and leaves Settings open.
+  await key(page, 'Escape');
+  expect(await page.evaluate(() => window.__ws.ui.sheet?.kind) === 'settings' && await field.inputValue() === 'caffeinate -i claude --verbose' && await err.count() === 0, `${at}: Escape restores the earlier command, clears the refusal, and keeps Settings open`);
+  // A refused command also clears when leaving and returning to Agents, showing the kept command again.
+  await field.selectText();
+  await page.keyboard.type('claude --resume abc');
+  await key(page, 'Enter');
+  expect(await err.count() === 1, `${at}: refusal shows again before switching sections`);
   await section(page, 'thoughts');
   await section(page, 'agents');
-  await opened();
-  const again = await row('Claude Code').locator('input').inputValue();
-  expect(again === 'caffeinate -i claude --verbose' && await row('Claude Code').locator('[data-sign=refused]').count() === 0, `${at}: Agents shown again, the field holds the command kept and no refusal: "${again}"`);
-  // Emptied, the command goes, and with it the refusal.
-  await field.selectText();
+  const again = await cmdField('Claude Code').inputValue();
+  expect(again === 'caffeinate -i claude --verbose' && await agentRow('Claude Code').locator('[data-sign=refused]').count() === 0, `${at}: Agents shown again, the field holds the command kept and no refusal: "${again}"`);
+  // Emptied, the command goes, and the field rests at the default command.
+  await click(page, cmdField('Claude Code'));
+  await cmdField('Claude Code').selectText();
   await key(page, 'Backspace');
   await key(page, 'Tab');
-  expect(await stored() === '[]' && await err.count() === 0, `${at}: emptied, the command goes and so does the refusal (${await stored()})`);
+  expect(await stored() === '[]' && await agentRow('Claude Code').locator('[data-sign=refused]').count() === 0, `${at}: emptied, the command goes (${await stored()})`);
   for (const e of page.errors) failures.push(`${at}: page: ${e}`);
   await page.context().close();
 
-  // A first word Tasktap does not find: the agent stays in sight and says which word.
+  // A first word Tasktap does not find: the agent stays in sight with its inline start command field and failure sentence; an uninstalled agent has no field.
   const records = scene('busy');
   const fails = 'Tasktap finds no program named op for the command of Codex';
-  records.agents = records.agents.map((a) => (a.id === 'codex' ? { ...a, installed: false, version: null, signed_in: null, identity: null, command_fails: fails } : a));
+  records.agents = [
+    ...records.agents.map((a) => (a.id === 'codex' ? { ...a, installed: false, version: null, signed_in: null, identity: null, command_fails: fails } : a)),
+    { ...records.agents[0], id: 'goose', name: 'Goose', program: 'goose', installed: false, version: null, signed_in: null, identity: null, rev: 6 },
+  ];
   records.prefs = [...(records.prefs || []), { id: 'agent_commands', rev: 9, value: [{ agent: 'codex', command: 'op run -- codex' }] }];
   const lost = await open(browser, { label: 'workspace', records, url, dpr: 2, system });
   await section(lost, 'agents');
   const line = lost.locator('.set-pane .line.ag[data-agent=codex]');
-  const said = (await line.count()) ? await line.locator('.acts [data-sign=failed]').first().textContent() : '';
+  const said = (await line.count()) ? await line.locator('[data-sign=failed]').first().textContent() : '';
   expect(await line.isVisible() && said.startsWith('Tasktap finds no program named op for the command of Codex.'), `${at}: Codex, whose command starts with op, which is not found, stays in sight and says so: "${said}"`);
-  expect(await line.locator('.x.mono').textContent() === 'op run -- codex', `${at}: its closed row shows its command in place of its version`);
-  await click(lost, line.locator('.chev'));
-  expect(await lost.locator('.set-pane .line.ag[data-agent=codex] + .ag-d .set:has(> .t:text-is("Start command")) input').inputValue() === 'op run -- codex', `${at}: its field holds its command`);
+  expect(await line.locator('input.ag-cmd').inputValue() === 'op run -- codex', `${at}: its inline start command field holds its command`);
+  await click(lost, lost.locator('.set-pane button.fold-l:has-text("Not on")'));
+  expect(await lost.locator('.set-pane .line.ag[data-agent=goose] input.ag-cmd').count() === 0, `${at}: an uninstalled agent has no start command field`);
   await picture(lost, 'agents-lost', system);
   for (const e of lost.errors) failures.push(`${at}: page: ${e}`);
   await lost.context().close();
@@ -473,7 +493,7 @@ async function sweep(browser, url) {
   const row = (name) => page.locator(`.set-pane .set:has(> .t:text-is("${name}"))`);
   // Each recorder: a click, then the keys pressed, are the key.
   await section(page, 'thoughts');
-  for (const [name, id, combo, code] of [['Key to start a task, from any app', 'capture_key', 'Control+Alt+KeyU', 'KeyU'], ['Key to go to an agent’s question, from any app', 'question_key', 'Control+Alt+KeyI', 'KeyI'],
+  for (const [name, id, combo, code] of [['Key to start a session, from any app', 'capture_key', 'Control+Alt+KeyU', 'KeyU'], ['Key to go to an agent’s question, from any app', 'question_key', 'Control+Alt+KeyI', 'KeyI'],
     ['Key to answer Yes, from any app', 'yes_key', 'Control+Alt+KeyO', 'KeyO'], ['Key to answer No, from any app', 'no_key', 'Control+Alt+KeyP', 'KeyP']]) {
     await click(page, row(name).locator('.rec'));
     await key(page, combo);

@@ -11,6 +11,8 @@ async function check() {
   const browser = await engine.launch();
   try {
     const records = scene('normal');
+    const project = records.projects.find(p => p.kind === 'folder');
+    records.projectPlan = {...require('./craft-scenes.cjs').fixture('many','board').plan,project_id:project.id};
     const model = process.env.TASKTAP_TEST_MODEL || 'qwen3:4b';
     const address = process.env.TASKTAP_TEST_OLLAMA || 'http://127.0.0.1:11434/v1';
     records.prefs = [...records.prefs.filter(p => p.id !== 'own_model'), {id:'own_model',value:{model,address},rev:1}];
@@ -33,11 +35,11 @@ async function check() {
     const job = pane.locator('.model-jobs').first().getByRole('switch').first();
     await job.click();
     await page.waitForFunction(() => window.__fake.records.prefs.find(p => p.id === 'model_choices')?.value.jobs.first_draft === false);
-    await page.evaluate(() => {window.__ws.dismiss(); window.__ws.show(window.__fake.records.projects.find(p=>p.kind==='folder').id); window.__ws.command('new-task');});
+    await page.evaluate(() => __ws.dismiss());
     const samples = {};
     for (const agent of ['codex', 'claude']) {
       for (const local of [true,false]) {
-        await page.evaluate(() => window.__ws.command('new-task'));
+        await require('./motion-pages.cjs').projectComposer(page, project.id);
         await page.locator('.cap-agent').first().click();
         const option = 'button[data-agent="' + agent + '"]' + (local ? '[data-model]' : ':not([data-model])');
         await page.locator(option).first().click();

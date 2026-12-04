@@ -28,7 +28,6 @@ fn run<'a>(resume: Option<&'a str>, args: &'a [String]) -> Run<'a> {
         prompt: "Fix the build",
         words: None,
         model: None,
-        effort: None,
         resume,
         hook: Path::new("/opt/tasktap/tasktap"),
         home: Path::new("/data/agents/x"),
@@ -297,7 +296,7 @@ fn what_tasktap_sets_for_a_run_is_refused_in_the_persons_arguments_with_one_sent
         "claude -dhooks",
         "codex -p work",
         "codex -c model_reasoning_effort=high",
-        // The model and the effort are the person's to name: the ladder gives way to them.
+        // The model and the effort are the person's to name in the start command.
         "claude --model opus --effort high",
         "op run -- codex --model o3",
         "codex -m o3",
@@ -571,6 +570,7 @@ fn an_agent_typed_in_a_shell_runs_as_typed_and_the_shim_reads_no_file_of_command
         project: None,
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut screen = Screen::start(&s.core, tasktap_proto::TerminalId::mint(), Some(start));
     screen.line(&format!("cd '{}'", project.display()));

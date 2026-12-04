@@ -15,6 +15,8 @@ mod queries;
 
 pub(crate) use process::folder;
 mod ring;
+#[cfg(unix)]
+mod shell_init;
 
 use crate::calls::Cx;
 use crate::effects::{self, stored};
@@ -173,6 +175,7 @@ pub(crate) fn reviewer(core: &Core, project: ProjectId, at: String, agent: Strin
             let Some(core) = weak.upgrade() else { break };
             let row = Terminal {
                 worker: Some(tasktap_proto::WorkerKind::Reviewer),
+                agent: Some(agent.clone()),
                 id: TerminalId::mint(),
                 rev: Rev::ZERO,
                 project_id: Some(project),
@@ -389,6 +392,7 @@ fn start_once(
         };
         let row = Terminal {
             worker: None,
+            agent: start.agent.clone(),
             id,
             rev: Rev::ZERO,
             project_id,
@@ -505,6 +509,10 @@ impl Terminals {
             false => process::path(None, own),
         };
         let mut env = process::environment(&self.data, token, path);
+        #[cfg(unix)]
+        if shell && let Some(shims) = self.shims() {
+            env.extend(shell_init::env(&self.data, shims, &process::shell()));
+        }
         env.extend(more);
         Plan {
             #[cfg(unix)]
@@ -568,7 +576,7 @@ fn shell_after(core: &mut Core, id: TerminalId) -> bool {
     if t.worker.is_none() {
         t.title = name(&shell);
     }
-    (t.kind, t.argv, t.cwd) = (TerminalKind::Shell, vec![shell], cwd);
+    (t.kind, t.argv, t.cwd, t.agent) = (TerminalKind::Shell, vec![shell], cwd, None);
     let live = core.terminals.live.get_mut(&id).expect("looked up above");
     let size = live.term.borrow().size();
     let plan = core.terminals.plan(&t, &token, Vec::new(), size);

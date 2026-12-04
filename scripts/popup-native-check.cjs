@@ -8,10 +8,8 @@ async function main() {
   try {
     await wait('!!window.__ws && __ws.ui.ready');
     await app.prepare();
-    await ask("document.querySelector('.bar .newt').click()");
-    await wait("document.activeElement.id==='capture-input'");
-    await ask("((f)=>{f.value='Check the rehearsal timer';f.dispatchEvent(new Event('input',{bubbles:true}));})(document.activeElement)");
-    await wait("!!document.querySelector('.task-actions .key:enabled')");
+    await ask("(document.querySelector('.bar .newt').focus(), document.querySelector('.bar .newt').click(), true)");
+    await wait("!!document.activeElement.closest('#session-menu')");
     async function cycle(root) {
       const keys = await ask(`(()=>{const rows=[...document.querySelector('${root}').querySelectorAll('button:enabled,input,textarea')].filter(el=>el.offsetWidth && getComputedStyle(el).visibility==='visible');rows.forEach((el,i)=>el.dataset.testStop=i);return rows.length;})()`);
       assert(keys > 0);
@@ -22,15 +20,13 @@ async function main() {
         await wait(`document.activeElement.dataset.testStop==='${next}' && !!document.activeElement.closest('${root}')`);
       }
     }
-    await cycle('.sheet');
-    await ask("document.querySelector('.sheet .cap-agent').click()");
-    await wait("!!document.activeElement.closest('.agent-list')");
-    await cycle('.agent-list');
+    await cycle('#session-menu');
+    await ask("document.querySelector('.session-project').click()");
+    await wait("document.querySelector('#session-menu').getAttribute('aria-label')==='Choose project'");
+    await cycle('#session-menu');
     app.send('key workspace Escape');
-    await wait("document.activeElement.matches('.cap>.cap-agent')");
-    app.send('key workspace Escape');
-    await wait("!__ws.ui.sheet && document.activeElement.matches('.bar .newt')");
-    console.log('Native Tab and Shift Tab visited every New task and agent picker control. Both Escapes restored their openers.');
+    await wait("!document.querySelector('#session-menu:popover-open') && document.activeElement.matches('.bar .newt')");
+    console.log('Native Tab and Shift Tab reached every session and project choice, and Escape restored the key.');
   } finally {await app.quit();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

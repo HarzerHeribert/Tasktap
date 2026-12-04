@@ -96,7 +96,6 @@ pub fn prepare(
             .model
             .as_deref()
             .filter(|_| l.local_server.is_none() || !matches!(agent.id(), "pi" | "aider")),
-        effort: l.effort.as_deref(),
         resume: l.resume.as_deref(),
         hook: &hook,
         home: &home,
@@ -203,6 +202,7 @@ pub fn start(
     }
     let t = Terminal {
         worker: None,
+        agent: Some(agent.id().into()),
         id,
         rev: Rev::ZERO,
         project_id: Some(l.project),
@@ -345,7 +345,6 @@ mod tests {
                 agent: agent.into(),
                 local_server: None,
                 model: None,
-                effort: None,
                 prompt: request.into(),
                 words: Some(message.into()),
                 resume: None,

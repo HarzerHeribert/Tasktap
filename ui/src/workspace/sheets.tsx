@@ -13,7 +13,6 @@ import type { ComponentChildren } from 'preact';
 import type { Thought } from '../../../core/proto/protocol.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Capture, cap } from '../capture.tsx';
-import { uuid7 } from '../client.ts';
 import { type Review, Status, Told, hasResultChanges, review } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { Answer, Diffstat, I, Key } from '../ui.tsx';
@@ -21,8 +20,8 @@ import { hit, spell } from '../keys.ts';
 import { mac, plain } from '../system.ts';
 import * as L from './layout.ts';
 import {
-  discardResult, show, agentName, call, closeSettings, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open, openDraftSettings,
-  projectName, projects, QUIET, byPerson, records, redraw, setLayout, title, ui,
+  discardResult, agentName, call, closeSettings, core, dismiss, fail, finishEnding, focus, focusSession, focusTerminal, label, layout, open, openDraftSettings,
+  QUIET, byPerson, records, redraw, setLayout, title, ui,
 } from './model.ts';
 import { SpeechSheet } from './consent.tsx';
 import { SessionSheet } from './session.tsx';
@@ -209,33 +208,6 @@ function ChangeReview({ t }: {t:Thought}) {
   );
 }
 
-function SendTo({thought}: {thought: string}) {
-  const task = records.thoughts.get(thought);
-  const [failure, report] = useState('');
-  const busy = useRef(false);
-  const send = async (project?: string) => {
-    if (busy.current) return;
-    busy.current = true;
-    report('');
-    try {
-      if (!project) {
-        const folder = await call('host.pick', {folder:true});
-        if (!folder) return;
-        project = await call('project.add', {id:uuid7(), folder});
-      }
-      await call('thought.update', {id:thought, project_id:project});
-      if (ui.sheet?.kind === 'send' && ui.sheet.thought === thought) { dismiss(); show(project); }
-    } catch (e) {
-      report(e instanceof Error ? e.message : String(e));
-    } finally { busy.current = false; }
-  };
-  return <Frame title={task ? `Send ${quote(title(task))} to` : 'Send to'}
-    choices={projects().filter(p => p.kind === 'folder').map((p, i) => ({k:i < 9 ? String(i + 1) : '', label:p.name, do:() => void send(p.id)}))}
-    acts={[{k:'⌘O', label:'Open a folder…', do:() => void send()}, cancel]}>
-    {failure && <Failed>Tasktap could not send the task. {failure}</Failed>}
-  </Frame>;
-}
-
 function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
   if (!d) return null;
   switch (d.kind) {
@@ -253,8 +225,8 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
     }
     case 'capture':
       return (
-        <Frame bare title={d.session ? 'Follow up' : 'New task'} aside={!core.in && <span class="cap-starting" role="status">Starting…</span>}>
-          <Capture session={d.session} visibleProject={ui.view} draw={openPad} asks weights started={dismiss} agents={row => openDraftSettings(d,row)} speech={() => openDraftSettings(d)} />
+        <Frame bare title="Follow up" aside={!core.in && <span class="cap-starting" role="status">Starting…</span>}>
+          <Capture session={d.session} visibleProject={ui.view} draw={openPad} started={dismiss} agents={row => openDraftSettings(d,row)} speech={() => openDraftSettings(d)} />
         </Frame>
       );
     case 'settings':
@@ -282,7 +254,6 @@ function Body({ d }: { d: NonNullable<typeof ui.sheet> }) {
           'Discard removes the working copy on '+t.workdir.branch+'.'}</p>
       </Frame>;
     }
-    case 'send': return <SendTo key={d.thought} thought={d.thought} />;
   }
 }
 

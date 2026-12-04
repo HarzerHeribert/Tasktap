@@ -408,14 +408,14 @@ async function main() {
         .some((line) => line.trim() === '63'),
     );
     assert.deepEqual(snapshot(shellFolder), []);
-    // A normal first Composer task fills the plan and can guide the person while it runs.
+    // Seed a first task directly in a folder that has no plan composer yet.
     const work = folder('Tide reader');
     await rpc('own_model.remove',{});
     const workId = await open(work);
-    await page.locator('.newt').click();
-    const input = page.locator('.sheet #capture-input');
-    await input.fill('Write a tide reader');
-    await input.press('Enter');
+    const firstTask = async (project_id, text) => rpc('thought.capture', {
+      id:await page.evaluate(()=>__ws.uuid7()), project_id, text, agent:'fixture', source:'typed', strokes:[],
+    });
+    await firstTask(workId,'Write a tide reader');
     const term = page.locator('.term:not([hidden]) .xterm-helper-textarea').first();
     await page.locator('.side .srow button.row').filter({hasText:'Write a tide reader'}).click();
     await term.evaluate(el=>el.focus());
@@ -478,9 +478,7 @@ async function main() {
     fs.writeFileSync(path.join(work,'finish-now'),'');
     const standalone = folder('First ordinary task');
     const standaloneId = await open(standalone);
-    await page.locator('.newt').click();
-    await input.fill('Write a reader without a pointer');
-    await input.press('Enter');
+    await firstTask(standaloneId,'Write a reader without a pointer');
     await page.waitForFunction(id=>[...__ws.records.thoughts.values()].some(t=>t.project_id===id && t.status==='done'),standaloneId);
     const singleRun = await page.evaluate(id=>[...__ws.records.thoughts.values()].filter(t=>t.project_id===id).length,standaloneId);
     assert.equal(singleRun,1);

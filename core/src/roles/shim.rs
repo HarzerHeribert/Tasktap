@@ -29,6 +29,44 @@ use crate::sys;
 /// The shim folder of a data folder: `<data>/shims`.
 pub const SHIMS: &str = "shims";
 
+/// Configured start commands saved by the core for shims to read on adoption.
+const COMMANDS_FILE: &str = "agent-commands.json";
+
+/// Persists each agent's valid configured start command (from `agent_commands`)
+/// to `<data>/agent-commands.json` so shims adopt with the same command.
+pub fn save_commands(data: &Path) {
+    let mut map = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for agent in agents::all() {
+        let words = agents::command(agent);
+        if !words.is_empty() {
+            map.insert(agent.id().to_owned(), words);
+        }
+    }
+    let Ok(bytes) = serde_json::to_vec(&map) else {
+        return;
+    };
+    let path = data.join(COMMANDS_FILE);
+    let tmp = data.join(format!("{COMMANDS_FILE}.{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+fn load_command(data: &Path, agent: &str) -> Vec<String> {
+    if data.as_os_str().is_empty() {
+        return Vec::new();
+    }
+    let Ok(bytes) = std::fs::read(data.join(COMMANDS_FILE)) else {
+        return Vec::new();
+    };
+    let Ok(mut map) =
+        serde_json::from_slice::<std::collections::BTreeMap<String, Vec<String>>>(&bytes)
+    else {
+        return Vec::new();
+    };
+    map.remove(agent).unwrap_or_default()
+}
+
 /// Makes `<data>/shims` hold this program under each agent's name and as
 /// `tasktap`, which hooks and `tasktap ask` run; a link where the system
 /// allows one. The core's shells put the folder first on their PATH.
@@ -66,22 +104,25 @@ pub fn run(rules: &'static Rules, args: Vec<OsString>) -> ExitCode {
     if rules.agent == super::fixture::AGENT && std::env::var_os(super::fixture::REAL).is_some() {
         return super::fixture::run(args);
     }
-    let Some(real) = real(rules.agent) else {
-        let _ = writeln!(
-            io::stderr(),
-            "tasktap: {} is not installed on this shell's PATH",
-            rules.agent
-        );
-        return ExitCode::from(127);
-    };
+    let real_bin = real(rules.agent);
     let words: Vec<String> = (args.iter())
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let observed = agents::find(rules.agent)
         .filter(|_| terminal() && std::env::var_os(TOKEN).is_some() && rules.interactive(&words));
     let Some(agent) = observed else {
-        return pass(&real, args);
+        return pass_or_missing(rules.agent, real_bin.as_deref(), args);
     };
+    let data = data_dir();
+    let configured = load_command(&data, agent.id());
+    if real_bin.is_none() && configured.is_empty() {
+        let _ = writeln!(
+            io::stderr(),
+            "tasktap: {} is not installed on this shell's PATH",
+            rules.agent
+        );
+        return ExitCode::from(127);
+    }
     // A core that does not answer never keeps the person from their agent.
     let (adopted, waited) = mpsc::channel();
     std::thread::spawn(move || {
@@ -92,16 +133,25 @@ pub fn run(rules: &'static Rules, args: Vec<OsString>) -> ExitCode {
         Err(Some(Fail(FAILED, why)))
     });
     match adopted {
-        Ok(link) => observe(agent, rules, &real, args, &words, link),
+        Ok(link) => observe(
+            agent,
+            rules,
+            real_bin.as_deref(),
+            &data,
+            &configured,
+            args,
+            &words,
+            link,
+        ),
         // The terminal has an observed agent already: this one runs inside it.
-        Err(None) => pass(&real, args),
+        Err(None) => pass_or_missing(rules.agent, real_bin.as_deref(), args),
         Err(Some(Fail(_, why))) => {
             let _ = writeln!(
                 io::stderr(),
                 "tasktap: {} runs unobserved: {why}",
                 rules.agent
             );
-            pass(&real, args)
+            pass_or_missing(rules.agent, real_bin.as_deref(), args)
         }
     }
 }
@@ -245,21 +295,92 @@ fn adopt(agent: &'static dyn Agent) -> Result<Client, Option<Fail>> {
     }
 }
 
+fn data_dir() -> PathBuf {
+    std::env::var_os("TASKTAP_DATA")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os(SOCKET).and_then(|s| Path::new(&s).parent().map(Path::to_path_buf))
+        })
+        .unwrap_or_default()
+}
+
+fn pass_or_missing(name: &str, real: Option<&Path>, args: Vec<OsString>) -> ExitCode {
+    match real {
+        Some(real) => pass(real, args),
+        None => {
+            let _ = writeln!(
+                io::stderr(),
+                "tasktap: {name} is not installed on this shell's PATH"
+            );
+            ExitCode::from(127)
+        }
+    }
+}
+
+/// Resolves the executable and prefix arguments from a configured start command
+/// (or falls back to `real` when no start command is configured).
+fn resolve_start(
+    program: &str,
+    real_bin: Option<&Path>,
+    configured: &[String],
+) -> Option<(PathBuf, Vec<OsString>, bool)> {
+    let (prefix, _) = agents::split_command(program, configured);
+    let Some((first, rest)) = prefix.split_first() else {
+        return real_bin.map(|p| (p.to_path_buf(), Vec::new(), false));
+    };
+    let exe = if agents::bare_name(first, program) {
+        real_bin?.to_path_buf()
+    } else if Path::new(first)
+        .parent()
+        .is_some_and(|p| !p.as_os_str().is_empty())
+    {
+        PathBuf::from(first)
+    } else {
+        real(first).unwrap_or_else(|| PathBuf::from(first))
+    };
+    let mut lead: Vec<OsString> = Vec::with_capacity(rest.len());
+    for (idx, word) in rest.iter().enumerate() {
+        if idx + 1 == rest.len()
+            && agents::bare_name(word, program)
+            && let Some(real_path) = real_bin
+        {
+            lead.push(real_path.as_os_str().to_owned());
+        } else {
+            lead.push(word.into());
+        }
+    }
+    Some((exe, lead, true))
+}
+
 /// Runs the adopted agent as this process's child and returns its exit.
+#[allow(clippy::too_many_arguments)]
 fn observe(
     agent: &dyn Agent,
     rules: &Rules,
-    real: &Path,
+    real_bin: Option<&Path>,
+    data: &Path,
+    configured: &[String],
     args: Vec<OsString>,
     words: &[String],
-    link: Client,
+    mut link: Client,
 ) -> ExitCode {
     let exe = super::program().unwrap_or_else(|_| "tasktap".into());
-    let mut run = Command::new(real);
+    let Some((start_exe, lead, theirs)) = resolve_start(agent.program(), real_bin, configured)
+    else {
+        drop(link);
+        return pass_or_missing(rules.agent, real_bin, args);
+    };
+    let (_, config_args) = agents::split_command(agent.program(), configured);
+    let kept_config = agents::rules::merge_configured(config_args, words);
+    let mut combined_words = kept_config.clone();
+    combined_words.extend(words.iter().cloned());
+
+    let mut run = Command::new(&start_exe);
+    run.args(&lead);
     // Its files, where it reads its hooks from one, in its folder of the
     // data folder; one that cannot be written leaves it to run untouched.
-    let data = std::env::var_os("TASKTAP_DATA").unwrap_or_default();
-    let home = agents::home(Path::new(&data), agent);
+    let home = agents::home(data, agent);
     if let Err(why) = agents::checks::keep(&home, &agent.files(&exe)) {
         let _ = writeln!(
             io::stderr(),
@@ -267,11 +388,11 @@ fn observe(
             rules.agent
         );
         drop(link);
-        return pass(real, args);
+        return pass_or_missing(rules.agent, real_bin, args);
     }
     // The server-side plan hook belongs to this run, including when adopted.
     if agent.id() == "opencode"
-        && !words
+        && !combined_words
             .iter()
             .any(|s| s == "--standalone" || s == "--server" || s.starts_with("--server="))
     {
@@ -290,8 +411,15 @@ fn observe(
     // connection.
     let cwd = std::env::current_dir().unwrap_or_default();
     if let Some(mut probe) = agent.probe(&exe, &cwd) {
-        probe.argv[0] = real.to_string_lossy().into_owned();
-        match agents::checks::probe(probe, &cwd, false) {
+        if theirs {
+            let mut prefix_words = vec![start_exe.to_string_lossy().into_owned()];
+            prefix_words.extend(lead.iter().map(|a| a.to_string_lossy().into_owned()));
+            prefix_words.extend(kept_config.iter().cloned());
+            probe.argv.splice(..1, prefix_words);
+        } else {
+            probe.argv[0] = start_exe.to_string_lossy().into_owned();
+        }
+        match agents::checks::probe(probe, &cwd, theirs) {
             Ok(more) => {
                 run.args(more);
             }
@@ -302,11 +430,13 @@ fn observe(
                     rules.agent
                 );
                 drop(link);
-                return pass(real, args);
+                return pass_or_missing(rules.agent, real_bin, args);
             }
         }
     }
-    run.args(rules.approval(words)).args(args);
+    run.args(rules.approval(&combined_words))
+        .args(&kept_config)
+        .args(args);
     #[cfg(feature = "fixtures")]
     run.env(super::fixture::REAL, "1");
     let modes = sys::modes();
@@ -317,11 +447,21 @@ fn observe(
             let _ = writeln!(
                 io::stderr(),
                 "tasktap: {} could not run: {e}",
-                real.display()
+                start_exe.display()
             );
             return ExitCode::from(126);
         }
     };
+    if !rules.has_prompt(&combined_words) {
+        let ready = SessionEvent {
+            id: format!("started {}", Uuid::now_v7()),
+            turn: None,
+            subagent: false,
+            resume: None,
+            event: Event::Ready,
+        };
+        let _ = link.call::<call::SessionEvent>(&ready);
+    }
     let hold = Arc::new(Hold::default());
     let tty = io::stdin().is_terminal();
     let agent = child.id();

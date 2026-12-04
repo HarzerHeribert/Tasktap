@@ -996,7 +996,6 @@ fn worker_capture(
         current: None,
         view: None,
         auto: false,
-        weight: None,
         taken: None,
     })
 }

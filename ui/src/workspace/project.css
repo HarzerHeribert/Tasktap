@@ -165,7 +165,7 @@
 .project-composer .key:disabled{display:none}
 .project-composer .board-task-chip{font:var(--f-small);max-width:min(40cqw,36ch);flex:0 1 auto}
 @container workspace-composer (max-width:680px){
-  .project-composer .task-actions .key::before,.project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
+  .project-composer .task-actions kbd,.project-composer .task-actions .capture-action{display:none}
   .project-composer .capture.raised .cap{column-gap:var(--sp1)}
   .project-composer .capture.raised :is(.cap-agent,.cap-to,.mic){padding-inline:var(--sp1)}
   .project-composer .task-actions .key{min-width:var(--ctl-h);height:var(--ctl-h);padding-inline:var(--sp1)}

@@ -52,7 +52,6 @@ i{font-style:normal}
 /* A session's seat (ui.tsx Seat): its agent's plain mark where the state mark would stand, --seat px wide, in the state's
    colours (above): the attention colour while it asks, white for a result not yet seen, the failure colour. */
 .st.of{width:calc(var(--seat,16) * 1px);height:calc(var(--seat,16) * 1px);gap:0}
-.st[data-s=later]::before{content:"";width:5px;height:5px;border-radius:var(--r-round);box-shadow:inset 0 0 0 1px var(--fg2)}
 
 /* The voice meter blends four light positions according to microphone level. */
 .brand-m{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;width:var(--m,14px);height:var(--m,14px)}
@@ -127,13 +126,6 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .cap-agent .fix{flex:none;font:var(--f-small);color:var(--asks)}
 .cap-agent[aria-disabled]{pointer-events:none}
 .agent-list .ring-o{flex:none}
-/* The weight's mark (weights.tsx): three bars in the ring's place and size, as many lit as the weight is heavy; in the list the
-   one chosen is lit whole, as the agent's ring is. */
-.wmark{width:calc(var(--ring-px,22) * 1px);height:calc(var(--ring-px,22) * 1px);flex:none;color:var(--fg)}
-.wmark rect{fill:currentColor}
-.wmark .off{opacity:.28}
-.agent-list .wmark{--ring-px:20}
-.agent-list [aria-selected=false] .wmark{opacity:.62}
 .agent-list [data-s=off] span{color:var(--asks)}
 /* Signing in, the list's last row while an agent is signed out: its mark in the rings' column. */
 .agent-list .sign>.i{flex:none;width:20px;height:14px}
@@ -219,10 +211,8 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .way-new{font-style:normal;color:var(--fg3);white-space:nowrap}
 .qa.elsewhere{display:grid;gap:0}
 .cap-row .key{margin-left:auto}
-/* “Routing”: reserve both labels so choosing For later never moves the microphone. */
-.task-actions > .key{display:inline-grid;padding-inline:var(--sp2)}
-.task-actions > .key::before{content:"Save for later";visibility:hidden;grid-area:1/1;height:0;padding-left:var(--sp5)}
-.task-actions > .key .capture-key-face{grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1)}
+.task-actions > .key{padding-inline:var(--sp2)}
+.task-actions > .key .capture-key-face{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp1)}
 /* Behind a sheet Home's keys are not Home's: its caps and the agent control's key go (the review's N4), in place. */
 .cap-said{display:flex;align-items:center;gap:var(--sp2);min-height:var(--row-h);font:var(--f-small);color:var(--fg2)}
 .cap-said b{color:var(--fg)}
@@ -272,18 +262,16 @@ kbd:not(button kbd){background:var(--raised);border-radius:var(--r1);padding-inl
 
 
 
-:is(.agent-list,.places-list,.weight-list):popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
+:is(.agent-list,.places-list):popover-open{position:fixed;inset:auto;z-index:var(--layer-menu);min-width:0;overflow:auto;margin:0;padding:var(--sp2);border:1px solid var(--line2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);color:var(--fg)}
 .agent-list:popover-open{width:max-content;min-width:min(300px,var(--picker-width,calc(100vw - var(--sp2))));max-width:min(var(--sheet-s),var(--picker-width,calc(100vw - var(--sp2))))}
 .agent-list:popover-open button{width:100%}
 /* “Twelve rules of craft”, Rows. The name stays first and the reading yields. */
 .agent-list:popover-open [role=option]{height:var(--row-h);justify-content:flex-start}
 .agent-list:popover-open [role=option] em{white-space:nowrap;text-overflow:ellipsis}
 .agent-list .cap-none{padding-inline:var(--sp2)}
-.agent-list .cap-find>.i,.agent-list .sign>.i,.agent-list .wmark{width:16px}
+.agent-list .cap-find>.i,.agent-list .sign>.i{width:16px}
 .agent-list [data-s=off] .amark{color:var(--asks)}
-.places-list:popover-open,.weight-list:popover-open{width:min(var(--picker-width,100vw),300px,calc(100vw - 2 * var(--sp2)))}
-.cap-weight{position:relative}
-.cap-weight::before{content:"";position:absolute;inset:0 0 auto;height:var(--hairline);background:var(--line)}
+.places-list:popover-open{width:min(var(--picker-width,100vw),300px,calc(100vw - 2 * var(--sp2)))}
 .agent-list:popover-open [role=option]:focus-visible{outline:1px solid var(--accent)}
 
 button kbd.keycap{background:transparent;padding-inline:0}
@@ -302,16 +290,16 @@ button kbd.keycap{background:transparent;padding-inline:0}
   background:transparent;border:0;outline:none;box-shadow:none;
 }
 /* The Composer and search bars provide their own surrounding field surface. */
-:root body :is(.cap,.cap-find,.reply,.find) :is(input,textarea):not(.xterm-helper-textarea),
-:root body :is(.cap,.cap-find,.reply,.find) :is(input,textarea):not(.xterm-helper-textarea):focus{
+:root body :is(.cap,.cap-find,.reply) :is(input,textarea):not(.xterm-helper-textarea),
+:root body :is(.cap,.cap-find,.reply) :is(input,textarea):not(.xterm-helper-textarea):focus{
   background:transparent;box-shadow:none;
 }
 :root body input.shape-words-editor:not(.xterm-helper-textarea):focus{background:transparent;box-shadow:none}
 
 /* Search and composition each present one writing surface, with the keys inside it. */
-:root body :is(.capture:not(.raised) .cap,.cap-find,.find,.reply){
+:root body :is(.capture:not(.raised) .cap,.cap-find,.reply){
   background:var(--field-fill);border:0;border-radius:var(--r2);box-shadow:inset 0 0 0 1px var(--field-edge)
 }
-:root body :is(.capture:not(.raised) .cap,.cap-find,.find,.reply):focus-within{
+:root body :is(.capture:not(.raised) .cap,.cap-find,.reply):focus-within{
   background:var(--field-edge);box-shadow:inset 0 0 0 1px var(--field-focus)
 }

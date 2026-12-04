@@ -53,7 +53,7 @@ test('a Mac shows a key as it is written, its modifiers in its own order', () =>
 });
 
 test('Windows has Control for Command, with Shift where the key is a letter', () => {
-  for (const [k, said] of [['⌘T', 'Ctrl+Shift+T'], ['⌘N', 'Ctrl+Shift+N'], ['⌘O', 'Ctrl+Shift+O'], ['⌘W', 'Ctrl+Shift+W'], ['⌘F', 'Ctrl+Shift+F'], ['⌘D', 'Ctrl+Shift+D'], ['⌃⌘S', 'Ctrl+Shift+S'],
+  for (const [k, said] of [['⌘T', 'Ctrl+Shift+T'], ['⌘N', 'Ctrl+N'], ['⌘O', 'Ctrl+Shift+O'], ['⌘W', 'Ctrl+Shift+W'], ['⌘F', 'Ctrl+Shift+F'], ['⌘D', 'Ctrl+Shift+D'], ['⌃⌘S', 'Ctrl+Shift+S'],
     ['⌘I', 'Ctrl+Shift+I'], ['⌘R', 'Ctrl+Shift+R'], ['⌘P', 'Ctrl+Shift+P'], ['⌘C', 'Ctrl+Shift+C'], ['⌘V', 'Ctrl+Shift+V'],
     ['⌘,', 'Ctrl+,'], ['⌘=', 'Ctrl+='], ['⌘-', 'Ctrl+-'], ['⌘0', 'Ctrl+0'], ['⌘1', 'Ctrl+1'], ['⌘⌫', 'Ctrl+Backspace'], ['⌘↩', 'Ctrl+↩']] as const)
     assert.equal(spell(k, false), said);
@@ -69,8 +69,8 @@ test('a key without Command is the same key, in the words Windows prints', () =>
 });
 
 test('no two commands share a key on either system', () => {
-  // The menu's commands and the Composer's own: ⌘K the place's list, ⌘J the agent control's (rings.tsx AGENT_KEY), ⌘L the weight control's (weights.tsx WEIGHT_KEY).
-  const all = ['⌘N', '⇧⌘N', '⌘T', '⌘O', '⌘W', '⌘F', '⌘D', '⇧⌘D', '⌃⌘S', '⌘I', '⌘R', '⌘P', '⌘C', '⌘V', '⌘,', '⌘=', '⌘-', '⌘0', '⌘[', '⌘↓', '⌘Z', '⌘⌫', '⌘1', '⌘2', '⌘3', '⌘4', '⌘5', '⌘6', '⌘7', '⌘8', '⌘9', '⌘K', '⌘J', '⌘L'];
+  // The menu's commands and the Composer's own: ⌘K the place's list, ⌘J the agent control's (rings.tsx AGENT_KEY).
+  const all = ['⌘N', '⇧⌘N', '⌘T', '⌘O', '⌘W', '⌘F', '⌘D', '⇧⌘D', '⌃⌘S', '⌘I', '⌘R', '⌘P', '⌘C', '⌘V', '⌘,', '⌘=', '⌘-', '⌘0', '⌘[', '⌘↓', '⌘Z', '⌘⌫', '⌘1', '⌘2', '⌘3', '⌘4', '⌘5', '⌘6', '⌘7', '⌘8', '⌘9', '⌘K', '⌘J'];
   for (const onMac of [true, false]) assert.equal(new Set(all.map((k) => spell(k, onMac))).size, all.length);
 });
 

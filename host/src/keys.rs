@@ -736,9 +736,9 @@ mod tests {
         let mac = cfg!(target_os = "macos");
         let own = |k: &str| tasktap_proto::keys::shortcut(k, mac).unwrap();
         let says = |k: &str, name: &str| format!("Tasktap uses {} for {name}", tasktap_proto::keys::spell(k, mac));
-        // ⌘N (Control-Shift-N on Windows) and ⌘J, for each key a person records.
+        // ⌘N (Control-N on Windows) and ⌘J, for each key a person records.
         let mut held = None;
-        assert_eq!(take_capture(&mut held, Some(own("⌘N")), &[], NEVER), Err(says("⌘N", "New task")));
+        assert_eq!(take_capture(&mut held, Some(own("⌘N")), &[], NEVER), Err(says("⌘N", "New session")));
         let mut answers = defaults();
         assert_eq!(answers.try_key(Which::Yes, Some(own("⌘J")), &[], NEVER), Err(says("⌘J", "Choose agent")));
         let mut talk = None;

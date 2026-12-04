@@ -132,6 +132,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     let scripted = !steps.is_empty();
     let mut steps = std::collections::VecDeque::from(steps);
     let mut asked = 0;
+    let mut pasting: Option<Vec<String>> = None;
     loop {
         let step = match scripted {
             true => steps.pop_front(),
@@ -140,6 +141,34 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         let Some(step) = step else {
             return ExitCode::SUCCESS;
         };
+        if !scripted && (pasting.is_some() || step.starts_with(PASTED.0)) {
+            let trimmed = step.trim_end_matches('\r');
+            let body = if pasting.is_none() {
+                trimmed.strip_prefix(PASTED.0).unwrap_or(trimmed)
+            } else {
+                trimmed
+            };
+            let (body, ended) = match body.strip_suffix(PASTED.1) {
+                Some(b) => (b, true),
+                None => (body, false),
+            };
+            if !body.is_empty() {
+                println!("prompt:{body}");
+                let _ = io::stdout().flush();
+            }
+            let buf = pasting.get_or_insert_with(Vec::new);
+            buf.push(body.to_owned());
+            if ended {
+                asked += 1;
+                let whole = pasting.take().unwrap_or_default().join("\n");
+                if !whole.trim().is_empty()
+                    && let Some(hook) = &hook
+                {
+                    hooked(hook, &said("turn_started", &whole, asked));
+                }
+            }
+            continue;
+        }
         let (verb, rest) = step.split_once(':').unwrap_or((step.as_str(), ""));
         asked += 1;
         // Pasted, or with its brackets taken by a Windows console.

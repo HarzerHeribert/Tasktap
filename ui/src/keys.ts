@@ -84,8 +84,8 @@ export function hit(k: string, e: Press, onMac = mac): boolean {
  *  Control on Windows. Shift is the caller's to judge. */
 export const commands = (e: Press, onMac = mac) => (onMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey;
 /** Whether a key press in a terminal is the app's and never the program's: anything with Command on a Mac; Control
- *  and Shift with a letter on Windows (rule 2). */
-export const ours = (e: Press, onMac = mac) => (onMac ? e.metaKey : e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && /^[a-z]$/i.test(e.key));
+ *  and Shift with a letter, or Control+N for New session, on Windows and Linux. */
+export const ours = (e: Press, onMac = mac) => (onMac ? e.metaKey : hit('⌘N', e, false) || (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && /^[a-z]$/i.test(e.key)));
 /** The modifier that makes what a terminal printed a link while it is held, and whether a click has it. */
 export const LINK = mac ? 'Meta' : 'Control';
 export const links = (e: Pick<MouseEvent, 'metaKey' | 'ctrlKey'>, onMac = mac) => (onMac ? e.metaKey : e.ctrlKey);

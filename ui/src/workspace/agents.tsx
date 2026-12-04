@@ -1,27 +1,21 @@
-import { nextFrame } from '../frame.ts';
 import { Usage, useUsage } from './usage.tsx';
 import { Failed, Loading, Refused } from '../signs/index.tsx';
-// Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks. Then
-// the agents that are installed, each one line: its mark, its name and its version, and at the right only what wants the
-// person (signed out, with Sign in; a start command that fails, and why; Change for one of their own). A chevron opens a
-// row, closed to begin with and not remembered: its account, what of it the workspace cannot do, the switches for what it
-// does only when let (off until turned on), and the command that starts it where the person starts it their own way (a
-// program of theirs around it, arguments of theirs): empty, Tasktap starts it as always. The ones that are not installed
-// are folded into one line at the end, and with them the person's own that they removed: such an agent is kept, so that
-// what it ran still says who ran it, until it is added back or forgotten. Last, an agent of the person's own: a name and
-// a command line. What a row means is said in the foot of the window while the row has the pointer or the keyboard.
+// Settings › Agents: the agents this Mac has, however many. First, which of those that can run now starts new tasks,
+// and which agent fills each role. Then the installed agents, each one row: its mark, its name, its start command as
+// an inline monospace field (the agent's default program in the quiet tone when unset), its version in the quiet tone,
+// and the fold arrow that opens Usage, Account and Questions (only rows with a value are shown). The ones that are not
+// installed are folded into one line at the end, without a start command field, together with removed own agents.
 //
 // No agent's program runs as the app starts. Opening this section has the core ask those it has not asked in its
 // life whether they are signed in, as giving an agent its first thought does (calls.rs `look`); "Check now" asks
 // every one.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { AgentHealth, AgentWeight, OwnAgent, Weight } from '../../../core/proto/protocol.ts';
-import { HERE, mac } from '../system.ts';
+import type { AgentHealth, OwnAgent } from '../../../core/proto/protocol.ts';
+import { HERE } from '../system.ts';
 import { Glyph, I, ago } from '../ui.tsx';
 import { agentState, ownAgentLacks } from '../way.ts';
-import { WEIGHTS } from '../weights.tsx';
 import { roleAgent, roleOptions } from './role-agents.ts';
-import { MenuChip, Choice, Row, Switch, setPref } from './form.tsx';
+import { MenuChip, Choice, Row, setPref, taking } from './form.tsx';
 import { LOOSE, agent, call, dismiss, fail, newTerminal, pref, records, redraw, runs, sentence } from './model.ts';
 
 /** What is typed into a terminal to sign an agent in. */
@@ -30,16 +24,6 @@ const signIn: Record<string, string> = { claude: 'claude', codex: 'codex login',
 export const canSignIn = (a: AgentHealth) => !!signIn[a.id];
 export const signInTo = (a: AgentHealth) => (dismiss(), newTerminal(LOOSE, { title: `Sign in to ${a.name}`, type: signIn[a.id] }));
 
-/** What an opened row says about its agent, a line each: whose models it runs, where its name does not say, and what of it
- *  the workspace cannot do, in the words of what the core says its runs can (its row's `events`, `permissions`,
- *  `questions`): of one that reports nothing Tasktap hears only when it ends, and what one asks where nothing outside
- *  its terminal can answer is answered there. Nothing is said of what the workspace does answer. */
-const family: Record<string, string> = { agy: 'Gemini' };
-const about = (a: AgentHealth): [string, string][] => {
-  const [p, q] = [a.permissions === 'terminal', a.questions === 'terminal'];
-  return [family[a.id] && ['Models', family[a.id]!], !a.events && ['Progress', 'Tasktap hears only when it ends'], (p || q) && [p && q ? 'Asks' : p ? 'Approvals' : 'Questions', 'In its terminal']]
-    .filter((x): x is [string, string] => !!x);
-};
 const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const looking = { on: false, error: false };
@@ -66,62 +50,6 @@ function keepCommand(a: AgentHealth, typed: string): Promise<string> {
   if (new TextEncoder().encode(command).length > 2000) return Promise.resolve(sentence(`The command of ${a.name} is too long, or not one line`));
   return call('put', { c: 'prefs', id: 'agent_commands', patch: command ? [...rest, { agent: a.id, command }] : rest })
     .then(() => '', (e: Error) => sentence(e.message));
-}
-/** The line in an agent Tasktap brings: the command that starts it, with its program in the empty field, and an example of
- *  a start of the person's own in the foot while the field has the keyboard (on Windows an argument of Claude Code's;
- *  none for Codex, which has no such harmless one to show). A refusal belongs to what the field holds: it goes with the next command kept,
- *  and when the field shows the one kept again, as the section is left. */
-function Start({ a }: { a: AgentHealth }) {
-  const [why, say] = useState('');
-  const name = `Command that starts ${a.name}`, p = a.program;
-  const example = mac ? `caffeinate -i ${p}` : a.id === 'claude' ? `${p} --verbose` : '';
-  const hint = <>Write how you start {a.name}{example && <>, such as <code>{example}</code></>}, without shell aliases; leave the field empty for Tasktap's own start.</>;
-  return (
-    <Row name="Start command" hint={why ? undefined : hint}>
-      <input id={'command-' + a.id} class="text wide" aria-label={name} placeholder={p} spellcheck={false} autocomplete="off" maxLength={2000} defaultValue={commandOf(a.id)}
-        data-refused={!!why} onChange={(e) => void keepCommand(a, e.currentTarget.value).then(say)} />
-      {why && <Refused class="hint">{why}</Refused>}
-    </Row>
-  );
-}
-
-/** The aliases an agent keeps current by itself, offered as suggestions of its Model fields, where it has such: Claude Code's. Tasktap ships no other model name. The fields' placeholder says the agent's own is used. */
-const ALIAS: Record<string, string[]> = { claude: ['haiku', 'sonnet', 'opus'] };
-/** The ladder of an agent (`agent_weights`): what it starts a new task with at each weight, a model and an effort as the
- *  agent itself takes them; empty is the agent's own. Where the person's own start command already names a model or an
- *  effort, the foot says that one wins. A refusal belongs to the field it came from: it goes with the next line kept.
- *  The fields of one kind stand under each other, Model and Effort named once above them, so each weight is one row. */
-function Ladder({ a }: { a: AgentHealth }) {
-  const [bad, say] = useState<[Weight, string] | null>(null), p = a.passes!;
-  const lines = (w: Weight) => pref('agent_weights').find((l) => l.agent === a.id && l.weight === w);
-  const keep = (w: Weight, field: 'model' | 'effort', typed: string) => {
-    const rest = pref('agent_weights').filter((l) => l.agent !== a.id || l.weight !== w);
-    const line: AgentWeight = { agent: a.id, weight: w, model: lines(w)?.model ?? '', effort: lines(w)?.effort ?? '', [field]: typed.trim() };
-    void call('put', { c: 'prefs', id: 'agent_weights', patch: line.model || line.effort ? [...rest, line] : rest }).then(() => say(null), (e: Error) => say([w, sentence(e.message)]));
-  };
-  const named = p.model_named && p.effort_named ? 'a model and an effort' : p.model_named ? 'a model' : p.effort_named ? 'an effort' : '';
-  const own = `${a.name}'s own`;
-  return (
-    <>
-      {ALIAS[a.id] && <datalist id={`${a.id}-models`}>{ALIAS[a.id]!.map((m) => <option value={m} />)}</datalist>}
-      <Row name="" class="ladder-h"><span class="ladder" aria-hidden="true" style={{ '--n': p.effort ? 2 : 1 }}><span>Model</span>{p.effort && <span>Effort</span>}</span></Row>
-      {WEIGHTS.map(([w, label]) => {
-        const why = bad?.[0] === w ? bad[1] : '', hint = why ? undefined : named ? `The command that starts ${a.name} names ${named}, so ${a.name} runs on that at every weight.`
-          : `The model and the effort ${a.name} starts a ${label.toLowerCase()} task with; leave a field empty for ${a.name}'s own.`;
-        return (
-          <Row key={w} name={label} hint={hint}>
-            <span class="ladder" style={{ '--n': p.effort ? 2 : 1 }}>
-              <input class="text" aria-label={`${a.name}, ${label}: model`} list={ALIAS[a.id] ? `${a.id}-models` : undefined} placeholder={own} spellcheck={false} autocomplete="off" maxLength={250} defaultValue={lines(w)?.model ?? ''}
-                data-refused={!!why} onChange={(e) => keep(w, 'model', e.currentTarget.value)} />
-              {p.effort && <input class="text" aria-label={`${a.name}, ${label}: effort`} placeholder={own} spellcheck={false} autocomplete="off" maxLength={250} defaultValue={lines(w)?.effort ?? ''}
-                data-refused={!!why} onChange={(e) => keep(w, 'effort', e.currentTarget.value)} />}
-            </span>
-            {why && <Refused class="hint">{why}</Refused>}
-          </Row>
-        );
-      })}
-    </>
-  );
 }
 
 const NAME = 'Name shown in Tasktap', COMMAND = 'Command that runs it';
@@ -166,6 +94,123 @@ function Own({ at, done }: { at: OwnAgent | null; done: () => void }) {
   );
 }
 
+/** One agent row: mark, name, inline start command field (when installed or configured), version, and fold arrow for
+ *  Usage, Account and Questions. Enter or leaving the field keeps the command; Escape restores the earlier valid one;
+ *  a refused command keeps the earlier valid one and states what was refused inside the row. */
+function AgentRow({ a, usage, open, onToggle, editing, onEdit, onCloseEdit }: {
+  a: AgentHealth;
+  usage: ReturnType<typeof useUsage>;
+  open: boolean;
+  onToggle: () => void;
+  editing: OwnAgent | null;
+  onEdit: (btn: HTMLButtonElement) => void;
+  onCloseEdit: () => void;
+}) {
+  const saved = a.own ? '' : commandOf(a.id);
+  const [draft, setDraft] = useState(saved);
+  const [why, say] = useState('');
+  const lastSaved = useRef(saved);
+  const attempted = useRef(saved);
+  if (lastSaved.current !== saved) {
+    lastSaved.current = saved;
+    attempted.current = saved;
+    setDraft(saved);
+  }
+  const off = runs(a) && a.signed_in === false, on = runs(a) && !off;
+  const fails = a.supported && a.command_fails ? sentence(a.command_fails) : '';
+  const state = a.own && runs(a) ? '' : agentState(a, looking.on, ago(a.checked));
+  const mine = a.own || (a.supported && !!saved);
+  const wants = fails || (!on && !off && mine ? up(state) : '');
+  const hasField = !a.own && a.supported && !!a.program && (runs(a) || !!saved);
+  const hasUsage = !!usage.error || usage.rows.some((v) => v.agent === a.id);
+  const questions = a.questions === 'terminal' || a.permissions === 'terminal' ? 'In its terminal' : '';
+  const hasDetails = hasUsage || !!a.identity || !!questions;
+
+  const commit = (raw: string) => {
+    const trimmed = raw.trim();
+    if (trimmed === saved) {
+      if (raw !== saved) setDraft(saved);
+      attempted.current = saved;
+      if (why) say('');
+      return;
+    }
+    attempted.current = raw;
+    void keepCommand(a, raw).then((err) => {
+      if (err) {
+        say(err);
+      } else {
+        say('');
+        setDraft(trimmed);
+        lastSaved.current = trimmed;
+        attempted.current = trimmed;
+      }
+    });
+  };
+
+  return (
+    <>
+      <div class="line ag" data-s={on || off || mine ? undefined : 'none'} data-agent={a.id}>
+        <span class="ag-n"><Glyph agent={a.id} tone={on ? undefined : 'quiet'} /><span class="t" title={a.name}>{a.name}</span></span>
+        <span class="ag-v">
+          {hasField ? (
+            <input
+              id={'command-' + a.id}
+              class="ag-cmd"
+              aria-label={`Command that starts ${a.name}`}
+              title={draft || a.program}
+              placeholder={a.program}
+              spellcheck={false}
+              autocomplete="off"
+              maxLength={2000}
+              value={draft}
+              data-refused={!!why}
+              onInput={(e) => setDraft(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.isComposing) return;
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commit(e.currentTarget.value);
+                } else if (e.key === 'Escape' && (draft !== saved || why)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDraft(saved);
+                  attempted.current = saved;
+                  say('');
+                }
+              }}
+              onBlur={(e) => {
+                if (e.currentTarget.value !== attempted.current) commit(e.currentTarget.value);
+              }}
+            />
+          ) : (
+            <span class="x" title={a.version ?? undefined}>{a.version}</span>
+          )}
+          <span class="acts">
+            {hasField && a.version && <span class="x ag-ver" title={a.version}>{a.version}</span>}
+            {off && <span class="x warn">Signed out</span>}
+            {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
+            {!hasField && wants && (fails ? <Failed as="span" class="x">{wants}</Failed> : <span class="x warn" title={wants}>{wants}</span>)}
+            {a.own && <button type="button" class="btn" onClick={(e) => onEdit(e.currentTarget)}>Change</button>}
+          </span>
+          {hasDetails ? (
+            <button type="button" class="ib chev" aria-expanded={open} aria-label={`${a.name} details`} onClick={(e) => (taking(e), onToggle())}><I n="chev" /></button>
+          ) : <span />}
+        </span>
+        {why && <Refused class="ag-note">{why}</Refused>}
+        {!why && hasField && wants && (fails ? <Failed as="span" class="ag-note">{wants}</Failed> : <span class="ag-note warn">{wants}</span>)}
+      </div>
+      {editing && <Own key={a.id} at={editing} done={onCloseEdit} />}
+      {open && hasDetails && (
+        <div class="ag-d" data-agent={a.id}>
+          {hasUsage && <Row name="Usage"><Usage agent={a.id} usage={usage} expanded /></Row>}
+          {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
+          {questions && <Row name="Questions"><span class="v">{questions}</span></Row>}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function AgentsPane() {
   const usage = useUsage();
   useEffect(() => look(), []);
@@ -175,24 +220,6 @@ export function AgentsPane() {
   const agents = [...records.agents.values()];
   const returnTo = useRef<HTMLButtonElement | null>(null);
   const addKey = useRef<HTMLButtonElement>(null);
-  // An opened agent says its version again only where its line does not show it in full (cut, left out where narrow,
-  // or the line shows the start command in its place): the line is marked, and window.css shows the Version row.
-  const list = useRef<HTMLDivElement>(null);
-  const mark = () => {
-    for (const line of list.current?.querySelectorAll<HTMLElement>('.line.ag') ?? []) {
-      const x = line.querySelector<HTMLElement>('.ag-v>.x');
-      line.toggleAttribute('data-cut', !!x && (x.classList.contains('mono') || !x.getClientRects().length || x.scrollWidth > x.clientWidth + 1));
-    }
-  };
-  useLayoutEffect(mark);
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    // The marks change the lines' height, and the list is the observed element: they are written in the next frame.
-    const marked = nextFrame(mark), watch = new ResizeObserver(marked);
-    watch.observe(el);
-    return () => (watch.disconnect(), marked.cancel());
-  }, [!!list.current]);
   useLayoutEffect(() => {
     if (form === null && returnTo.current) {
       (returnTo.current.isConnected ? returnTo.current : addKey.current)?.focus();
@@ -200,64 +227,25 @@ export function AgentsPane() {
     }
   }, [form]);
   if (!agents.length && looking.on) return <Loading label="Finding agents" />;
-  const usual = agent()?.id, allowed = pref('agent_options'), own = pref('own_agents');
+  const usual = agent()?.id, own = pref('own_agents');
   // Here, or the person's own, or started their own way: such a one stays in sight where its program is missing, to be
   // changed.
   const mine = (a: AgentHealth) => a.own || (a.supported && !!commandOf(a.id));
   const here = agents.filter((a) => runs(a) || mine(a)), rest = agents.filter((a) => !runs(a) && !mine(a));
   // The person's own that they removed: no agents any more, and kept by name for what they ran.
   const gone = own.filter((o) => o.removed);
-  const line = (a: AgentHealth) => {
-    const off = runs(a) && a.signed_in === false, on = runs(a) && !off, open = opened.includes(a.id);
-    // Of one of the person's own that is here there is nothing to check: only what Tasktap hears of it is said. Of one
-    // started the person's way whose command does not start it, why, in the core's words.
-    const fails = a.supported && a.command_fails ? sentence(a.command_fails) : '';
-    const state = a.own && runs(a) ? '' : agentState(a, looking.on, ago(a.checked));
-    // What wants the person: one that is signed out, one whose command fails, one of their own whose program is missing.
-    // One that is simply not here is quiet.
-    const wants = fails || (!on && !off && mine(a) ? up(state) : '');
-    const command = a.own ? '' : commandOf(a.id);
-    return (
-      <>
-        <div class="line ag" data-s={on || off || mine(a) ? undefined : 'none'} data-agent={a.id}>
-          <span class="ag-n"><Glyph agent={a.id} tone={on ? undefined : 'quiet'} /><span class="t" title={a.name}>{a.name}</span></span>
-          <span class="ag-v">
-            {command ? <span class="x mono" title={command}>{command}</span> : <span class="x" title={a.version ?? undefined}>{a.version}</span>}
-            <span class="acts">
-              <Usage agent={a.id} usage={usage}/>
-              {off && <span class="x warn">Signed out</span>}
-              {off && canSignIn(a) && <button type="button" class="btn" onClick={() => signInTo(a)}>Sign in</button>}
-              {wants && (fails ? <Failed as="span" class="x">{wants}</Failed> : <span class="x warn" title={wants}>{wants}</span>)}
-              {a.own && <button type="button" class="btn" onClick={e => { returnTo.current = e.currentTarget; setForm(a.id); }}>Change</button>}
-            </span>
-            <button type="button" class="ib chev" aria-expanded={open} aria-label={`${a.name}, details`} onClick={() => openRows(open ? opened.filter((x) => x !== a.id) : [...opened, a.id])}><I n="chev" /></button>
-          </span>
-        </div>
-        {form === a.id && <Own key={a.id} at={own.find((o) => o.id === a.id) ?? null} done={() => setForm(null)} />}
-        {open && (
-          <div class="ag-d">
-            {a.version && <Row name="Version" class="ver"><span class="v">{a.name} {a.version}</span></Row>}
-            {wants && <Row name="Agent status">{fails ? <><Failed as="span" class="v">{wants}</Failed>
-              {a.program && <button type="button" class="btn" onClick={() => document.getElementById('command-' + a.id)?.focus()}>Edit start command</button>}</> : <span class="v">{wants}</span>}</Row>}
-            {!usage.error && usage.rows.some(v => v.agent === a.id) && <Row name="Usage"><Usage agent={a.id} usage={usage} expanded/></Row>}
-            {a.identity && <Row name="Account"><span class="v">{a.identity}</span></Row>}
-            {about(a).map(([k, v]) => <Row name={k}><span class="v">{v}</span></Row>)}
-            {on && a.options.filter(o => a.id !== 'droid' || o.id !== 'commands').map((o) => {
-              const id = `${a.id}.${o.id}`;
-              return (
-                <Row name={o.name} hint={o.allows}>
-                  <Switch on={allowed.includes(id)} name={`${a.name}: ${o.name}`} set={(to) => setPref({ id: 'agent_options', patch: to ? [...allowed, id] : allowed.filter((x) => x !== id) })} />
-                </Row>
-              );
-            })}
-            {on && a.note && <Row name="Note"><span class="v">{a.note}</span></Row>}
-            {!a.own && a.supported && a.program && <Start key={a.id} a={a} />}
-            {!a.own && a.supported && a.passes && <Ladder key={`${a.id}.ladder`} a={a} />}
-          </div>
-        )}
-      </>
-    );
-  };
+  const row = (a: AgentHealth) => (
+    <AgentRow
+      key={a.id}
+      a={a}
+      usage={usage}
+      open={opened.includes(a.id)}
+      onToggle={() => openRows(opened.includes(a.id) ? opened.filter((x) => x !== a.id) : [...opened, a.id])}
+      editing={form === a.id ? own.find((o) => o.id === a.id) ?? null : null}
+      onEdit={(btn) => { returnTo.current = btn; setForm(a.id); }}
+      onCloseEdit={() => setForm(null)}
+    />
+  );
   const can = agents.filter((a) => runs(a) && a.signed_in !== false);
   return (
     <>
@@ -276,15 +264,15 @@ export function AgentsPane() {
         return <Row name={label} key={role} class="agent-role"><MenuChip name={label} label={current.label} value={current.value} options={options}
           mark={<Glyph agent={current.agent} size={14}/>} choose={save}/></Row>;
       })}
-      <div class="list" ref={list}>
-        {here.map(line)}
+      <div class="list">
+        {here.map(row)}
         {rest.length + gone.length > 0 && (
           <button type="button" class="line fold-l" aria-expanded={!folded} onClick={() => fold(!folded)}>
             <span class="ag-n"><I n="chev" /><span class="t">{rest.length ? `Not on ${HERE}` : 'Removed'}</span></span>
             <span class="x">{rest.length + gone.length}</span>
           </button>
         )}
-        {!folded && rest.map(line)}
+        {!folded && rest.map(row)}
         {!folded && gone.map((o) => (
           <div class="line ag" data-s="none" data-agent={o.id}>
             <span class="ag-n"><Glyph agent={o.id} tone="quiet" /><span class="t">{o.name}</span></span>

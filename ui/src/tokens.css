@@ -153,7 +153,7 @@
   --f-label:500 round(13px*var(--ts),1px)/round(18px*var(--ts),1px) var(--ui);     /* a row's label: a thought, a workspace, a setting */
   --f-text:400 round(13px*var(--ts),1px)/round(18px*var(--ts),1px) var(--ui);      /* running text: a brief, an answer, a summary */
   --f-small:400 round(12px*var(--ts),1px)/round(16px*var(--ts),1px) var(--ui);     /* secondary text: a session, a tab, a fact, a quiet button */
-  --f-section:600 round(11px*var(--ts),1px)/round(14px*var(--ts),1px) var(--ui);   /* a section's label: Workspaces, Running, Results, For later, Terminal */
+  --f-section:600 round(11px*var(--ts),1px)/round(14px*var(--ts),1px) var(--ui);   /* a section's label: Workspaces, Running, Results, Terminal */
   --f-cap:400 round(11px*var(--ts),1px)/round(14px*var(--ts),1px) var(--ui);       /* fine print: a hint, the word over a brief */
   --f-num:400 round(11px*var(--ts),1px)/round(14px*var(--ts),1px) var(--mono);     /* figures: times, counts, key hints, paths, a diffstat */
   --f-key:500 max(12px,round(12px*var(--ts),1px))/max(18px,round(18px*var(--ts),1px)) var(--ui);  /* a key, on a cap or as a hint beside a label: never smaller (ui.tsx Key) */

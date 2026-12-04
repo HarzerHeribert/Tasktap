@@ -494,7 +494,7 @@ async function planAlone(browser, url, ctx) {
           return words;
         });
         assert.equal(copied, title, 'Copy preserves the space in the wrapped part name');
-        assert.equal(await card(key).getByRole('button', { name:title, exact:true }).count(), 1);
+        assert.equal(await card(key).getByRole('group', { name:title, exact:true }).count(), 1);
       }
       if (activity) assert.equal(await text(card(key).locator('.glance-line')), activity, title + ' activity');
       else assert.equal(await card(key).locator('.card-near .craft-facts').count(), 0, title + ' has a one-line head');

@@ -44,7 +44,6 @@ async function main() {
     const page = await open(browser, { label: 'workspace', records, url: server.url, dpr: 2 });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
-    await page.getByRole('button',{name:'For later',exact:true}).click();
     return page;
   };
   const state = (page) => page.evaluate(() => ({ hears: window.__hears(), live: window.__speech.live(), rows: window.__fake.records.dictations?.length ?? 0, asked: window.__mics.length,
@@ -115,14 +114,14 @@ async function main() {
     for (const e of page.errors) failures.push(`the page said: ${e}`);
     await page.context().close();
 
-    // From the New task sheet the Talk key opens the same speech setup in Settings.
+    // From the project composer the Talk key opens the same speech setup in Settings.
     page = await start({ supported: true, model: 'none', have: 0, of: OF, error: null });
     await page.mouse.move(...(await talkKeyCentre(page)));
     await page.mouse.down();
     await page.waitForTimeout(450);
-    await hold(page.locator('.sheet .task-actions .mic:active').count().then(n=>n===1),'Holding Talk before setup keeps the pressed key in the draft');
+    await hold(page.locator('.project-composer .task-actions .mic:active').count().then(n=>n===1),'Holding Talk before setup keeps the pressed key in the draft');
     await page.mouse.up();
-    await hold(page.locator('.sheet .task-actions .mic').count().then(n=>n===1),'Releasing a held Talk key before setup keeps New task open');
+    await hold(page.locator('.project-composer .task-actions .mic').count().then(n=>n===1),'Releasing a held Talk key before setup keeps the project draft open');
     await page.mouse.click(...(await talkKeyCentre(page)));
     await page.waitForTimeout(400);
     await hold(page.evaluate(() => /Needs a model first/.test(document.querySelector('.settings')?.textContent ?? '')
@@ -148,7 +147,7 @@ async function main() {
     await hold(page.evaluate(() => window.__asked).then(askedForVoice), `the microphone was not asked for once, for its sound alone in one channel with no voice processing: ${JSON.stringify(await page.evaluate(() => window.__asked))}`);
     await hold(page.evaluate(() => { const sp = window.__fake.speech, d = window.__fake.records.dictations[0]; return sp.id === d.id && sp.languages.join() === 'de,en' && d.level > 50 && window.__fake.calls.includes('dictation.report'); }),
       'the helper was not started for this dictation with the languages, or the level is not reported');
-    await hold(page.evaluate(() => Number(document.querySelector('.capture .lvl')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level');
+    await hold(page.evaluate(() => Number(document.querySelector('.capture .hear-level i:nth-child(3)')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level');
     await page.evaluate(() => window.__fake.speech.said({ ready: true }));
     await page.evaluate(() => window.__fake.speech.said({ partial: 'Make the header stay' }));
     await page.waitForTimeout(200);
@@ -161,7 +160,7 @@ async function main() {
     const h = await page.evaluate(fed);
     if (h.odd || Math.abs(h.seconds - held) > 0.6 || Math.abs(h.hz - HZ) > 6 || Math.abs(h.peak - 16383) > 1200) failures.push(`what the helper was fed is not 16 kHz mono 16-bit with the tone in it: ${JSON.stringify(h)}`);
     await hold(state(page).then((s) => s.ended.length === 1 && !s.ended[0].cancel && s.ended[0].bytes === window_bytes(h) && s.calls.includes('dictation.finish') && s.rows === 1), 'letting go does not end the helper\'s input after the last samples and tell the core');
-    await hold(page.evaluate(() => /Transcribing/.test(document.querySelector('#capture-input')?.placeholder ?? '')), 'the row does not say the words are being written down');
+    await hold(page.evaluate(() => /Transcribing/.test(document.querySelector('.capture .hear b')?.textContent ?? '')), 'the row does not say the words are being written down');
     await shot(page, 'voice-writing', '.capture');
     // A late line of the words so far is not taken for the transcript.
     await page.evaluate(() => window.__fake.speech.said({ partial: 'Make the header stay on' }));
@@ -169,7 +168,7 @@ async function main() {
     await hold(state(page).then((s) => s.rows === 1), 'words so far that arrive after letting go were taken for the whole transcript');
     await page.evaluate(() => window.__fake.speech.said({ final: 'Make the header stay on one line' }));
     await page.waitForTimeout(400);
-    await hold(page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice' && t.text === 'Make the header stay on one line') && [...__ws.records.thoughts.values()].some(t => t.mode === 'note' && t.text === 'Make the header stay on one line')), 'the transcript does not become a thought in For later');
+    await hold(page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice' && t.text === 'Make the header stay on one line') && [...__ws.records.thoughts.values()].some(t => t.mode === 'ask' && t.project_id && t.text === 'Make the header stay on one line')), 'the transcript does not become a thought for the project');
     await hold(state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after a spoken thought');
     await shot(page, 'voice-thought', '.capture');
     console.log(`fed to the helper: ${h.seconds.toFixed(2)} s of ${held.toFixed(2)} s held, ${Math.round(h.hz)} Hz, peak ${h.peak}`);

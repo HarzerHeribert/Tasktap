@@ -347,9 +347,6 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     // `slow`: a capture is answered that many milliseconds later, as a core that is far away or busy answers;
     // `refuse`: with that refusal.
     if (name === 'thought.capture' && (records.slow || records.refuse)) return void setTimeout(() => (records.refuse ? toCore({ t: 'reply', id, err: { code: 'failed', message: records.refuse } }) : reply(id, null)), records.slow || 0);
-    // A thought saved for later is kept as the core keeps it, so the page can show where it landed; and with `keep`,
-    // one left to the router that names no place, as the match on names keeps it.
-    if (name === 'thought.update') window.__fake.updated = args;
     // A folder the person chose in the panel becomes a workspace, as the core makes one: open, named by its folder.
     if (name === 'project.add' && !(records.projects || []).some((p) => p.folder === args.folder)) {
       const added = () => {
@@ -685,10 +682,10 @@ const CALLS = ['project.live','project.view','challenge.read','package.activity'
  *  terminals run on (host core.rs). `open(…, { earlier: true })` is a page connected to one. */
 const EARLIER = {
   calls: ['project.live','project.view','agents.usage','project.startup','settings.sentences','package.activity', 'package.read_result', 'package.review', 'picture.review', 'picture.draw', 'picture.pad', 'plan.record','plan.read','plan.start', 'settings.project', 'registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','route.guess', 'route.preview', 'placings.count', 'placings.clear', 'chatgpt.sign_in', 'chatgpt.sign_out', 'own_model.set', 'own_model.remove', 'own_model.list'],
-  prefs: ['agent_weights', 'agent_commands', 'chatgpt', 'own_model'],
+  prefs: ['agent_commands', 'chatgpt', 'own_model'],
 };
-/** Records as a core of 2.0.0 sends them: an agent names no program, no ladder and no failing command. */
-const asEarlier = (records) => ({ ...records, agents: (records.agents || []).map(({ program, passes, command_fails, ...a }) => a) });
+/** Records as a core of 2.0.0 sends them: an agent names no program and no failing command. */
+const asEarlier = (records) => ({ ...records, agents: (records.agents || []).map(({ program, command_fails, ...a }) => a) });
 // What the core's `route.terms` and `speech.terms` answer: the instructions are the core's own file.
 /** Tasktap's own window's keys and a text field's, as the core has them (core/proto/src/keys.rs, generated into
  *  protocol.ts): the fake host refuses them as the core does (`own_key`). */
@@ -820,7 +817,7 @@ function fixtures({ question = true } = {}) {
   ];
   const agent = (n, version) => ({
     id: n, name: { claude: 'Claude Code', codex: 'Codex' }[n] ?? n, program: n, supported: true, own: false, note: null, checks: true, options: [], stale: false, rev: 5, checked: NOW, installed: true, version, signed_in: true, identity: 'person@example.com', events: true, resume: true,
-    permissions: 'core', questions: 'core', passes: { effort: true, model_named: false, effort_named: false },
+    permissions: 'core', questions: 'core',
   });
   return {
     thoughts, sessions, questions, results,
@@ -890,7 +887,16 @@ function embeddedWindow(records) {
   const options = {label:'workspace', records, welcome:{v:VERSION,calls:CALLS},terms:TERMS,keys:OWN_KEYS};
   return '('+fakeRuntime.toString()+')('+JSON.stringify(options)+');';
 }
-module.exports = { embeddedWindow, serve, open, workspaceReady, settingsRowsReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
+// Show the existing bottom composer on a project board in the fixture window.
+async function projectComposer(page, project) {
+  await page.evaluate(id => {
+    __ws.show(id);
+    __ws.setLayout(id, __ws.L.open(__ws.layout(id), __ws.L.PROJECT));
+  }, project);
+  await page.locator('.project-composer textarea:visible').waitFor();
+}
+
+module.exports = { projectComposer, embeddedWindow, serve, open, workspaceReady, settingsRowsReady, fixtures, GPU, TEXT, scaled, scene: (...a) => require('./instrument-fixtures.cjs').scene(...a) };
 if (require.main === module) {
   if (!process.argv[2]) { console.error('usage: node scripts/motion-pages.cjs <outdir>'); process.exit(2); }
   main(path.resolve(process.argv[2])).catch((e) => { console.error(e); process.exit(1); });

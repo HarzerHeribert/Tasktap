@@ -6,9 +6,9 @@
 //! answers a call never writes the name as text.
 
 use crate::args::{
-    AddProject, Adopt, Agents, AnswerQuestion, Ask, AskKey, Assign, Capture, CloseProject,
-    DetectAgents, Diff, Empty, FixtureLog, Hint, HistoryPage, OpenTerminal, ReadChanges, Ref,
-    ResizeTerminal, Revision, Route, Settle, Start, Subscribe,
+    AddProject, Adopt, Agents, AnswerQuestion, Ask, AskKey, Capture, CloseProject, DetectAgents,
+    Diff, Empty, FixtureLog, Hint, HistoryPage, OpenTerminal, ReadChanges, Ref, ResizeTerminal,
+    Revision, Route, Settle, Start, Subscribe,
 };
 use crate::bootstrap::{Identity, Retire};
 use crate::frame::{Control, Outcome, Reply, Request};
@@ -72,7 +72,6 @@ table! {
     History "history" Device (crate::args::History) -> HistoryPage;
     // Thoughts
     ThoughtCapture "thought.capture" Device (Capture) -> ();
-    ThoughtUpdate "thought.update" Device (Assign) -> ();
     ThoughtStart "thought.start" Device (Start) -> ();
     ThoughtStop "thought.stop" Device (Ref<ThoughtId>) -> ();
     ThoughtRetry "thought.retry" Device (Ref<ThoughtId>) -> ();

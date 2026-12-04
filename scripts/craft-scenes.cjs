@@ -19,7 +19,6 @@ const projectViews = ['record', 'board', 'list', 'part', 'challenge', 'project-d
 const screens = [
   'startup',
   'agent-menu',
-  'later',
   'terminal',
   'result',
   'preview',
@@ -31,7 +30,6 @@ const screens = [
 ];
 const comparison = [
   'startup',
-  'later',
   'terminal',
   'part',
   'look',
@@ -91,7 +89,7 @@ function fixture(state, screen) {
     };
     if (screen === 'startup' && empty) project.open = false;
   }
-  if ((screen === 'result' || screen === 'later' || screen === 'settle') && (one || (empty && screen === 'result'))) {
+  if ((screen === 'result' || screen === 'settle') && (one || (empty && screen === 'result'))) {
     records.thoughts = [result];
     const diffs = records.diffs?.[result.id];
     if (diffs) {
@@ -180,8 +178,6 @@ function fixture(state, screen) {
     if (!one) records.usage.push({agent:'claude',plan:'Five hours',resets:null,used:41,limit:null,unit:'percent'});
     if (longest) records.usage[0].plan = long;
   }
-  if (screen === 'agent-menu')
-    records.prefs.push({id:'agent_weights',value:[{agent:'claude',weight:'light',model:'haiku',effort:'low'}],rev:1});
   const body = {
     kind: 'package',
     part: 'part/timer',

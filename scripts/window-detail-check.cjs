@@ -52,7 +52,7 @@ async function run(browser,url) {
     }
     await save(p,'agent-menu','selecting');
   });
-  for (const screen of ['move','send','session','speech','reply','settle']) {
+  for (const screen of ['move','session','speech','reply','settle']) {
     await at(screen,'longest',async p => {
       await p.setViewportSize({width:360,height:760});
       const dialog = p.getByRole('dialog');
@@ -81,22 +81,6 @@ async function run(browser,url) {
       if (!old) await p.waitForFunction(()=>document.activeElement!==document.body);
     });
   }
-  await at('later','many',async p => {
-    const field = p.locator('#find-thought');
-    await field.fill('청음');
-    await p.locator('.saved-row[data-thought]').last().scrollIntoViewIfNeeded();
-    await field.fill('청음 0999'); await p.waitForFunction(()=>document.querySelectorAll('[data-thought]').length===1);
-    await save(p,'earlier','filtered');
-    const name = await p.locator('[data-thought]').innerText();
-    assert(name.includes('0999'));
-    await field.fill('No fixture has these words');
-    assert.equal(await p.locator('[data-thought]').count(),0);
-    await field.fill(''); assert.equal(await p.locator('.saved-row[data-thought]').count(),0);
-  }, ({records,result}) => {
-    records.thoughts=Array.from({length:1000},(_,i)=>({...result,id:'turn-'+i,status:'done',mode:'ask',workdir:null,
-      read:true,session_id:null,text:'拍子 🎼  Проба  청음 '+String(i).padStart(4,'0'),updated:result.updated-i}));
-    records.questions=[]; records.results=[];
-  });
   await at('pad','one',async p => {
     assert.equal(await p.getByRole('dialog').count(),0);
     await p.locator('.scratch-bar [data-pen=text]').click();

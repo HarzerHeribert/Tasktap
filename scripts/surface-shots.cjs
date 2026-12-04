@@ -322,21 +322,6 @@ async function main() {
       await shot('settings-' + at);
       await page.keyboard.press('Escape');
     }
-    await page.locator('.row.saved').click();
-    const find = page.getByRole('searchbox',{name:'Find finished tasks'});
-    await find.waitFor();
-    await shot('for-later');
-    if (!process.env.TASKTAP_SURFACE_DIST) {
-      await find.fill('The contract');
-      await page.locator('.saved-row[data-thought]').filter({hasText:/contract/i}).first().click();
-      const result = page.getByRole('tabpanel', { name: 'Result', exact: true });
-      await result.getByRole('region', { name: 'Package result' }).waitFor();
-      await result.locator('.package-picture img').evaluate(img => img.decode());
-      await shot('result');
-      await result.getByRole('button', { name: 'Changes', exact: true }).click();
-      await result.locator('.files').waitFor();
-      assert.equal(await page.getByRole('dialog').count(), 0);
-    }
   } catch (e) {
     if (page) console.error((await page.locator('body').innerText()).slice(-2500));
     throw e;

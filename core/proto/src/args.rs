@@ -116,12 +116,7 @@ pub enum PrefPatch {
     ),
     SetupHidden(bool),
     UpdateChecks(bool),
-    /// Refused by the core unless each is as [`crate::records::AgentWeight`] says.
     AgentRoles(#[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")] crate::AgentRoles),
-    AgentWeights(
-        #[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")]
-        Vec<crate::records::AgentWeight>,
-    ),
     /// Refused by the core unless each is as [`crate::records::AgentCommand`] says.
     AgentCommands(
         #[serde(deserialize_with = "crate::within::<MAX_LINE, _, _>")]
@@ -189,7 +184,6 @@ impl From<PrefPatch> for PrefValue {
             PrefPatch::UpdateChecks(v) => PrefValue::UpdateChecks(v),
             PrefPatch::AgentCommands(v) => PrefValue::AgentCommands(v),
             PrefPatch::AgentRoles(v) => PrefValue::AgentRoles(v),
-            PrefPatch::AgentWeights(v) => PrefValue::AgentWeights(v),
         }
     }
 }
@@ -403,10 +397,6 @@ pub struct Capture {
     /// The model a new run asks its agent for; without one, the agent's own default.
     #[serde(default, deserialize_with = "crate::within::<MAX_LINE, _, _>")]
     pub model: Option<String>,
-    /// How heavy the task is: the line of the agent's ladder (`agent_weights`)
-    /// a new run starts on; without one, Standard. A model named above wins.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub weight: Option<crate::records::Weight>,
     /// The session the person was in when they captured, which the router
     /// sends the thought on to unless its text names another project. Not
     /// a pick: unlike `session_id`, the router still decides (design §8).
@@ -486,27 +476,6 @@ pub struct Previewed {
     /// them, and Return may take one. False where a last word was held back
     /// (it looked like the start of a key): they stand for fewer words.
     pub whole: bool,
-}
-
-/// `thought.update`: sends a thought to a project, or on to a session: a
-/// note, a thought a router asks about, or one placed and still held,
-/// which is placed anew.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Assign {
-    pub id: ThoughtId,
-    /// A workspace; or, in its place, `card_id`: a project Tasktap knows
-    /// that is not open, which opens when the thought starts there.
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub project_id: Option<ProjectId>,
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub card_id: Option<CardId>,
-    /// Or a session that can take a follow-up: the thought continues it.
-    #[serde(default)]
-    #[cfg_attr(test, ts(optional))]
-    pub session_id: Option<SessionId>,
 }
 
 /// `thought.start`. The attempt is committed before anything is spawned, so
@@ -603,6 +572,10 @@ pub struct AgentHealth {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<String>", optional))]
     pub program: String,
+    /// Typing its program into a Tasktap shell adopts the terminal as an agent session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub shell_observer: Option<bool>,
     /// It runs on this system. One that does not yet is listed, and runs nothing.
     pub supported: bool,
     /// The revision of the change that last put the row.
@@ -650,22 +623,6 @@ pub struct AgentHealth {
     pub permissions: Option<crate::records::ReplyVia>,
     /// Where the questions it asks the person are answered; none: none are heard.
     pub questions: Option<crate::records::ReplyVia>,
-    /// How Tasktap gives it a model at the start of a run: its row in
-    /// Settings has a ladder. None where Tasktap does not know how.
-    pub passes: Option<Passes>,
-}
-
-/// What an agent's ladder can hold, and what the person's own command for
-/// the agent already names, which a ladder never overrides.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct Passes {
-    /// Tasktap knows how to pass it an effort too.
-    pub effort: bool,
-    /// The person's own command names a model.
-    pub model_named: bool,
-    /// The person's own command names an effort.
-    pub effort_named: bool,
 }
 
 /// Something an agent does only when the person lets it: a switch in its
@@ -1102,6 +1059,13 @@ pub struct StartTerminal {
     /// By default the program's name.
     #[serde(default, deserialize_with = "crate::within::<MAX_LINE, _, _>")]
     pub title: Option<String>,
+    /// The agent started in this terminal, if any.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::within::<MAX_LINE, _, _>"
+    )]
+    pub agent: Option<String>,
 }
 
 /// `terminal.resize`: one size per terminal, the last caller's. It reaches

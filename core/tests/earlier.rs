@@ -20,7 +20,7 @@ use tasktap_proto::{
     AddProject, AnswerQuestion, Auth, CallId, Capture, Changes, Control, DetectAgents, DeviceId,
     Empty, Hello, Hint, Isolate, Place, PrefPatch, ProjectId, ProjectPatch, Put, PutTarget,
     QuestionSource, QuestionState, Ref, Register, Response, Role, Route, Secret, SessionId,
-    StartTerminal, Status, Subscribe, TerminalId, ThoughtId, VERSION, Versions, Weight,
+    StartTerminal, Status, Subscribe, TerminalId, ThoughtId, VERSION, Versions,
 };
 
 /// The calls only this build has.
@@ -200,7 +200,6 @@ fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
         project_id: Some(harbor),
         view: Some(harbor),
         auto: true,
-        weight: Some(Weight::Heavy),
         taken: Some(0),
         ..typed(ThoughtId::mint(), "fix the buoy lights")
     };
@@ -261,6 +260,7 @@ fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
         project: Some(tide),
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut sh = Screen::start(&s.core, id, Some(shell));
     sh.line("echo tide-notes-$((40 + 2))");
@@ -269,16 +269,11 @@ fn this_builds_page_runs_every_step_of_a_task_on_an_earlier_core() {
     sh.ended();
 
     // i. preferences only this build knows are refused as invalid.
-    for patch in [
-        PrefPatch::AgentWeights(Vec::new()),
-        PrefPatch::AgentCommands(Vec::new()),
-    ] {
-        let put = Put {
-            target: PutTarget::Prefs(patch),
-            if_rev: None,
-        };
-        assert_eq!(s.w.refused::<call::Put>(&put).code, Code::Invalid);
-    }
+    let put = Put {
+        target: PutTarget::Prefs(PrefPatch::AgentCommands(Vec::new())),
+        if_rev: None,
+    };
+    assert_eq!(s.w.refused::<call::Put>(&put).code, Code::Invalid);
 
     // j. `project.add` with `create`: 2.0.0 ignores the field, so a folder
     // that is not there is refused as it is without it.

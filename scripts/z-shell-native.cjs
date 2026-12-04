@@ -15,10 +15,10 @@ async function main() {
     await app.prepare();
     const project=await ask('__ws.ui.view');
     fs.writeFileSync(path.join(app.project,'rehearsal.steps'),'event:ready\nevent:turn_started\nevent:turn_finished:Rehearsal cue sheet checked\n');
-    await ask("document.querySelector('.bar .newt').click()");
-    await check("!!document.querySelector('.sheet #capture-input')");
+    await require('./app-driver.cjs').openProjectComposer(app);
+    await check("!!document.querySelector('.project-composer #capture-input')");
     await ask("((field)=>{field.value='script:rehearsal.steps';field.dispatchEvent(new Event('input',{bubbles:true}));})(document.querySelector('#capture-input'))");
-    await ask("document.querySelector('.sheet [type=submit]').click()");
+    await ask("document.querySelector('.project-composer [type=submit]').click()");
     await check("!document.querySelector('.sheet') && !!document.querySelector('.pane .xterm')");
     await check("[...__ws.records.thoughts.values()].some(t=>t.text==='script:rehearsal.steps' && t.status==='done')");
     await ask('__ws.newTerminal(__ws.ui.view,{title:"Rehearsal"})');
@@ -28,23 +28,16 @@ async function main() {
     await check('__ws.ui.ready && __ws.ui.view === '+JSON.stringify(project)+' && !!__ws.engines.get(__ws.current()?.id)?.attached');
     finish=recordWindow(file=>app.snapshot('workspace',file),folder,folder,'zC-shell');
     await sleep(900);
-    const task=await ask('__ws.uuid7()'), note=await ask('__ws.uuid7()');
+    const task=await ask('__ws.uuid7()');
     fs.writeFileSync(path.join(app.project,'review.steps'),'event:ready\nevent:turn_started\nprint:Reading the rehearsal cues\nsleep:1700\nask:Which cue starts the rehearsal?\n');
-    await app.rpc('thought.capture',{id:note,text:'Check the interval bell',mode:'note',source:'typed',strokes:[]});
     await app.rpc('thought.capture',{id:task,project_id:project,agent:'fixture',text:'script:review.steps',source:'generated',strokes:[]});
     await check("document.querySelectorAll('.pane:not([hidden])').length>=2");
     await check("!!document.querySelector('.side [aria-label=\"A terminal waits\"]')");
     await sleep(1200);
-    await ask("document.querySelector('.row.saved').click()");
-    await check("!!document.querySelector('.saved-title')");
-    await sleep(900);
-    await ask("((f)=>{f.focus();f.value='rehearsal';f.dispatchEvent(new Event('input',{bubbles:true}));})(document.querySelector('#find-thought'))");
-    await check("document.querySelector('.saved-row')?.textContent.includes('rehearsal')");
-    await sleep(1000);
     const stop=finish;finish=null;await stop(true);
     fs.mkdirSync(dest,{recursive:true});
     if(dest!==folder)fs.copyFileSync(path.join(folder,'zC-shell.mp4'),path.join(dest,'zC-shell.mp4'));
-    console.log('Remembered project, worker PTY beside its terminal, waiting mark, saved task and finished-task search passed.');
+    console.log('Remembered project, worker PTY beside its terminal and waiting mark passed.');
   } finally {if(finish)await finish(false);await app.quit();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

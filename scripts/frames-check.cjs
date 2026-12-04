@@ -22,9 +22,9 @@ async function check(browser, url, record) {
     await page.locator('.new-project').click();
     assert.equal(await page.evaluate(() => __fake.picked.length),1);
     assert.equal(await page.getByRole('dialog').count(),0);
-    const newTask = page.locator('.bar .newt');
-    await newTask.focus();
-    await newTask.press('Enter');
+    const settingsKey = page.getByRole('button',{name:'Settings',exact:true});
+    await settingsKey.focus();
+    await settingsKey.press('Enter');
     const sheet = page.getByRole('dialog');
     await sheet.waitFor();
     const sample = () => page.locator('.sheet').evaluate(el => el.getAnimations().map(a => ({
@@ -54,7 +54,7 @@ async function check(browser, url, record) {
     assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
     await page.locator('.sheet').waitFor({state:'detached'});
     assert((await page.evaluate(() => window.__leaving)).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
-    assert(await newTask.evaluate(el=>document.activeElement===el), 'Escape returns keyboard focus to New Task');
+    assert(await settingsKey.evaluate(el=>document.activeElement===el), 'Escape returns keyboard focus to Settings');
     if (record) {
       const clip = page.video();
       await page.close();
@@ -63,7 +63,7 @@ async function check(browser, url, record) {
       return;
     }
     await page.emulateMedia({reducedMotion:'reduce'});
-    await page.locator('.bar .newt').click();
+    await settingsKey.click();
     assert.deepEqual(await sample(),[]);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.sheet').count(),0);

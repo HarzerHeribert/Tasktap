@@ -38,7 +38,7 @@ async function run() {
           if (name === 'popup') {
             await page.evaluate(() => __fake.emit({ do: 'where', front: true }));
             await page.locator('.bar .newt').click();
-            const target = '.sheet';
+            const target = '#session-menu:popover-open';
             await page.waitForFunction((s) => document.querySelector(s)?.getAnimations().length > 0, target, {
               polling: 'raf',
               timeout: 2000,

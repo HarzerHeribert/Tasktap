@@ -136,14 +136,14 @@ function ThoughtsPane() {
   const setAnswer = (which: Answering) => (key: Shortcut | null) => call('host.answer_key', { which, key }).then(answerKeys.set);
   // The stored key is not the one in use: the system refused it when the app started.
   const lost = capture !== undefined && stored && !same(stored, capture);
-  const KEY = 'Key to start a task, from any app', ENDS = `${RETURN} key when writing a task`;
+  const KEY = 'Key to start a session, from any app', ENDS = `${RETURN} key when writing a task`;
   const DELETE = 'Delete finished tasks after';
 
   return (
     <>
       {globalKey.failed ? <ReadFailure name="the capture key" retry={globalKey.retry} /> : !takes ? <Row name={KEY} hint={NO_KEYS}><span class="v">None for this copy</span></Row> : <Row name={KEY} hint={lost ? `${keyName(stored!)} is taken by another app or ${SYSTEM}, so ${capture ? `${keyName(capture)} still opens Tasktap; record a different one.` : `no key opens Tasktap; record a different one, or use ${keyName(USUAL)}.`}`
         : capture === null ? `${keyName(USUAL)} is taken by another app or ${SYSTEM}, so no key opens Tasktap; record a different one.`
-          : 'Tap the key to open New task. Hold the key in another app to speak.'}>
+          : 'Tap the key to open New session. Hold the key in another app to speak.'}>
         {capture !== undefined && <Recorder name={KEY} value={capture} own={!!stored} usual={USUAL} set={setCapture} />}
       </Row>}
       <LoginRow />

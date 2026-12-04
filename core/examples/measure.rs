@@ -228,6 +228,7 @@ fn terminal(
         project: None,
         argv: argv.iter().map(|a| (*a).to_owned()).collect(),
         title: None,
+        agent: None,
     });
     let open = OpenTerminal {
         id,

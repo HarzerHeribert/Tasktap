@@ -28,11 +28,8 @@ button.row:hover,.row.w:hover{background:var(--hover);color:var(--fg)}
 button.row:active{background:var(--sel)}
 .row.sel{background:var(--lit-v) left/2px 100% no-repeat,var(--sel);color:var(--fg)}
 :is(.row,.hr,.hq,.fold-h,.tab,.line,.file,.rail button,.tree button,.tabs .tab-add,.tabs .x,.pv-h button,.terminal-find button,.set-nav button):focus-visible{outline-offset:-2px}
-.row:is(.saved,.s){display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:auto;align-items:baseline;align-content:center}
-.row:is(.saved,.s)>:is(.i,.st,.bgi){align-self:center}
-.row.saved{gap:var(--sp2);font:var(--f-label);color:var(--fg)}
-.row.saved .i{color:var(--fg2)}
-.row.saved .cnt{font:var(--f-num);color:var(--asks)}
+.row.s{align-items:baseline;align-content:center}
+.row.s>:is(.i,.st,.bgi){align-self:center}
 .sec{display:flex;align-items:center;justify-content:space-between;height:30px;margin-top:var(--sp2);padding:0 var(--sp2) 0 var(--sp4);font:var(--f-section);color:var(--fg2)}
 .sec .ib{opacity:0}
 .side:hover .sec .ib,.sec.first .ib,.sec .ib:focus-visible{opacity:1}
@@ -335,16 +332,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .capture.raised :is(.cap-to,.cap-agent){border-radius:var(--r-in)}
 .capture.raised .cap-to{gap:var(--sp2);padding:0 var(--sp3);margin:0;font:var(--f-text)}
 .capture.raised .cap-agent{gap:var(--sp2);padding:0 var(--sp3) 0 var(--sp2);font:var(--f-text)}
-.capture.raised .cap-agent :is(.ring-o,.wmark){--ring-px:24}
+.capture.raised .cap-agent .ring-o{--ring-px:24}
 .capture.raised .cap-said{margin-top:var(--sp2);padding:0 var(--sp3) 0 var(--sp5)}
 .sx-m{margin-left:var(--sp3);color:var(--fg3)}
 .more{display:flex;align-items:center;gap:var(--sp1);height:32px;padding-left:var(--lead);font:var(--f-cap);color:var(--fg3)}
 .more .i{width:12px;height:12px}
 .more:hover{color:var(--fg)}
-/* For later searches finished tasks in the same field at every width. */
-.find{display:flex;align-items:center;gap:var(--sp3);height:52px;border-bottom:1px solid var(--line2);color:var(--fg3)}
-.find input{min-height:var(--ctl-h);flex:1;font:var(--f-question);letter-spacing:var(--ls-question)}
-.find:focus-within{border-image:var(--lit) 1}
 .none{margin-top:var(--sp5);font:var(--f-small);color:var(--fg2)}
 /* “Frames”. The space above a small popup is one third of the height left after its margins.
    A taller popup borrows the spare room and scrolls only its body. */
@@ -442,15 +435,14 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 /* An opened agent's facts and the form for an agent of the person's own are rows as every row of Settings is, each
    between hairlines; a fact's label is quieter than a setting's. A form's keys have no label. */
 .ag-d .set>.t{color:var(--fg3)}
-/* An agent's ladder (agents.tsx Ladder): a model and an effort at each weight, the fields of one kind under each other,
-   named once above them. */
-.ladder{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:var(--sp3);width:100%;min-width:0}
-.ladder>span{padding-left:var(--sp2);font:var(--f-small);color:var(--fg3)}
-.set .ladder .text{width:100%;min-width:0}
-.set.ladder-h{padding-bottom:0;border-bottom:0}
-/* The version an opened agent shows again only where its line does not show it in full (agents.tsx marks the line). */
-.ag-d .set.ver{display:none}
-:is(.line.ag[data-cut]+.ag-d,.line.ag[data-cut]+.ag-own+.ag-d) .set.ver{display:grid}
+/* Start command field in an agent's row at rest: monospace, carried by the row's hairlines, light focus with no box at rest. */
+:root body .line.ag input.ag-cmd{width:calc(100% + var(--sp2));min-width:0;height:var(--ctl-h);margin-left:calc(-1 * var(--sp2));padding:0 var(--sp2);border:0;border-radius:var(--r2);background:transparent;box-shadow:none;font:var(--f-code);color:var(--fg)}
+:root body .line.ag input.ag-cmd::placeholder{color:var(--fg3);opacity:1}
+:root body .line.ag input.ag-cmd:hover{background:var(--hover)}
+:root body .line.ag input.ag-cmd:focus{outline:none;background:var(--field-edge);box-shadow:inset 0 0 0 1px var(--field-focus)}
+:root body .line.ag input.ag-cmd[data-refused=true]{background:var(--field-fill);box-shadow:inset 0 0 0 1px var(--fail)}
+.line.ag .ag-note{grid-column:2;margin:0;font:var(--f-cap);color:var(--fail);white-space:normal;overflow-wrap:anywhere;text-wrap:pretty}
+.line.ag .ag-note.warn{color:var(--asks)}
 /* A session's details (session.tsx), to read: two lines of what it is, what can be done with it, then its turns, the
    newest first. A turn is one set of columns for every line in it: the time, the mark, the words. Nothing is boxed;
    a hairline parts the turns. */
@@ -495,7 +487,7 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .set-pane{display:grid;grid-template-columns:minmax(0,max-content) minmax(min-content,1fr);align-content:start;column-gap:var(--sp3);min-width:0;min-height:0;overflow:auto}
 .set-pane>*,.set-pane :is(.list,.ag-d,.ag-own,section,.project-settings,.model-options)>*{grid-column:1/-1;min-width:0}
 .set-pane .set,.set-pane .list,.set-pane .ag-d,.set-pane .ag-own,.set-pane section,.set-pane .project-settings,.set-pane .model-options,.set-pane .line.ag,.set-pane .line.fold-l{display:grid;grid-template-columns:subgrid}
-.set-pane .line.ag,.set-pane .line.fold-l{column-gap:var(--sp3);height:auto;min-height:calc(var(--ctl-h) + 2 * var(--sp3) + 1px)}
+.set-pane .line.ag,.set-pane .line.fold-l{column-gap:var(--sp3);row-gap:var(--sp1);height:auto;min-height:calc(var(--ctl-h) + 2 * var(--sp3) + 1px);padding-block:var(--sp3)}
 .set-pane .line>.ag-n{grid-column:1}
 .set-pane .line>:is(.ag-v,.x){grid-column:2}
 .set-pane .set.fail>.c{grid-column:1/-1}
@@ -669,8 +661,9 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .set-pane{grid-template-columns:minmax(0,1fr)}
   .set-pane .set{padding-inline:var(--sp4)}
   .set-pane .set>.t:empty{display:none}
-  .settings .line.ag,.settings .line.fold-l{grid-template-columns:minmax(0,1fr) auto}
+  .settings .line.ag,.settings .line.fold-l{grid-template-columns:minmax(0,max-content) minmax(0,1fr)}
   .settings .line>:is(.ag-v,.x){grid-column:2}
+  .settings .line.ag .ag-note{grid-column:1/-1}
   .settings button.line.pj{grid-template-columns:20px minmax(75px,1fr) minmax(0,1fr);padding-inline:var(--sp2)}
   .settings button.line.pj time{display:none}
   .settings .pj-c{padding-inline:var(--sp3)}
@@ -683,7 +676,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .set-nav button{flex:none;padding-inline:var(--sp3);height:var(--ctl-l)}
   .set-nav button[aria-selected=true]{background:var(--lit) 0 100%/100% 2px no-repeat,var(--sel)}
   .settings .line.ag .ag-v>.x{display:none}
-  .settings .line.ag .ag-v{grid-template-columns:auto 28px}
+  .settings .line.ag .ag-v{grid-template-columns:minmax(0,1fr) auto 28px}
   .settings .line.ag .acts{min-width:0}
   .settings .line.ag .acts .x{display:none}
 }
@@ -759,7 +752,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .project-label .full-path{display:none;position:absolute;left:calc(-1 * var(--sp2));top:50%;transform:translateY(-50%);z-index:var(--layer-menu);width:max-content;pointer-events:none;max-width:min(72vw,720px);max-height:calc(var(--bar-h) - 2px);box-sizing:border-box;overflow:hidden;padding:var(--sp1) var(--sp2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);font:var(--f-code);white-space:normal;overflow-wrap:anywhere}
 .project-label:is(:focus,:hover) .full-path{display:block}
 @media(max-width:540px){
-  .project-label .path,.bar:has(.project-label) .new-task-label,.bar:has(.project-label) .newt kbd{display:none}
+  .project-label .path,.bar:has(.project-label) .new-session-label,.bar:has(.project-label) .newt kbd{display:none}
   .bar:has(.project-label){gap:var(--sp1)}
   .bar:has(.pane-focus.on) .asks-line{display:none}
   .bar .pane-focus.on{padding-inline:var(--sp1)}
@@ -775,7 +768,7 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .ending-row:has(.ending-what:is(:focus-visible,:hover))::after{content:attr(data-description);position:absolute;top:100%;left:var(--sp2);right:var(--sp2);z-index:var(--layer-menu);padding:var(--sp2);border-radius:var(--r2);background:var(--raised);box-shadow:var(--floating-edge),var(--floating-shadow);overflow-wrap:anywhere;pointer-events:none}
 .sh-b>p{overflow-wrap:anywhere}
 
-/* In New task the agent leads on its own line. Even a long model name leaves
+/* In Follow up the agent leads on its own line. Even a long model name leaves
    the whole next line available for the draft. Project panes keep their toolbar. */
 .sheet.bare .cap>.cap-agent{grid-column:1/-1;justify-self:start;margin-top:var(--sp2);height:var(--row-h)}
 /* “Rows”. The scrollport ends at a whole line; keep the breathing room outside it. */
@@ -820,19 +813,13 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 .empty-window{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4)}
 .empty-window h1{margin:0}
-.saved-tasks{width:min(100%,var(--cap-w));margin-inline:auto;padding:var(--sp4);overflow:auto}
-.saved-tasks .find{display:flex;align-items:center;gap:var(--sp2);border-bottom:1px solid var(--line);margin-bottom:var(--sp4)}
-.saved-tasks input{min-width:0;flex:1;height:var(--ctl-l);border:0;background:transparent;color:var(--fg);font:var(--f-text);letter-spacing:normal}
-.saved-row{display:flex;align-items:center;gap:var(--sp2);height:var(--ctl-l);width:100%;border-bottom:1px solid var(--line);text-align:start}
-.saved-row>span,.saved-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
-.saved-row time{color:var(--fg2);font:var(--f-num)}
 
 .agent-usage{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-num);color:var(--fg2);min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .agent-usage [data-sign=failed]{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
 .usage-detail{white-space:normal;overflow-wrap:anywhere}
 
-.saved-title,.agent-usage[tabindex]{min-height:var(--ctl-h)}
+.agent-usage[tabindex]{min-height:var(--ctl-h)}
 .agent-usage[tabindex]{min-width:var(--ctl-h)}
 
 /* “Same page”: under an agent's terminal, what it put into the plan (deck.tsx PutsStrip). Thumbnails, one sentence that
@@ -868,17 +855,27 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 .about-chip .about-name{min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
 .about-chip>span:last-child{flex:none;color:var(--fg3)}
 .project-composer .capture.raised.has .task-actions>.mic{display:none}
-.project-composer .capture.raised .task-actions>.key{height:auto;padding:var(--craft-key-pad) var(--craft-pad);border-radius:var(--craft-radius-key);font:var(--f-key)}
-.project-composer .capture.raised .task-actions>.key .i{width:14px;height:14px}
+.project-composer .capture.raised .cap-row>.key{height:auto;padding:var(--craft-key-pad) var(--craft-pad);border-radius:var(--craft-radius-key);font:var(--f-key)}
+.project-composer .capture.raised .cap-row>.key .i{width:14px;height:14px}
 .project-composer .capture.raised .task-actions .cap-shortcut{font:var(--f-key)}
-/* Listening, in the task field: the word shimmering where the words will stand, the level and the microphone at the end. */
+/* Listening, in the task field: the word shimmering where the words will stand, the level and the microphone at the end.
+   Once recording shows action keys or live words, the row spans the composer so the words and every key stay inside it. */
 .project-composer .capture.raised .cap:not(:has(textarea:not(:placeholder-shown)))>.cap-row.hear{grid-column:2/-1;grid-row:1;z-index:var(--layer-row);pointer-events:none}
+.project-composer .capture.raised .cap:not(:has(textarea:not(:placeholder-shown)))>.cap-row.hear:is(:has(.hear-t),:has(.key)){grid-column:1/-1;grid-row:2;padding:0;gap:var(--sp1)}
 .project-composer .capture.raised .cap-row.hear>*{pointer-events:auto}
 .project-composer .capture.raised .cap-row.hear>b{font:var(--f-text);color:var(--fg2);padding-inline:var(--sp2)}
+.project-composer .capture.raised .cap-row.hear:has(.hear-t)>:is(b,.hear-mic){display:none}
+.project-composer .capture.raised .cap-row.hear:has(.hear-t)>.hear-level{margin-left:0}
 .hear-level{display:inline-flex;align-items:center;gap:var(--level-gap);height:14px;margin-left:auto;--level-gap:2px}
 .hear-level>i{width:2px;height:13px;border-radius:var(--r1);background:var(--craft-active);transform:scaleY(calc(.23 + .77 * var(--l,0)));transition:transform var(--t-switch) var(--ease-linear)}
 .hear-mic{display:inline-flex;align-items:center;gap:var(--sp1);color:var(--craft-active)}
 .hear-mic kbd{color:var(--fg3);background:none;box-shadow:none;padding:0}
+@container workspace-composer (max-width:440px){
+  .project-composer .capture.raised .cap:not(:has(textarea:not(:placeholder-shown)))>.cap-row.hear{grid-column:1/-1;grid-row:2;padding:0;gap:var(--sp1)}
+  .project-composer .capture.raised .cap-row.hear>.hear-mic{display:none}
+  .project-composer .capture.raised .cap-row.hear>.act{gap:var(--sp1);padding:0 var(--sp1);font:var(--f-small)}
+  .project-composer .capture.raised .cap-row.hear>.key{margin-left:0;padding:var(--craft-key-pad) var(--sp2)}
+}
 .project-composer .capture.raised.has .task-actions>.key{margin-left:auto}
 
 .cap-waits{flex:0 1 auto;min-width:0;margin:0 var(--sp2) 0 var(--sp1);font:var(--f-small);color:var(--asks);text-wrap:pretty}
@@ -896,3 +893,16 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
   .project-composer .capture.raised .cap:is(:has(.about-chips),:has(.cap-waits)) .task-actions{grid-row:3;grid-column:1/-1}
   .project-composer .capture.raised .cap:is(:has(.about-chips),:has(.cap-waits))>textarea{grid-column:1/-1}
 }
+
+.session-menu:popover-open { --row-h: var(--ctl-l); background: var(--craft-fill); }
+.session-menu button, .session-menu .session-heading, .session-menu .session-message {
+  display: flex; align-items: center; gap: var(--sp2); justify-content: flex-start;
+  height: auto; min-height: var(--row-h); padding: var(--sp1) var(--sp2);
+  font: var(--f-small); white-space: normal; overflow-wrap: anywhere; color: var(--fg);
+}
+.session-menu button + button, .session-heading + button { border-top: 1px solid var(--line); }
+.session-menu button:is(:hover,:focus) { background: var(--sel); color: var(--fg); }
+.session-menu button:focus-visible { outline: none; background: var(--sel); color: var(--accent); }
+.session-menu small, .session-menu .session-message { font: var(--f-small); color: var(--fg3); }
+.session-menu .session-query, .session-menu .session-heading small { margin-left: auto; }
+.session-menu .session-project .i { flex: none; }

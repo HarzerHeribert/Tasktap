@@ -26,8 +26,7 @@ async function run(browser, url, earlier) {
     await page.waitForTimeout(1200);
     expect(!(await page.getByLabel('Reading usage').count()), 'Startup leaves agent usage in Settings');
   }
-  await page.getByRole('button',{name:'For later'}).click();
-  await page.locator('.bar .newt').click();
+  await page.evaluate(() => __ws.open({kind:'capture',session:[...__ws.records.sessions.keys()][0]}));
   await page.locator('#capture-input').fill('fix the flaky export');
   await page.waitForTimeout(350);
   expect(!(await asked(page)).includes('route.preview'), `${of}: typing never requests model placing`);
@@ -40,12 +39,10 @@ async function run(browser, url, earlier) {
   await settings(page, 'models');
   expect(await page.locator('#set-tab-placing').count() === 0, `${of}: Placing is gone`);
   expect((await text(page)).includes('The helper runs on') === !earlier, `${of}: models match the core's capabilities`);
-  // Settings › Agents: Claude Code's details, its start command only where the core names its program.
+  // Settings › Agents: Claude Code's inline start command field appears only where the core names its program.
   await settings(page, 'agents');
-  await page.click('.line.ag[data-agent="claude"] .chev');
-  await page.waitForTimeout(200);
-  const start = (await text(page)).includes('Start command');
-  expect(earlier ? !start : start, `${of}: Claude Code's details ${start ? 'have' : 'have no'} start command`);
+  const start = (await page.locator('.line.ag[data-agent="claude"] input.ag-cmd').count()) > 0;
+  expect(earlier ? !start : start, `${of}: Claude Code's row ${start ? 'has' : 'has no'} start command field`);
   const all = await asked(page), shown = await said(page);
   if (earlier) expect(!all.length, `2.0.0: nothing it does not answer was asked of it (${all.join(', ') || 'none'})`);
   expect(!shown.length, `${of}: no error shown (${shown.join(' | ') || 'none'})`);

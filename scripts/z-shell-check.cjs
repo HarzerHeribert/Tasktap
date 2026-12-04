@@ -76,29 +76,23 @@ async function pictures(browser, url, width, folder) {
     await page.getByText('Discarded',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>__fake.calls.some(n=>n==='thought.stop' || n==='terminal.stop')),false);
     assert.equal(await page.locator('[data-result]').getByRole('button',{name:/Discard/}).count(),0);
-    await page.evaluate(()=>__ws.show('later'));
-    const find=page.getByRole('searchbox',{name:'Find finished tasks'});
-    await find.fill('rehearsal cues');
-    await page.locator('[data-thought="review-thought"]').waitFor();
-    await shot('later');
-    await find.fill('bell alignment');
-    await page.locator('[data-thought="archived-task"]').waitFor();
-    await find.fill('foot pedal');
-    await page.locator('[data-thought="oldest-task"]').waitFor();
     await page.evaluate(()=>__ws.open({kind:'settings',at:'agents'}));
-    await page.locator('.agent-usage[title]').first().waitFor();
+    assert.equal(await page.locator('.line.ag .agent-usage').count(),0);
+    await page.getByRole('button',{name:'Claude Code details',exact:true}).click();
+    await page.locator('.ag-d[data-agent="claude"] .usage-detail').waitFor();
     await shot('usage');
     await page.evaluate(()=>__ws.open({kind:'settings',at:'behaviour'}));
     await page.getByRole('textbox',{name:'Start sentence 1',exact:true}).waitFor();
     assert.equal(await page.getByRole('radio').count(),0);
     await shot('behaviour');
     await page.evaluate(()=>{__fake.records.faults={'agents.usage':'Could not read agent usage.'};__ws.open({kind:'settings',at:'agents'});});
+    await page.getByRole('button',{name:'Claude Code details',exact:true}).click();
     const retry=page.getByRole('button',{name:'Read usage again'}).first();
     await retry.waitFor();
     assert(await retry.locator('xpath=ancestor::*[@data-agent]').count());
     await page.evaluate(()=>{delete __fake.records.faults['agents.usage'];});
     await retry.click();
-    await page.locator('.agent-usage[title]').first().waitFor();
+    await page.locator('.ag-d[data-agent="claude"] .usage-detail').waitFor();
     await page.keyboard.press('Escape');
     await page.evaluate(id=>__ws.show(id),id);
     for (const [kind,title] of Object.entries({package:'Build the timer',challenge:'Check the timer',trial:'Try the pause',
@@ -131,7 +125,7 @@ async function main() {
       const browser=await engine.launch();
       try {for (const width of [360,720,1180]) {await pictures(browser,server.url,width,folder);await startup(browser,server.url,width,folder);}}
       finally {await browser.close();}
-      if(output) for(const [n,views] of [['1',['worker','kept']],['2',['later','usage']],['3',['conflict']],['extra',['empty','welcome','behaviour']]]) {
+      if(output) for(const [n,views] of [['1',['worker','kept']],['2',['usage']],['3',['conflict']],['extra',['empty','welcome','behaviour']]]) {
         const rows=views.map(view=>{
           const dest=path.join(folder,view+'-row.jpg');
           execFileSync('magick',[...[360,720,1180].map(w=>path.join(folder,view+'-'+w+'.png')),'+append','-resize','1450x',dest]);

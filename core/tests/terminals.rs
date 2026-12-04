@@ -36,6 +36,7 @@ fn fixture(steps: &[&str]) -> StartTerminal {
         project: None,
         argv,
         title: None,
+        agent: None,
     }
 }
 
@@ -684,6 +685,7 @@ fn control_c_ends_what_runs_in_a_shell_and_the_shell_reads_on() {
         project: None,
         argv: vec![shell],
         title: None,
+        agent: None,
     };
     let mut screen = Screen::start(&core, TerminalId::mint(), Some(start));
     screen.line(runs);
@@ -729,6 +731,7 @@ fn a_shell_says_what_runs_in_it_and_nothing_when_it_waits_for_a_command() {
         project: None,
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut screen = Screen::start(&core, id, Some(start));
     screen.line("echo $((3*271))");
@@ -793,6 +796,7 @@ fn closing_a_shell_with_job_control_off_names_its_running_program() {
             project: None,
             argv: Vec::new(),
             title: None,
+            agent: None,
         }),
     );
     shell.line("set +m; sleep 60 & echo $((73*11))");
@@ -819,6 +823,7 @@ fn a_console_says_through_its_job_what_runs_in_it() {
         project: None,
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut screen = Screen::start(&core, id, Some(start));
     screen.line("set /a 3*271");
@@ -861,6 +866,7 @@ fn a_shell_whose_processes_the_system_does_not_list_cannot_tell() {
         project: None,
         argv: Vec::new(),
         title: None,
+        agent: None,
     };
     let mut screen = Screen::start(&core, id, Some(start));
     screen.line("echo $((3*271))");
@@ -899,6 +905,7 @@ fn input_a_process_does_not_read_stays_bounded_however_often_clients_reattach() 
         project: None,
         argv: vec![EXE.into(), "fixture-agent".into(), "stall:30000".into()],
         title: None,
+        agent: None,
     };
     let mut v = open(&mut c, &args(id, Some(start), None, 1 << 20), true);
     until(&mut c, &mut v, "the process stalls", |v| {
@@ -951,6 +958,7 @@ fn input_a_stalled_process_does_not_read_is_bounded_with_every_client_a_terminal
         project: None,
         argv: vec![EXE.into(), "fixture-agent".into(), "stall:30000".into()],
         title: None,
+        agent: None,
     };
     let mut first = core.device();
     let mut v = open(&mut first, &args(id, Some(start), None, 1 << 20), true);
@@ -1245,6 +1253,7 @@ if (verb === 'serve') net.createServer(() => {}).listen(where, () => console.log
             project: None,
             argv: argv.iter().map(|a| a.to_string()).collect(),
             title: None,
+            agent: None,
         }
     }
 

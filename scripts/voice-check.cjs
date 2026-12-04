@@ -37,7 +37,6 @@ async function main() {
     let page = await open(browser, { label: 'workspace', records: flow(scene('normal'), 'off'), url: server.url, dpr: 1 });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
-    await page.getByRole('button',{name:'For later',exact:true}).click();
     await hold(page, state(page).then((s) => s.asked === 0 && !s.hears), 'the microphone is asked for before voice is used');
     await page.mouse.move(...(await talkKeyCentre(page)));
     await page.mouse.down();
@@ -50,14 +49,14 @@ async function main() {
     await page.waitForTimeout(2200);
     await hold(page, state(page).then((s) => s.asked === 1 && s.hears && s.live && s.rows === 1), 'holding the microphone control does not record');
     await hold(page, page.evaluate(() => window.__asked).then(askedForVoice), `the microphone was not asked for once, for its sound alone in one channel with no voice processing: ${JSON.stringify(await page.evaluate(() => window.__asked))}`);
-    await hold(page, page.evaluate(() => /Listening/.test(document.querySelector('#capture-input')?.placeholder ?? '') && Number(document.querySelector('.capture .lvl')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level while recording');
+    await hold(page, page.evaluate(() => /Listening/.test(document.querySelector('.capture .hear b')?.textContent ?? '') && Number(document.querySelector('.capture .hear-level i:nth-child(3)')?.style.getPropertyValue('--l')) > 0.3), 'the row does not show the level while recording');
     await page.mouse.up();
     // Let go: the track has ended by the next turn of the page, before the core has said anything.
     await hold(page, state(page).then((s) => !s.hears), 'the microphone still hears after letting go');
     await page.waitForTimeout(1500);
     const h = await page.evaluate(heard);
     if (!h || h.odd || Math.abs(h.seconds - 2.2) > 0.6 || Math.abs(h.hz - HZ) > 6 || Math.abs(h.peak - 16383) > 1200) failures.push(`the recording on the stream is not 16 kHz mono 16-bit with the tone in it: ${JSON.stringify(h)}`);
-    await hold(page, page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice') && [...__ws.records.thoughts.values()].some(t => t.mode === 'note' && t.text === 'Make the header stay on one line')), 'a spoken thought is not captured and visible in For later');
+    await hold(page, page.evaluate(() => window.__fake.records.thoughts.some((t) => t.source === 'voice') && [...__ws.records.thoughts.values()].some(t => t.mode === 'ask' && t.project_id && t.text === 'Make the header stay on one line')), 'a spoken thought is not captured for the project');
     await hold(page, state(page).then((s) => !s.hears && !s.live && s.rows === 0), 'a microphone or a row is left after a spoken thought');
     console.log(`recorded: ${h ? `${h.seconds.toFixed(2)} s, ${Math.round(h.hz)} Hz, peak ${h.peak}` : 'nothing'}`);
     // Escape while recording; then a recording a click keeps on, ended by the page losing the window, and by the core.
@@ -83,7 +82,6 @@ async function main() {
     page = await open(browser, { label: 'workspace', records: Object.assign(flow(scene('busy'), 'off'), { hears: { text: 'retry it three times' } }), url: server.url, dpr: 1 });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
-    await page.getByRole('button',{name:'For later',exact:true}).click();
     await page.evaluate(() => {
       const question = [...__ws.records.questions.values()].find(q => q.state === 'open' && q.source === 'agent' && q.reply_via !== 'terminal');
       __ws.open({kind:'reply',question:question.id});

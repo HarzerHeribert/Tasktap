@@ -29,11 +29,9 @@ const icons = {
   pad: () => <><rect x="3.25" y="3" width="9.5" height="10.5" rx="1.75" /><path d="M6 1.75v2.5M10 1.75v2.5M5.75 7.25h4.5M5.75 10h3" /></>,
   ret: () => <path d="M12.75 3.5v4.75H3.5M6.75 5L3.5 8.25l3.25 3.25" />,
   down: () => <path d="M8 2.75v10M4 9l4 4 4-4" />,
-  later: () => <circle cx="8" cy="8" r="2.75" />,
   check: () => <path d="M3.25 8.25l3 3 6.5-6.5" />,
   view: () => <><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z" /><circle cx="8" cy="8" r="1.75" /></>,
   menu: () => <path d="M2.75 4.75h10.5M2.75 8h10.5M2.75 11.25h10.5" />,
-  weight: () => <path d="M3.75 12.5v-2.5M8 12.5V7.25M12.25 12.5v-8" />,
   mic: () => <><rect x="6" y="2.25" width="4" height="7.5" rx="2" /><path d="M3.75 7.75a4.25 4.25 0 0 0 8.5 0M8 12v1.75" /></>,
 } as const;
 export type IconName = keyof typeof icons;
@@ -43,10 +41,9 @@ export function I({ n }: { n: IconName }) {
 }
 
 /** What a mark can say: a thought's or a terminal's state. */
-export type State = 'working' | 'asks' | 'ready' | 'failed' | 'ended' | 'shell' | 'later';
+export type State = 'working' | 'asks' | 'ready' | 'failed' | 'ended' | 'shell';
 const WORDS: Record<State, string> = {
   working: 'Working', asks: 'Needs your answer', ready: 'Result ready', failed: 'Failed', ended: 'Ended', shell: 'Shell',
-  later: 'Saved for later, not sent anywhere',
 };
 export const said = (s: State, bg = false) => `${WORDS[s]}${bg ? ', in background' : ''}`;
 
@@ -57,7 +54,6 @@ export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?:
   const named = words ? { role: 'img' as const, 'aria-label': words, title: words } : { 'aria-hidden': true };
   if (s === 'shell') return <i class="st" data-s="shell" {...named}><I n="term" /></i>;
   if (s === 'asks') return <i class="st" data-s={s} {...named}><NeedsYou /></i>;
-  if (s === 'later') return <i class="st" data-s={s} {...named} />;
   // A terminal at work that no agent's mark stands for: the nine dots of a run that is nobody's.
   if (s === 'working') return <i class="st" data-s={s} {...named}><Dots /></i>;
   return (
@@ -74,8 +70,13 @@ export function Mark({ s, bg = false, label }: { s: State; bg?: boolean; label?:
 /** A session's seat: its agent's plain mark carrying the state it is in, in the sidebar and in tabs, so that a session looks like itself everywhere. The mark moves gently while it works, is the
  *  attention colour while it asks, white while its result is new, the failure colour when it failed, and quiet once seen
  *  (parts.css .st.of). A terminal with no agent, and a thought no agent has run, keep the mark. */
-export function Seat({ agent, s, bg = false, label, size = 16 }: { agent?: string | null; s: State; bg?: boolean; label?: string; size?: number }) {
-  if (!agent || s === 'shell' || s === 'later') return <Mark s={s} bg={bg} label={label} />;
+export function Seat({ agent, s, bg = false, label, size = 16, started }: { agent?: string | null; s: State; bg?: boolean; label?: string; size?: number; started?: string | null }) {
+  if (!agent && started) {
+    const words = label ?? said(s, bg);
+    const named = words ? { role: 'img' as const, 'aria-label': words, title: words } : { 'aria-hidden': true };
+    return <i class={`st of${bg ? ' bgd' : ''}`} data-s={s} style={{ '--seat': size }} {...named}><Glyph agent={started} size={size} /></i>;
+  }
+  if (!agent || s === 'shell') return <Mark s={s} bg={bg} label={label} />;
   const words = label ?? said(s, bg);
   const named = words ? { role: 'img' as const, 'aria-label': words, title: words } : { 'aria-hidden': true };
   return <i class={`st of${bg ? ' bgd' : ''}`} data-s={s} style={{ '--seat': size }} {...named}><Glyph agent={agent} size={size} working={s === 'working'} /></i>;

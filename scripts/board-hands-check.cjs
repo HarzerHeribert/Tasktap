@@ -169,10 +169,10 @@ async function consecutiveDrags(page, project, card, note) {
     if (key !== framed) {
       await page.evaluate(([project, key]) => __board.showOnBoard(project, key), [project, key]);
       await item.locator('> .board-card:is([aria-current=true],[aria-pressed=true])').waitFor();
+      await page.waitForFunction(() => !document.querySelector('.project-board[data-travel], .project-board[data-prepare-travel]'));
       framed = key;
     }
     const words = item.locator(key === note ? '.entry-card-words .entry-text' : '.glance-says').first();
-    // hover waits for the text to stop moving at the end of the camera glide.
     await words.hover({ position: { x: 8, y: 8 } });
     const text = await words.boundingBox(), before = await item.boundingBox();
     const x = text.x + 8, y = text.y + 8, dx = index % 2 ? -46 : 46;

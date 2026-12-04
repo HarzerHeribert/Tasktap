@@ -19,8 +19,8 @@ async function check() {
     await app.prepare();
     await wait("!!document.querySelector('[data-workspace] .name')");
     assert.doesNotMatch(await ask("document.querySelector('.tree').innerText"),/Needs you|Numbers|Matched their picture/i);
-    await wait("!![...document.querySelectorAll('.tree button')].find(b=>b.textContent.includes('For later'))");
-    await ask("(__ws.command('new-task'),true)");
+    await wait("![...document.querySelectorAll('.tree button')].some(b=>b.textContent.includes('For later'))");
+    await ask("(__ws.open({kind:'settings',at:'about'}),true)");
     await wait("!!document.querySelector('.sheet[role=dialog]')");
     await wait(`(() => {
       const b = document.querySelector('.sheet').getBoundingClientRect();

@@ -78,6 +78,7 @@ pub(crate) fn prove(cx: &mut Cx, args: ProveProof) -> Result<TerminalId, Error> 
     });
     let row = Terminal {
         worker: None,
+        agent: None,
         id,
         rev: Rev::ZERO,
         project_id: Some(p.id),

@@ -19,7 +19,6 @@ esac
 };
 exports.prefs = {
   agent: 'fixture',
-  agent_weights: [{ agent: 'claude', weight: 'standard', model: 'fixture-model', effort: '' }],
 };
 const card = '[data-board-key="part/core"] .board-card';
 const key = '.project-composer .cap > .cap-agent';
@@ -228,14 +227,8 @@ exports.composer = async ({ app, ask, until, h, frames, record }) => {
     await sleep(200);
     await sample(String(width));
     await ask("document.querySelector('.cap>.cap-agent').click()");
-    await until("!!document.querySelector('.agent-list .cap-weight')", 4, 'Weight key in agent menu');
-    const weight = await ask(
-      "(()=>{const k=document.querySelector('.agent-list .cap-weight'),r=k.getBoundingClientRect();return {width:r.width,hit:k.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}})()"
-    );
-    assert.ok(weight.width > 0 && weight.hit, 'The menu weight key receives the pointer at ' + width);
-    samples.push({ state: 'weight-' + width, ...weight });
-    await sleep(240);
-    await photo('weight-' + width);
+    const weightCount = await ask("document.querySelectorAll('.agent-list .cap-weight').length");
+    assert.equal(weightCount, 0, 'No weight key in agent menu at ' + width);
     await ask("document.querySelector('.cap>.cap-agent').click()");
     await sleep(200);
   }

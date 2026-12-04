@@ -141,9 +141,29 @@ fn spawn(tty: &Path, cwd: &Path, mut args: impl Iterator<Item = OsString>) -> io
         Some(program) => Command::new(program),
         None => {
             let shell = portable_pty::CommandBuilder::new_default_prog().get_shell();
+            let base = shell.rsplit('/').next().unwrap_or(&shell);
+            let init = std::env::var_os("TASKTAP_SHELL_INIT");
             let mut cmd = Command::new(&shell);
-            if cfg!(target_os = "macos") {
-                cmd.arg0(format!("-{}", shell.rsplit('/').next().unwrap_or(&shell)));
+            cmd.env_remove("TASKTAP_SHELL_INIT");
+            match (base, init) {
+                ("bash", Some(file)) => {
+                    // Login bash ignores --rcfile; init.bash sources /etc/profile
+                    // and the person's login profile when TASKTAP_BASH_LOGIN=1.
+                    cmd.arg("--rcfile").arg(file).arg("-i");
+                }
+                ("fish", Some(file)) => {
+                    if cfg!(target_os = "macos") {
+                        cmd.arg0(format!("-{base}"));
+                    }
+                    cmd.env("TASKTAP_FISH_INIT", file);
+                    cmd.arg("-C")
+                        .arg("source \"$TASKTAP_FISH_INIT\"; set -e TASKTAP_FISH_INIT");
+                }
+                _ => {
+                    if cfg!(target_os = "macos") {
+                        cmd.arg0(format!("-{base}"));
+                    }
+                }
             }
             cmd
         }

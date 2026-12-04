@@ -222,8 +222,27 @@ const drag = async (page, from, by) => {
   await page.waitForTimeout(120);
   await page.mouse.up();
 };
+const panIntoView = async (page, target) => {
+  const port = await rect(page.locator('.project-board'));
+  const composer = await page.locator('.project-composer').boundingBox().catch(() => null);
+  const topLimit = port.y + 72, bottomLimit = (composer ? Math.min(port.y + port.h, composer.y) : port.y + port.h) - 24;
+  const box = await rect(target);
+  const inside = box.x >= port.x + 64 && box.x + box.w <= port.x + port.w - 48 && box.y >= topLimit && box.y + box.h <= bottomLimit;
+  if (inside) return;
+  const dx = Math.round((box.x + box.w / 2) - (port.x + port.w / 2));
+  const dy = Math.round((box.y + box.h / 2) - ((topLimit + bottomLimit) / 2));
+  await page.locator('.project-board').dispatchEvent('wheel', { deltaX: dx, deltaY: dy, bubbles: true, cancelable: true });
+  await settle(page);
+};
 const openPart = async (page, part, boards) => {
-  await thing(page, part).locator('.board-card').dblclick({ position: { x: 8, y: 8 } });
+  const card = thing(page, part).locator('.board-card');
+  const port = await rect(page.locator('.project-board')), box = await rect(card);
+  if (box.x < port.x || box.x + box.w > port.x + port.w || box.y < port.y || box.y + box.h > port.y + port.h) {
+    await page.locator('.project-board').focus();
+    await page.keyboard.press('f');
+    await settle(page);
+  }
+  await card.dblclick({ position: { x: 8, y: 8 } });
   await page.waitForFunction((n) => document.querySelectorAll('.board-plane > .canvas-board').length === n, boards);
   await settle(page);
 };
@@ -284,6 +303,13 @@ async function timer(browser, url) {
   await page.keyboard.press('Escape');
   await partMenu.waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'View: Canvas');
+  await partViewStep.click();
+  await partMenu.waitFor();
+  await page.evaluate(() => __ws.open({ kind: 'settings', at: 'about' }));
+  await page.locator('.settings').waitFor();
+  await partMenu.waitFor({ state: 'detached' });
+  await page.evaluate(() => __ws.dismiss());
+  await page.locator('.settings').waitFor({ state: 'detached' });
   assert.equal(await page.getByRole('toolbar', { name: 'Part tools' }).count(), 1, 'the part canvas has one tool tray');
   const port = await rect(page.locator('.project-board'));
   const z0 = await scale(page);
@@ -511,7 +537,9 @@ async function timer(browser, url) {
   step('Close this point unanswered shows the point as about to go, closes it without an answer and ⌘Z reopens it');
 
   // An assumption shown as a title stands freely, tied by a hairline while selected; Show as badge returns it.
-  await thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]').click();
+  const statesBadge = thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]');
+  await panIntoView(page, statesBadge);
+  await statesBadge.click();
   await entry.getByRole('button', { name: 'Show as title' }).click();
   await waitFor(() => calls.board.some((w) => w.put.some((i) => i.key === 'assumed/the-hall-is-quiet')), 'the title written');
   assert.deepEqual(calls.board.at(-1).put, [{ key: 'assumed/the-hall-is-quiet', x: 0, y: 0, part: null, scope: TIMER, title: true, pin: null }]);
@@ -526,20 +554,24 @@ async function timer(browser, url) {
   assert.equal(await page.locator('path.board-tie').count(), 1, 'the selected title has no hairline to its board');
   await title.getByRole('button', { name: 'Show as badge' }).waitFor();
   await shot(page, '6-title-placed');
-  await title.getByRole('button', { name: 'Show as badge' }).click();
+  const showAsBadge = title.getByRole('button', { name: 'Show as badge' });
+  await panIntoView(page, showAsBadge);
+  await showAsBadge.click();
   await waitFor(() => calls.board.at(-1).remove?.includes('assumed/the-hall-is-quiet'), 'the title taken back to its badge');
   await thing(page, 'states/timer').locator('.canvas-badge[data-kind=assumption]').waitFor();
   step('an entry placed as a title stands free with a hairline while selected, and goes back to its badge');
 
   // A text docked under its board opens in place.
-  await page.locator('[data-dock-key="' + P('204') + '"] .dock-entry').click();
+  const dockRow = page.locator('[data-dock-key="' + P('204') + '"] .dock-entry');
+  await panIntoView(page, dockRow);
+  await dockRow.click();
   await page.locator('[data-dock-key="' + P('204') + '"] .entry-detail').waitFor();
   await shot(page, '7-text-open');
   step('a text docked under the flow opens in place');
   await page.locator('.project-board').click({ position: { x: 4, y: 4 } });
 
   // A dragged board keeps the place it was dropped at, in free room; nothing else moves; the tie follows.
-  await settle(page);
+  await panIntoView(page, thing(page, 'proofs/timer/digits').locator('.canvas-name-row'));
   const before = await layoutNow(page);
   const tieBefore = await page.locator('[data-edge="' + P('206') + '"] path.wire').getAttribute('d');
   const architecture = before.boards.find((b) => b.key === 'architecture/timer'), dragged = before.boards.find((b) => b.key === 'proofs/timer/digits');
@@ -592,9 +624,8 @@ async function timer(browser, url) {
   // The first board of a row moves away: its slot stays empty while the person is here. The canvas is panned first so
   // that the place it goes to is in view.
   const statesNow = await rect(thing(page, 'states/timer')), portNow = await rect(page.locator('.project-board'));
-  await page.mouse.move(portNow.x + portNow.w / 2, portNow.y + portNow.h / 2);
-  const panned = Math.max(0, statesNow.y - portNow.y - 120);
-  await page.mouse.wheel(0, panned);
+  const panStates = { x: Math.round(statesNow.x - (portNow.x + 120)), y: Math.round(statesNow.y - (portNow.y + 120)) };
+  await page.locator('.project-board').dispatchEvent('wheel', { deltaX: panStates.x, deltaY: panStates.y, bubbles: true, cancelable: true });
   await settle(page);
   const rowWas = await layoutNow(page);
   const archWas = rowWas.boards.find((b) => b.key === 'architecture/timer');
@@ -603,13 +634,14 @@ async function timer(browser, url) {
   await settle(page);
   const held = (await layoutNow(page)).boards.find((b) => b.key === 'architecture/timer');
   assert.deepEqual([Math.round(held.x), Math.round(held.y)], [Math.round(archWas.x), Math.round(archWas.y)], 'the row closed up while the person is on the canvas');
-  await page.mouse.move(portNow.x + portNow.w / 2, portNow.y + portNow.h / 2);
-  await page.mouse.wheel(0, -panned);
+  await page.locator('.project-board').dispatchEvent('wheel', { deltaX: -panStates.x, deltaY: -panStates.y, bubbles: true, cancelable: true });
   await settle(page);
   step('a dragged board keeps its place in free room, the others hold still, the tie follows, a lone board\'s label goes with it');
 
   // Each canvas keeps its own camera; going in and out starts the selection empty.
-  await thing(page, P('202')).locator('.canvas-board-frame .craft-statement').click();
+  const p202 = thing(page, P('202')).locator('.canvas-board-frame .craft-statement');
+  await panIntoView(page, p202);
+  await p202.click();
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), [P('202')]);
   await page.mouse.move(port.x + port.w / 2, port.y + port.h / 2);
   await page.mouse.wheel(-140, 90);
@@ -1239,6 +1271,19 @@ async function narrow(browser, url) {
   assert.ok(first.x >= port.x && first.x + first.w <= port.x + port.w, 'the first board is cut by the pane');
   await shot(page, '9-narrow-560');
   step('at ' + Math.round(port.w) + ' px the canvas opens at ' + z.toFixed(2) + ' on its caption and first group');
+  // Keyboard focus reaching a card outside the narrow port brings it into view by the camera, with port scroll at [0, 0].
+  const farCard = thing(page, 'states/timer').locator('> .board-card');
+  const beforeFar = await rect(farCard);
+  assert.ok(beforeFar.y > port.y + port.h || beforeFar.x > port.x + port.w, 'states/timer starts outside the narrow port');
+  await page.locator('.board-plane > [data-board-key="states/timer"] > .board-card').evaluate((el) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await settle(page);
+  const afterFar = await rect(farCard);
+  const scroll = await page.locator('.project-board').evaluate((p) => [p.scrollLeft, p.scrollTop]);
+  assert.deepEqual(scroll, [0, 0], 'the clipped board port never scrolled natively on keyboard focus');
+  assert.ok(afterFar.x < port.x + port.w && afterFar.x + afterFar.w > port.x && afterFar.y < port.y + port.h && afterFar.y + afterFar.h > port.y,
+    'keyboard focus brought the offscreen card into view by the camera: ' + JSON.stringify({ afterFar, port }));
   assert.deepEqual(page.errors, []);
   await page.context().close();
 }

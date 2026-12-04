@@ -740,7 +740,8 @@ until_has workspace "eval $at" 3 "agents Agents" && js workspace "(document.quer
   && until_has workspace "eval $at" 3 "behaviour Behaviour set-tab-behaviour" \
   && [ "$(js workspace "(s => String(__ws.ui.sidebar && Math.abs((s.left + s.right) / 2 - innerWidth / 2) <= 0.5 && !document.querySelector('.wake canvas')))(document.querySelector('.sheet').getBoundingClientRect())")" = true ] \
   && pass "Settings is one sheet on the window's centre, the sidebar open: ⌘2 shows Agents, the arrows move through its sections with the keyboard (Behaviour follows), and no glyphs are shed as it comes" || fail "Settings' sections" "$(js workspace "$at")"
-shot settings-projects workspace
+js workspace "(__ws.open({ kind: 'settings', at: 'projects' }), 1)" >/dev/null
+until_has workspace "eval $at" 3 "projects Projects" && shot settings-projects workspace || fail "Settings › Projects" "$(js workspace "$at")"
 js workspace "(__ws.command('close-tab'), 1)" >/dev/null
 until_has workspace "eval String(__ws.ui.sheet)" 3 "null" && pass "⌘W closes the sheet in front" || fail "⌘W with a sheet open"
 fi

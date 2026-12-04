@@ -313,10 +313,12 @@ async function main() {
       .evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).e);
     assert.ok(Math.abs(panEnd - panStart - 44) < 2);
     await press('f');
+    await page.keyboard.down('Shift');
     await page.mouse.move(view.x + 7, view.y + 42);
     await page.mouse.down();
     await page.mouse.move(view.x + view.width - 8, view.y + view.height - 32, { steps: 8 });
     await page.mouse.up();
+    await page.keyboard.up('Shift');
     assert.ok((await page.locator('.board-thing.selected, .dock-row.selected').count()) >= 7);
     assert.equal(await page.locator('[data-edge].chosen').count(), 1);
     assert.match(await selected.innerText(), /pins and 1 connection/);

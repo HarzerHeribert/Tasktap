@@ -1,5 +1,5 @@
 .project-page.board-page {
-  overflow: hidden;
+  overflow: clip;
 }
 .project-page.board-page > article,
 .board-page > article > div:not([hidden]) {
@@ -14,7 +14,7 @@
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   isolation: isolate;
   container-type: inline-size;
   touch-action: none;
@@ -652,7 +652,6 @@
 
 /* Outline: the momentary mark */
 /* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
-.project-board:is([data-travel], [data-prepare-travel]) { overflow: clip; }
 .project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
 .board-worktable[data-scope] { --name-band: round(48px * var(--ts), 1px); --name-gap: round(6px * var(--ts), 1px); --name-line: round(18px * var(--ts), 1px); }
 /* “Craft”: the part's sentence large and whole, its entries under it as columns (part-canvas.tsx, Counts): a quiet word
@@ -900,6 +899,8 @@
 /* Keep the original dock slot while its row follows the pointer. */
 .board-plane .dock-row[data-drag-source] { opacity: 0; pointer-events: none; }
 .project-board:has([data-hand=lifted]) { cursor: grabbing; }
+.project-board[data-panning],
+.project-board[data-panning] * { cursor: grabbing !important; }
 .board-plane > .board-thing[data-hand=lifted],
 .board-plane > .board-thing[data-hand=lifted] * { pointer-events: none; }
 .board-plane .dock-row[data-landing-for] { position: relative; }

@@ -92,6 +92,7 @@ type Drag = {
   rev: number;
   shifted: boolean;
   duplicate: boolean;
+  clearOnClick?: boolean;
   moved: boolean;
   pointer?: number;
   capture?: Element;
@@ -134,6 +135,7 @@ const PROJECT_PITCH = 24;
 function releaseCapture(board: HTMLElement | null, hand?: Drag | null) {
   if (!board) return;
   delete board.dataset.dragging;
+  delete board.dataset.panning;
   if (hand?.pointer !== undefined && hand.capture?.hasPointerCapture(hand.pointer)) hand.capture.releasePointerCapture(hand.pointer);
 }
 
@@ -896,6 +898,18 @@ export function ProjectBoard(props: Props) {
           if (batch.length) await write(batch, [], current.rev);
         })
         .catch((e) => say(e));
+    } else if (
+      delta && !selected.length && !e.metaKey && !e.ctrlKey && !e.altKey &&
+      (target === port.current || port.current?.contains(target) && !target.closest('.board-zoom,.canvas-entry,.board-ink-tools'))
+    ) {
+      e.preventDefault();
+      dismiss();
+      stopFollowing();
+      const step = e.shiftKey ? 240 : 80;
+      camera.current.x -= delta.x * step;
+      camera.current.y -= delta.y * step;
+      draw();
+      gestured();
     }
   };
   useLayoutEffect(() => {
@@ -1131,24 +1145,32 @@ export function ProjectBoard(props: Props) {
   const follow = useMemo(() => (part: string, kind: Fact) => followAction.current?.(part, kind), []);
   const enterPart = useMemo(() => (key: string) => openAction.current(key), []);
   const press = (e: MouseEvent) => {
+    const middle = e.button === 1;
     if (
-      drag.current || connections.active.current || e.button !== 0 ||
+      drag.current || connections.active.current || (e.button !== 0 && !middle) ||
       (e.target as Element).closest(
-        'textarea,input,[contenteditable=true],a:not(.count-link),.part-card button:not(.count-link),.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback,.board-failure,.board-refusal,.canvas-entry,.canvas-badge,.canvas-key,.canvas-group-label .craft-key',
+        middle
+          ? 'textarea,input,[contenteditable=true]'
+          : 'textarea,input,[contenteditable=true],a:not(.count-link),.part-card button:not(.count-link),.board-transfer,.media-keys,.selection-keys,.tool-targets,.connection-keys,.board-zoom,.board-offer,.board-ink-tools,.board-feedback,.board-failure,.board-refusal,.canvas-entry,.canvas-badge,.canvas-key,.canvas-group-label .craft-key',
       )
     )
       return;
+    if (middle) e.stopPropagation();
     dismiss();
     if (playing && !playing.on) setPlaying(undefined);
     const key = (e.target as Element).closest<HTMLElement>('[data-dock-key],[data-board-key],[data-edge]')?.dataset;
-    const id = key?.dockKey ?? key?.boardKey ?? key?.edge ?? '';
-    if (!space.current && useAt(id, world(local(e.clientX, e.clientY)))) {
+    const id = middle ? '' : key?.dockKey ?? key?.boardKey ?? key?.edge ?? '';
+    if (!middle && !space.current && useAt(id, world(local(e.clientX, e.clientY)))) {
       e.preventDefault();
       return;
     }
     hands.clear();
-    const grip = (e.target as Element).closest<HTMLElement>('[data-grip]')?.dataset.grip;
-    const mode = space.current ? 'pan' : grip ? 'resize' : ink !== null ? (penTool === 'free' ? 'ink' : 'shape') : id ? 'move' : 'box';
+    const grip = middle ? undefined : (e.target as Element).closest<HTMLElement>('[data-grip]')?.dataset.grip;
+    const mode = middle || space.current ? 'pan'
+      : grip ? 'resize'
+      : ink !== null ? (penTool === 'free' ? 'ink' : 'shape')
+      : id ? 'move'
+      : e.shiftKey ? 'box' : 'pan';
     const pointer = e instanceof PointerEvent ? e.pointerId : mousePointer.current;
     const capture = mode === 'move' ? e.target as Element : port.current!;
     if (e.isTrusted && (pointer === undefined || !takeCapture(capture, pointer))) {
@@ -1157,14 +1179,13 @@ export function ProjectBoard(props: Props) {
     }
     stopFollowing();
     const start = local(e.clientX, e.clientY);
-    const count = (e.target as Element).closest<HTMLElement>('.count-link')?.dataset.kind as Fact | undefined;
+    const count = middle ? undefined : (e.target as Element).closest<HTMLElement>('.count-link')?.dataset.kind as Fact | undefined;
     let keys = selected;
     if (mode === 'move') {
       if (!count && !selected.includes(id)) hold(id);
       keys = e.shiftKey ? [...new Set([...selected, id])] : selected.includes(id) ? selected : [id];
       if (!count && (keys.length !== selected.length || keys.some(k => !selected.includes(k)))) select(keys);
     }
-    if (mode === 'box' && !e.shiftKey) select([]);
     if (mode === 'ink') {
       if (!ink?.length) inkPart.current = scope ? null : id.startsWith('part/') ? id : byKey.get(id)?.part ?? null;
       const p = world(start);
@@ -1184,6 +1205,7 @@ export function ProjectBoard(props: Props) {
       rev: page.rev,
       shifted: e.shiftKey,
       duplicate: e.altKey && mode === 'move',
+      clearOnClick: !middle && !space.current && mode === 'pan',
       pointer, capture, cameraStart: mode === 'pan' ? { x: camera.current.x, y: camera.current.y } : undefined,
       portOrigin: { x: e.clientX - start.x, y: e.clientY - start.y },
       moved: false,
@@ -1244,6 +1266,7 @@ export function ProjectBoard(props: Props) {
     if (!d.moved && d.count && !selected.includes(d.key)) select([d.key]);
     d.moved = true;
     if (d.mode === 'pan') {
+      port.current!.dataset.panning = '';
       camera.current.x += here.x - d.here.x;
       camera.current.y += here.y - d.here.y;
       draw();
@@ -1299,7 +1322,7 @@ export function ProjectBoard(props: Props) {
     hold(undefined);
     hands.setTarget(null);
     if (!d) return;
-    if (!e || !inside && !(d.mode === 'move' && d.moved && under?.closest('.capture,.term-view'))) {
+    if (!e || !inside && !(d.mode === 'pan' && d.moved) && !(d.mode === 'move' && d.moved && under?.closest('.capture,.term-view'))) {
       if (d.mode === 'ink') setInk(all => all?.slice(0, -1) ?? null);
       if (d.mode === 'shape') setSketch(undefined);
       if (d.mode === 'resize') setResizing(undefined);
@@ -1418,7 +1441,9 @@ export function ProjectBoard(props: Props) {
           r.y + r.h >= Math.min(a.y, b.y)
         );
       });
-      select([...(d.shifted ? d.initial : []), ...touched.map((i) => i.key), ...edgesInBox(paths, a, b)]);
+      select([...new Set([...(d.shifted ? d.initial : []), ...touched.map((i) => i.key), ...edgesInBox(paths, a, b)])]);
+    } else if (d.mode === 'pan' && !d.moved && d.clearOnClick) {
+      select([]);
     }
   };
   const boardButton = (key: string) => (e: KeyboardEvent) => {
@@ -1440,19 +1465,12 @@ export function ProjectBoard(props: Props) {
       !selection(project).includes(i.key)) select([i.key]);
   };
   // A thing reached with the keyboard outside the view brings the camera to it; a docked row brings its part's card.
+  // The port uses `overflow: clip`, so only the camera ever moves the view.
   const reveal = (key: string) => (event: FocusEvent) => {
     const el = event.currentTarget as HTMLElement;
     if (!el.matches(':focus-visible')) return;
     const p = port.current!, r = el.getBoundingClientRect(), v = p.getBoundingClientRect();
-    if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) {
-      fit(key);
-      // The camera alone moves the view. The browser also scrolls the port (its overflow is hidden, not fixed) to the
-      // card it saw outside the view, which would shift the plane the camera has just framed: the port goes back to its
-      // origin.
-      const unscroll = () => (p.scrollLeft || p.scrollTop) && p.scrollTo(0, 0);
-      p.addEventListener('scroll', unscroll, { once: true });
-      requestAnimationFrame(() => requestAnimationFrame(() => p.removeEventListener('scroll', unscroll)));
-    }
+    if (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom) fit(key);
   };
   // “Board order”, D1: the selected entry whose sentence is cut at two lines opens with the whole sentence.
   const [cut, setCut] = useState<string>();
@@ -1565,7 +1583,15 @@ export function ProjectBoard(props: Props) {
   const canvasFaces = useMemo(() => canvas && new Map([...canvas.items, ...titles].map(i => [i.key, canvasFace(i)])),
     [canvas, page, selected.join('\n'), openKey, playing, laid, seenHere, props.fresh]);
   return (
-    <div class="board-worktable" data-scope={scope || undefined} onFocusIn={e => {lastFocus.current = e.target as Element;}}>
+    <div class="board-worktable" data-scope={scope || undefined} onFocusIn={e => {
+      const el = e.target as HTMLElement;
+      lastFocus.current = el;
+      if (el.matches(':focus-visible') && plane.current?.contains(el) && port.current) {
+        const key = el.closest<HTMLElement>('[data-board-key]')?.dataset.boardKey;
+        const r = el.getBoundingClientRect(), v = port.current.getBoundingClientRect();
+        if (key && (r.right < v.left || r.left > v.right || r.bottom < v.top || r.top > v.bottom)) fit(key);
+      }
+    }}>
       <div class="canvas-controls">
         {props.path}
         <ToolTray part={!!scope} value={tool} choose={pickTool} arrival={arrival}/>
@@ -1596,6 +1622,15 @@ export function ProjectBoard(props: Props) {
       onWheel={arrival ? dismiss : undefined}
       onDblClick={e => {
         if (!scope && tool === 'select' && e.target === port.current) addPart();
+      }}
+      onPointerDownCapture={e => {
+        if (e.button === 1) press(e);
+      }}
+      onMouseDownCapture={e => {
+        if (e.button === 1 && !(e.target as Element).closest('textarea,input,[contenteditable=true]')) e.preventDefault();
+      }}
+      onAuxClick={e => {
+        if (e.button === 1) e.preventDefault();
       }}
       onPointerDown={press}
       onMouseDown={e => {

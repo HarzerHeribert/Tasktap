@@ -135,11 +135,15 @@ function PathMenu({ id, anchor, label, views, here, close }: {
   </div>;
 }
 
-function ProjectPath({ steps, views, menuLabel = 'Project views' }: { steps: PathStep[]; views?: ViewChoice[]; menuLabel?: string }) {
+function ProjectPath({ steps, views, menuLabel = 'Project views', visible = true }: {
+  steps: PathStep[]; views?: ViewChoice[]; menuLabel?: string; visible?: boolean;
+}) {
   const [expanded, expand] = useState(false);
   const [menuId] = useState(() => 'path-views-' + uuid7());
   const trigger = useRef<HTMLButtonElement>(null);
   const here = steps[steps.length - 1]!.name;
+  useLayoutEffect(() => { if (ui.sheet || !visible) expand(false); }, [ui.sheet, visible, ui.view]);
+  useLayoutEffect(() => { expand(false); }, [here]);
   const close = (restore: boolean) => { expand(false); if (restore) trigger.current?.focus({ preventScroll: true }); };
   return <h1 class="project-path" aria-label={here}>
     {steps.map((step, index) => {
@@ -676,10 +680,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const listVisible = list && (!!parts.length || listFilter === 'packages');
   const currentView = views.find(v => v.name.toLowerCase() === reader.review)?.name ?? (listVisible ? 'List' : 'Board');
   const boardStep: PathStep = { name: 'Project board', up: true, backKey: true, press: back };
-  const viewPath = <ProjectPath steps={[countVisit ? boardStep : projectStep, { name: currentView }]} views={projectViews} menuLabel="Project views"/>;
+  const viewPath = <ProjectPath steps={[countVisit ? boardStep : projectStep, { name: currentView }]} views={projectViews} menuLabel="Project views" visible={visible}/>;
   const stageHead = atRoot && <header class="stage-head path-heading">
     <ProjectPath steps={[listFilter ? boardStep : projectStep, { name: stage === 'build' ? 'Packages' : stage === 'vision' ? 'Vision' : currentView }]}
-      views={stage === 'plan' ? projectViews : undefined} menuLabel="Project views"/>
+      views={stage === 'plan' ? projectViews : undefined} menuLabel="Project views" visible={visible}/>
     <ProjectFacts page={page} building={stage === 'build'} openBuild={() => to('build')} filter={onBoard && !list ? filteredList : undefined}/>
   </header>;
   const partName = part?.name || 'New part';
@@ -695,7 +699,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     { name: partName, mark: partMark, press: part.key ? () => to(part.key) : undefined, up: inside },
     ...(inside ? [{ name: pointed?.body.kind === 'package' ? pointed.name : 'Challenge', press: pointed?.body.kind === 'package' ? () => to(pointed.key) : undefined }]
       : partViews ? [{ name: canvasView ? 'Canvas' : 'List' }] : []),
-  ]} views={partViews} menuLabel="Part views"/></header>;
+  ]} views={partViews} menuLabel="Part views" visible={visible}/></header>;
   const openRecord = (line: ProjectRecord) => {
     if (historical) { setHistorical(undefined); return; }
     // The line's entry becomes the selection the other readings open on.

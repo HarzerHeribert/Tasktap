@@ -148,6 +148,41 @@ async function main() {
   const popPlanCalls = await asked(mainPlan);
   check(popPlanCalls.some((c) => c.do === 'pop' && c.project === planScene.id && c.tab === 'project'),
     `right-clicking Project tab › "Open Project tab in new window" asks host to pop the Project tab (${JSON.stringify(popPlanCalls)})`);
+  // The path's view menu closes when Settings, New session, a tab switch or a project switch takes the surface.
+  await mainPlan.locator('.tabw.plan-tab .tab').click();
+  const pathPicker = mainPlan.locator('.project-path .path-picker > button.path-step');
+  const pathMenu = mainPlan.locator('.path-menu:popover-open');
+  await pathPicker.click();
+  await pathMenu.waitFor();
+  await mainPlan.keyboard.press('Meta+,');
+  await mainPlan.locator('.settings').waitFor();
+  await pathMenu.waitFor({ state: 'detached' });
+  check((await mainPlan.locator('.path-menu:popover-open').count()) === 0, 'opening Settings by shortcut closes the path view menu');
+  await mainPlan.keyboard.press('Escape');
+  await mainPlan.locator('.settings').waitFor({ state: 'detached' });
+  await pathPicker.click();
+  await pathMenu.waitFor();
+  await mainPlan.keyboard.press('Meta+n');
+  await mainPlan.locator('#session-menu:popover-open').waitFor();
+  await pathMenu.waitFor({ state: 'detached' });
+  check((await mainPlan.locator('.path-menu:popover-open').count()) === 0, 'opening New session by shortcut closes the path view menu');
+  await mainPlan.keyboard.press('Escape');
+  await mainPlan.locator('#session-menu:popover-open').waitFor({ state: 'detached' });
+  await pathPicker.click();
+  await pathMenu.waitFor();
+  const otherTab = mainPlan.locator('.pane .tab:not([aria-selected="true"])').first();
+  if (await otherTab.count()) {
+    await otherTab.click();
+    await pathMenu.waitFor({ state: 'detached' });
+    check((await mainPlan.locator('.path-menu:popover-open').count()) === 0, 'switching to another tab closes the path view menu');
+    await mainPlan.locator('.tabw.plan-tab .tab').click();
+    await pathPicker.waitFor();
+    await pathPicker.click();
+    await pathMenu.waitFor();
+  }
+  await mainPlan.evaluate(() => window.__ws.show('statistics'));
+  await pathMenu.waitFor({ state: 'detached' });
+  check((await mainPlan.locator('.path-menu:popover-open').count()) === 0, 'switching away from the project closes the path view menu');
   await mainPlan.context().close();
 
   const planFixture = (name, args) => name === 'usage.read'

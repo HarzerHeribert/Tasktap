@@ -173,16 +173,19 @@ async function consecutiveDrags(page, project, card, note) {
       framed = key;
     }
     const words = item.locator(key === note ? '.entry-card-words .entry-text' : '.glance-says').first();
-    // A browser brings what is hovered into view by scrolling, and the board's port, whose overflow is hidden, can be
-    // scrolled that way. A port left scrolled by an earlier step stands beside where the camera framed it, and a card
-    // then lies next to the sidebar, where a release is no drop (twice on GitHub, in WebKit). Each drag starts from the
-    // port's origin with the words the camera framed inside the port, so that the hover has nothing to bring into view.
+    // The board's port is `overflow: clip`, so nothing but the camera can move it; verify the port starts at [0, 0]
+    // with the camera-framed card inside it before hovering.
     const framedInside = await words.evaluate((el) => {
       const port = el.closest('.project-board');
-      port.scrollTo(0, 0);
       const w = el.getBoundingClientRect(), p = port.getBoundingClientRect();
-      return { inside: w.left >= p.left && w.left + 16 <= p.right && w.top >= p.top && w.top + 16 <= p.bottom, words: [w.x, w.y], port: [p.x, p.y, p.width, p.height] };
+      return {
+        scroll: [port.scrollLeft, port.scrollTop],
+        inside: w.left >= p.left && w.left + 16 <= p.right && w.top >= p.top && w.top + 16 <= p.bottom,
+        words: [w.x, w.y],
+        port: [p.x, p.y, p.width, p.height],
+      };
     });
+    assert.deepEqual(framedInside.scroll, [0, 0], 'drag ' + index + ': the board\'s port was scrolled before the drag ' + JSON.stringify(framedInside));
     assert.ok(framedInside.inside, 'drag ' + index + ': the camera framed the card inside the board ' + JSON.stringify(framedInside));
     await words.hover({ position: { x: 8, y: 8 } });
     const text = await words.boundingBox(), before = await item.boundingBox();
@@ -327,17 +330,104 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await browserPage.keyboard.press('Meta+z');
     await line.waitFor({state:'detached'});
     const free = await board.evaluate(() => hand.empty());
-    const dragFree = async () => {
+    const dragFree = async (dx = -45, dy = 36) => {
       await browserPage.mouse.move(free.clientX, free.clientY);
       await browserPage.mouse.down();
-      await browserPage.mouse.move(free.clientX - 45, free.clientY + 36, {steps: 3});
+      await browserPage.mouse.move(free.clientX + dx, free.clientY + dy, {steps: 3});
     };
+    const cameraXY = () => board.locator('.board-plane').evaluate(el => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return { x: m.e, y: m.f, scroll: [el.parentElement.scrollLeft, el.parentElement.scrollTop] };
+    });
+    const boardCursor = () => board.evaluate(el => ({
+      cursor: getComputedStyle(el).cursor,
+      panning: el.hasAttribute('data-panning'),
+    }));
+    // (b) Shift+drag on empty ground draws the selection box; Escape cancels it.
+    await browserPage.keyboard.down('Shift');
     await dragFree();
     const box = browserPage.locator('.board-rectangle');
     await box.waitFor();
     await browserPage.keyboard.press('Escape');
     await box.waitFor({state:'detached'});
     await browserPage.mouse.up();
+    await browserPage.keyboard.up('Shift');
+
+    // (a) Primary drag on empty ground moves the board 1:1, shows the grabbing cursor only while moving,
+    // keeps the current selection on drag, and clears it on a click without movement.
+    const teaCard = browserPage.locator('[data-board-key="part/tea-picker"]');
+    await teaCard.locator('> .board-card').click();
+    await teaCard.locator('> .board-card[aria-current=true]').waitFor();
+    await browserPage.mouse.move(free.clientX, free.clientY);
+    assert.equal((await boardCursor()).panning, false, 'hovering empty ground never shows panning');
+    assert.notEqual((await boardCursor()).cursor, 'grabbing', 'hovering empty ground keeps default cursor');
+    const beforePan = await cameraXY();
+    await dragFree(-45, 36);
+    assert.equal(await box.count(), 0, 'plain drag on empty ground draws no selection box');
+    assert.deepEqual(await boardCursor(), { cursor: 'grabbing', panning: true }, 'moving empty-ground drag shows grabbing hand');
+    const midPan = await cameraXY();
+    assert.ok(Math.abs(midPan.x - (beforePan.x - 45)) < 0.5 && Math.abs(midPan.y - (beforePan.y + 36)) < 0.5,
+      'empty-ground drag moved camera by dragged distance ' + JSON.stringify({ beforePan, midPan }));
+    assert.deepEqual(midPan.scroll, [0, 0], 'empty-ground pan never scrolls the port');
+    await browserPage.mouse.up();
+    assert.equal((await boardCursor()).panning, false, 'releasing ends grabbing state');
+    assert.equal(await teaCard.locator('> .board-card[aria-current=true]').count(), 1, 'dragging empty ground keeps selection');
+    const afterPan = await cameraXY();
+    assert.ok(Math.abs(afterPan.x - midPan.x) < 0.5 && Math.abs(afterPan.y - midPan.y) < 0.5, 'releasing keeps the dragged camera');
+    // Plain click on empty ground clears selection without moving the camera.
+    await browserPage.mouse.click(free.clientX, free.clientY);
+    assert.equal(await browserPage.locator('.board-thing.selected').count(), 0, 'clicking empty ground clears selection');
+    const afterClick = await cameraXY();
+    assert.ok(Math.abs(afterClick.x - afterPan.x) < 0.5 && Math.abs(afterClick.y - afterPan.y) < 0.5, 'click without movement leaves camera still');
+
+    // (b) Completed Shift+drag over a card selects it without moving the camera.
+    const teaBox = await teaCard.boundingBox();
+    const beforeBox = await cameraXY();
+    await browserPage.keyboard.down('Shift');
+    await browserPage.mouse.move(teaBox.x - 12, teaBox.y - 12);
+    await browserPage.mouse.down();
+    await browserPage.mouse.move(teaBox.x + teaBox.width + 12, teaBox.y + teaBox.height + 12, { steps: 4 });
+    await box.waitFor();
+    await browserPage.mouse.up();
+    await browserPage.keyboard.up('Shift');
+    assert.equal(await teaCard.locator('> .board-card[aria-current=true]').count(), 1, 'Shift+drag selects the enclosed card');
+    const afterBox = await cameraXY();
+    assert.ok(Math.abs(afterBox.x - beforeBox.x) < 0.5 && Math.abs(afterBox.y - beforeBox.y) < 0.5, 'Shift+drag selection box does not pan');
+    await browserPage.keyboard.press('Escape');
+
+    // (c) Middle-button drag started on a card moves the board and leaves the card where it was.
+    const teaBeforeWorld = await teaCard.evaluate(el => [el.style.left, el.style.top]);
+    const teaScreen = await teaCard.boundingBox();
+    const beforeMiddle = await cameraXY();
+    const mx = teaScreen.x + teaScreen.width / 2, my = teaScreen.y + teaScreen.height / 2;
+    await browserPage.mouse.move(mx, my);
+    await browserPage.mouse.down({ button: 'middle' });
+    await browserPage.mouse.move(mx + 52, my - 28, { steps: 4 });
+    assert.deepEqual(await boardCursor(), { cursor: 'grabbing', panning: true }, 'middle-button drag shows grabbing hand');
+    const midMiddle = await cameraXY();
+    assert.ok(Math.abs(midMiddle.x - (beforeMiddle.x + 52)) < 0.5 && Math.abs(midMiddle.y - (beforeMiddle.y - 28)) < 0.5,
+      'middle-button drag moved camera by dragged distance ' + JSON.stringify({ beforeMiddle, midMiddle }));
+    assert.deepEqual(midMiddle.scroll, [0, 0], 'middle-button pan never scrolls the port');
+    await browserPage.mouse.up({ button: 'middle' });
+    assert.equal((await boardCursor()).panning, false, 'releasing middle button clears grabbing state');
+    assert.deepEqual(await teaCard.evaluate(el => [el.style.left, el.style.top]), teaBeforeWorld, 'middle-button drag leaves the card at its world position');
+    assert.equal(await browserPage.locator('.board-thing.selected').count(), 0, 'middle-button drag on a card does not select it');
+
+    // (e) Arrow keys pan the board when nothing is selected and the board has focus; Shift steps farther.
+    await board.focus();
+    const beforeKeys = await cameraXY();
+    await browserPage.keyboard.press('ArrowRight');
+    const afterRight = await cameraXY();
+    assert.ok(Math.abs(afterRight.x - (beforeKeys.x - 80)) < 0.5 && Math.abs(afterRight.y - beforeKeys.y) < 0.5,
+      'ArrowRight pans the board by one step ' + JSON.stringify({ beforeKeys, afterRight }));
+    await browserPage.keyboard.press('Shift+ArrowDown');
+    const afterDown = await cameraXY();
+    assert.ok(Math.abs(afterDown.x - afterRight.x) < 0.5 && Math.abs(afterDown.y - (afterRight.y - 240)) < 0.5,
+      'Shift+ArrowDown pans the board by a larger step ' + JSON.stringify({ afterRight, afterDown }));
+    assert.deepEqual(afterDown.scroll, [0, 0], 'arrow-key pan never scrolls the port');
+    await browserPage.keyboard.press('f');
+
+    // (d) Space+drag stays, and Escape restores the camera before a pan.
     const camera = () => board.locator('.board-plane').evaluate(el => getComputedStyle(el).transform);
     const start = await camera();
     await board.focus();

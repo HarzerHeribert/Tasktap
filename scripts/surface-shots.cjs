@@ -159,6 +159,8 @@ async function main() {
     if (currentBuild) {
       await card.locator('.face-art').first().waitFor();
       await card.locator('.board-card').waitFor();
+      await page.locator('.project-board').focus();
+      await page.keyboard.press('f');
       await page.locator('[data-part="'+part+'"]').dblclick();
       assert.equal(await scroller.locator('.face-empty').count(), 0);
       assert.equal(fs.existsSync(path.join(folder,'drawing-request.txt')),false);
@@ -200,6 +202,8 @@ async function main() {
       await card.locator('.glance-thumb[data-kind=mock] img').first().evaluate(i=>i.decode());
       assert.ok(await card.locator('.glance-thumb[data-kind=mock]').count() >= 1);
       assert.equal(await card.locator('.part-face').count(),0);
+      await page.locator('.project-board').focus();
+      await page.keyboard.press('f');
       await card.locator('.board-card').click();
       await scroller.evaluate(el => el.scrollTo(0,0));
       await page.locator('.tab[data-id="project"]').click();

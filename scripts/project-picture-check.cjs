@@ -74,12 +74,14 @@ function serveMedia(req, res, file, onLog) {
     headers: {},
     bytesSent: 0,
     ended: false,
+    closed: false,
     ms: 0,
   };
+  onLog?.(entry);
   const finish = () => {
     entry.ended = res.writableEnded;
+    entry.closed = true;
     entry.ms = Date.now() - started;
-    onLog?.(entry);
   };
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Accept-Ranges', 'bytes');
@@ -462,7 +464,24 @@ async function main() {
       if (kind === 'thumbnail') await panel.locator('img').evaluate(img=>img.decode());
       if (kind === 'local') await page.frameLocator('.picture-panel iframe').getByText('Live project').waitFor();
       if (kind === 'audio') {
-        await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0);
+        await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0).catch(async (error) => {
+          const state = await page.evaluate(() => {
+            const a = document.querySelector('.picture-panel audio');
+            return a && {
+              readyState: a.readyState,
+              networkState: a.networkState,
+              duration: Number.isFinite(a.duration) ? a.duration : String(a.duration),
+              error: a.error ? { code: a.error.code, message: a.error.message } : null,
+              src: a.currentSrc.replace(/^.*\//, ''),
+              buffered: Array.from({ length: a.buffered.length }, (_, i) => [a.buffered.start(i), a.buffered.end(i)]),
+              page: document.visibilityState,
+            };
+          }).catch(() => 'the page did not answer');
+          const audioReqs = mediaLog.filter((r) => r.file === 'note.wav');
+          throw new Error(
+            `The panel's audio never loaded metadata: ${JSON.stringify({ audio: state, requests: audioReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
+          );
+        });
         await panel.locator('audio').evaluate((audio) => {
           audio.muted = true;
           return audio.play();

@@ -246,6 +246,10 @@ const To = ({ at, children }: { at: Section; children: ComponentChildren }) => <
 function AboutPane() {
   const version = useSetting(getVersion);
   const speech = pref('speech_by'), usual = agent(), days = pref('keep_days'), keys = pref('keys').length > 0;
+  const chat = pref('chatgpt'), localModel = pref('own_model'), modelChoices = pref('model_choices');
+  const helperOff = modelChoices?.helper?.kind === 'off' || (modelChoices ? !Object.values(modelChoices.jobs).some(Boolean) : false);
+  const helperOnChat = !helperOff && (modelChoices?.helper?.kind === 'chatgpt' || !modelChoices?.helper) && chat?.state === 'signed_in';
+  const helperOnLocal = !helperOff && !helperOnChat && (modelChoices?.helper?.kind === 'local' || !modelChoices?.helper) && !!localModel;
   // A build made here never asks for a new version, nor one whose switch the person turned off; until the host has
   // said, this one may.
   const asks = update.now.state !== 'off' && checks();
@@ -260,7 +264,9 @@ function AboutPane() {
       <Row name="Your tasks" hint={`Each goes to the agent that runs it${usual ? ` (${agentName(usual.id)} unless you choose another)` : ''}, in a terminal on ${HERE} under that agent’s own sign-in.`}>
         <span class="v">To the selected agent</span><To at="agents">Agents</To>
       </Row>
-      <Row name="Plan helper"><To at="models">Models</To></Row>
+      <Row name="Plan helper" hint={helperOnChat ? 'Plan helper requests go to ChatGPT under your sign-in.' : helperOnLocal ? `The plan helper runs on your local model on ${HERE}, so nothing is sent away.` : 'The plan helper is off, so nothing is sent.'}>
+        <span class="v">{helperOnChat ? 'To ChatGPT' : 'Nothing'}</span><To at="models">Models</To>
+      </Row>
       <Row name="Your voice" hint={speech ? 'Tasktap sends the recording when you finish dictating.' : hearsHere() ? `What you say becomes text on ${HERE}; only its model came once, from huggingface.co.` : 'Voice is not set up, so nothing is recorded.'}>
         <span class="v">{speech ? `To ${serviceName(speech.server)}` : 'Nothing'}</span><To at="voice">Voice</To>
       </Row>

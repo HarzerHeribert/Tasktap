@@ -223,6 +223,15 @@ async function main() {
     await page.keyboard.press('Escape');
     // The converted entry stands in the part's flow as an ordinary row with Codex's mark. Opening the part tells the
     // core that this device has seen the entry (lead's decision 1).
+    await page.locator('[data-part="part/project-surface"]').evaluate((el) => {
+      const port = el.closest('.project-board');
+      const r = el.getBoundingClientRect(), v = port.getBoundingClientRect();
+      port.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaMode: 0,
+        deltaX: r.left + r.width / 2 - (v.left + v.width / 2),
+        deltaY: r.top + r.height / 2 - (v.top + v.height / 2),
+      }));
+    });
     await page.locator('[data-part="part/project-surface"]').dblclick();
     await require('./part-list.cjs')(page);
     const steps = page.getByRole('region', {name:'Steps', exact:true});
@@ -240,6 +249,15 @@ async function main() {
     await written.locator('.plan-line').press('Escape');
     await written.locator('.row-keys').waitFor({state:'detached'});
     await page.locator('.path-up').click();
+    await page.locator('[data-element="purpose"] .board-card').evaluate((el) => {
+      const port = el.closest('.project-board');
+      const r = el.getBoundingClientRect(), v = port.getBoundingClientRect();
+      port.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaMode: 0,
+        deltaX: r.left + r.width / 2 - (v.left + v.width / 2),
+        deltaY: r.top + r.height / 2 - (v.top + v.height / 2),
+      }));
+    });
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Edit Purpose').click();
     await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('A plan edited in the Project tab.');

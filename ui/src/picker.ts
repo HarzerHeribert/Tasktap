@@ -53,6 +53,8 @@ export function departingFace(live: HTMLElement) {
 
 // Each key can interrupt its own fold without disturbing another pane's menu.
 const folds = new WeakMap<HTMLElement,HTMLElement>();
+// Only one floating picker stands open at a time: opening another (e.g. New session over the path menu) closes the earlier one.
+const openPickers = new Set<{ menu: HTMLElement; close: () => void }>();
 export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, close: (cancel:boolean) => void, preferAbove = false) {
   const panel = useRef<HTMLDivElement>(null);
   const handler = useRef(close);
@@ -67,6 +69,9 @@ export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, cl
     const start = {opacity:style?.opacity ?? '0',transform:style?.transform ?? small};
     previous?.remove();
     folds.delete(key);
+    for (const other of [...openPickers]) if (!other.menu.contains(key)) other.close();
+    const entry = { menu, close: () => handler.current(false) };
+    openPickers.add(entry);
     menu.showPopover();
     const gap = parseFloat(token('--sp1'));
     // “The workspace”. A project Composer's menus stay in the pane that owns the draft.
@@ -122,6 +127,7 @@ export function usePicker(trigger: (menu: HTMLElement) => HTMLElement | null, cl
     };
     follow = requestAnimationFrame(track);
     return () => {
+      openPickers.delete(entry);
       observer.disconnect();
       placed.cancel();
       cancelAnimationFrame(follow);

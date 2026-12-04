@@ -63,6 +63,35 @@ fn command_help_works_without_a_project_or_session() {
 }
 
 #[test]
+fn version_flag_prints_the_app_version_without_a_project_or_session() {
+    let folder = Folder::new("tt-command-version");
+    let conf: serde_json::Value =
+        serde_json::from_str(include_str!("../../host/tauri.conf.json")).unwrap();
+    let expected = option_env!("TASKTAP_BUILD")
+        .and_then(|b| b.split('+').next())
+        .or(option_env!("TASKTAP_VERSION"))
+        .unwrap_or_else(|| conf["version"].as_str().unwrap());
+    for flag in ["--version", "-V"] {
+        let output = Command::new(EXE)
+            .arg(flag)
+            .current_dir(&folder.0)
+            .env("HOME", &folder.0)
+            .env_remove("TASKTAP_SOCKET")
+            .env_remove("TASKTAP_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{flag}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty(), "{flag}");
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), expected);
+    }
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+}
+
+#[test]
 fn the_report_help_example_supplies_a_build_outcome() {
     let output = Command::new(EXE)
         .args(["package", "--help"])

@@ -30,6 +30,7 @@ const COMMAND_HELP: &[(&str, &str)] = &[
         "move-data",
         "tasktap move-data --from <folder> --data <folder>",
     ),
+    ("--version", "tasktap --version"),
 ];
 
 fn main() -> ExitCode {
@@ -46,6 +47,10 @@ fn main() -> ExitCode {
     let role = args.next();
     let role = role.as_deref().and_then(|word| word.to_str());
     let mut args = args.peekable();
+    if matches!(role, Some("--version" | "-V")) && args.len() == 0 {
+        println!("{}", env!("TASKTAP_APP_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     if matches!(role, Some("--help" | "-h")) && args.len() == 0 {
         for (_, help) in COMMAND_HELP {
             println!("{}", help.lines().next().unwrap_or(help));

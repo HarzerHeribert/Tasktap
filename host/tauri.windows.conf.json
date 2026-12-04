@@ -1,5 +1,6 @@
 {
   "bundle": {
+    "publisher": "Tasktap",
     "resources": {
       "binaries/windows/conpty.dll": "conpty.dll",
       "binaries/windows/OpenConsole.exe": "OpenConsole.exe",

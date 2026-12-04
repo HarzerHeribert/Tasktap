@@ -27,7 +27,8 @@ param(
     [string]$Target = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x86_64' }),
     [string]$App = (Join-Path (Split-Path $PSScriptRoot -Parent) "target\$Target-pc-windows-msvc\release\Tasktap"),
     [string]$Core = (Join-Path (Split-Path $PSScriptRoot -Parent) 'binaries\fixtures\tasktap.exe'),
-    [int]$Seconds = 420
+    [int]$Seconds = 420,
+    [string]$Shots = ''
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../scripts/test-folder.ps1')
@@ -147,7 +148,7 @@ function FixtureReady($task) {
     Line 'env:TASKTAP_PASSIVE'
     Has '__ws.text()' 'TASKTAP_PASSIVE=' 10
 }
-function Press($selector, $key, $control = 'false') { $null = Js "(t => (t?.focus(), t?.dispatchEvent(new KeyboardEvent('keydown', { key: '$key', bubbles: true, cancelable: true, ctrlKey: $control })), !!t))(document.querySelector('$selector'))" }
+function Press($selector, $key, $control = 'false', $shift = 'false') { $null = Js "(t => (t?.focus(), t?.dispatchEvent(new KeyboardEvent('keydown', { key: '$key', bubbles: true, cancelable: true, ctrlKey: $control, shiftKey: $shift })), !!t))(document.querySelector('$selector'))" }
 function Thought($words, $field) { "String([...__ws.records.thoughts.values()].find(t => t.text === '$words')?.$field)" }
 function Call($name, $json) { Send "call $name $json"; $null = Until "`"event`":`"reply`",`"name`":`"$name`"" 5 }
 # A thought captured for the project as a client sends one.
@@ -163,6 +164,75 @@ function Seen($text, $seconds = 0) {
         Start-Sleep -Milliseconds 200
     } while ((Get-Date) -lt $until)
     $false
+}
+$shotDesk = $false
+if ($Shots) {
+    New-Item -ItemType Directory -Force $Shots | Out-Null
+    if ([Diagnostics.Process]::GetCurrentProcess().SessionId -ne 0) {
+        try {
+            Add-Type -AssemblyName System.Drawing
+            Add-Type -AssemblyName System.Windows.Forms
+            if (-not ('TasktapSmoke.ShotWin32' -as [type])) {
+                Add-Type -Namespace TasktapSmoke -Name ShotWin32 -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out Rect rect, int size);
+public struct Rect { public int Left, Top, Right, Bottom; }
+'@
+            }
+            $null = [TasktapSmoke.ShotWin32]::SetProcessDPIAware()
+            $shotDesk = $true
+        } catch {
+            $shotDesk = $false
+        }
+    }
+}
+function Shot([string]$name, [string]$page = 'workspace') {
+    if (-not $Shots) { return }
+    $file = Join-Path $Shots "$name.png"
+    Start-Sleep -Milliseconds 350
+    # Ask the web view itself first (CapturePreview, as smoke.sh does): it pictures the app's window cleanly even when
+    # the run is passive behind another window or system notifications. Fall back to the window's screen rectangle if needed.
+    Send "snapshot $page $file"
+    $snap = Until '"event":"snapshot"' 5
+    if ($snap -and $snap.Contains('"ok":true') -and (Test-Path $file) -and (Get-Item $file).Length -gt 0) { return }
+    if ($shotDesk -and $page -eq 'workspace') {
+        try {
+            Send 'state'
+            $stLine = Until '"event":"state"' 3
+            $rect = $null
+            if ($stLine) {
+                $st = ConvertFrom-Json $stLine
+                if ($st.workspace) {
+                    $hwnd = [IntPtr][long]$st.workspace
+                    $r = New-Object TasktapSmoke.ShotWin32+Rect
+                    $hr = [TasktapSmoke.ShotWin32]::DwmGetWindowAttribute($hwnd, 9, [ref]$r, 16)
+                    if ($hr -ne 0) { $null = [TasktapSmoke.ShotWin32]::GetWindowRect($hwnd, [ref]$r) }
+                    $w = $r.Right - $r.Left; $h = $r.Bottom - $r.Top
+                    if ($w -gt 50 -and $h -gt 50) {
+                        $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+                        $x = [Math]::Max($screen.Left, $r.Left)
+                        $y = [Math]::Max($screen.Top, $r.Top)
+                        $rw = [Math]::Min($screen.Right, $r.Right) - $x
+                        $rh = [Math]::Min($screen.Bottom, $r.Bottom) - $y
+                        if ($rw -gt 50 -and $rh -gt 50) {
+                            $rect = New-Object System.Drawing.Rectangle($x, $y, $rw, $rh)
+                        }
+                    }
+                }
+            }
+            if (-not $rect) { $rect = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds }
+            $bmp = New-Object System.Drawing.Bitmap($rect.Width, $rect.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+            try {
+                $gfx.CopyFromScreen($rect.Location, [System.Drawing.Point]::Empty, $rect.Size)
+                $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+                $gfx.Dispose()
+                $bmp.Dispose()
+            }
+        } catch {}
+    }
 }
 $fixture = $null
 
@@ -188,6 +258,7 @@ try {
         $said = if ("$page" -match '"ms":(\d+)') { [int]$Matches[1] }
         $windowFirst = & $first (& $at 'window')
         $pageFirst = & $first (& $at 'page-ready')
+        Shot 'core-starting'
         if ($windowFirst -and $pageFirst -and $ms -and $ms -le 5000) { Pass "with a core ten seconds slow to start, the window is shown before it is there ($ms ms after the launch, by the $by), and the page said it had drawn before it too ($said ms)" } else { Fail 'the window does not wait for the core' "the window: $(if ($ms) { "shown by the $by at $ms ms" } else { 'not shown' }), before the core: $windowFirst; the page said it had drawn: $(if ($said) { "at $said ms" } else { 'never' }), before the core: $pageFirst" }
     }
     # The first start of the web view on a machine takes its time.
@@ -225,6 +296,10 @@ try {
         # A core built with its fixtures detects its agents when asked, as a normal one does at start.
         Call 'put' '{"c":"prefs","id":"agent","patch":"fixture"}'
         Call 'agents.detect' '{}'
+        $null = Js "(__ws.menu.dry = true, 1)"
+        Shot 'home'
+        if ("$(Js "document.querySelectorAll('.side .spark,.side .glyph').length" 2)" -eq '0') { Pass 'the sidebar has no decorative shapes' } else { Fail 'sidebar decoration' }
+        if ("$(Js "String(isSecureContext && typeof navigator.mediaDevices?.getUserMedia === 'function')" 2)" -eq 'true') { Pass 'the workspace page may ask for the microphone (secure, with getUserMedia)' } else { Fail 'the workspace page offers getUserMedia' }
         # A folder as a workspace, and in it a terminal with the system's shell, typed into.
         $null = Js "(__ws.call('project.add', { id: __ws.uuid7(), folder: '$(Js-Path "$tmp\project")' }), 1)"
         for ($i = 0; $i -lt 10 -and -not $project; $i++) { $project = Js "[...__ws.records.projects.values()].find(p => p.kind === 'folder')?.id ?? ''" 2 }
@@ -258,7 +333,16 @@ try {
             Line 'ping -n 600 127.0.0.1'
             if (-not (Has "__ws.call('terminal.runs', { id: '$terminal' }).then(r => r.state + ' ' + r.what.join(','))" 'running PING' 8)) { Fail 'the core says what runs in the shell' $last }
             $null = Js "(__ws.command('close-tab'), 1)"
-            if ((Has (Text '.ending-row') 'Stops PING' 5) -and $last.Contains('Close now')) { Pass 'the close countdown names PING' } else { Fail 'the close countdown' $last }
+            $cdLabel = Has "document.querySelector('.ending-row')?.getAttribute('aria-label') ?? ''" 'PING' 5
+            $cdText = (Has (Text '.ending-row') 'PING' 5) -and $last.Contains('Undo') -and $last.Contains('Close now')
+            if ($cdLabel -and $cdText) { Pass 'the close countdown names PING' } else { Fail 'the close countdown' $last }
+            Shot 'close-countdown'
+            $null = Js "(document.querySelector('.ending-row .btn')?.click(), 1)"
+            if (Has "__ws.call('terminal.runs', { id: '$terminal' }).then(r => r.state + ' ' + r.what.join(','))" 'running PING' 5) {
+                Pass 'Undo in the close countdown keeps PING running'
+            } else { Fail 'Undo kept PING alive' $last }
+            $null = Js "(__ws.command('close-tab'), 1)"
+            if (-not (Has (Text '.ending-row') 'Close now' 5)) { Fail 'the close countdown again' $last }
             Press '.ending-row button' 'Backspace' 'true'
             if (Has "__ws.records.terminals.get('$terminal')?.state ?? ''" 'exited' 8) { Pass 'Ctrl+Backspace in it stops the session' } else { Fail 'stopping from the countdown' $last }
             # A shell with nothing running in it closes at once, by its key and by its row's cross in the sidebar, and ends.
@@ -280,6 +364,7 @@ try {
         $null = Js "(window.smokePriorTerminals = new Set(__ws.records.terminals.keys()), __ws.command('new-task'), 1)"
         if ((Has "String(!!document.activeElement?.closest('#session-menu:popover-open') && !document.querySelector('.sheet'))" 'true' 6) -and (Has (Text '#session-menu') 'Fixture agent' 5)) {
             Pass 'New session opens the project and agent menu above the workspace'
+            Shot 'new-session-menu'
         } else { Fail 'New session opens' $last }
         $null = Js "(document.querySelector('#session-menu .session-project')?.click(), 1)"
         if ((Has "document.querySelector('#session-menu')?.getAttribute('aria-label') + ' ' + (document.querySelector('#session-menu button[value=`"$project`"]')?.textContent ?? '')" "Choose project project" 5)) {
@@ -296,13 +381,15 @@ try {
             } else { Fail 'agent mark on tab and sidebar' $last }
             if ((Has "(s => s ? s.adopted + ' ' + s.state + ' ' + s.turn : 'none')([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))" 'true idle 0' 12) -and (Has "String(!document.querySelector('.tab[data-id=`"$ns`"] svg.amark[data-working]') && !document.querySelector('.row.s[data-id=`"$ns`"] svg.amark[data-working]') && document.querySelector('.row.s[data-id=`"$ns`"]')?.innerText.includes('Waiting for a prompt'))" 'true' 6)) {
                 Pass 'a session started without a task leaves Starting for Idle and says Waiting for a prompt with a still mark'
+                Shot 'waiting-session'
             } else { Fail 'waiting session' $last }
             if (Has '__ws.text()' 'fixture-agent' 12) {
                 Line 'First prompt'
-                if (Has "(s => s ? s.state + ' ' + s.turn + ' ' + (__ws.records.thoughts.get(s.thought_id ?? '')?.text ?? '') : 'none')([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))" 'working 1 First prompt' 12) {
+                if ((Has "(s => s ? s.state + ' ' + s.turn + ' ' + (__ws.records.thoughts.get(s.thought_id ?? '')?.text ?? '') : 'none')([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))" 'working 1 First prompt' 12) -and (Has "document.querySelector('.tab[data-id=`"$ns`"] .lbl')?.textContent ?? ''" 'First prompt' 6)) {
                     Pass 'the first prompt typed into a waiting session creates its first thought and starts a turn'
                 } else { Fail 'first prompt starts a turn' $last }
                 Line 'event:turn_finished:Ready from terminal.'
+                if (-not (Has "String([...__ws.records.results.values()].some(r => r.summary === 'Ready from terminal.'))" 'true' 10)) { Fail 'the waiting session''s first turn finishes' $last }
             }
             $null = Js "(__ws.call('terminal.stop', { id: '$ns' }), 1)"
             if (Has "__ws.records.terminals.get('$ns')?.state ?? ''" 'exited' 8) {
@@ -313,9 +400,47 @@ try {
         # ——— A thought, end to end. Typed in the project Composer and sent directly into the project.
         $null = Js "(() => { const p='$project'; if (__ws.ui.sheet) __ws.dismiss(); __ws.show(p); __ws.setLayout(p, __ws.L.open(__ws.layout(p), __ws.L.PROJECT)); return true; })()"
         $null = Has "String(!!__ws.planFor('$project').page)" 'true' 8
-        $null = Js "(async () => { const p='$project', r=__ws.planFor(p); if (!r.page?.items.length) await r.ownWrite('plan.write', { project_id: p, edit: { kind: 'write', after: null, element: { key: 'purpose', name: 'Purpose', text: 'Rehearse the show.', pictures: [], body: { kind: 'purpose' } } } }); return true; })()"
+        $null = Js "(async () => { const p='$project', r=__ws.planFor(p); if (!r.page?.items.length) { await r.ownWrite('plan.write', { project_id: p, edit: { kind: 'write', after: null, element: { key: 'purpose', name: 'Purpose', text: 'Rehearse the show.', pictures: [], body: { kind: 'purpose' } } } }); await r.ownWrite('plan.write', { project_id: p, edit: { kind: 'write', after: null, element: { key: 'part/stage', name: 'Stage', text: 'The shared stage for the rehearsal.', pictures: [], body: { kind: 'part' } } } }); } return true; })()"
         $field = "document.querySelector('.project-composer #capture-input')"
         if (-not (Has "String(!!$($field)?.offsetWidth && !document.querySelector('.project-composer #dest-chip'))" 'true' 8)) { Fail 'the project Composer shows its field without a destination chip' $last }
+        # Today's path view switcher lives at the left of the path row ("project › Board ⌄").
+        if (Has "String(!!document.querySelector('.project-path button[aria-haspopup=menu]'))" 'true' 6) {
+            Shot 'project-board'
+            $null = Js "(document.querySelector('.project-path button[aria-haspopup=menu]')?.click(), 1)"
+            if (Has "String(!!document.querySelector('.path-menu [data-view=Board]') && !!document.querySelector('.path-menu [data-view=List]'))" 'true' 5) {
+                $null = Js "(document.querySelector('.path-menu [data-view=List]')?.click(), 1)"
+                if (Has "document.querySelector('.project-path button[aria-haspopup=menu]')?.getAttribute('aria-label') ?? ''" 'View: List' 5) {
+                    $null = Js "(document.querySelector('.project-path button[aria-haspopup=menu]')?.click(), 1)"
+                    $null = Has "String(!!document.querySelector('.path-menu [data-view=Board]'))" 'true' 5
+                    $null = Js "(document.querySelector('.path-menu [data-view=Board]')?.click(), 1)"
+                    if (Has "document.querySelector('.project-path button[aria-haspopup=menu]')?.getAttribute('aria-label') ?? ''" 'View: Board' 5) {
+                        Pass 'the view switch lives in the path at the left and moves between Board and List'
+                    } else { Fail 'returning to Board from the path view menu' $last }
+                } else { Fail 'switching to List from the path view menu' $last }
+            } else { Fail 'the path view menu opens' $last }
+        } else { Fail 'the path view switcher is present' $last }
+        # Project Composer agent control: focus Composer first so its foot shows, then check chip & picker.
+        $null = Js "(document.querySelector('.project-composer textarea')?.focus(), 1)"
+        $capCheck = "(a => String(!!a && a.dataset.agent === 'fixture' && !!a.querySelector('.amark') && a.title === 'Agent for the next task: Fixture agent' && a.getAttribute('aria-label') === 'Choose agent, Fixture agent' && !document.querySelector('.hx .list, .rail .off, .home .rings, .project-composer .cap-row select, .project-composer .cap-weight')))(document.querySelector('.project-composer .cap-agent'))"
+        if (Has $capCheck 'true' 5) {
+            Pass 'who runs a thought is one control with the agent mark and name, no weight control and no row of rings'
+        } else { Fail 'the Composer agent control' $last }
+        $null = Js "(document.querySelector('.project-composer .cap-agent')?.click(), 1)"
+        if (Has "String(!!document.querySelector('.project-composer .agent-list'))" 'true' 4) {
+            $other = Js "document.querySelector('.project-composer .agent-list [role=option]:not([data-agent=fixture]):not([data-s=off])')?.dataset.agent ?? ''" 2
+            if ($other) {
+                $null = Js "(document.querySelector('.project-composer .agent-list [data-agent=$other]')?.click(), 1)"
+                if ((Has "document.querySelector('.project-composer .cap-agent')?.dataset.agent ?? ''" $other 4) -and "$(Js "__ws.records.prefs.get('agent')?.value + ' ' + __speech.cap.agent" 2)" -eq "fixture $other") {
+                    Pass 'picking another agent from the Composer list keeps the default preference unchanged'
+                } else { Fail 'picking another agent from the Composer list' $last }
+                $null = Js "(document.querySelector('.project-composer .cap-agent')?.click(), 1)"
+                $null = Has "String(!!document.querySelector('.project-composer .agent-list [data-agent=fixture]'))" 'true' 3
+                $null = Js "(document.querySelector('.project-composer .agent-list [data-agent=fixture]')?.click(), 1)"
+                $null = Has "(document.querySelector('.project-composer .cap-agent')?.dataset.agent ?? '') + ' ' + __speech.cap.agent" 'fixture undefined' 3
+            } else {
+                Press '.project-composer .agent-list' 'Escape'
+            }
+        } else { Fail 'the Composer agent control opens its list' $last }
         $null = Js "($field.focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, 'Hello from the smoke'), 1)"
         Send 'key workspace Enter'
         if (Has (Thought 'Hello from the smoke' 'phase') 'working' 20) { Pass 'a thought typed in the project Composer starts in its project' } else { Fail 'a thought typed in the project Composer starts in its project' "its phase: $last; the field: $(Js "$($field)?.value ?? ''" 2)" }
@@ -324,11 +449,26 @@ try {
         if (FixtureReady 'Hello from the smoke') { Pass 'the fixture agent runs in a terminal of the workspace, which shows its reply' } else { Fail 'the agent''s terminal shows' (Js '__ws.text()' 2) }
         # The fixture agent, like Claude Code in a folder it does not trust yet, asks in its terminal first.
         Line 'print:Do you trust the files in this folder?'
-        if (Has (Text '.strip') 'asks in its terminal' 10) { Pass 'a folder-trust prompt in a starting agent''s terminal shows in its pane''s strip' } else { Fail 'the trust prompt shows in its pane' $last }
+        if (Has (Text '.strip') 'asks in its terminal' 10) { Pass 'a folder-trust prompt in a starting agent''s terminal shows in its pane''s strip'; Shot 'trust' } else { Fail 'the trust prompt shows in its pane' $last }
+        # Rule 5: on a question only its terminal answers, Alt-Shift-Y/N/J bring the window to that terminal without sending input.
+        $inputsBefore = @($seen | Where-Object { $_.Contains('"event":"input"') }).Count
+        $moved = 0
+        foreach ($hk in 'y', 'n', 'j') {
+            $null = Js "(__ws.show('statistics'), 1)"
+            if (Has '__ws.ui.view' 'statistics' 4) {
+                Send "hotkey $hk"
+                if (Has '__ws.ui.view' $project 6) { $moved++ }
+            }
+        }
+        $inputsAfter = @($seen | Where-Object { $_.Contains('"event":"input"') }).Count
+        if ($moved -eq 3 -and $inputsAfter -eq $inputsBefore) {
+            Pass 'rule 5: on a terminal-only question, the answer keys bring the window to that terminal and never answer for the person'
+        } else { Fail 'rule 5 answer keys on a terminal question' "$moved of 3; inputs $inputsBefore -> $inputsAfter" }
         Line 'event:ready'
         Line 'event:turn_started'
         Line 'ask:Deploy to staging?'
-        if ((Has (Text '.strip') 'Deploy to staging?' 10) -and $last.Contains('Yes')) { Pass 'the agent''s question shows in its pane''s strip with its answers' } else { Fail 'the question shows in its pane' $last }
+        if ((Has (Text '.strip') 'Deploy to staging?' 10) -and $last.Contains('Yes')) { Pass 'the agent''s question shows in its pane''s strip with its answers'; Shot 'pane-question' } else { Fail 'the question shows in its pane' $last }
+        if (Has "String(!!document.querySelector('.side [aria-label=`"A terminal waits`"]'))" 'true' 5) { Pass 'the sidebar marks the waiting terminal' } else { Fail 'waiting terminal sign in sidebar' $last }
         Send 'affirm'
         if (Has '__ws.text()' 'answer:yes' 10) { Pass 'affirm, as its global shortcut sends it, answers the agent' } else { Fail 'affirm answers the question' (Js '__ws.text()' 2) }
         Line 'event:turn_finished:All green.'
@@ -359,7 +499,22 @@ try {
         Line 'event:turn_finished:Wrote it.'
         if ((Has (Text '.strip') 'Review changes' 40) -and $last.Contains('Discard')) { Pass 'the pane shows the result strip with Discard and Review changes' } else { Fail 'the result strip' $last }
         Press '.strip' 'r'
-        if ((Has (Text '.result-pane .files') 'dropped.txt' 6) -and (Has (Text '.result-pane .code') 'bye' 6)) { Pass 'Review changes opens the changed files and the diff in a result pane' } else { Fail 'review' $last }
+        $reviewSw = [Diagnostics.Stopwatch]::StartNew()
+        $reviewUntil = (Get-Date).AddSeconds(30)
+        $reviewState = ''
+        do {
+            $reviewState = Js "JSON.stringify({ pane: !!document.querySelector('.result-pane'), files: document.querySelector('.result-pane .files')?.innerText ?? '', code: document.querySelector('.result-pane .code')?.innerText ?? '', failed: document.querySelector('.result-pane [data-sign=failed]')?.innerText ?? '', all: (document.querySelector('.result-pane')?.innerText ?? '').slice(0, 300) })" 4
+            if ($reviewState -and (($reviewState -match 'dropped\.txt' -and $reviewState -match 'bye') -or ($reviewState -match '"failed":"[^"]+'))) { break }
+            Start-Sleep -Milliseconds 300
+        } while ((Get-Date) -lt $reviewUntil)
+        $reviewSw.Stop()
+        $reviewMs = [int]$reviewSw.Elapsed.TotalMilliseconds
+        Shot 'result-review'
+        if ($reviewState -match 'dropped\.txt' -and $reviewState -match 'bye') {
+            Pass "Review changes opens the changed files and the diff in a result pane ($reviewMs ms)"
+        } else {
+            Fail "review ($reviewMs ms)" $reviewState
+        }
         $null = Js "(document.querySelector('.result-pane .plan-actions .danger')?.click(), 1)"
         if (Has (Text '.sheet') 'Discard the changes' 5) { Pass 'Discard from the result pane opens the confirmation sheet' } else { Fail 'the discard sheet' $last }
         Press '.sheet' 'Backspace' 'true'
@@ -394,10 +549,10 @@ try {
         $server = "$base" -replace '^http://', '' -replace '/.*$', ''
         if ("$base" -match '^http://127\.0\.0\.1:\d+/[0-9a-f]{32}$') { Pass 'the host gives a frame a server of its own on this machine, under a token' } else { Fail 'the host''s server for frames' "$base" }
         Follow 'path' 'report.html'
-        if (Has $frame "allow-scripts allow-forms allow-same-origin $server report.html" 10) { Pass 'a page of the project is shown in a sandboxed frame that loads it from the host''s own server, at an address that is not the app''s' } else { Fail 'a page preview' "$last | $(Js "document.querySelector('.pane:not([hidden]) .pv')?.innerText ?? 'no preview'" 2)" }
+        if (Has $frame "allow-scripts allow-forms allow-same-origin $server report.html" 10) { Pass 'a page of the project is shown in a sandboxed frame that loads it from the host''s own server, at an address that is not the app''s'; Shot 'preview-page' } else { Fail 'a page preview' "$last | $(Js "document.querySelector('.pane:not([hidden]) .pv')?.innerText ?? 'no preview'" 2)" }
         if (Has "fetch(document.querySelector('.pane:not([hidden]) .pv iframe').src).then(r => r.status + ' ' + r.headers.get('content-type'), e => 'refused')" 'refused' 5) { Pass 'the page around a frame cannot read the frame''s file itself: the server gives it to the frame alone' } else { Note "the page around a frame asked the server for the frame's file and was told: $last" }
         Follow 'web' "http://127.0.0.1:$port/"
-        if ((Has $frame "allow-scripts allow-forms allow-same-origin 127.0.0.1:$port" 10) -and (Get-Content "$tmp\frames.log" -Raw) -match "(?m)^127\.0\.0\.1:$port /\r?$") { Pass 'a web address of this machine is shown in a sandboxed frame, loaded as it is' } else { Fail 'a local address' $last }
+        if ((Has $frame "allow-scripts allow-forms allow-same-origin 127.0.0.1:$port" 10) -and (Get-Content "$tmp\frames.log" -Raw) -match "(?m)^127\.0\.0\.1:$port /\r?$") { Pass 'a web address of this machine is shown in a sandboxed frame, loaded as it is'; Shot 'preview-web' } else { Fail 'a local address' $last }
 
         # What a frame may not do, tried by a page that tries all of it: as a local address, and as a file of the project.
         $null = Js "(window.__probe = [], addEventListener('message', (e) => e.data?.probe && window.__probe.push(e.data.probe)), 1)"
@@ -438,11 +593,191 @@ try {
         $opened = "$(Get-Content "$tmp\opened" -Raw)".Trim()
         if ($away -and (Seen "`"stopped`":`"http://$remote/leak-away`"") -and $opened -eq "-u http://$remote/leak-away" -and -not (Get-Content "$tmp\frames.log" | Where-Object { $_ -match '/leak' })) {
             Pass 'a frame that tries to go to an address that is not this machine''s is stopped by the host; the page says where it wanted to go and the person may open that in the browser (here: the check''s own opener)'
+            Shot 'preview-stopped'
         } else { Fail 'a frame leaving for the web' "the strip: $last | opened: $opened" }
         Follow 'web' "http://127.0.0.1:$port/probe.html?remote=$remote&go=redirect"
         $redirect = Seen "`"stopped`":`"http://$remote/leak-redirect`"" 15
         if ($redirect -and -not (Get-Content "$tmp\frames.log" | Where-Object { $_ -match '/leak' })) { Pass 'a local address that redirects to one that is not is stopped at the redirect' } else { Fail 'a redirect out of this machine' "$(@(Get-Content "$tmp\frames.log" | Where-Object { $_ -match '/leak' }) -join ', ')" }
         $null = Js "(__ws.call('terminal.stop', { id: '$shell' }), 1)"
+    }
+
+    if ($project) {
+        # ——— Workspace splits, Focus surface, divider, Find, Copy/Paste, Scratch, text size, Move to sidebar, Settings, Session details.
+        $null = Js "(__ws.show('$project'), 1)"
+        $wsShell = Js "__ws.newTerminal('$project')" 5
+        if (Has "__ws.records.terminals.get('$wsShell')?.state + ' ' + __ws.engines.get('$wsShell')?.attached" 'running true' 10) {
+            Line 'echo smoke-42'
+            $null = Has "__ws.text('$wsShell')" 'smoke-42' 8
+            $axesBefore = [int](Js "(JSON.stringify(__ws.layout('$project').tree).match(/`"axis`"/g)?.length ?? 0)" 2)
+            $panesBefore = [int](Js "document.querySelectorAll('.pane:not([hidden])').length" 2)
+            $null = Js "(__ws.command('split-right'), 1)"
+            Start-Sleep -Milliseconds 800
+            $null = Js "(__ws.command('split-down'), 1)"
+            $wantAxes = "$($axesBefore + 2)"
+            $wantPanes = "$($panesBefore + 2)"
+            if ((Has "String(JSON.stringify(__ws.layout('$project').tree).match(/`"axis`"/g)?.length ?? 0)" $wantAxes 6) -and "$(Js "document.querySelectorAll('.pane:not([hidden])').length" 2)" -eq $wantPanes) {
+                Pass 'split right then split down nest two splits, each with a fresh terminal'
+                Shot 'splits'
+            } else { Fail 'nested splits' "$last (wanted $wantAxes axes, $wantPanes panes)" }
+            if ("$(Js "String(document.querySelectorAll('.pane.focus').length === 1 && !document.querySelector('.deck-pane-tools, .pane-tools, .toolbar'))" 2)" -eq 'true') {
+                Pass 'one pane has the keyboard, and no pane carries a toolbar'
+            } else { Fail 'the panes'' chrome' }
+            $null = Js "(__ws.command('focus'), 1)"
+            if ((Has "String(document.querySelectorAll('.pane:not([hidden])').length)" '1' 4)) {
+                $null = Js "(__ws.command('focus'), 1)"
+                if (Has "String(document.querySelectorAll('.pane:not([hidden])').length)" $wantPanes 4) {
+                    Pass 'Focus surface shows the selected pane alone, and again all of them'
+                } else { Fail 'focus surface restore' $last }
+            } else { Fail 'focus surface' $last }
+            $null = Js "(document.querySelector('.divider')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })), 1)"
+            $r1 = Js "document.querySelector('.divider')?.getAttribute('aria-valuenow') ?? ''" 2
+            $null = Js "(document.querySelector('.divider')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), 1)"
+            $r2 = Js "document.querySelector('.divider')?.getAttribute('aria-valuenow') ?? ''" 2
+            if ($r1 -eq '52' -and $r2 -eq '50') { Pass 'a divider resizes and a double-click balances it' } else { Fail 'divider' "$r1 then $r2" }
+
+            # Find in terminal
+            $null = Js "(__ws.focusSession('$wsShell'), __ws.command('find'), 1)"
+            if (Has "String(document.activeElement?.id === 'find-text' && !!document.querySelector('.pane.focus .terminal-find'))" 'true' 4) {
+                $null = Js "((f) => (f.value='smoke-42', f.dispatchEvent(new Event('input', { bubbles: true })), 1))(document.querySelector('#find-text'))"
+                $foundMatch = Has (Text '.terminal-find [role=status]') 'of' 4
+                $null = Js "((f) => (f.value='no-such-text-here', f.dispatchEvent(new Event('input', { bubbles: true })), 1))(document.querySelector('#find-text'))"
+                $missingMatch = Has (Text '.terminal-find [role=status]') 'No matches' 4
+                Press '#find-text' 'Escape'
+                $findClosed = Has "String(!document.querySelector('.terminal-find') && !!document.activeElement?.closest('.xterm'))" 'true' 4
+                if ($foundMatch -and $missingMatch -and $findClosed) { Pass 'Find finds scrollback matches, reports missing matches, and Escape returns focus to the terminal' } else { Fail 'Find in terminal' "match=$foundMatch missing=$missingMatch closed=$findClosed" }
+            } else { Fail 'Find opens in the active terminal' $last }
+
+            # Copy & Paste on passive clipboard
+            $null = Js "(t => { t.selectAll(); __ws.command('copy'); return 1; })(__ws.engines.get('$wsShell').term)"
+            if (Has "__ws.call('host.clipboard', {})" 'smoke-42' 4) { Pass 'Copy puts the terminal''s selection on the passive clipboard' } else { Fail 'Copy from terminal' $last }
+            $null = Js "(await __ws.call('host.clipboard', { text: 'pasted-without-enter' }), __ws.command('paste'), 1)"
+            if (Has "__ws.text('$wsShell')" 'pasted-without-enter' 5) {
+                Pass 'Paste puts clipboard text into the terminal prompt'
+            } else { Fail 'Paste into terminal' $last }
+            $null = Js "(__ws.engines.get('$wsShell').term.input('\x03', true), 1)"
+
+            # Sign-in terminal in Scratch
+            $loose = Js "__ws.newTerminal(__ws.LOOSE, { title: 'Sign in' })" 5
+            if ((Has "String(__ws.records.terminals.get('$loose')?.project_id)" 'null' 5) -and (Has "document.querySelector('.srow[data-id=`"$loose`"]')?.closest('.ws')?.querySelector('.name .lbl')?.textContent ?? ''" 'Scratch' 5)) {
+                Pass 'a sign-in terminal runs with no project and is listed in Scratch'
+            } else { Fail 'a sign-in terminal in Scratch' $last }
+            $null = Js "(__ws.call('terminal.stop', { id: '$loose' }), 1)"
+
+            # Text size bigger in whole pixels
+            $null = Js "(__ws.show('$project'), __ws.focusSession('$wsShell'), __ws.command('bigger'), __ws.command('bigger'), 1)"
+            if (Has "String(__ws.layout('$project').sizes['$wsShell'] === __ws.engines.get('$wsShell').size && __ws.layout('$project').sizes['$wsShell'] > 14)" 'true' 4) {
+                Pass 'Ctrl+ enlarges the terminal''s text and remembers it in its layout'
+            } else { Fail 'terminal text size' $last }
+
+            # Move to sidebar and restore without reset
+            $null = Js "(__ws.menu.dry=true, document.querySelector('.tab[data-id=`"$wsShell`"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })), __ws.choose('Move to sidebar'), 1)"
+            if (Has "document.querySelector('.row.s.bg')?.innerText ?? ''" 'cmd' 5) {
+                $null = Js "(window.__kept = __ws.engines.get('$wsShell'), 1)"
+                Shot 'background'
+                $null = Js "(document.querySelector('.row.s.bg')?.click(), 1)"
+                if ((Has "__ws.text('$wsShell')" 'smoke-42' 5) -and "$(Js "String(__ws.engines.get('$wsShell') === window.__kept && __ws.engines.get('$wsShell').resumed > 0 && __ws.engines.get('$wsShell').gaps === 0)" 2)" -eq 'true') {
+                    Pass 'Move to sidebar keeps the shell running and restoring it continues without a reset'
+                } else { Fail 'restore from sidebar' $last }
+            } else { Fail 'Move to sidebar' $last }
+
+            # Markdown preview & tasktap preview from terminal + Ctrl+P / Ctrl+W
+            Set-Content "$tmp\project\notes.md" "# Smoke notes`n`nWritten by **the agent**.`n`n<script>document.title = `"ran`"</script>`n`n- [x] one`n- [ ] two`n"
+            $cwdMd = Js-Path "$tmp\project"
+            $null = Js "(__ws.follow('$wsShell', { kind: 'path', target: 'notes.md' }, '$cwdMd', {}), 1)"
+            if (Has "String(!!document.querySelector('.pv .md h1') && document.querySelector('.pv .md').innerText.includes('<script>document.title = `"ran`"</script>') && !document.querySelector('.pv .md script') && document.title !== 'ran')" 'true' 8) {
+                Pass 'Markdown previews beside its terminal as text and never runs raw HTML scripts'
+                Shot 'preview-markdown'
+            } else { Fail 'Markdown preview' $last }
+            $null = Js "(__ws.focusSession('$wsShell'), __ws.command('preview'), 1)"
+            if (Has "String(!!__ws.current()?.preview && !__ws.current()?.id)" 'true' 4) {
+                $prevCount = [int](Js '__ws.records.previews.size' 2)
+                $null = Js "(__ws.command('close-tab'), 1)"
+                if (Has 'String(__ws.records.previews.size)' "$($prevCount - 1)" 5) {
+                    Pass 'Ctrl+P moves to the preview beside a terminal and Ctrl+W closes it'
+                } else { Fail 'closing a preview with Ctrl+W' $last }
+            } else { Fail 'Ctrl+P moves to preview' $last }
+
+            Set-Content "$tmp\project\made.md" "# Made by the agent`n"
+            $null = Js "(__ws.focusSession('$wsShell'), 1)"
+            Line 'tasktap preview made.md'
+            if ((Has "[...__ws.records.previews.values()].filter(p => p.terminal_id === '$wsShell').map(p => p.title + ':' + p.by).join(' ')" 'made.md:agent' 10) -and (Has "[...document.querySelectorAll('.pv .pv-by')].map(b => b.textContent).join()" 'Opened from its terminal' 5)) {
+                Pass 'tasktap preview run inside a terminal opens the preview marked as opened from its terminal'
+                Shot 'preview-agent'
+            } else { Fail 'tasktap preview from terminal' $last }
+            $null = Js "(__ws.call('terminal.stop', { id: '$wsShell' }), 1)"
+        }
+
+        # Composer field growth + Ctrl+K destination list (no For later) + refused agent
+        $null = Js "(() => { const p='$project'; if (__ws.ui.sheet) __ws.dismiss(); __ws.show(p); __ws.setLayout(p, __ws.L.open(__ws.layout(p), __ws.L.PROJECT)); return true; })()"
+        if (Has "String(!!document.querySelector('.project-composer #capture-input')?.offsetWidth)" 'true' 6) {
+            $shortH = [int](Js "document.querySelector('.project-composer #capture-input').clientHeight" 2)
+            $null = Js "(document.querySelector('.project-composer #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, 'A thought typed in the composer needs room for a second line. '.repeat(4)), 1)"
+            if (Has "String(document.querySelector('.project-composer #capture-input').clientHeight > $shortH)" 'true' 4) {
+                Pass 'the project Composer grows to fit a longer thought'
+            } else { Fail 'Composer field growth' $last }
+            Press '.project-composer #capture-input' 'K' 'true' 'true'
+            if ((Has (Text '.project-composer .places-list') 'project' 4) -and "$(Js "String(!document.querySelector('.places-list [data-to=later]'))" 2)" -eq 'true') {
+                Press '.project-composer #cap-find' 'Escape'
+                if (Has "String(!document.querySelector('.places-list:popover-open:not([inert])') && document.activeElement?.id === 'capture-input')" 'true' 4) {
+                    Pass 'the Ctrl+Shift+K destination list omits For later and Escape returns to the Composer'
+                } else { Fail 'Escape from destination list' $last }
+            } else { Fail 'Ctrl+Shift+K destination list' $last }
+            $null = Js "(__speech.cap.agent = 'nobody', document.querySelector('.project-composer #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, 'Nobody can run this'), 1)"
+            Send 'key workspace Enter'
+            if ((Has (Text '.project-composer .capture [role=alert]') 'Tasktap has no agent nobody' 6) -and "$(Js "document.querySelector('.project-composer #capture-input').value" 2)" -eq 'Nobody can run this') {
+                Pass 'a refused agent says why under the Composer and keeps the typed words'
+            } else { Fail 'refused agent in Composer' $last }
+            $null = Js "(__speech.cap.agent = undefined, document.querySelector('.project-composer #capture-input').focus(), document.execCommand('selectAll'), document.execCommand('delete'), 1)"
+        }
+
+        # Scrolling without scrollbars + Settings checks (centered, Ctrl+2/ArrowDown, login refusal, About, Terminal switches, Text size, Models)
+        $bars = "[...document.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return /auto|scroll/.test(s.overflowY + s.overflowX) && (s.scrollbarWidth !== 'none' || e.offsetWidth - e.clientWidth - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth) > 0.5); }).map(e => e.tagName + '.' + e.className).join(' ')"
+        $null = Js "(__ws.show('statistics'), __ws.open({ kind: 'settings', at: 'about' }), 1)"
+        $aboutOk = (Has "([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Check for new versions')?.querySelector('.v')?.textContent ?? '')" 'Not for this copy' 5) -and
+            (Has "([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Plan helper')?.querySelector('.v')?.textContent ?? '')" 'Nothing' 5) -and
+            (Has "([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Anything else')?.querySelector('.v')?.textContent ?? '')" 'Nothing' 5)
+        if ($aboutOk) { Pass 'Settings > About reports Not for this copy, Plan helper Nothing, and Anything else Nothing'; Shot 'settings-about' } else { Fail 'Settings > About rows' $last }
+        if (-not (Js $bars 3)) { Pass 'no scroller in the workspace shows a scrollbar' } else { Fail 'scrolling without bars' (Js $bars 2) }
+        Press '.sheet' '2' 'true'
+        $atExpr = "__ws.ui.sheet?.at + ' ' + (document.querySelector('.set-nav [aria-selected=true]')?.textContent ?? '').replace(/[^A-Za-z]/g, '')"
+        if (Has $atExpr 'agents Agents' 4) {
+            $null = Js "(document.querySelector('#set-tab-agents')?.focus(), 1)"
+            Press '#set-tab-agents' 'ArrowDown'
+            if (Has $atExpr 'behaviour Behaviour' 4) {
+                Pass 'Settings navigates sections with Ctrl+2 and arrow keys'
+                $null = Js "(__ws.open({ kind: 'settings', at: 'projects' }), 1)"
+                if (Has $atExpr 'projects Projects' 4) { Shot 'settings-projects' } else { Fail 'Settings > Projects' $last }
+            } else { Fail 'Settings arrow navigation' $last }
+        } else { Fail 'Settings Ctrl+2 navigation' $last }
+        $null = Js "(__ws.open({ kind: 'settings', at: 'thoughts' }), 1)"
+        if ((Has "([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Open Tasktap when the computer starts')?.querySelector('.v')?.textContent ?? '')" 'Unavailable in a test build' 5) -and "$(Js "__ws.call('host.login', { on: true }).then(() => 'took it', e => e.message)" 3)" -eq "A check's run never opens by itself") {
+            Pass 'opening at login refuses in a test build and shows no switch'
+        } else { Fail 'opening at login in a test build' $last }
+        $null = Js "(__ws.open({ kind: 'settings', at: 'models' }), 1)"
+        if ((Has (Text '.settings') 'The helper runs on' 5) -and $last.Contains('Agents on the local model')) {
+            Pass 'Settings > Models shows the helper and local agent choices'
+        } else { Fail 'Settings > Models' $last }
+        $null = Js "(__ws.open({ kind: 'settings', at: 'appearance' }), 1)"
+        $null = Js "(r => { const b = [...r.querySelectorAll('[role=radio]:enabled')].find(x => x.textContent === 'Large'); b?.click(); return !!b; })([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Text size'))"
+        $sizesExpr = "[getComputedStyle(document.body).fontSize, getComputedStyle(document.body).lineHeight, document.documentElement.dataset.text].join(' ')"
+        if (Has $sizesExpr '15px 21px large' 4) {
+            $null = Js "(r => { const b = [...r.querySelectorAll('[role=radio]:enabled')].find(x => x.textContent === 'Default'); b?.click(); return !!b; })([...document.querySelectorAll('.set-pane .set')].find(r => r.querySelector('.t')?.textContent === 'Text size'))"
+            if (Has $sizesExpr '13px 18px default' 4) { Pass 'Appearance text size scales the workspace between Large and Default' } else { Fail 'restoring Default text size' $last }
+        } else { Fail 'Large text size' $last }
+        $null = Js "(__ws.command('close-tab'), 1)"
+        if (Has 'String(__ws.ui.sheet)' 'null' 4) { Pass 'Ctrl+W closes the Settings sheet in front' } else { Fail 'Ctrl+W closes Settings' $last }
+
+        # Session details sheet (Ctrl+I)
+        $sid = Js "[...__ws.records.sessions.values()].filter(s => __ws.records.terminals.has(s.terminal_id ?? '')).sort((a, b) => b.turn - a.turn)[0]?.id ?? ''" 2
+        if ($sid) {
+            $null = Js "(__ws.focusSession('$sid'), __ws.command('session'), 1)"
+            if ((Has "String(__ws.ui.sheet?.kind === 'session' && document.querySelectorAll('.sheet .sx .line').length === 2 && document.querySelectorAll('.sheet .tn').length >= 1)" 'true' 5) -and (Has (Text '.sheet') 'Fixture agent' 4)) {
+                Pass 'Ctrl+I shows a session''s details in one sheet with its agent and turns'
+                Shot 'session-details'
+            } else { Fail 'session details sheet' $last }
+            Press '.sheet' 'Escape'
+            $null = Has 'String(__ws.ui.sheet)' 'null' 4
+        }
     }
 
     if ($page -eq 'object') {

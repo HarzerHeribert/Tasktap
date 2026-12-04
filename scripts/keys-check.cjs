@@ -243,6 +243,12 @@ const comparison = (page) => page.locator('.selection-keys .change-panel').evalu
   };
 });
 async function whatChanged(page, width) {
+  // On a narrow board (which opens framed on the purpose), Fit (F) brings all cards into view by the camera.
+  if (width < 800) {
+    await page.locator('.project-board').focus();
+    await page.keyboard.press('f');
+    await settle(page);
+  }
   // One word in the middle of a long sentence: both sentences whole, only that word marked.
   await select(page, 'part/timer');
   const show = keys(page).getByRole('button', { name: 'Show what changed' });

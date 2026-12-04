@@ -161,6 +161,60 @@ function sheet(shots, how, out, mode) {
   }
 }
 
+async function scopedConnection(page, core, project, scope, read) {
+  const shape = (name, x, y) => ({
+    key: 'pin/' + name.toLowerCase(), x, y, scope, by_person: true, part: null,
+    pin: { says: name, agent: null, body: { kind: 'shape', shape: 'box', color: '#a9c0df', weight: 2, w: 138, h: 76 } },
+  });
+  const a = shape('Draft', 120, 185), b = shape('Review', 510, 185), c = shape('Publish', 510, 430);
+  const wire = { ...edge('scoped-wire', a.key, b.key, 'joins', 'reads'), scope };
+  await core.rpc('plan.board_write', { project_id: project, if_rev: (await read()).rev, put: [a, b, c, wire], remove: [] });
+  const saved = async () => (await read()).board.find(i => i.key === wire.key);
+  const original = await saved();
+  await page.evaluate(([project, scope]) => __board.showOnBoard(project, scope, { reading: true }), [project, scope]);
+  await page.locator(selector(scope) + ' .card-near .glance-open').click();
+  const board = page.locator('.project-board'), line = page.locator('[data-edge="' + wire.key + '"]');
+  await line.waitFor();
+  await board.press('f');
+  // Select the actual stroke, away from the caption in its middle.
+  const point = await line.locator('.wire-hit').evaluate(p => {
+    const { x, y } = p.getPointAtLength(p.getTotalLength() * .28).matrixTransform(p.getScreenCTM());
+    return { x, y };
+  });
+  await page.mouse.click(point.x, point.y);
+  const check = async (label, pin) => {
+    await page.waitForFunction(([key, label]) =>
+      (document.querySelector('[data-edge="' + key + '"]')?.getAttribute('aria-label') ?? null) === label, [wire.key, label]);
+    assert.deepEqual(await saved(), pin ? { ...original, pin } : undefined);
+  };
+  const reset = async () => {
+    await board.press('Meta+z');
+    await check('Draft joins Review, reads', original.pin);
+  };
+  await page.getByRole('button', { name: 'refers to', exact: true }).click();
+  await check('Draft refers to Review, reads', { ...original.pin, body: { ...wire.pin.body, relation: 'refers-to' } });
+  await reset();
+  const words = page.getByRole('textbox', { name: 'Connection label' });
+  await words.fill('checks');
+  await words.press('Enter');
+  await check('Draft joins Review, checks', { ...original.pin, says: 'checks' });
+  await reset();
+  const end = await page.getByLabel('Move end of connection').boundingBox(), target = await page.locator(selector(c.key)).boundingBox();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await check('Draft joins Publish, reads', { ...original.pin, body: { ...wire.pin.body, to: c.key } });
+  await reset();
+  await board.press('Backspace');
+  await check(null, null);
+  await reset();
+  await core.rpc('plan.board_write', {
+    project_id: project, if_rev: (await read()).rev, put: [], remove: [a.key, b.key, c.key, wire.key],
+  });
+  console.log('The part connection persisted all four edits and their keyboard undos.');
+}
+
 async function main() {
   fs.mkdirSync(dest, { recursive: true });
   fs.mkdirSync(evidence, { recursive: true });
@@ -176,9 +230,9 @@ async function main() {
   );
   const core = await planService(tmp, programs),
     server = await serve(process.env.TASKTAP_CHECK_UI || path.join(root, 'ui/dist')),
-    browser = await require('./check-browser.cjs').launch();
-  const page = await browser.newPage({ viewport: { width: 1200, height: 760 } }),
-    ask = (expr) => page.evaluate(expr),
+    launcher = require('./check-browser.cjs');
+  let browser, page;
+  const ask = (expr) => page.evaluate(expr),
     until = (expr) => page.waitForFunction(expr, undefined, { timeout: 10000 }),
     click = (sel) => ask('document.querySelector(' + JSON.stringify(sel) + ').click()');
   const shot = async (name) => {
@@ -202,6 +256,8 @@ async function main() {
   };
   const results = {};
   try {
+    browser = await launcher.launch();
+    page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
     await core.rpc('put', { c: 'prefs', id: 'setup_hidden', patch: true });
     await core.rpc('put', { c: 'prefs', id: 'agent', patch: 'fixture' });
     await core.rpc('agents.detect', { agents: ['fixture'], unchecked: false });
@@ -215,18 +271,20 @@ async function main() {
       const rev = (await read()).rev;
       await core.rpc('plan.board_write', { project_id: id, if_rev: rev, put, remove });
       await page.waitForFunction(
-        ({ put, remove }) =>
-          put.every((i) =>
-            i.pin?.body.kind === 'line'
-              ? document.querySelector('[data-edge="' + i.key + '"]')?.getAttribute('data-kind') ===
-                i.pin.body.relation
-              : document.querySelector('[data-board-key="' + i.key + '"]')?.offsetLeft === i.x &&
-                document.querySelector('[data-board-key="' + i.key + '"]')?.offsetTop === i.y,
-          ) &&
-          remove
-            .filter((k) => !put.some((i) => i.key === k))
-            .every((k) => !document.querySelector('[data-edge="' + k + '"],[data-board-key="' + k + '"]')),
-        { put, remove },
+        ({ id, rev, put, remove }) => {
+          const plan = window.__ws.planFor(id).page;
+          if (!plan || plan.rev === rev) return false;
+          // The renderer moves overlapping part cards apart. Verify the saved edit and its rendered recipients.
+          const saved = new Map(plan.board.map(i => [i.key,i]));
+          return put.every(i => {
+            const item = saved.get(i.key);
+            if (!item || item.x !== i.x || item.y !== i.y) return false;
+            if (i.pin?.body.kind === 'line') return document.querySelector('[data-edge="' + i.key + '"]')?.getAttribute('data-kind') === i.pin.body.relation;
+            return !!document.querySelector('[data-board-key="' + i.key + '"]');
+          }) && remove.filter(k => !put.some(i => i.key === k)).every(k => !saved.has(k) &&
+            !document.querySelector('[data-edge="' + k + '"],[data-board-key="' + k + '"]'));
+        },
+        { id, rev, put, remove },
       );
     };
     const edges = async () => (await read()).board.filter((i) => i.pin?.body.kind === 'line');
@@ -235,6 +293,14 @@ async function main() {
     if (process.argv.includes('--frames-only')) {
       console.log(JSON.stringify(await benchmark(page, original, [], edit, click)));
       return;
+    }
+    const inside = await browser.newPage({ viewport: { width: 1200, height: 760 }, reducedMotion: 'reduce' });
+    try {
+      await connectPage(inside, core, server.url, '?project=' + id + '&tab=project');
+      await inside.locator('.project-board').waitFor();
+      await scopedConnection(inside, core, id, base[0], read);
+    } finally {
+      await inside.close();
     }
     const baseline = process.argv.includes('--before');
     const stage = baseline ? 'before' : 'after';
@@ -709,10 +775,10 @@ async function main() {
     fs.writeFileSync(path.join(evidence, engine + '.json'), JSON.stringify(results, null, 2) + '\n');
     console.log(engine, results);
   } catch (e) {
-    console.error((await page.locator('.project-page').allTextContents()).join('').slice(-900));
+    if (page) console.error((await page.locator('.project-page').allTextContents()).join('').slice(-900));
     throw e;
   } finally {
-    await browser.close();
+    await browser?.close();
     await core.close();
     await server.close();
     fs.rmSync(tmp, { recursive: true, force: true });

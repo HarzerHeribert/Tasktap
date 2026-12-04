@@ -395,7 +395,15 @@ async function main() {
       }
       if (kind === 'video') {
         const movie = panel.locator('video');
-        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2);
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2).catch(async (error) => {
+          // Once on GitHub this wait ran out in WebKit with no word on what the video was doing; say it.
+          const state = await page.evaluate(() => {
+            const v = document.querySelector('.picture-panel video');
+            return v && { readyState: v.readyState, networkState: v.networkState, error: v.error?.code ?? null, src: v.currentSrc.replace(/^.*\//, ''),
+              buffered: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]), page: document.visibilityState };
+          }).catch(() => 'the page did not answer');
+          throw new Error(`The panel's video never became playable: ${JSON.stringify(state)}. ${error.message}`);
+        });
         await movie.evaluate(async (el) => {
           el.muted = true;
           await el.play();

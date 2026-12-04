@@ -10,12 +10,13 @@ import { AuthorMark, authorName, knownWriter } from './authored.tsx';
 import { WriterMark } from './writer-mark.tsx';
 import { foretell } from './outcome.tsx';
 import { arriving } from './arrivals.ts';
-import { entryOf } from './board-pin.tsx';
-import { FacePicture } from './picture.tsx';
+import { EntryCard, EntryDetail, detailOf, entryOf } from './board-pin.tsx';
+import { pinnedFile } from './board-scope.ts';
+import { FacePicture, PinThumbnail } from './picture.tsx';
 import { fontOf, roomBeside, wholeWords } from '../craft/index.tsx';
-import type { CanvasEntry, EntryKind, GroupLabel } from './part-canvas.ts';
+import { worldPosition, type CanvasEntry, type EntryKind, type GroupLabel } from './part-canvas.ts';
 import { proofFact, type ProofState } from './proof-run.ts';
-import { Clock, Cut, Dots, Head, Key, Shimmer, Verdict, Well, Word, WorkSign, crossOnce, type Tint } from '../craft/index.tsx';
+import { Clock, Cut, Dots, Head, Key, Shimmer, Verdict, Well, Word, WorkSign, type Tint } from '../craft/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { AgentAtWork, LivePlaces, doesWords } from './live-work.tsx';
 import { assetPath, readAsset } from './picture-data.ts';
@@ -128,12 +129,6 @@ function BoardWork({ marks, at }: { marks: LiveMark[]; at: string }) {
   );
 }
 
-/** A board's name over it: the writer's mark (or the work sign of an agent at work there), the name in two lines at
- *  most, the word “new” while it is new to this device, its badges, and the words of work at the row's right end. The
- *  name stands in a band of fixed height (`NAME_BAND` in board.css) at the band's foot, and below 100 % holds its size
- *  on the screen inside that band (board-view.ts, DETAIL), so no zoom moves a board. A name longer than its lines is
- *  cut after its last whole word that fits (craft/cut.ts), as the zoom, the badges and the words of work leave it room.
- *  `places` are the live places (live-work.tsx) whose work shows on this board. */
 /** The mark that says who wrote a board and what goes on there: the writer's own mark, lit while the board is new to this
  *  device, or the work sign of the agent at work there. `size` 14 on a name row, 16 in a head's tile. */
 function BoardMark({ author, fresh, marks, size = 14 }: { author?: PlanAuthor | null; fresh: boolean; marks: LiveMark[]; size?: number }) {
@@ -145,11 +140,9 @@ function BoardMark({ author, fresh, marks, size = 14 }: { author?: PlanAuthor | 
       <Glyph agent={author.kind === 'helper' ? 'own' : author.kind === 'agent' ? author.agent : 'unknown'} size={size} /></span>;
 }
 
-/** A board's name over it. On a picture (`kind` mock) it shows only where the picture's head steps back (the middle
- *  level), on the top of the picture's surface; `banded`: the picture keeps the band of a name, because a board with a
- *  name stands in its row. */
-export function BoardName({ name, author, fresh, kind, places = [], banded = false, children }: {
-  name: string; author?: PlanAuthor | null; fresh: boolean; kind?: CanvasKind; places?: string[]; banded?: boolean; children?: ComponentChildren;
+/** A board's two-line name band. A picture with a head needs only the space that aligns its row. */
+export function BoardName({ name, author, fresh, kind, nameInside, places = [], banded = false, children }: {
+  name: string; author?: PlanAuthor | null; fresh: boolean; kind?: CanvasKind; nameInside?: boolean; places?: string[]; banded?: boolean; children?: ComponentChildren;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [shown, show] = useState(name);
@@ -164,7 +157,7 @@ export function BoardName({ name, author, fresh, kind, places = [], banded = fal
       show(wholeWords(name, roomBeside(el, row, row.clientWidth), fontOf(look), lines));
     };
     fit();
-    // The room follows the board's width, the zoom's hold and the badges beside the name, on the next frame.
+    // The room follows the board's width, the badges beside the name, on the next frame.
     const room = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
     room.observe(row);
     for (const c of row.children) if (c !== el) room.observe(c);
@@ -172,7 +165,7 @@ export function BoardName({ name, author, fresh, kind, places = [], banded = fal
   }, [name, working]);
   const at = marks[0];
   return (
-    <div class="canvas-board-name" data-kind={kind} data-banded={(kind === 'mock' && banded) || undefined}>
+    <div class="canvas-board-name" data-kind={kind} data-name-inside={nameInside || undefined} data-banded={nameInside && banded || undefined}>
       <div class="canvas-name-row">
         <span class="mark-column"><BoardMark author={author} fresh={fresh} marks={marks} /></span>
         <strong ref={ref} data-name data-full={name}><ChangeText text={shown} /></strong>
@@ -267,24 +260,6 @@ function subjectOf(page: PlanPage, board: CanvasBoard): string | undefined {
   return name ? (/^the\s/i.test(name) ? name : 'The ' + name) + ' is' : undefined;
 }
 
-/** Far: a group is one block with its name and its count; a board the person moved out of its group's row is a
- *  block without words. The name may reach past a narrow block over the free room at its right (`room`, in the
- *  plane's pixels), never further. */
-export function GroupBlock({ name, count, box, room }: { name?: string; count?: number; box: { x: number; y: number; w: number; h: number }; room: number }) {
-  return (
-    <>
-      <div class="canvas-group-block" data-group={name} aria-hidden="true"
-        style={{ left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' }} />
-      {name && (
-        <div class="canvas-block-label" data-group={name} aria-hidden="true"
-          style={{ left: box.x + 'px', top: box.y + 'px', maxWidth: 'calc(' + Math.round(room) + 'px / var(--hold, 1))' }}>
-          <strong>{name}</strong><span class="canvas-group-count">{count}</span>
-        </div>
-      )}
-    </>
-  );
-}
-
 /** What a board holds. `played`: a flow being played or played to its end; `movable`: a diagram's nodes can be dragged and
  *  chosen; `chosen`: the node a pointer from elsewhere brought. */
 export function BoardFace({ page, project, board, item, played, chosen, movable = false, run, thumb = false, author, fresh, places, badges }: {
@@ -319,6 +294,10 @@ export function BoardFace({ page, project, board, item, played, chosen, movable 
     }
     case 'text': {
       const entry = item && entryOf(item);
+      if (item?.pin && entry) return <div class="canvas-board-frame craft-surface" data-kind="text" data-pin>
+        <EntryCard item={item} entry={entry} project={project} fresh={fresh}/>
+        <EntryDetail {...detailOf(entry)} project={project} rev={page.rev}/>
+      </div>;
       const words = body?.kind === 'note' ? body.words : '';
       return (
         <div class="canvas-board-frame" data-kind="text">
@@ -351,14 +330,6 @@ function ProofFace({ proof, run }: { proof?: PlanPage['items'][number]; run?: (p
   const last = proof?.last_run;
   const fact = proofFact(last, command);
   const running = fact.state === 'running';
-  const frame = useRef<HTMLDivElement>(null), shown = useRef<string | undefined>(undefined);
-  // The outcome's arrival: a new run's end crosses the board once with its light, and then is still.
-  useLayoutEffect(() => {
-    const id = last?.id ?? '', was = shown.current;
-    shown.current = id;
-    if (was === undefined || was === id || running) return;
-    crossOnce(frame.current?.closest('.board-card'));
-  }, [last?.id, running]);
   // While the pointer or the keyboard is on the key, the command it runs is marked.
   const [runs, foretold] = useState(false);
   const writer = by?.kind === 'agent' && knownWriter(by) ? by : undefined;
@@ -376,7 +347,7 @@ function ProofFace({ proof, run }: { proof?: PlanPage['items'][number]; run?: (p
       onClick={(ev) => { ev.stopPropagation(); run(e.key, command); }}>{running ? SHOW : RUN}</Key>
   );
   return (
-    <div ref={frame} class="canvas-board-frame craft-surface" data-kind="proof" data-run={fact.state}>
+    <div class="canvas-board-frame craft-surface" data-kind="proof" data-run={fact.state}>
       <Head tile={VERDICT[fact.state]()} statement={e?.text || e?.name} facts={facts} keys={key || undefined} />
       <Well who={writer && <span class="author-mark" role="img" title={'Command written by ' + authorName(writer)} aria-label={'Command written by ' + authorName(writer)}>
         <Glyph agent={writer.agent} size={16} /></span>}>
@@ -422,7 +393,7 @@ export function GroupLabelView({ label, playing, play }: { label: GroupLabel; pl
   const many = label.flows.length > 1 ? 'flows' : 'flow';
   return (
     <div ref={ref} class="canvas-group-label" data-fits data-group={label.name} data-kind={label.kind} data-bare={label.bare !== undefined || undefined}
-      style={{ left: label.x + 'px', top: label.y + 'px', '--lines': lines, ...(label.bare !== undefined ? { '--bare-at': label.bare + 'px' } : {}) }}>
+      style={{ ...worldPosition(label), '--lines': lines, ...(label.bare !== undefined ? { '--bare-at': label.bare + 'px' } : {}) }}>
       {label.kind && <svg class="canvas-group-glyph" viewBox="0 0 16 16" aria-hidden="true">{KIND_GLYPH[label.kind]}</svg>}
       <h2>{label.name}</h2>
       <span class="canvas-group-count">{label.count}</span>
@@ -548,7 +519,7 @@ export function EntryPanel({ project, entry, at, fresh, close, keys, measured }:
   );
   return (
     <div ref={ref} class="canvas-entry craft-surface" role="group" aria-label={kind + ': ' + entry.sentence} data-entry={entry.key} data-kind={entry.kind} data-stands={state?.word}
-      style={{ left: at.x + 'px', top: at.y + 'px' }} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      style={{ ...worldPosition(at) }} onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
       <Head tile={tile} statement={<span class="canvas-entry-sentence"><ChangeText text={entry.sentence} /></span>} facts={facts} />
       {entry.detail && <Well><p class="canvas-entry-detail">{entry.detail}</p></Well>}
       {ground?.kind === 'said' && <Well who={PERSON_GLYPH}><q class="canvas-entry-said">{ground.words}</q></Well>}
@@ -569,7 +540,6 @@ export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry
     <>
       <span class="canvas-title-kind"><EntryGlyph kind={entry.kind} />{entryKindName(entry)}<AuthorMark author={entry.author} fresh={fresh} />{fresh && <em class="canvas-new">new</em>}</span>
       <span class="canvas-title-sentence"><ChangeText text={entry.sentence} words /></span>
-      <span class="canvas-title-held" aria-hidden="true">{entry.sentence}</span>
       {selected && <button type="button" class="canvas-key" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); back(); }}>Show as badge</button>}
     </>
@@ -629,7 +599,8 @@ export function PartGroups({ page, project, groups, boards, entries, docked, ope
               const item = page.board?.find((i) => i.key === b.key);
               return (
                 <button type="button" key={b.key} class="part-group-row" data-board={b.key} onClick={() => open(b.key)}>
-                  <Thumb><BoardFace page={page} project={project} board={b} item={item} thumb /></Thumb>
+                  {item && pinnedFile(item) ? <PinThumbnail class="part-group-thumb" page={page} item={item}/> :
+                    <Thumb><BoardFace page={page} project={project} board={b} item={item} thumb /></Thumb>}
                   <span class="part-group-name">{b.name}</span>
                   <span class="part-group-counts">
                     {counts.map(([k, n]) => <span key={k} class="part-group-count" data-kind={k} aria-label={n + ' ' + KIND_NAME[k].toLowerCase() + (n === 1 ? '' : 's')}><EntryGlyph kind={k} />{n}</span>)}

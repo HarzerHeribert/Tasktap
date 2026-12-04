@@ -2,7 +2,7 @@
 // transition, then exercise the components with the OS and in-app motion controls. Styles move transform and
 // opacity only. A drawing's play may also let a line draw itself (stroke-dasharray), and nothing else.
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { styles, files, source, finish } = require('./craft-source.cjs');
 const { specimen, tools, signs } = require('./craft-motion.cjs');
 const movable = new Set(['transform', 'opacity']);
@@ -31,6 +31,30 @@ const unless = (property) => (property === FOLD.property ? ' (the one exception 
 function split(value) {
   return value.split(/,(?![^()]*\))/);
 }
+// Finite transitions approved on 3 December. Keep the scope on each actual surface and inside its motion guards.
+const reviewTransitions = new Map([
+  [':is(.board-thing > .board-card, .dock-entry, .entry-open, .diagram-node, .project-record :is(.record-line,.craft-surface))', ['box-shadow']],
+  [':is(.canvas-board .canvas-board-frame,.canvas-entry)', ['box-shadow']],
+  ['.tool-tray button', ['color','background-color','box-shadow']],
+  ['.board-worktable:not([data-scope]) > .project-board', ['--tile-progress']],
+  [':is(.card-near > :not(.craft-head), .card-near .craft-facts, .glance-foot)', ['visibility']],
+  ['.compact-statement', ['visibility']],
+  ['[data-detail=far] .compact-statement', ['visibility']],
+  ...['near','far'].map(level => ['[data-detail='+level+'] :is(.board-card:has(> .compact-statement) > :not(.craft-light,.compact-statement))', ['visibility']]),
+  ['.board-wires [data-caption]', ['visibility']],
+]);
+function reviewTransition(d, property) {
+  const guards = [':root:not([data-effects=off],[data-effects=still])', ':root:not([data-effects=still],[data-effects=off])'];
+  const rule = d.parent, nested = rule.parent.type === 'rule';
+  const media = nested ? rule.parent.parent : rule.parent;
+  if (media.name !== 'media' || media.params !== '(prefers-reduced-motion: no-preference)') return false;
+  return rule.selectors.every(selector => {
+    const full = nested ? selector.replace(/^&/, rule.parent.selector) : selector;
+    const plain = full.replace(/['"]/g, '').replace(/\],\s+\[/g, '],[');
+    const guard = guards.find(prefix => plain.startsWith(prefix + ' '));
+    return guard && reviewTransitions.get(plain.slice(guard.length).trim())?.includes(property);
+  });
+}
 function inspectCSS(css, file) {
   const problems = [];
   css.walkAtRules(/keyframes$/, (at) =>
@@ -41,7 +65,7 @@ function inspectCSS(css, file) {
   css.walkDecls((d) => {
     if (d.prop === 'transition' || d.prop === 'transition-property') {
       for (const property of split(d.value).map((v) => v.trim().split(/\s/)[0])) {
-        if (!movable.has(property) && property !== 'none' && !(property === FOLD.property && foldHeight(d))) problems.push(file + ' transition ' + property + unless(property));
+        if (!movable.has(property) && property !== 'none' && !(property === FOLD.property && foldHeight(d)) && !reviewTransition(d, property)) problems.push(file + ' transition ' + property + unless(property));
       }
     }
     if (/^animation/.test(d.prop) && /\binfinite\b/.test(d.value) && !endless(d)) problems.push(file + ' endless ' + d.value + LOOPS);
@@ -94,7 +118,7 @@ async function main() {
   assert.ok(loops.every((p) => p.includes('[data-work=sign]') && p.includes('[data-work=shimmer]') && p.includes('[data-work=light]')), loops.join('\n'));
   finish('Motion properties', issues, keyframes + ' keyframes');
   const example = await specimen(),
-    browser = await chromium.launch();
+    browser = await engine.launch();
   try {
     const page = await browser.newPage();
     await page.goto(example.url);

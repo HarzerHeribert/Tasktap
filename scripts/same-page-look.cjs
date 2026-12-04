@@ -2,9 +2,10 @@
 // “Same page”, readable at every zoom: photographs of a real plan's canvases. A copy of the plan at `--plan <project
 // root>` is served by a real service (`--core <tasktap>`, else the fixture core) on a throwaway data folder, and the
 // built window (`ui/dist`) shows it in Chromium and WebKit at device scale 2, 1440 by 900: the project board at 100 %,
-// 50 %, 20 % and 30 % and its List, Rules and Record, and each part's canvas as it opens, at 100 %, at 50 % and at 20 %,
+// 80 %, 72 %, 68 %, 60 %, 45 %, 30 % and 20 % (--board-only stops there), plus its List, Rules and Record and each part’s canvas,
 // with an entry opened from a badge, into `--out <folder>`. It fails when two things on the project board lie over each
 // other or words in a card are cut.
+// --pictures-only photographs the Project surface chapter and its part strip through the picture panel.
 //   node scripts/same-page-look.cjs --plan ~/projects/tapped-review --core "/Applications/Tasktap Review.app/Contents/MacOS/tasktap" --out output/same-page/look/after
 const fs = require('node:fs');
 const os = require('node:os');
@@ -19,6 +20,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i
 const plan = arg('--plan'), core = arg('--core'), out = path.resolve(arg('--out', 'output/same-page/look'));
 const only = arg('--parts', '').split(',').filter(Boolean);
 const engines = arg('--engines', 'chromium,webkit').split(',');
+const groupState = arg('--group-state');
 const ZOOMS = { middle: 0.5, far: 0.2 };
 const VIEW = { width: 1440, height: 900 };
 if (!plan) throw new Error('Name the project to photograph with --plan <project root>.');
@@ -51,7 +53,132 @@ async function zoomTo(page, z) {
   await settle(page);
 }
 
-async function main() {
+async function pictureVisit(page, name, project) {
+  const part = 'part/project-surface';
+  const capture = async label => {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.screenshot({ path: path.join(out, label + '-' + name + '.png') });
+  };
+  const visit = async (container, prefix) => {
+    const key = container.locator('.open-plan-picture').first();
+    await key.waitFor();
+    await key.scrollIntoViewIfNeeded();
+    await page.mouse.move(2, 2);
+    await capture(prefix + '-rest');
+    await key.hover();
+    await capture(prefix + '-hover');
+    const before = await key.evaluate(e => ({ scroll: e.closest('.project-page').scrollTop, label: e.getAttribute('aria-label') }));
+    await key.click();
+    const panel = page.getByRole('tabpanel', { name: 'Picture', exact: true });
+    const pixels = panel.locator('.picture-viewport');
+    await pixels.locator('img').evaluate(i => i.decode());
+    await capture(prefix + '-fit');
+    await pixels.dblclick();
+    await panel.locator('[data-zoom="1"]').waitFor();
+    await capture(prefix + '-100');
+    await pixels.dblclick();
+    await panel.locator('[data-zoom="fit"]').waitFor();
+    if (prefix === 'document') {
+      // Inspect a detail beyond original size, drag it, then read the next picture with the keyboard.
+      const centre = await pixels.boundingBox();
+      const x = centre.x + centre.width / 2, y = centre.y + centre.height / 2;
+      if (name === 'webkit') {
+        for (const [type, scale] of [['gesturestart', 1], ['gesturechange', 2.5], ['gestureend', 2.5]])
+          await pixels.evaluate((el, fields) => {
+            const event = new Event(fields.type, { bubbles: true, cancelable: true });
+            el.dispatchEvent(Object.assign(event, { scale: fields.scale, clientX: fields.x, clientY: fields.y }));
+          }, { type, scale, x, y });
+      } else {
+        await pixels.dispatchEvent('wheel', { metaKey: true, deltaY: -110, clientX: x, clientY: y, cancelable: true });
+      }
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 96, y + 32, { steps: 4 });
+      await page.mouse.up();
+      console.log(name, 'detail scale and placement', await pixels.evaluate(e => [e.dataset.zoom, e.firstElementChild.style.transform]));
+      await capture('document-detail');
+      await page.keyboard.press('ArrowRight');
+      await panel.locator('.picture-viewport img').evaluate(i => i.decode());
+      await capture('document-next');
+      await page.keyboard.press('ArrowLeft');
+    }
+    // Keep the focus ring left by Escape in this photograph.
+    await page.mouse.move(2, 2);
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    await capture(prefix + '-escape');
+    console.log(name, prefix, before, await key.evaluate(e => ({ scroll: e.closest('.project-page').scrollTop, focused: document.activeElement === e })));
+  };
+  const nav = page.getByRole('navigation', { name: 'Plan view' });
+  await nav.getByRole('button', { name: 'Document', exact: true }).click();
+  const chapter = page.locator('.doc-chapter[data-chapter="' + part + '"]');
+  await chapter.locator('.open-plan-picture').first().waitFor({ state: 'attached' });
+  await page.locator('.doc-outline-row[data-chapter="' + part + '"]').click();
+  await page.waitForTimeout(300);
+  await visit(chapter, 'document');
+  await page.evaluate(([project, key]) => __board.showOnBoard(project, key), [project, part]);
+  const card = page.locator('.board-plane > [data-board-key="' + part + '"] .board-card');
+  await card.first().dblclick();
+  await require('./part-list.cjs')(page);
+  await visit(page.locator('.part-faces'), 'part');
+}
+
+/** Core's List at rest and while writing. Keep the caret and the scroll position across the three editing frames. */
+async function listGroups(tab, name, phase) {
+  const shot = async label => {
+    await tab.mouse.move(2, 2);
+    await tab.evaluate(() => document.fonts.ready);
+    await tab.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
+    await tab.screenshot({path: path.join(out, phase + '-' + label + '-' + name + '.png'), caret:'initial'});
+  };
+  await tab.locator('nav[aria-label="Plan view"] button', {hasText:'List'}).click();
+  const core = tab.locator('[data-outline=part][data-key="part/core"]');
+  await core.press('ArrowRight');
+  const outline = tab.locator('[data-outline-content="part/core"]');
+  const group = (root, label) => root.getByRole('region', {name:label, exact:true});
+  await group(outline, 'Questions').locator('.section-toggle').click();
+  await group(outline, 'Questions').scrollIntoViewIfNeeded();
+  await shot('project-list');
+  if (phase === 'after') {
+    // Capture each other kind that the plan actually contains, once, in its part's outline.
+    const seen = new Set(['Questions', 'Notes']);
+    for (const part of await tab.locator('[data-outline=part][data-filled]').all()) {
+      if (await part.getAttribute('aria-expanded') !== 'true') await part.press('ArrowRight');
+      const body = tab.locator('[data-outline-content="' + await part.getAttribute('data-key') + '"]');
+      for (const section of await body.locator('.part-section').all()) {
+        const label = await section.getAttribute('aria-label');
+        if (seen.has(label)) continue;
+        seen.add(label);
+        const toggle = section.locator('.section-toggle');
+        await toggle.click();
+        await section.evaluate(el => el.scrollIntoView({block:'start'}));
+        await shot('list-' + label.toLowerCase().replaceAll(' ', '-'));
+        await toggle.click();
+      }
+      await part.press('ArrowLeft');
+    }
+  }
+  await core.press('Enter');
+  await require('./part-list.cjs')(tab);
+  const questions = group(tab, 'Questions'), notes = group(tab, 'Notes');
+  await questions.locator('.section-toggle').click();
+  await notes.locator('.section-toggle').click();
+  const frame = () => questions.evaluate(el => el.scrollIntoView({block:'start'}));
+  await frame();
+  await shot('core');
+  await questions.locator('.plan-line').nth(1).click();
+  await tab.keyboard.press('n');
+  const field = questions.getByRole('textbox', {name:'Question', exact:true});
+  await field.waitFor();
+  await shot('empty');
+  await field.fill('Which steps need a second reading?');
+  await shot('with-text');
+  await field.press('Enter');
+  await field.waitFor({state:'detached'});
+  await shot('kept');
+}
+
+async function photograph(runEngines) {
   const temp = temporaryFolder(path.join(os.tmpdir(), 'spl-'));
   const root = path.join(temp, 'tapped');
   fs.mkdirSync(root, { recursive: true });
@@ -72,7 +199,7 @@ async function main() {
     fs.mkdirSync(out, { recursive: true });
     const server = await serve(path.resolve(__dirname, '../ui/dist'));
     try {
-      for (const name of engines) {
+      for (const name of runEngines) {
         const browser = await { chromium, webkit }[name].launch();
         try {
           const conn = await service.connect();
@@ -89,6 +216,10 @@ async function main() {
           await tab.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
           await tab.locator('.project-board').waitFor();
           await settle(tab);
+          if (groupState) {
+            await listGroups(tab, name, groupState);
+            continue;
+          }
           const shot = async (label) => {
             // The pointer's lamp and a focus ring left by Escape are not the canvas: the pointer rests in the corner and
             // the keyboard's focus goes back to the page.
@@ -100,6 +231,7 @@ async function main() {
             await tab.screenshot({ path: file });
             console.log(file + ' at ' + (await zoomOf(tab)).toFixed(2));
           };
+          if (process.argv.includes('--pictures-only')) { await pictureVisit(tab, name, project); continue; }
           await shot('top-opened');
           // “Craft”: the cards hold their whole sentences and the purpose its whole lines; on the plan's own layout no
           // two things on the project board lie over each other, and no words in a card are cut.
@@ -113,7 +245,11 @@ async function main() {
           });
           if (laid.over.length || laid.cut.length) throw new Error('On the project board ' + JSON.stringify(laid));
           console.log(name + ': ' + laid.n + ' things on the project board, none over another, no words cut');
-          for (const [label, z] of [['100', 1], ['middle', ZOOMS.middle], ['far', ZOOMS.far], ['far30', 0.3]]) { await zoomTo(tab, z); await shot('top-' + label); }
+          for (const [label, z] of [['100', 1], ['80', 0.8], ['72', 0.72], ['68', 0.68], ['60', 0.6], ['45', 0.45], ['far30', 0.3], ['far', ZOOMS.far]]) {
+            await zoomTo(tab, z);
+            await shot('top-' + label);
+          }
+          if (process.argv.includes('--board-only')) continue;
           // The project's other views: the List, the Rules and the Record.
           for (const view of ['List', 'Rules', 'Record']) {
             await tab.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
@@ -166,6 +302,13 @@ async function main() {
   } finally {
     await service.close();
   }
+}
+
+async function main() {
+  // Keeping a question changes the disposable plan. Each engine starts with the same original entries.
+  if (!groupState) return photograph(engines);
+  if (!['before', 'after'].includes(groupState)) throw Error('Use --group-state before or after.');
+  for (const engine of engines) await photograph([engine]);
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; });

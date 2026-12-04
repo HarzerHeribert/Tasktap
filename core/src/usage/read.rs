@@ -1,5 +1,5 @@
 //! Reading an agent's own session file from where the last reading stopped
-//! (“Usage”). Only numbers, ids, model names, folders and times are taken:
+//! (“Usage”). Counts and the labels an agent records for delegated work are kept:
 //! a line is parsed only when it holds a record that counts, the text of a
 //! message is skipped unread, and nothing of it is kept. A line still being
 //! written is left for the next reading. Fields are read by name, unknown
@@ -114,6 +114,16 @@ pub struct Follow {
     /// Its own id where it is a sub-agent's thread or file.
     #[serde(default)]
     pub tag: Option<String>,
+    /// The child thread's recorded description, name or kind.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// Codex records the delegated task in its parent's spawn event.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub assignments: HashMap<String, String>,
+    #[serde(default)]
+    pub labels_read: bool,
+    #[serde(default)]
+    pub sidecar_stamp: Option<std::time::SystemTime>,
     #[serde(default)]
     pub folder: Option<String>,
     /// The turn the next counted record belongs to.
@@ -243,6 +253,39 @@ fn has(line: &[u8], needle: &[u8]) -> bool {
     memmem::find(line, needle).is_some()
 }
 
+fn sidecar_stamp(path: &Path) -> Option<std::time::SystemTime> {
+    path.with_extension("meta.json")
+        .metadata()
+        .ok()?
+        .modified()
+        .ok()
+}
+
+pub fn labels_changed(kind: Kind, path: &Path, f: &Follow) -> bool {
+    match kind {
+        Kind::Claude if f.sub_agent => !f.labels_read || sidecar_stamp(path) != f.sidecar_stamp,
+        Kind::Codex => !f.labels_read,
+        _ => false,
+    }
+}
+
+fn first_label<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    fields
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+#[derive(Deserialize)]
+struct ClaudeSubAgent {
+    description: Option<String>,
+    name: Option<String>,
+    #[serde(rename = "agentType")]
+    kind: Option<String>,
+}
+
 /// Reads `path` from `follow.offset` to its current end. `seen` holds the
 /// largest counts of the Claude Code messages read before; it is updated.
 /// A file shorter than the offset was replaced and is read from its start,
@@ -268,6 +311,34 @@ pub fn read(
     if len < out.follow.offset {
         out.follow.offset = 0;
     }
+    if kind == Kind::Claude && out.follow.sub_agent && labels_changed(kind, path, &out.follow) {
+        let stamp = sidecar_stamp(path);
+        if let Some(meta) = std::fs::File::open(path.with_extension("meta.json"))
+            .ok()
+            .and_then(|f| serde_json::from_reader::<_, ClaudeSubAgent>(BufReader::new(f)).ok())
+        {
+            out.follow.label = first_label([
+                meta.description.as_deref(),
+                meta.name.as_deref(),
+                meta.kind.as_deref(),
+            ]);
+            out.follow.sidecar_stamp = stamp;
+        } else if stamp.is_none() {
+            out.follow.label = None;
+            out.follow.sidecar_stamp = None;
+        }
+    }
+    // Upgrade an existing cursor without replaying token counts. Only the spawn events
+    // and the thread's own header can supply labels, even in a fork with copied history.
+    if kind == Kind::Codex && !out.follow.labels_read && out.follow.offset > 0 {
+        let mut lines = BufReader::new((&mut file).take(out.follow.offset));
+        let mut line = Vec::new();
+        while lines.read_until(b'\n', &mut line)? > 0 {
+            codex_labels(&line, &mut out.follow);
+            line.clear();
+        }
+    }
+    out.follow.labels_read = true;
     file.seek(SeekFrom::Start(out.follow.offset))?;
     let mut lines = BufReader::with_capacity(256 << 10, file.take(len - out.follow.offset));
     let mut line = Vec::new();
@@ -500,6 +571,54 @@ impl CodexUsage {
     }
 }
 
+/// Extract only a spawn's assignment and the child's own header fields. A fork may
+/// also carry an ancestor's header, which cannot name this child.
+fn codex_labels(line: &[u8], f: &mut Follow) {
+    let spawn = has(line, br#""type":"collab_agent_spawn_end""#);
+    if !spawn && !(f.sub_agent && has(line, br#""type":"session_meta""#)) {
+        return;
+    }
+    #[derive(Deserialize)]
+    struct LabelRecord {
+        #[serde(rename = "type")]
+        kind: String,
+        payload: LabelPayload,
+    }
+    #[derive(Deserialize)]
+    struct LabelPayload {
+        #[serde(rename = "type")]
+        kind: Option<String>,
+        id: Option<String>,
+        receiver_thread_id: Option<String>,
+        prompt: Option<String>,
+        agent_nickname: Option<String>,
+        agent_role: Option<String>,
+        source: Option<Value>,
+    }
+    // A session source may also be a string ("cli", for example).
+    let Ok(r) = serde_json::from_slice::<LabelRecord>(line) else {
+        return;
+    };
+    let p = r.payload;
+    if r.kind == "event_msg" && p.kind.as_deref() == Some("collab_agent_spawn_end") {
+        if let (Some(id), Some(task)) = (p.receiver_thread_id, first_label([p.prompt.as_deref()])) {
+            f.assignments.insert(id, task);
+        }
+    } else if r.kind == "session_meta" && f.sub_agent && p.id == f.tag {
+        let spawn = p
+            .source
+            .as_ref()
+            .and_then(|s| s.get("subagent"))
+            .and_then(|s| s.get("thread_spawn"));
+        f.label = first_label([
+            p.agent_nickname.as_deref(),
+            spawn.and_then(|s| s["agent_nickname"].as_str()),
+            p.agent_role.as_deref(),
+            spawn.and_then(|s| s["agent_role"].as_str()),
+        ]);
+    }
+}
+
 /// Codex 0.172 writes a `token_usage_record` per model response, before the
 /// `token_count` that adds it to its running total. These records count,
 /// each once: the running total leaves out the response that compacts a
@@ -508,6 +627,10 @@ impl CodexUsage {
 /// by its running total. A spawned thread keeps its own file, whose first
 /// `session_meta` names it, its parent and the session it belongs to.
 fn codex(line: &[u8], out: &mut FileRead) {
+    if has(line, br#""type":"collab_agent_spawn_end""#) {
+        codex_labels(line, &mut out.follow);
+        return;
+    }
     let wanted: [&[u8]; 5] = [
         br#""type":"session_meta""#,
         br#""type":"turn_context""#,
@@ -531,6 +654,7 @@ fn codex(line: &[u8], out: &mut FileRead) {
             f.session = root;
             f.tag = id;
             f.folder = p.cwd;
+            codex_labels(line, f);
         }
         ("turn_context", _) => {
             if let Some(model) = p.model.as_ref().and_then(Value::as_str) {
@@ -895,6 +1019,12 @@ mod tests {
             "proj/s1/subagents/agent-a7.jsonl",
             &format!("{}\n", assistant("x", "claude-h", 3, 3, 0, 0)),
         );
+        let sidecar = path.with_extension("meta.json");
+        std::fs::write(
+            &sidecar,
+            r#"{"description":"Trace the counter","agentType":"Explore"}"#,
+        )
+        .unwrap();
         let r = read(
             Kind::Claude,
             &path,
@@ -906,6 +1036,13 @@ mod tests {
         assert_eq!(r.follow.session.as_deref(), Some("s1"));
         assert!(r.follow.sub_agent && r.turns[0].sub_agent);
         assert!(r.turns[0].key.starts_with("agent-a7:start|claude-h@"));
+        assert_eq!(r.follow.label.as_deref(), Some("Trace the counter"));
+        let mut old = r.follow;
+        old.labels_read = false;
+        std::fs::write(sidecar, r#"{"agentType":"Explore"}"#).unwrap();
+        let upgraded = read(Kind::Claude, &path, old, &mut HashMap::new(), 2).unwrap();
+        assert_eq!(upgraded.follow.label.as_deref(), Some("Explore"));
+        assert!(upgraded.turns.is_empty());
     }
 
     #[test]
@@ -1057,7 +1194,7 @@ mod tests {
     fn a_spawned_codex_thread_counts_in_its_root_session() {
         let d = dir("codexsub");
         let text = [
-            r#"{"type":"session_meta","payload":{"id":"t2","session_id":"t1","parent_thread_id":"t1","cwd":"/w/p"}}"#.to_owned(),
+            r#"{"type":"session_meta","payload":{"id":"t2","session_id":"t1","parent_thread_id":"t1","agent_nickname":"Ada","cwd":"/w/p"}}"#.to_owned(),
             // The parent's own record, copied into the thread's file.
             r#"{"type":"session_meta","payload":{"id":"t1","session_id":"t1"}}"#.into(),
             token_count([10, 0, 0, 2, 0, 12], 12, "null"),
@@ -1076,6 +1213,15 @@ mod tests {
         assert_eq!(r.follow.session.as_deref(), Some("t1"));
         assert!(r.follow.sub_agent && r.turns[0].sub_agent);
         assert!(r.turns[0].key.starts_with("t2:start|@"));
+        assert_eq!(r.follow.label.as_deref(), Some("Ada"));
+        let mut old = r.follow;
+        old.label = None;
+        old.labels_read = false;
+        let mut upgraded = read(Kind::Codex, &path, old, &mut HashMap::new(), 2).unwrap();
+        assert!(upgraded.turns.is_empty());
+        assert_eq!(upgraded.follow.label.as_deref(), Some("Ada"));
+        codex(br#"{"type":"event_msg","payload":{"type":"collab_agent_spawn_end","receiver_thread_id":"t3","prompt":"Check the clock"}}"#, &mut upgraded);
+        assert_eq!(upgraded.follow.assignments["t3"], "Check the clock");
     }
 
     #[test]

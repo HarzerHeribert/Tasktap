@@ -23,9 +23,8 @@ import { showOnBoard } from './board-view.ts';
 import { entryOf } from './board-pin.tsx';
 import { agentWrote, BURST, STAGGER } from './arrivals.ts';
 import { canvasOf, choosePartMode, scopeOfKey } from './part-canvas.ts';
-import { capped } from './part-canvas.tsx';
 import { packageLabels } from './packages.tsx';
-import { FacePicture } from './picture.tsx';
+import { WholePicture } from './picture.tsx';
 import { boardOf, planFor } from './plan-reader.ts';
 import { groundOf } from './project-rules.tsx';
 import { readDocument, type Block, type Chapter } from './document-read.ts';
@@ -64,37 +63,10 @@ function Words({ text, arriving, keep }: { text: string; arriving: boolean; keep
   return <>{text}</>;
 }
 
-/** A picture whole: at its own size and density up to the canvas's cap, with its proportions, never wider than the
- *  column; one hairline round it, nothing cut. */
-function WholePicture({ project, rev, file, sentence, keep }: { project: string; rev: number; file: string; sentence: string; keep: () => void }) {
-  const [own, setOwn] = useState<{ w: number; h: number }>();
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => keep(), [own]);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const seen = () => {
-      if (el.querySelector('.face-art[data-format=html]')) setOwn((s) => s ?? { w: 960, h: 600 });
-      const video = el.querySelector('video');
-      if (video?.videoWidth) setOwn({ w: video.videoWidth, h: video.videoHeight });
-    };
-    seen();
-    const watch = new MutationObserver(seen);
-    watch.observe(el, { childList: true, subtree: true });
-    el.addEventListener('loadedmetadata', seen, true);
-    return () => (watch.disconnect(), el.removeEventListener('loadedmetadata', seen, true));
-  }, [file]);
-  const shown = own && capped(own);
-  return <div ref={ref} class="doc-picture" data-sized={shown ? '' : undefined} data-own={own ? Math.round(own.w) + 'x' + Math.round(own.h) : undefined}
-    style={shown ? { width: shown.w + 'px', aspectRatio: shown.w + ' / ' + shown.h } : undefined}>
-    <FacePicture project={project} rev={rev} picture={{ file, sentence }} sized={(s) => setOwn((was) => (was && was.w === s.w && was.h === s.h ? was : s))} />
-  </div>;
-}
-
 type Way = { label: string; go: () => void };
 
-export function DocumentView({ project, name, page, back, open, openList }: {
-  project: string; name: string; page: PlanPage; back: () => void; open: (place: string) => void; openList: () => void;
+export function DocumentView({ project, path, page, open, openList }: {
+  project: string; path: ComponentChildren; page: PlanPage; open: (place: string) => void; openList: () => void;
 }) {
   const root = useRef<HTMLElement>(null);
   const chapters = readDocument(page);
@@ -128,6 +100,7 @@ export function DocumentView({ project, name, page, back, open, openList }: {
   const keep = useRef<() => void>(() => {});
   const keepNow = useRef(() => keep.current()).current;
   const [current, setCurrent] = useState('');
+  const scrollFrame = useRef(0);
   useLayoutEffect(() => {
     const doc = root.current, port = doc?.closest<HTMLElement>('.project-page');
     if (!doc || !port) return;
@@ -135,9 +108,9 @@ export function DocumentView({ project, name, page, back, open, openList }: {
     // The outline's part: the last part whose heading stands above the first third of the view.
     const spy = () => {
       const line = top() + port.clientHeight / 3;
-      const heads = [...doc.querySelectorAll<HTMLElement>('.doc-chapter')];
+      const heads = [...doc.querySelectorAll<HTMLElement>('.doc-part-head')];
       const here = heads.filter((h) => h.getBoundingClientRect().top <= line).at(-1) ?? heads[0];
-      setCurrent(here?.dataset.chapter ?? '');
+      setCurrent(here?.parentElement?.dataset.chapter ?? '');
     };
     const pick = () => {
       const edge = top();
@@ -171,7 +144,17 @@ export function DocumentView({ project, name, page, back, open, openList }: {
     port.addEventListener('scroll', scrolled, { passive: true });
     const sizes = new ResizeObserver(() => keep.current());
     sizes.observe(doc);
-    return () => { port.removeEventListener('scroll', scrolled); sizes.disconnect(); };
+    const cancel = () => cancelAnimationFrame(scrollFrame.current);
+    const resized = new ResizeObserver(spy);
+    resized.observe(port);
+    for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) port.addEventListener(event, cancel, { passive: true });
+    return () => {
+      cancel();
+      for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) port.removeEventListener(event, cancel);
+      port.removeEventListener('scroll', scrolled);
+      sizes.disconnect();
+      resized.disconnect();
+    };
   }, []);
   useLayoutEffect(() => keep.current());
 
@@ -313,7 +296,7 @@ export function DocumentView({ project, name, page, back, open, openList }: {
       case 'picture': {
         const author = b.item?.pin?.author ?? b.element?.author;
         return <figure key={b.key} class="doc-figure" data-board={b.key} data-anchor="">
-          <div class="doc-picture-room" onClick={choose(b.key)}><WholePicture project={project} rev={page.rev} file={b.file} sentence={b.sentence} keep={keepNow} /></div>
+          <div class="doc-picture-room"><WholePicture project={project} rev={page.rev} picture={{ file: b.file, sentence: b.sentence }} at={chapter.key} keep={keepNow} /></div>
           {entry({ key: b.key, chapter, author, kind: 'doc-caption' }, sentence(b.key, b.sentence))}
         </figure>;
       }
@@ -362,12 +345,25 @@ export function DocumentView({ project, name, page, back, open, openList }: {
             {b.element.name && b.element.name !== b.element.text && <p class="doc-name">{b.element.name}</p>}
             {sentence(b.key, b.element.text || b.element.name)}
           </>)}
-          {b.element.pictures.map((p) => <figure key={b.key + '\n' + p.file} class="doc-figure" data-anchor="">
-            <div class="doc-picture-room"><WholePicture project={project} rev={page.rev} file={p.file} sentence={p.sentence} keep={keepNow} /></div>
+          {b.element.pictures.length > 0 && <div class="picture-strip" data-many={b.element.pictures.length > 2 || undefined}>{b.element.pictures.map((p) => <figure key={b.key + '\n' + p.file} class="doc-figure" data-anchor="">
+            <div class="doc-picture-room"><WholePicture project={project} rev={page.rev} at={b.key} picture={p} neighbours={b.element.pictures} keep={keepNow} /></div>
             <figcaption class="doc-figure-words">{p.sentence}</figcaption>
-          </figure>)}
+          </figure>)}</div>}
         </>;
     }
+  };
+
+  // Keep the service's reading order. Only adjacent pictures share a strip.
+  const blocks = (items: Block[], chapter: Chapter) => {
+    const rows: ComponentChildren[] = [];
+    for (let i = 0; i < items.length;) {
+      const first = items[i++]!;
+      if (first.kind !== 'picture') { rows.push(block(first, chapter)); continue; }
+      const pictures = [block(first, chapter)];
+      while (items[i]?.kind === 'picture') pictures.push(block(items[i++]!, chapter));
+      rows.push(<div key={first.key} class="picture-strip" data-many={pictures.length > 2 || undefined}>{pictures}</div>);
+    }
+    return rows;
   };
 
   const fresh = (c: Chapter) => c.keys.filter(isNew).length;
@@ -375,42 +371,55 @@ export function DocumentView({ project, name, page, back, open, openList }: {
   const label = (c: Chapter) => c.part?.name ?? (elements.has('purpose') ? 'Purpose' : 'Whole project');
   const go = (key: string) => {
     const head = root.current?.querySelector<HTMLElement>('.doc-chapter[data-chapter="' + CSS.escape(key) + '"]');
-    head?.scrollIntoView({ block: 'start', behavior: motionAllowed() ? 'smooth' : 'auto' });
+    const pane = head?.closest<HTMLElement>('.project-page');
+    if (!pane || !head) return;
+    cancelAnimationFrame(scrollFrame.current);
+    const from = pane.scrollTop;
+    const distance = head.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    if (!motionAllowed()) { pane.scrollTop = from + distance; return; }
+    const start = performance.now();
+    const travelTime = duration('--t-view-change');
+    const timing = new KeyframeEffect(null, [], { duration: travelTime, easing: token('--draw-ease'), fill: 'both' });
+    const glide = new Animation(timing);
+    const frame = (now: number) => {
+      glide.currentTime = now - start;
+      pane.scrollTop = from + distance * (timing.getComputedTiming().progress ?? 1);
+      if (now - start < travelTime) scrollFrame.current = requestAnimationFrame(frame);
+    };
+    scrollFrame.current = requestAnimationFrame(frame);
   };
   return <section class="project-document" aria-label="Document" ref={root}>
     <header class="part-heading path-heading">
-      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Document</h1>
+      {path}
       {total > 0 && <span class="doc-new-total">{total} new since you last read</span>}
-      <button type="button" class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
     <div class="doc">
       <nav class="doc-outline" aria-label="Parts">
-        {chapters.map((c) => {
-          const n = fresh(c), working = c.key ? page.working?.[c.key] ?? [] : [];
+        {chapters.map((c, i) => {
+          const working = c.key ? page.working?.[c.key] ?? [] : [];
           // The part an agent writes in carries its work sign; agents working in a part without writing stand still there.
           const writes = c.key ? live.get('board:' + c.key)?.[0] : undefined;
           return <button key={c.key} type="button" class="doc-outline-row" data-chapter={c.key} aria-current={current === c.key || undefined} onClick={() => go(c.key)}
             data-live={writes ? '' : undefined}
             title={writes ? doesWords(writes, label(c)) : working.length ? working.map((a) => agentName(a.agent)).join(' and ') + (working.length > 1 ? ' work in ' : ' works in ') + label(c) : undefined}>
+            <span class="doc-number" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
             <span class="doc-outline-name"><span class="doc-outline-words">{label(c)}</span>
               {writes ? <span class="doc-working"><WorkSign agent={writes.agent} size={14} /></span>
                 : working.length > 0 && <span class="doc-working">{working.slice(0, 2).map((a) => <Glyph key={a.session} agent={a.agent} size={14} />)}</span>}</span>
-            {n > 0 && <span class="doc-outline-new">{n} new</span>}
           </button>;
         })}
       </nav>
       <div class="doc-text">
-        {chapters.map((c) => {
-          const n = fresh(c), open = (page.challenges ?? []).filter((p) => p.part === c.key && p.resolution.state === 'open').length;
+        {chapters.map((c, i) => {
+          const n = fresh(c);
           return <section key={c.key} class="doc-chapter" data-chapter={c.key} aria-label={label(c)}>
-            {c.part && <header class="doc-part-head" data-anchor="">
-              <h2>{c.part.name}</h2>
+            <header class="doc-part-head" data-anchor="">
+              <span class="doc-number">{String(i + 1).padStart(2, '0')}</span><h2>{label(c)}</h2>
               {n > 0 && <span class="doc-new-count">{n} new</span>}
-              {open > 0 && <span class="doc-open-count">{open + (open === 1 ? ' open point' : ' open points')}</span>}
-            </header>}
+            </header>
             {c.sections.map((s) => <div key={s.section} class="doc-section" data-section={s.section}>
               {HEADINGS[s.section] && <h3>{HEADINGS[s.section]}</h3>}
-              {s.blocks.map((b) => block(b, c))}
+              {blocks(s.blocks, c)}
             </div>)}
           </section>;
         })}

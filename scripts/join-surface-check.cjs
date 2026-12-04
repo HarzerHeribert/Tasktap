@@ -2,7 +2,7 @@
 const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium, webkit} = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const {open, serve} = require('./motion-pages.cjs');
 const {fixture} = require('./craft-scenes.cjs');
 const {planService} = require('./project-surface-check.cjs');
@@ -67,17 +67,18 @@ async function challenge(browser,url) {
     pin:{says:'The tide scale',agent:'codex',body:{kind:'note',words:'Scale in feet'}}});
   const {page}=await screen(browser,url,scene,point.part,(name,args,record)=>{
     if (name==='challenge.change') {
-      point.resolution={state:'answered',words:args.action.words};record();return {};
+      assert.deepEqual(args.action,{do:'aside',point:point.id,reason:'by the person'});
+      point.resolution={state:'aside',reason:args.action.reason};record();return {};
     }
   });
   try {
+    await require('./part-list.cjs')(page);
     await page.locator('section[data-tool=challenge] .section-toggle').click();
     const row=page.locator('[data-challenge-at="pin/tide"]');
     await row.locator('.challenge-words').click();
-    await page.getByLabel('Answer',{exact:true}).fill('Use metres.');
-    await btn(page,'Save answer').click();
-    await page.locator('.challenge-result').filter({hasText:'Use metres.'}).waitFor();
-    assert.equal(point.resolution.words,'Use metres.');
+    await btn(page,'Close this point unanswered').click();
+    await page.locator('.challenge-result').filter({hasText:'by the person'}).waitFor();
+    assert.deepEqual(point.resolution,{state:'aside',reason:'by the person'});
   } finally { await page.context().close(); }
 }
 
@@ -155,19 +156,19 @@ async function joined(browser,url) {
     assert.deepEqual((await read()).items.find(i=>i.element.key==='purpose'),before);
     await p.close();
     const c=await openView(part);
+    await require('./part-list.cjs')(c);
     await c.locator('section[data-tool=challenge] .section-toggle').click();
     await c.getByRole('button',{name:/Set aside.*Original scale/}).click();
-    const reason=c.getByLabel('Reason',{exact:true});
-    await reason.fill('Use metres.');
+    const reopen=btn(c,'Reopen point');
+    assert.ok(await reopen.isEnabled());
     await core.rpc('challenge.change',{project_id:id,action:{do:'revise',point:point.id,expected:point.resolution,resolution:aside('Other reading')}});
-    await btn(c,'Compare edits').waitFor();
-    assert(await btn(c,'Save reason').isDisabled());
-    await btn(c,'Compare edits').click();
-    assert.match(await c.getByLabel('Current wording').innerText(),/Other reading/);
-    assert.equal(await reason.inputValue(),'Use metres.');
-    await btn(c,'Save reason').click();
-    await c.getByRole('button',{name:/Set aside.*Use metres/}).click();
-    await btn(c,'Reopen point').click();
+    const refresh=btn(c,'Read current resolution');
+    await refresh.waitFor();
+    assert.ok(await reopen.isDisabled());
+    await c.getByRole('button',{name:/Set aside.*Other reading/}).waitFor();
+    await refresh.click();
+    await refresh.waitFor({state:'detached'});
+    await reopen.click();
     // Open again, the point has no state word and no answer under it.
     await c.locator('.challenge-point').first().locator('.challenge-reply').waitFor({state:'detached'});
     assert.equal(await c.locator('.challenge-point').first().locator('.challenge-state').count(),0);
@@ -208,7 +209,7 @@ async function registry(browser,url) {
 (async()=>{
   const server=await serve(process.env.SURFACE_DIST || path.resolve(__dirname,'../ui/dist'));
   try{
-    for(const engine of [chromium,webkit]){
+    for(const engine of checkEngines()){
       const browser=await engine.launch();
       try {
         for (const [name,check] of Object.entries({draft:(b,u)=>sketch(b,u,true),unassigned:(b,u)=>sketch(b,u,false),challenge,drawnAnswer,joined,registry})) {

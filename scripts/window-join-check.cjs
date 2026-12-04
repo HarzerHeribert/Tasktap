@@ -106,7 +106,7 @@ async function run(browser, url) {
   },({records})=>{records.projects.find(r=>r.kind==='scratch').name='My loose sessions';});
   await screen('part','many',async p=>{
     const heading=p.locator('.path-heading h1');
-    for (const [value,size] of [['small',18],['default',20],['large',23]]) {
+    for (const [value,size] of [['small',12],['default',13],['large',15]]) {
       await p.evaluate(value=>__ws.call('put',{c:'prefs',id:'text_size',patch:value}),value);
       await p.waitForFunction(size=>getComputedStyle(document.querySelector('.path-heading h1')).fontSize===size+'px',size);
       assert(await heading.isVisible());
@@ -316,7 +316,7 @@ async function run(browser, url) {
 }
 (async()=>{
   const site=await serve(path.resolve('ui/dist'));
-  const browser=await engine.launch();
+  let browser;
   // Home went with the realignment of 2026-11-28 (docs/rebuild-plan.md, "Terminals first"), and its layout check with it.
-  try {await run(browser,site.url);} finally {await browser.close();await site.close();}
+  try {browser=await engine.launch();await run(browser,site.url);} finally {await browser?.close();await site.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

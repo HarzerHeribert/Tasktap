@@ -24,9 +24,9 @@ const dist = path.resolve(arg('--dist') || path.join(__dirname, '../ui/dist'));
 const pictures = arg('--pictures') && path.resolve(arg('--pictures'));
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(dist);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const failures = [];
   const check = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`), ok || failures.push(what));
   if (pictures) fs.mkdirSync(pictures, { recursive: true });

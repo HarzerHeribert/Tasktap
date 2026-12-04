@@ -11,8 +11,7 @@
 // Both follow the drawings' one look (one surface, nodes ringed without a border, 1.5 px lines, rounded elbows of 8 to
 // 12, heads 8 by 7, words beside lines at 4.5 to 1 or more) and the module's fault reading on the page: no word on a
 // node or on another word, no line through a node or a word, nothing outside its drawing, no text cut by its node. They
-// build themselves as the agent writes and are still otherwise; in the middle of the zoom they are their silhouettes,
-// far their group's block; the small picture of each kind stands on the part's card and in the part's List.
+// build themselves as the agent writes and are still otherwise; their labels and shapes scale together; the small picture of each kind stands on the part's card and in the part's List.
 // node scripts/two-drawings-check.cjs [--webkit] [--pictures <dir>]
 const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
@@ -136,7 +135,7 @@ const measure = (page, board) => page.evaluate((key) => {
   const hairlines = [...fig.querySelectorAll('.diagram-lanes line')].map((l) => ({ y: +l.getAttribute('y1'), x1: +l.getAttribute('x1'), x2: +l.getAttribute('x2'), width: getComputedStyle(l).strokeWidth }));
   const W = inner === fig ? fig.offsetWidth : inner.offsetWidth, H = inner === fig ? fig.offsetHeight : inner.offsetHeight;
   return { board: key, kind: fig.dataset.kind, fit: +(fig.dataset.fit ?? 1), lines, ports, nodes, words, lanes, hairlines, W, H,
-    surface: { fill: fs.backgroundColor, shadows: shadows(fs.boxShadow), radius: fs.borderTopLeftRadius } };
+    surface: { fill: fs.backgroundColor, shadows: shadows(fs.boxShadow).filter(s => !s.includes('rgba(169, 192, 223, 0)')), radius: fs.borderTopLeftRadius } };
 }, board);
 
 const overlap = (a, b, pad = 0) => a.x - pad < b.x + b.w && b.x - pad < a.x + a.w && a.y - pad < b.y + b.h && b.y - pad < a.y + a.h
@@ -260,11 +259,10 @@ async function main() {
     };
     const moves = (from) => page.evaluate((n) => window.__moves.slice(n), from);
     const mark = () => page.evaluate(() => window.__moves.length);
-    const atRest = () => page.evaluate(() => document.getAnimations().filter((a) => {
-      const t = a.effect?.target;
-      return a.playState === 'running' && t instanceof Element && t.closest('.project-page, .board-worktable');
-    }).length);
     const board = (key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
+    // The drawing must stop after it arrives. Other commands can still be announced in the tool tray.
+    const runningOn = key => board(key).evaluate(el => el.getAnimations({subtree:true})
+      .filter(a => a.playState === 'running').map(a => a.animationName || a.id || 'Web Animation'));
     const shot = async (label, locator) => {
       if (!out) return;
       await page.mouse.move(2, 2);
@@ -316,7 +314,7 @@ async function main() {
     await settle();
     // An agent's place breathes while its mark stands, which is a cause; rest is asserted once nobody acts.
     await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the agent\'s marks ending', 20000);
-    assert.equal(await atRest(), 0, 'who does what still moves after it arrived');
+    assert.deepEqual(await runningOn(LANES), [], 'who does what still moves after it arrived');
     step('who does what builds itself as the agent writes its six steps and the handover\'s words, then rests');
 
     let d = await measure(page, LANES);
@@ -351,20 +349,21 @@ async function main() {
     assert.equal(nobody.stderr.trim(), 'tasktap: This flow shows who does what: name who takes “Nobody” with --by.');
     step('a step that names no one who takes it is refused: ' + nobody.stderr.trim());
 
-    // 3. The middle of the zoom shows the silhouette, far the group's block.
+    // 3. The entire lane drawing survives both former zoom thresholds.
     const z0 = await zoomOf();
-    await zoomTo(0.6);
-    const middle = await board(LANES).evaluate((b) => ({
-      words: [...b.querySelectorAll('.diagram-lane, .diagram-word, .diagram-text, .diagram-note')].map((e) => getComputedStyle(e).visibility),
-      shapes: [...b.querySelectorAll('[data-node], .diagram-lanes line, path[data-line]')].map((e) => getComputedStyle(e).visibility) }));
-    assert.ok(middle.words.every((v) => v === 'hidden') && middle.shapes.every((v) => v === 'visible'), 'in the middle who does what is not its silhouette');
-    await shot('2-who-does-what-middle', board(LANES));
-    await zoomTo(0.3);
-    assert.equal(await board(LANES).evaluate((b) => getComputedStyle(b).visibility), 'hidden', 'far, who does what still shows');
-    assert.ok(await page.locator('.canvas-group-block[data-group="Who does what"]').count(), 'far, who does what is not its group\'s block');
-    await shot('3-who-does-what-far');
+    const laneContents = () => board(LANES).evaluate((b) =>
+      [...b.querySelectorAll('.diagram-lane, .diagram-word, .diagram-text, .diagram-note, [data-node], .diagram-lanes line, path[data-line]')]
+        .filter((e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+        .map((e) => [e.tagName, e.getAttribute('class'), e.textContent]));
+    const contents = await laneContents();
+    assert.ok(contents.some(([, , text]) => text.includes('4 points')), 'no visible handover words');
+    for (const [zoom, label] of [[0.6, '2-who-does-what-middle'], [0.3, '3-who-does-what-far']]) {
+      await zoomTo(zoom);
+      assert.deepEqual(await laneContents(), contents, 'lane words or shapes changed at ' + zoom);
+      await shot(label, board(LANES));
+    }
     await zoomTo(z0);
-    step('in the middle who does what is its silhouette (hairlines, steps, lines), far the block of its group "Who does what"');
+    step('lane names, steps, handover words and lines survive zooming out');
 
     // 4. A choice: its sentence of what is missing, then the drawing as its options arrive and one is taken.
     await openPart('part/core');
@@ -386,7 +385,7 @@ async function main() {
     await settle();
     // An agent's place breathes while its mark stands, which is a cause; rest is asserted once nobody acts.
     await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the agent\'s marks ending', 20000);
-    assert.equal(await atRest(), 0, 'the choice still moves after it arrived');
+    assert.deepEqual(await runningOn(CHOICE), [], 'the choice still moves after it arrived');
     step('a choice says what is missing until it weighs two options and has taken one, then builds itself as its options arrive, and rests');
 
     d = await measure(page, CHOICE);

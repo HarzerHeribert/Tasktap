@@ -2,7 +2,7 @@
 // starts the selected package. The fixture supplies dated run observations.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {chromium, webkit} = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const {open, serve} = require('./motion-pages.cjs');
 const {fixture} = require('./craft-scenes.cjs');
 
@@ -84,7 +84,7 @@ async function check(browser, url) {
     }
     await require('./flat-check.cjs').checkpoint(page,'build-table');
     await timer.locator('[data-column="Part"]').click();
-    await page.getByLabel('Project path').getByRole('button',{name:'Build the rehearsal timer'}).waitFor();
+    await page.getByRole('heading',{name:'Build the rehearsal timer',exact:true}).getByRole('button',{name:'Build the rehearsal timer',exact:true}).waitFor();
     assert.deepEqual(page.errors,[]);
   } finally { await page.context().close(); }
 }
@@ -92,7 +92,7 @@ async function check(browser, url) {
   await checkConnections();
   const server = await serve(path.resolve(__dirname,'../ui/dist'));
   try {
-    for (const engine of [chromium,webkit]) {
+    for (const engine of checkEngines()) {
       const browser = await engine.launch();
       try { await check(browser,server.url); console.log(engine.name()+' passed Build order, dispatch, usage, row bounds and navigation.'); }
       finally { await browser.close(); }

@@ -22,8 +22,9 @@ function worker() {
   const project = (...args) => execFileSync(cli, ['project', ...args], { encoding: 'utf8' }).trim();
   fs.writeFileSync('task-brief.txt', instructions);
   execFileSync(cli, ['hook', 'fixture'], { input: JSON.stringify({ id: 'started', kind: 'turn_started' }) });
-  fs.writeFileSync('read-pins.txt', project('read', '--at', 'Tea picker'));
-  console.log('Read the pinned note on Tea picker.');
+  const pin = instructions.match(/board\/pins\/([\w-]+)\.json/)[1];
+  fs.writeFileSync('read-pins.txt', project('read', '--at', 'pin/' + pin));
+  console.log('Read the selected note on the project board.');
   execFileSync(cli, [
     'fixture-agent',
     '--hook',
@@ -204,7 +205,7 @@ async function main() {
     await page.locator('[data-edge]').waitFor({ state: 'attached' });
     await press('Escape');
     const imagePin = page.locator('.board-thing.picture'),
-      dockedPicture = page.locator('[data-board-key="' + part + '"] [data-dock-key]:has(img) > .dock-entry'),
+      pictures = el(part).locator('.count-link[data-kind="picture"]'),
       notePin = page.locator('.board-thing.note');
     const dragPicture = async (from, x, y) => {
       const r = await from.boundingBox();
@@ -215,40 +216,26 @@ async function main() {
     };
     const target = await el(part).boundingBox();
     await dragPicture(imagePin, target.x + target.width * 0.8, target.y + target.height * 0.7);
-    // “Board order”, D2: dropped on a part, the picture docks under its card and keeps showing its picture.
-    await page.waitForFunction(
-      () => !document.querySelector('.board-thing.picture') && !!document.querySelector('[data-board-key="part/tea-picker"] [data-dock-key] > .dock-entry img'),
-    );
+    await imagePin.waitFor({state:'detached'});
+    assert.equal(await pictures.locator('b').textContent(), '1', 'the dropped picture is counted on its part');
     await press('Escape');
-    await el(part)
-      .locator('.board-card')
-      .click({ position: { x: 10, y: 10 } });
-    const noteX = await notePin.evaluate((n) => n.offsetLeft);
+    await el(part).locator('.board-card').click({position:{x:10,y:10}});
+    const noteX = await notePin.evaluate(n => n.offsetLeft);
+    const partX = await el(part).evaluate(n => n.offsetLeft);
     await press('Shift+ArrowRight');
-    await page.waitForFunction(
-      (x) => document.querySelector('.board-thing.note').offsetLeft === x,
-      noteX + 10,
-    );
-    await el(part)
-      .locator('.board-card')
-      .dblclick({ position: { x: 15, y: 13 } });
-    await page.getByRole('region', { name:'Notes', exact:true }).waitFor();
-    await page.locator('.part-pin .face-art img').evaluate((img) => img.decode());
+    await page.waitForFunction(x => document.querySelector('[data-board-key="part/tea-picker"]').offsetLeft === x, partX + 10);
+    assert.equal(await notePin.evaluate(n => n.offsetLeft), noteX, 'a free note stays put when its former part moves');
+    await pictures.click();
+    const picked = page.locator('.board-worktable[data-scope="' + part + '"] .canvas-board.selected');
+    await picked.locator('img').first().evaluate(img => img.decode());
+    const pictureKey = await picked.getAttribute('data-board-key');
     await shot('part-with-pins-after');
-    await page.locator('.path-heading h1 button').first().click();
-    await press('f');
-    const port = await page.locator('.project-board').boundingBox();
-    // A card shows its facts and is short: the free note that stood under the old tall card now stands just under this one and
-    // takes the room of its docked rows. Move the note clear, and the docked picture shows again.
-    await dragPicture(notePin.locator('.board-card'), port.x + port.width - 160, port.y + port.height - 120);
-    await dockedPicture.waitFor();
-    // The next write follows the saved note, or the board refuses it with the plan's newer revision.
-    await page.waitForTimeout(800);
-    await dragPicture(dockedPicture, port.x + port.width - 110, port.y + 64);
-    // Dragged out of the dock, the picture is a free entry of its part where the person put it.
-    await page.waitForFunction(
-      () => document.querySelector('.board-thing.picture')?.dataset.ownedBy === 'part/tea-picker' && !document.querySelector('[data-dock-key] img'),
-    );
+    await page.getByRole('button', {name:'Move to project board',exact:true}).click();
+    await picked.waitFor({state:'detached'});
+    await page.locator('.path-heading .path-up').click();
+    await imagePin.waitFor();
+    assert.equal(await imagePin.getAttribute('data-board-key'), pictureKey);
+    assert.equal(await pictures.count(), 0, 'the moved picture left its part');
     await press('Escape');
     await press('f');
     await page.locator('.board-thing.drawing .board-card').focus();
@@ -272,14 +259,9 @@ async function main() {
     );
     assert.match(fs.readFileSync(path.join(folder, 'read-pins.txt'), 'utf8'), /steep time visible/);
     await pointer.click();
-    // The agent's pin is docked under the part's card: the pointer selects it and the camera frames the card.
-    await page.locator('[data-board-key="' + part + '"] [data-dock-key].selected .mark-column .author-mark').waitFor();
-    await page.waitForFunction(() => !document.querySelector('.project-board[data-travel]'));
-    await page.waitForTimeout(400);
-    const reported = await el(part).boundingBox(),
-      viewport = await page.locator('.project-board').boundingBox();
-    assert.ok(Math.abs(reported.x + reported.width / 2 - viewport.x - viewport.width / 2) < 10);
-    assert.ok(Math.abs(reported.y + reported.height / 2 - viewport.y - viewport.height / 2) < 15);
+    const reported = page.locator('.board-worktable[data-scope="' + part + '"] .canvas-board.selected');
+    await reported.getByText('Steep Sencha for three minutes.', {exact:true}).filter({visible:true}).waitFor();
+    await require('./outline-check.cjs').framedAtMiddle(page, await reported.getAttribute('data-board-key'));
     const composer = page.locator('.project-composer');
     assert.ok(await composer.evaluate(n => n.closest('.pane') === document.querySelector('.project-board').closest('.pane')));
     const beforeFocus = await composer.boundingBox();
@@ -293,6 +275,8 @@ async function main() {
       return Math.min(field.bottom, row.bottom) > Math.max(field.top, row.top);
     }), 'Writing line and choices share one row');
     await shot('board-pointer-followed-after');
+    await page.locator('.path-heading .path-up').click();
+    await el(part).waitFor();
     await zoom(29);
     await panToPart(0.41, 0.47);
     await shot('board-in-pane-after');
@@ -339,7 +323,8 @@ async function main() {
     await press('Escape');
     const plan = await read();
     const put = [];
-    for (let n = 0; n < 200 - plan.board.length; n++)
+    const visible = await page.locator('[data-board-key],[data-dock-key],[data-edge]').count();
+    for (let n = 0; n < 200 - visible; n++)
       put.push({
         key: 'pin/perf-' + n,
         x: (n % 15) * 290,

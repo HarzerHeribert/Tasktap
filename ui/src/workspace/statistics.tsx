@@ -27,7 +27,7 @@ export function StatisticsIcon() {
 const message = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, '');
 const projectLabel = (id: string | null) => (id ? records.projects.get(id)?.name ?? 'A closed project' : 'in no project');
 const clock = (t: number) => when(t);
-const RESET = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const RESET_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
 const FIRST = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** `usage.read`, read again whenever the service says the figures changed. Limits older than five minutes are asked
@@ -178,37 +178,49 @@ function LimitsBand({ view, at }: { view: UsageView; at: number }) {
     <div class="stat-limits">{limits.map((l) => <AgentLimitsBlock key={l.agent} l={l} at={at} />)}</div>
   </section>;
 }
-/** One agent's limits on one surface: its mark, its name, its plan and when they were read in the head; under it a
- *  meter per window with its figure, its reset and the share of its time gone as a tick on the bar with its words; a
- *  window the plan does not have is one sentence, never an empty bar; a model's own window after them. */
+/** Each account keeps one surface. Present limits share a name, track and percentage column. */
 function AgentLimitsBlock({ l, at }: { l: AgentLimits; at: number }) {
   const meters = R.meters(l, at);
+  const namedInWeek = new Set(meters.flatMap(m => m.split?.models.map(model => model.name) ?? []));
   const read = Math.max(0, ...l.windows.map((w) => w.read));
-  const none = !meters.length && l.limited !== false;
-  return <Surface class="stat-agent-limits" data-agent={l.agent}>
+  const none = !l.windows.length && l.limited !== false;
+  const modelColor = l.agent === 'claude' ? 'var(--agent-claude, #d97757)' : `var(--agent-${CSS.escape(l.agent)}, var(--fg))`;
+  return <Surface class="stat-agent-limits" data-agent={l.agent} style={{ '--model-color': modelColor }}>
     <Said tile={<Glyph agent={l.agent} size={16} />} statement={agentName(l.agent)}
       facts={none ? <span class="stat-limits-none">No limits read</span> : <>{l.plan && <span class="stat-plan">{R.planWords(l.plan)}</span>}
         {read > 0 && <span data-figure="limits-read" data-value={read}>read at {clock(read)}</span>}
         {meters.some((m) => m.state === 'used') && <Known k="measured" />}</>} />
-    {!none && <div class="stat-meters">
-      {l.limited === false && <div class="stat-meter-row" data-state="absent"><span class="stat-meter-label">Subscription limits</span>
+    {(meters.length > 0 || l.limited === false) && <div class="stat-meters">
+      {l.limited === false && <div class="stat-meter-row"><span class="stat-meter-label">Subscription limits</span>
         <p class="stat-meter-said">This account has no subscription limits.</p></div>}
-      {meters.map((m, i) => <MeterRow key={m.key} m={m} order={i} />)}
+      {meters.map((m, i) => <MeterRow key={m.key} m={m} order={i} ownAllowance={m.kind === 'model' && namedInWeek.has(m.label)} />)}
     </div>}
   </Surface>;
 }
-function MeterRow({ m, order }: { m: R.Meter; order: number }) {
+function MeterRow({ m, order, ownAllowance }: { m: R.Meter; order: number; ownAllowance: boolean }) {
   const ref = useRise<HTMLElement>(m.fraction ?? 0, 'X', order, m.fraction ? 1 / m.fraction : 1);
-  return <div class="stat-meter-row" data-window={m.key} data-state={m.state}>
+  const facts = m.split || m.resets != null || ownAllowance;
+  return <div class="stat-meter-row" data-window={m.key} data-state={m.state} data-kind={m.kind}>
     <span class="stat-meter-label">{m.label}</span>
-    {m.state === 'used' && <Figure name="limit" value={m.fraction! * 100}>{m.value}</Figure>}
-    {m.state === 'unknown' && <Figure name="limit" value="unknown"><Known k="unknown" /></Figure>}
-    {m.state === 'used' ? <>
-      <span class="stat-meter" role="meter" aria-label={m.label} aria-valuenow={Math.round(m.fraction! * 1000) / 10} aria-valuemin={0} aria-valuemax={100}>
-        <i ref={ref} style={{ width: m.fraction! * 100 + '%' }} />{m.elapsed !== undefined && <s style={{ left: m.elapsed * 100 + '%' }} />}</span>
-      <p class="stat-meter-words"><span>{m.resets ? 'resets ' + RESET.format(m.resets) : 'no reset named'}</span>
-        {m.elapsed !== undefined && <span class="stat-gone" data-figure="elapsed" data-value={m.elapsed * 100}>{R.percent(m.elapsed * 100)} {m.span} gone<Known k="estimated" /></span>}</p>
-    </> : <p class="stat-meter-said">{m.words}</p>}
+    {m.fraction === undefined ? <p class="stat-meter-said">{m.words}</p> : <>
+      <span class="stat-meter" role="meter" aria-label={m.label} aria-valuenow={Math.round(m.fraction * 1000) / 10} aria-valuemin={0} aria-valuemax={100}>
+        <span class="stat-meter-track">
+          <i ref={ref} style={{ width: m.fraction * 100 + '%' }}>
+            {m.split && m.split.fractionOfFill > 0 && <span class="stat-model-fill" data-divided={m.split.other > 0 || undefined}
+              style={{ width: m.split.fractionOfFill * 100 + '%' }} />}
+          </i>
+        </span>
+        {m.elapsed !== undefined && <span class="stat-time-tick" aria-hidden="true" style={{ left: m.elapsed * 100 + '%' }} />}
+      </span>
+      <Figure name="limit" value={m.fraction * 100}>{m.value}</Figure>
+      {facts && <div class="stat-meter-words">
+        {m.split?.models.map(model => <span key={model.name}><span class="stat-model-name">{model.name}</span> {R.percent(model.percent)}</span>)}
+        {m.split && <span><span class="stat-other-name">Other</span> {R.percent(m.split.other)}</span>}
+        {ownAllowance && <span>of its own allowance</span>}
+        {m.elapsed !== undefined && <span data-figure="elapsed" data-known="estimated" title="Estimated from the reset time" data-value={m.elapsed * 100}>{R.percent(m.elapsed * 100)} {m.span} gone</span>}
+        {m.resets != null && <span>resets {RESET_DAY.format(m.resets)} at {clock(m.resets)}</span>}
+      </div>}
+    </>}
   </div>;
 }
 
@@ -280,13 +292,12 @@ function ProviderBand({ view }: { view: UsageView }) {
 
 // ——— Inside one project ———
 
-export function ProjectStatistics({ project, name, back }: { project: string; name: string; back: () => void }) {
+export function ProjectStatistics({ project, name, path }: { project: string; name: string; path: ComponentChildren }) {
   const u = useUsageView(project);
   const p = u.view?.project;
   return <section class="project-statistics statistics" aria-label="Statistics">
     <header class="part-heading path-heading">
-      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Statistics</h1>
-      <button type="button" class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
+      {path}
     </header>
     {u.view && p && u.view.read !== null ? <div class="stat-page">
       <WeekBand view={u.view} project={project} name={name} />
@@ -337,21 +348,30 @@ function PartLines({ view }: { view: UsageView }) {
   const p = view.project!;
   const l = R.lineRows(p);
   return <section aria-label="Lines per part">
-    <Head title="Lines per part">{p.lines_known !== 'unknown' && l.rows.length > 0 && <Known k="measured" />}</Head>
+    <Head title="Lines per part">{p.lines_known !== 'unknown' && <Known k={p.lines_known} />}</Head>
     {p.lines_known === 'unknown' ? <p class="stat-statement" data-known="unknown">{p.lines_note ?? 'Lines are unknown.'}</p>
-      : l.outside ? <p class="stat-statement" data-figure="lines-outside" data-value={l.added + ',' + l.removed}>
-        <span class="stat-plus">+{R.count(l.added)}</span> <span class="stat-minus">−{R.count(l.removed)}</span> lines, none in a part: {l.why}</p>
-      : l.rows.length ? <div class="stat-rows">{l.rows.map((x, i) => <LineRow key={x.part ?? ''} x={x} most={l.most} order={i} />)}</div>
-      : <p class="stat-none">No line changed in these days.</p>}
+      : <div class="stat-lines">
+        <div class="stat-line-total"><LineCounts added={l.added} removed={l.removed} /> <small>lines</small></div>
+        <LineBar added={l.added} removed={l.removed} most={l.added + l.removed} />
+        {l.outside || (!p.registry && !l.rows.length)
+          ? <div class="stat-line-fact"><span>In a part</span><p>{l.why}</p></div>
+          : l.rows.length ? <div class="stat-rows">{l.rows.map((x) => <div key={x.part ?? ''} class="stat-line-row" data-part={x.part ?? ''}>
+            <span>{x.name}</span>
+            <Figure name="lines" value={x.added + ',' + x.removed}><LineCounts added={x.added} removed={x.removed} /></Figure>
+            <small>{x.from === 'commits' ? (x.commits === 1 ? '1 commit' : R.count(x.commits) + ' commits') : x.underWay ? 'package under way' : x.from === 'both' ? 'commits and its package' : 'from its package'}</small>
+            {x.part !== null && <LineBar added={x.added} removed={x.removed} most={l.most} />}
+          </div>)}</div> : <p class="stat-none">No line changed in these days.</p>}
+      </div>}
   </section>;
 }
-function LineRow({ x, most, order }: { x: R.LineRow; most: number; order: number }) {
-  const add = useRise<HTMLElement>(x.added, 'X', order, x.added ? most / x.added : 1), del = useRise<HTMLElement>(x.removed, 'X', order, x.removed ? most / x.removed : 1);
-  return <div class="stat-line-row" data-part={x.part ?? ''}>
-    <span class="stat-name" data-quiet={x.part === null || undefined}>{x.name}</span>
-    <span class="stat-diff"><i ref={add} data-add="" style={{ width: (x.added / most) * 100 + '%' }} /><i ref={del} style={{ width: (x.removed / most) * 100 + '%' }} /></span>
-    <Figure name="lines" value={x.added + ',' + x.removed}><span class="stat-plus">+{R.count(x.added)}</span> <span class="stat-minus">−{R.count(x.removed)}</span></Figure>
-    <span class="stat-known">{x.from === 'commits' ? (x.commits === 1 ? '1 commit' : R.count(x.commits) + ' commits') : x.underWay ? 'package under way' : x.from === 'both' ? 'commits and its package' : 'from its package'}</span>
+function LineCounts({ added, removed }: { added: number; removed: number }) {
+  return <><span class="stat-plus">+{R.count(added)}</span> <span class="stat-minus">−{R.count(removed)}</span></>;
+}
+function LineBar({ added, removed, most }: { added: number; removed: number; most: number }) {
+  if (!added && !removed) return null;
+  return <div class="stat-diff" aria-hidden="true" style={{ width: (added + removed) / most * 100 + '%' }}>
+    {added > 0 && <i data-add="" style={{ flexGrow: added }} />}
+    {removed > 0 && <i style={{ flexGrow: removed }} />}
   </div>;
 }
 
@@ -446,21 +466,69 @@ function Spent({ view }: { view: UsageView }) {
 }
 function Flame({ s, reported }: { s: UsageSpent; reported: boolean }) {
   const f = R.flame(s);
-  const w = (n: number) => (f.total ? (n / f.total) * 100 : 0);
   const whole = useArrive<HTMLDivElement>(s.agent + ':' + s.session);
-  let left = w(f.main);
-  return <div class="stat-flame" data-session={s.agent + ':' + s.session} ref={whole}>
-    <div class="stat-flame-row"><span class="stat-flame-block" style={{ left: '0%', width: '100%' }}><b>The whole session</b><span>{R.tokens(f.total)}</span></span></div>
-    <div class="stat-flame-row">
-      <span class="stat-flame-block" data-main="" data-figure="main" data-value={f.main} style={{ left: '0%', width: w(f.main) + '%' }}><b>Main thread</b><span>{R.share(f.main, f.total)}</span></span>
-      {reported ? f.sub > 0 && <span class="stat-flame-block" data-sub="" data-figure="sub-agents" data-value={f.sub} style={{ left: w(f.main) + '%', width: w(f.sub) + '%' }}><b>Sub-agents</b><span>{R.share(f.sub, f.total)}</span></span>
+  const branches = reported && f.main > 0 && f.sub > 0
+    ? `minmax(0, ${f.main}fr) minmax(min(32px, 35%), ${f.sub}fr)` : 'minmax(0, 1fr)';
+  return <div class="stat-flame" data-session={s.agent + ':' + s.session} ref={whole} style={{ '--branches': branches }}>
+    <div class="stat-flame-row"><span class="stat-flame-block"><b>The whole session</b><span>{R.tokens(f.total)}</span></span></div>
+    <div class="stat-flame-row" data-split={reported || undefined}>
+      {f.main > 0 && <span class="stat-flame-block" data-main="" data-figure="main" data-value={f.main}><b>Main</b><span>{R.share(f.main, f.total)}</span></span>}
+      {reported ? f.sub > 0 && <span class="stat-flame-block" data-sub="" data-figure="sub-agents" data-value={f.sub}><b>Sub-agents</b><span>{R.share(f.sub, f.total)}</span></span>
         : <span class="stat-flame-none"><Known k="unknown" more="sub-agents not reported" /></span>}
     </div>
-    {reported && f.sub > 0 && <div class="stat-flame-row">{[...f.subs.map((a) => ({ id: a.id, tokens: a.tokens, title: 'Sub-agent ' + a.id + ', ' + R.tokens(a.tokens) + ' tokens' })),
-      ...(f.rest > 0 ? [{ id: 'more', tokens: f.rest, title: R.count(f.more) + ' more sub-agents, ' + R.tokens(f.rest) + ' tokens' }] : [])].map((a) => {
-      const at = left;
-      left += w(a.tokens);
-      return <span key={a.id} class="stat-flame-block" data-one="" data-value={a.tokens} title={a.title} style={{ left: at + '%', width: w(a.tokens) + '%' }}>{a.id === 'more' && <b>{R.count(f.more)} more</b>}</span>;
-    })}</div>}
+    {reported && f.subs.length > 0 && <SessionSubAgents key={s.agent + ':' + s.session} f={f} agent={s.agent} />}
+  </div>;
+}
+
+function SessionSubAgents({ f, agent }: { f: ReturnType<typeof R.flame>; agent: string }) {
+  const [pinned, pin] = useState<string | null>(null);
+  const [preview, show] = useState<string | null>(null);
+  const [rowHot, lightRow] = useState<string | null>(null);
+  const [cursor, walk] = useState<string | null>(null);
+  const [open, fold] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
+  const selected = f.subs.find((s) => s.id === (preview ?? pinned));
+  const stop = f.subs.some((s) => s.id === cursor) ? cursor : f.subs[0]!.id;
+  const facts = selected?.figures ?? R.subFigures(f.sub, f.total);
+  const all = 'Show all ' + R.count(f.subs.length);
+  const pick = (id: string, button: HTMLButtonElement) => {
+    button.focus({ preventScroll: true });
+    pin(pinned === id ? null : id);
+    walk(id);
+    show(null);
+  };
+  return <div class="stat-explorer" data-agent={agent} onKeyDown={(e) => {
+    if (e.key === 'Escape' && (preview || pinned)) { e.stopPropagation(); pin(null); show(null); lightRow(null); }
+  }}>
+    <div class="stat-sub-track"><div class="stat-block-scroll">
+      <div class="stat-sub-blocks" role="group" aria-label="Sub-agents" ref={strip}>
+        {f.subs.map((a, i) => <button key={a.id} type="button" class="stat-sub-block" data-id={a.id}
+          aria-label={a.name + ', ' + a.figures.tokens + ' tokens'} aria-pressed={a.id === pinned}
+          data-hot={preview === a.id || rowHot === a.id || undefined} tabIndex={stop === a.id ? 0 : -1} style={{ flex: a.tokens + ' 1 0' }}
+          onPointerEnter={() => show(a.id)} onPointerLeave={() => show(null)}
+          onFocus={(e) => { walk(a.id); if (e.currentTarget.matches(':focus-visible')) show(a.id); }}
+          onBlur={() => show(null)} onClick={(e) => pick(a.id, e.currentTarget)} onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const next = Math.max(0, Math.min(f.subs.length - 1, i + (e.key === 'ArrowLeft' ? -1 : 1)));
+            (strip.current?.children[next] as HTMLButtonElement)?.focus();
+            show(f.subs[next]!.id);
+          }} />)}
+      </div>
+    </div></div>
+    <Surface class="stat-sub-head"><Said tile={<Glyph agent={agent} size={16} />}
+      statement={selected?.name ?? R.count(f.subs.length) + (f.subs.length === 1 ? ' sub-agent' : ' sub-agents')}
+      facts={<>{selected && <span>{selected.model}</span>}<span>{facts.tokens} tokens</span><span>{facts.share} of the session</span></>}
+      keys={<Key also={[all, 'Fold the list']} aria-expanded={open} onClick={(e) => {
+        e.currentTarget.focus({ preventScroll: true }); lightRow(null); fold(!open);
+      }}>{open ? 'Fold the list' : all}</Key>} /></Surface>
+    {open && <Surface class="stat-sub-list" role="group" aria-label="All sub-agents">
+      {f.subs.map((a) => <button key={a.id} class="stat-sub-item" type="button" data-id={a.id} aria-pressed={pinned === a.id}
+        style={{ '--width': (a.tokens / (f.subs[0]!.tokens || 1)) * 100 + '%' }}
+        onPointerEnter={() => lightRow(a.id)} onPointerLeave={() => lightRow(null)}
+        onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) lightRow(a.id); }} onBlur={() => lightRow(null)} onClick={(e) => pick(a.id, e.currentTarget)}>
+        <span>{a.name}</span><span>{a.model}</span><span>{a.figures.tokens}</span><span>{a.figures.share}</span>
+      </button>)}
+    </Surface>}
   </div>;
 }

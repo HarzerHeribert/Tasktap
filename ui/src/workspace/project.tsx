@@ -5,7 +5,9 @@ import { ChallengeCount, Failed, Loading, Refused } from '../signs/index.tsx';
 // the selected entry where it stands, Delete removes it, Go back (⌘Z) undoes the person's last write and Take back
 // (⌥⌘Z) takes back an agent's new write. A revision arriving from a file or another window redraws in place and never
 // requests focus.
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
+import { Key } from '../craft/index.tsx';
+import { WriterMark } from './writer-mark.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardItem, ElementBody, PlanEdit, PlanElement, PlanPage, ProjectRecord, SeenWrite, WriteReceipt } from '../../../core/proto/protocol.ts';
 import { records, redraw, serves } from '../page.ts';
@@ -21,6 +23,7 @@ import { showOnBoard } from './board-view.ts';
 import { DocumentView } from './document.tsx';
 import { ProjectStatistics, StatisticsIcon } from './statistics.tsx';
 import { PartViewSwitch } from './part-canvas.tsx';
+import { countTargets, type Fact } from './part-glance.ts';
 import { ProjectFacts } from './project-facts.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
 import { BuildTable } from './build-table.tsx';
@@ -30,7 +33,7 @@ import { useStages } from './stage-data.ts';
 import { ProjectBoard } from './board.tsx';
 import { Look } from './look.tsx';
 import { PackageEntry, PackageLines, Packages } from './packages.tsx';
-import { Pictures } from './picture.tsx';
+import { Pictures, PictureWorkspace } from './picture.tsx';
 import { onPart, parentOf } from './part-face.tsx';
 import { ProjectStart } from './project-start.tsx';
 import { Part } from './part.tsx';
@@ -38,7 +41,7 @@ import { editKey, newKey, planFor, takeBack, write, writePlan, boardOf } from '.
 import { OfferKey } from './board-keys.tsx';
 import { spell } from '../keys.ts';
 import { RegistryRows, ownedBy, useRegistry } from './registry.tsx';
-import { AuthorMark, TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
+import { TakeBackKey, WhatChanged, isTakeBackKey, takeBackWrite } from './authored.tsx';
 import { Foretold, offered } from './outcome.tsx';
 import { nounOf, nounOfElement, wayBackWords } from './change-words.ts';
 import { uuid7 } from '../client.ts';
@@ -78,11 +81,67 @@ function Group({ name, count, children }: { name: string; count?: number; childr
   return <section class="plan-group" aria-label={name}><header><h2>{name}</h2>{!!count && <span>{count}</span>}</header>{children}</section>;
 }
 
+type PathStep = { name: string; press?: () => void; mark?: ComponentChildren; up?: boolean; backKey?: boolean };
+type ViewChoice = { name: string; press: () => void };
+
+function PathGlyph({ direction }: { direction: 'back' | 'next' | 'down' }) {
+  const d = { back: 'M13 8H3m4-4L3 8l4 4', next: 'm6 3.5 4.5 4.5L6 12.5', down: 'm3.5 6 4.5 4.5L12.5 6' };
+  return <svg class={'path-glyph ' + direction} viewBox="0 0 16 16" aria-hidden="true"><path d={d[direction]}/></svg>;
+}
+
+function ProjectPath({ steps, views }: { steps: PathStep[]; views?: ViewChoice[] }) {
+  const [expanded, expand] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLSpanElement>(null);
+  const here = steps[steps.length - 1]!.name;
+  const close = () => { expand(false); trigger.current?.focus({ preventScroll: true }); };
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    menu.current?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus({ preventScroll: true });
+    const outside = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) expand(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [expanded]);
+  return <h1 class="project-path" aria-label={here}>
+    {steps.map((step, index) => {
+      const current = index === steps.length - 1;
+      const label = <>{step.backKey && <PathGlyph direction="back"/>}{step.mark}<span>{step.name}</span>
+        {step.backKey && <kbd>esc</kbd>}{current && views && <PathGlyph direction="down"/>}</>;
+      const cls = 'path-step' + (step.up ? ' path-up' : '') + (step.backKey ? ' craft-key' : '');
+      return <Fragment key={index}>{index > 0 && <PathGlyph direction="next"/>}
+        {current && views ? <span class="path-picker" onFocusOut={e => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) expand(false);
+        }}>
+          <button type="button" class={cls} ref={trigger} aria-current="page" aria-haspopup="menu" aria-expanded={expanded}
+            onClick={() => expand(!expanded)} onKeyDown={e => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); expand(true); }
+            }}>{label}</button>
+          {expanded && <span class="path-menu" role="menu" aria-label="Project views" ref={menu} onKeyDown={e => {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            e.preventDefault(); e.stopPropagation();
+            const rows = [...e.currentTarget.querySelectorAll('button')];
+            const index = rows.indexOf(e.target as HTMLButtonElement);
+            rows[(index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+          }}>{views.map(v => <button key={v.name} type="button" role="menuitemradio" aria-checked={v.name === here} tabIndex={-1}
+            onClick={() => { close(); if (v.name !== here) v.press(); }}>{v.name}</button>)}</span>}
+        </span> : step.press ? <button class={cls} type="button" aria-current={current ? 'page' : undefined}
+          onClick={step.press}>{label}</button> : <span class={cls} aria-current="page">{label}</span>}
+      </Fragment>;
+    })}
+  </h1>;
+}
+
 export function ProjectPage({ project, visible = true }: { project: string; visible?: boolean }) {
   const reader = planFor(project);
   const page = reader.page;
   const stages = useStages(page ? project : '', page?.rev);
   const [list, showList] = useState(false);
+  const [countVisit, setCountVisit] = useState<{ part: string; kind: Fact; keys: string[] }>();
+  const [listFilter, setListFilter] = useState<'parts' | 'packages' | 'points'>();
+  const restorePart = useRef('');
   const registry = useRegistry(project, !!page);
   const [historical, setHistorical] = useState<ProjectRecord>();
   const [challenge, setChallenge] = useState('');
@@ -122,15 +181,15 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         root?.querySelector<HTMLElement>('.path-up,.project-facts button'))?.focus({preventScroll:true});
     }
   }, [editing?.key, editing?.body.kind, editing?.field, !!editing]);
-  const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); if (!entry.key) choose(''); edit(entry); };
-  const stopEditing = () => { if (editing) opener.current = { key: editing.key || selected, field: editing.field }; say(''); edit(null); };
+  const startEditing = (entry: Entry) => { opener.current = { key: entry.key || selected, field: entry.field }; say(''); if (!entry.key && !part) choose(''); edit(entry); };
+  const stopEditing = () => { say(''); edit(null); };
   useEffect(() => reader.listen(), [reader]);
   // Section 4 of the owner's first try: one key puts the caret into the Composer from anywhere in the project pane
   // (board, list, part), as long as the keyboard is not in a field or a terminal. Its cap stands in the field at rest.
   useEffect(() => {
     const type = (e: KeyboardEvent) => {
       if (e.key !== COMPOSER_KEY || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return;
-      const at = e.target as Element, pane = scroller.current?.parentElement;
+      const at = e.target as Element, pane = scroller.current?.closest('.pane, main');
       if (!pane || at.closest('input,textarea,select,[contenteditable=true],.xterm,[role=menu],[popover]:popover-open')) return;
       if (at !== document.body && !pane.contains(at)) return;
       if (at === document.body && !pane.getClientRects().length) return;
@@ -161,12 +220,35 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     scroller.current?.querySelector<HTMLElement>(canvasView ? '.project-board' : '.path-up,.project-board')?.focus({preventScroll:true});
   },[reader.review, challenge]);
   const to = (place?: string) => {
+    if (place && listFilter) showList(false);
+    setCountVisit(undefined);
+    setListFilter(undefined);
     focusPath.current = true;
     setChallenge('');
     setHistorical(undefined);
     reader.review = place;
     reader.boardPoint = undefined;
     choose(''); edit(null); redraw();
+  };
+  const back = () => {
+    restorePart.current = countVisit?.part ?? '';
+    showList(false);
+    to();
+  };
+  useLayoutEffect(() => {
+    if (!restorePart.current || reader.review || list) return;
+    const key = restorePart.current;
+    restorePart.current = '';
+    selectBoard(project, [key]);
+    scroller.current?.querySelector<HTMLElement>('[data-part="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
+  }, [reader.review, list]);
+  const filteredList = (filter: 'parts' | 'packages' | 'points') => { to(); showList(true); setListFilter(filter); };
+  const followCount = (part: string, kind: Fact) => {
+    if (!page) return;
+    if (kind === 'point') filteredList('points');
+    else if (kind === 'rule') to('rules');
+    else { choosePartMode(project, part, 'canvas'); to(part); }
+    setCountVisit({ part, kind, keys: countTargets(page, part).get(kind) ?? [] });
   };
   // “Many views”: arriving at the Board from another reading of the plan, the entry selected there is found on the
   // board: on the project board where it stands there, or on its part's canvas, opened. An entry no board shows
@@ -181,6 +263,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     showOnBoard(project, key);
   };
   const up = () => {
+    if (countVisit || listFilter) return back();
     if (historical) return setHistorical(undefined);
     if (editing) return stopEditing();
     if (selected) return select('');
@@ -193,9 +276,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   useLayoutEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editing || reader.review || selected)) return;
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' || ui.sheet || !(editing || reader.review || selected || listFilter)) return;
       const el = event.target as Element;
-      if (el.closest('.xterm,[role=menu],.surface-menu,.terminal-find,.project-board')) return;
+      if (el.closest('.xterm,[role=menu],.surface-menu,.terminal-find,.project-board,.canvas-controls')) return;
       const pane = scroller.current?.closest('.pane');
       if (pane && !pane.contains(el) && !pane.classList.contains('focus')) return;
       if (!editing && el.matches('input,textarea,[contenteditable=true]')) return;
@@ -344,7 +427,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       body={...body,package:{...p, not_handling:lines(p.not_handling),cleared_first:lines(p.cleared_first),pieces_to_reuse:lines(p.pieces_to_reuse),depends_on:lines(p.depends_on)}};
     }
     const text = form.text.trim();
-    const name = body.kind === 'question' || (body.kind === 'decision' && (!form.original || form.original.name === form.original.text)) ? text : body.kind === 'purpose' ? 'Purpose' : form.name.trim();
+    const name = (body.kind === 'question' || body.kind === 'decision') && (!form.original || form.original.name === form.original.text) ? text : body.kind === 'purpose' ? 'Purpose' : form.name.trim();
     if (!text || !name) throw new Error(!text ? 'The sentence is empty.' : 'The name is empty.');
     const key = form.key || keyFor(page, body, name);
     // A new package put among its part's packages reads there in every window: it follows the one before it, or its part.
@@ -396,13 +479,19 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const kind = form.body.kind;
     const note = form.field === 'note';
     const inFlow = !!part && kind === 'step';
-    const named = !form.pin && !note && !inFlow && !['purpose', 'question', 'vision', 'decision'].includes(kind) && !(part?.key && kind === 'part' && form.field === 'text');
-    const field = form.pin ? 'Sentence' : note ? 'Note' : kind === 'step' || kind === 'part' || kind === 'look' ? 'Description' : names[kind][0]!.toUpperCase() + names[kind].slice(1);
+    const separateQuestion = kind === 'question' && form.original && form.original.name !== form.original.text;
+    const groupDraft = !!part && !form.key && kind !== 'part';
+    const named = separateQuestion || !form.pin && !note && !inFlow && !['purpose', 'question', 'vision', 'decision'].includes(kind) && !(part?.key && kind === 'part' && form.field === 'text');
+    const noun = names[kind][0]!.toUpperCase() + names[kind].slice(1);
+    const field = separateQuestion ? 'Explanation' : form.pin ? 'Sentence' : note ? 'Note' :
+      kind === 'step' || kind === 'part' || kind === 'look' ? 'Description' : noun;
+    const nameHint = groupDraft ? (kind === 'look' ? 'Screen drawing' : noun) : noun + ' name';
     const current = form.key ? get(form.key) : undefined;
-    const currentPin = form.pin && boardOf(page).find(i => i.key === form.key);
-    return <form class="entry-editor" data-element={form.key || undefined} data-adding={form.key ? undefined : note ? 'note' : kind}
+    const currentPin = form.pin && page.board?.find(i => i.key === form.key);
+    const canKeep = !!form.text.trim() && (!(named || inFlow) || !!form.name.trim());
+    return <form class="entry-editor" data-group-draft={groupDraft || undefined} data-element={form.key || undefined} data-adding={form.key ? undefined : note ? 'note' : kind}
       aria-label={form.key ? 'Edit ' + (form.name || names[kind]) : 'New ' + (note ? 'note' : names[kind])}
-      onSubmit={(e) => { e.preventDefault(); if (!stale || !form.key) void save(form); }}
+      onSubmit={(e) => { e.preventDefault(); if (canKeep && (!stale || !form.key)) void save(form); }}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.isComposing) return;
@@ -412,7 +501,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         }
         if (e.key === 'Enter' && !e.shiftKey && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); e.currentTarget.requestSubmit(); }
       }}>
-      {named && <input class="entry-name" aria-label="Name" placeholder={kind === 'step' ? 'Step name' : names[kind][0]!.toUpperCase() + names[kind].slice(1) + ' name'} data-first={form.field !== 'text' || undefined}
+      {named && <input class="entry-name" aria-label={separateQuestion ? 'Question' : 'Name'} placeholder={nameHint} data-first={form.field !== 'text' || undefined}
         value={form.name} onInput={(e) => edit({ ...form, name: e.currentTarget.value })} />}
       <textarea class="entry-text" rows={1} aria-label={field} placeholder={field}
         data-first={!named || form.field === 'text' || undefined}
@@ -426,18 +515,20 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       }}>Compare edits</button></Refused> : form.compared && (current || currentPin) && <section class="edit-comparison" aria-label="Current wording">
         <h3>Current wording</h3><p>{current?.name}</p><p>{current?.text ?? currentPin?.pin?.says}</p></section>}
       {error && <Refused>{error}</Refused>}
-      <div class="plan-actions">
-        <button class="btn" aria-label="Keep" disabled={!!busy || !form.text.trim() || ((named || inFlow) && !form.name.trim()) || (stale && !!form.key)}>Keep<kbd>↩</kbd></button>
+      {groupDraft ? canKeep && <Key type="submit" disabled={!!busy} aria-label="Keep" cap="↵">Keep</Key> : <div class="plan-actions">
+        <button class="btn" aria-label="Keep" disabled={!!busy || !canKeep || (stale && !!form.key)}>Keep<kbd>↩</kbd></button>
         <button class="btn" aria-label="Cancel" type="button" onClick={stopEditing}>Cancel<kbd>esc</kbd></button>
-      </div>
+      </div>}
     </form>;
   };
   function editPackage(form: Entry) {
     const body = form.body;
     if (body.kind !== 'package') return null;
     const stale = form.rev !== page!.rev && !!form.key;
-    return <form class="package-editor" aria-label={form.key ? 'Edit package' : 'New package'} data-element={form.key || undefined}
-      onSubmit={e => { e.preventDefault(); if (!stale) void save(form); }}
+    const groupDraft = !!part && !form.key;
+    const canKeep = !!form.name.trim() && !!form.text.trim();
+    return <form class="package-editor" data-group-draft={groupDraft || undefined} aria-label={form.key ? 'Edit package' : 'New package'} data-element={form.key || undefined}
+      onSubmit={e => { e.preventDefault(); if (canKeep && !stale) void save(form); }}
       onKeyDown={e => {
         e.stopPropagation();
         if (e.isComposing) return;
@@ -450,10 +541,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         focus={form.field} change={(name,text,fields) => edit({...form,name,text,body:{...body,package:fields}})}/>
       {error && <Failed>{error}</Failed>}
       {stale && <p role="status">The package brief changed.</p>}
-      <div class="plan-actions">
-        <button class="key" disabled={!!busy || stale || !form.name.trim() || !form.text.trim()}>Save</button>
+      {groupDraft ? canKeep && <Key type="submit" aria-label="Keep" disabled={!!busy} cap="↵">Keep</Key> : <div class="plan-actions">
+        <button class="key" disabled={!!busy || stale || !canKeep}>Save</button>
         <button type="button" class="btn" onClick={stopEditing}>{stale ? 'Read current brief' : 'Cancel'}</button>
-      </div>
+      </div>}
     </form>;
   }
   /** The in-place editor of a new entry, where `kind` entries at `at` stand; null when nobody adds one there. */
@@ -478,6 +569,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     // The List's outline reads entries as the part view does; its steps carry their names, since no flow picture stands above them.
     const outline = section === 'outline-entry', summary = section === 'part-entry' || outline;
     const readsAsSentence = summary || partHeading || e.body.kind === 'decision' || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
+    const namedRow = summary && e.name.trim() !== e.text.trim() &&
+      (['state','package','look','question'].includes(e.body.kind) || (outline && e.body.kind === 'step'));
     const fresh = newWrite(e.key);
     const keys = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(e, partHeading ? 'text' : undefined); }
@@ -485,7 +578,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
     // “Craft”: in the List, a package in the form of the purpose (packages.tsx).
-    if (e.body.kind === 'package' && outline) return <PackageEntry key={e.key} page={page!} element={e} selected={current} fresh={!!fresh}
+    if (e.body.kind === 'package' && (outline || section === 'package-table')) return <PackageEntry grouped={outline} key={e.key} page={page!} element={e} selected={current} fresh={!!fresh}
       select={() => select(current ? '' : e.key)} edit={() => editExisting(e)} open={() => to(e.key)} onKeyDown={keys}
       keys={<><button type="button" class="btn" onClick={() => editExisting(e)}>Change</button>
         {fresh && <><TakeBackKey project={project} write={fresh} name={e.name}/><WhatChanged project={project} write={fresh} now={e.text}/></>}{more}</>}/>;
@@ -500,8 +593,10 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       <button type="button" class="plan-line" tabIndex={0} title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
         onKeyDown={keys}>
-        <span class="mark-column"><AuthorMark author={e.author} fresh={!!fresh}/></span>
-        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? (summary && [...(outline ? ['step'] : []),'state','package','look'].includes(e.body.kind) && e.name !== e.text ? <><span class="entry-title">{e.name}</span>{e.text}</> : <Foretold project={project} at={e.key}>{e.text}</Foretold>) : e.name}</span>
+        <span class="mark-column"><WriterMark author={e.author} fresh={!!fresh} row uncredited={summary}/></span>
+        <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{namedRow ? <>
+          <span><Foretold project={project} at={e.key}>{e.name}</Foretold></span><span class="entry-explanation">{e.text}</span>
+        </> : readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? <Foretold project={project} at={e.key}>{e.text}</Foretold> : e.name}</span>
         <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end">
           {!(summary && !outline && e.body.kind === 'step') && <DeliveryRings page={page} at={e.key}/>}</span></span>
       </button>
@@ -526,26 +621,50 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   const purpose = of('purpose')[0];
   const parts = of('part');
   const onBoard = !part && !showLook && !reader.review && (!!purpose || parts.length > 0 || !!boardOf(page).length);
-  const back = () => to();
   const projectName = records.projects.get(project)?.name ?? 'Project';
-  const path = (name:string, parent='Board', leave=back, view?: ComponentChildren) => <header class="part-heading path-heading">
-    <h1 aria-label={name}><button onClick={back} title={projectName}>{projectName}</button><span aria-hidden="true">›</span><span class="path-name" title={name}>{name}</span></h1>
-    {view}<button class="path-up" onClick={leave}><kbd>esc</kbd>{parent}</button></header>;
+  const openBoard = () => {
+    if (countVisit || listFilter) return back();
+    showList(false);
+    if (list || reader.review) arriveOnBoard();
+    else to();
+  };
+  const projectStep: PathStep = { name: projectName, up: true, press: openBoard };
+  const path = (name: string, parent?: PathStep) => <header class="part-heading path-heading">
+    <ProjectPath steps={[{ ...projectStep, up: !parent }, ...(parent ? [parent] : []), { name }]}/></header>;
   const chooseView = (key: string) => (mode: 'canvas' | 'list') => { choosePartMode(project, key, mode); redraw(); };
   const atRoot = !part && !showLook && (!reader.review || stage !== 'plan');
   const hasRules = elements.some(e => e.body.kind === 'decision' || e.body.kind === 'assumption');
+  const views: ViewChoice[] = [
+    { name: 'Board', press: openBoard },
+    ...(parts.length ? [{ name: 'List', press: () => { showList(true); to(); } }] : []),
+    ...(page.document?.length || reader.review === 'document' ? [{ name: 'Document', press: () => to('document') }] : []),
+    ...(hasRules || reader.review === 'rules' ? [{ name: 'Rules', press: () => to('rules') }] : []),
+    ...(page.record_version || reader.review === 'record' ? [{ name: 'Record', press: () => to('record') }] : []),
+    ...(serves('usage.read') || reader.review === 'statistics' ? [{ name: 'Statistics', press: () => to('statistics') }] : []),
+  ];
+  const listVisible = list && (!!parts.length || listFilter === 'packages');
+  const currentView = views.find(v => v.name.toLowerCase() === reader.review)?.name ?? (listVisible ? 'List' : 'Board');
+  const boardStep: PathStep = { name: 'Project board', up: true, backKey: true, press: back };
+  const viewPath = <ProjectPath steps={[countVisit ? boardStep : projectStep, { name: currentView }]} views={views}/>;
   const stageHead = atRoot && <header class="stage-head">
-    <h1 class="sr">{projectName}</h1>
-    {page && <ProjectFacts page={page} building={stage === 'build'} openBuild={() => to('build')}/>}
-    {(!!parts.length || page.record_version || hasRules) && <nav class="plan-view-switch" aria-label="Plan view">
-      {!!parts.length && <>{[false,true].map(asList => <button type="button" key={String(asList)}
-        aria-pressed={stage === 'plan' && list === asList} onClick={() => { const fromList = list; showList(asList); if (!asList && fromList) arriveOnBoard(); else to(); }}>{asList ? 'List' : 'Board'}</button>)}</>}
-      {!!page.document?.length && <button type="button" onClick={() => to('document')}>Document</button>}
-      {hasRules && <button type="button" onClick={() => to('rules')}>Rules</button>}
-      {page.record_version && <button type="button" onClick={() => to('record')}>Record</button>}
-      {serves('usage.read') && <><span class="plan-view-apart" aria-hidden="true"/><button type="button" class="plan-view-stats" onClick={() => to('statistics')}><StatisticsIcon/>Statistics</button></>}
+    <ProjectPath steps={[listFilter ? boardStep : projectStep, { name: stage === 'build' ? 'Packages' : stage === 'vision' ? 'Vision' : currentView }]}/>
+    <ProjectFacts page={page} building={stage === 'build'} openBuild={() => to('build')} filter={onBoard && !list ? filteredList : undefined}/>
+    {views.length > 1 && <nav class="plan-view-switch" aria-label="Plan view">
+      {views.map(v => <Fragment key={v.name}>{v.name === 'Statistics' && <span class="plan-view-apart" aria-hidden="true"/>}
+        <button type="button" aria-pressed={stage === 'plan' && currentView === v.name}
+          class={v.name === 'Statistics' ? 'plan-view-stats' : undefined} onClick={v.press}>
+          {v.name === 'Statistics' && <StatisticsIcon/>}{v.name}</button></Fragment>)}
     </nav>}
   </header>;
+  const partName = part?.name || 'New part';
+  const partMark = part && <span class="path-part-mark" data-agent={part.author?.kind === 'agent' ? part.author.agent : undefined}>
+    <WriterMark author={part.author} label={false}/></span>;
+  const inside = !!part && (pointed?.body.kind === 'package' || !!challenge);
+  const partPath = part && <header class="part-heading path-heading"><ProjectPath steps={canvasView
+    ? [{ name: 'Project board', up: true, backKey: true, press: back }, { name: partName, mark: partMark }]
+    : [{ ...projectStep, up: !inside, press: back }, { name: partName, mark: partMark, press: part.key ? () => to(part.key) : undefined, up: inside },
+       ...(inside ? [{ name: pointed?.body.kind === 'package' ? pointed.name : 'Challenge', press: pointed?.body.kind === 'package' ? () => to(pointed.key) : undefined }] : [])]}/>
+    {!!part.key && !inside && <PartViewSwitch mode={canvasView ? 'canvas' : 'list'} choose={chooseView(part.key)}/>}</header>;
   const openRecord = (line: ProjectRecord) => {
     if (historical) { setHistorical(undefined); return; }
     // The line's entry becomes the selection the other readings open on.
@@ -569,20 +688,20 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   const details = reader.review === 'details';
   const single = reader.review && !details ? get(reader.review) : undefined;
-  return <LivePlaces.Provider value={live}><div ref={scroller} class={'project-page'+((onBoard&&!list)||canvasView?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  return <LivePlaces.Provider value={live}><PictureWorkspace key={project}><div ref={scroller} class={'project-page'+((onBoard&&!list)||canvasView?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
-  }}>{stageHead}{canvasView && path(part!.name, 'Board', back, <PartViewSwitch mode="canvas" choose={chooseView(part!.key)}/>)}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
+  }}>{stageHead}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read the parts again</button></Failed>}
     {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
     {stage === 'vision' ? <section aria-label="Vision">
       {page.items.length ? <VisionLines page={page} fresh={visit.writes}/> : <ProjectStart page={page}/>}
       <div class="view-foot"><OfferKey project={project}/></div>
-    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} name={projectName} page={page} back={arriveOnBoard}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} name={projectName}
-      version={page.record_version} back={arriveOnBoard} historical={historical} visit={openRecord}/> : reader.review === 'statistics' ? <ProjectStatistics key={project} project={project} name={projectName} back={arriveOnBoard}/> : reader.review === 'document' ? <DocumentView key={project} project={project} name={projectName}
-      page={page} back={arriveOnBoard} open={to} openList={() => { showList(true); to(); }}/> : showLook ? <>
+    </section> : stage === 'build' ? <BuildTable key={project} page={page} open={to}/> : reader.review === 'rules' ? <RulesView key={project} project={project} path={viewPath} page={page} marked={countVisit?.kind === 'rule' ? countVisit.keys : undefined}/> : reader.review === 'record' ? <ProjectRecordView key={project} project={project} path={viewPath}
+      version={page.record_version} historical={historical} visit={openRecord}/> : reader.review === 'statistics' ? <ProjectStatistics key={project} project={project} name={projectName} path={viewPath}/> : reader.review === 'document' ? <DocumentView key={project} project={project} path={viewPath}
+      page={page} open={to} openList={() => { showList(true); to(); }}/> : showLook ? <>
       {path('Look')}
       <Look project={project} page={page} looks={looks} expanded row={row}/>
       {adding('look', null)}
@@ -595,9 +714,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     </> : single && !['part','package'].includes(single.body.kind) ? <>
       {path(single.name)}
       {row(single)}
-    </> : canvasView ? <ProjectBoard key={project + '\n' + part!.key} scope={part!.key} caption={part} page={page} openPart={to}
+    </> : canvasView ? <ProjectBoard key={project + '\n' + part!.key} scope={part!.key} countKeys={countVisit?.part === part!.key ? countVisit.keys : undefined} caption={part} path={partPath} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} status={() => undefined} fresh={key => !!newWrite(key)} leave={back}/>
-    : part ? <Part key={part.key || 'new'} view={part.key ? chooseView(part.key) : undefined}
+    : part ? <Part key={part.key || 'new'} heading={partPath}
       editing={editing} change={editExisting}
       changePin={pin => {
         const entry = entryOf(pin);
@@ -617,16 +736,16 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
           }
         }}/>}
       initialPackage={pointed && pointed.body.kind === 'package' ? pointed.key : undefined} part={part} page={page} registry={registry}
-      back={back} openPackage={to} row={row} adding={adding} useTool={(tool, at, after) => usePlanTool(tool, at, page.rev, after)} useNote={useNote} selected={selected} select={select}
+      openPackage={to} row={row} adding={adding} useTool={(tool, at, after) => usePlanTool(tool, at, page.rev, after)} useNote={useNote} selected={selected} select={select}
       challenge={!!part.key && challenge === part.key} newWrite={newWrite} editingPackage={editing?.body.kind === 'package' ? editing.key || undefined : undefined}/> : pointed && pointed.body.kind === 'package' ? <>
-      {path(pointed.name,'Build',()=>to('build'))}
+      {path(pointed.name, { name: 'Packages', up: true, press: () => to('build') })}
       <Packages page={page} elements={[pointed]} initial={pointed.key} editing={editing?.key || undefined} row={row}/>
     </> : <>
       {!onBoard && !purpose && <ProjectStart page={page}/>}
-      {onBoard && list && !!parts.length && <PartList page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}
+      {onBoard && listVisible && <PartList key={listFilter} filter={listFilter} pointPart={countVisit?.part} page={page} facts={stages.facts} error={stages.error} retry={stages.reload} open={to}
         selected={selected} select={select} row={row} newWrite={newWrite} toBoard={() => { showList(false); to(); }}/>}
-      {onBoard && list && !!parts.length && <div class="view-foot"><OfferKey project={project}/></div>}
-      {onBoard && (!list || !parts.length) && <ProjectBoard key={project} page={page} openPart={to}
+      {onBoard && listVisible && <div class="view-foot"><OfferKey project={project}/></div>}
+      {onBoard && !listVisible && <ProjectBoard key={project} page={page} followCount={followCount} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool}
         details={()=>{reader.review='details';selectBoard(project,[]);}}
         status={key=>ownedBy(registry.entries,page,key).some(r=>r.ownership.kind==='changed_outside')?'Changed outside Tasktap':undefined}>
@@ -641,8 +760,8 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       {!!parts.length && <RegistryRows page={page} registry={registry} />}
       <RegistryRows page={page} registry={registry} changes /></>}
     </>}
-  </article></div>
-    {(onBoard || (part && part.key) || reader.review === 'rules') && !editing && !ui.sheet && (() => {
+  </article></div></PictureWorkspace>
+    {(onBoard || (part && part.key) || reader.review === 'rules') && (!editing || (part?.key && !editing.key)) && !ui.sheet && (() => {
       // Asking an agent about a thing is the Composer with that thing selected. Beside the terminal Open beside paired
       // it with, the Composer addresses that terminal's session, about the entries selected here: with nothing
       // selected inside a part, the part itself. On a part's canvas the boards and entries selected there are the chip.

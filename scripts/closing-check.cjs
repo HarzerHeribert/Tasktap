@@ -171,8 +171,8 @@ async function dragging(browser, url, engine, failures) {
 }
 
 async function main() {
-  const { chromium, webkit } = require('playwright');
-  const server = await serve(dist), browser = await chromium.launch({ headless: true }), failures = [], measured = {};
+  const engine = require('./check-browser.cjs');
+  const server = await serve(dist), browser = await engine.launch({ headless: true }), failures = [], measured = {};
   const expect = (ok, what) => ok || (failures.push(what), console.error(`FAIL ${what}`));
   if (pictures) fs.mkdirSync(pictures, { recursive: true });
 
@@ -241,16 +241,17 @@ async function main() {
 
     // With keyboard focus: Tab from Home to the first session row shows its cross, and its cross is the next stop.
     await row(ids.dev).locator('.row').focus();
+    const nextControl = engine.name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
     let focused = '';
     for (let i = 0; i < 40 && !focused; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(nextControl);
       focused = await page.evaluate(() => document.activeElement?.matches('.srow > .row') ? document.activeElement.dataset.id : '');
     }
     expect(!!focused, `${at}: Tab never reached a session row`);
     if (focused) {
       const p = await place(focused);
       expect(p.opacity === '0.75', `${at}: the cross is not shown with keyboard focus on its row (${p.opacity})`);
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(nextControl);
       expect(await page.evaluate(() => document.activeElement?.matches('.srow > .x')), `${at}: the cross is not the next stop after its row`);
       if (pictures) await page.locator('aside.side').screenshot({ path: path.join(pictures, `sidebar-focus-${at}.png`) });
     }
@@ -324,13 +325,15 @@ async function main() {
     expect(!page.errors.length, `${at}: the page said ${page.errors.join('; ')}`);
     await page.context().close();
   }
-  await dragging(browser, server.url, 'chromium', failures);
+  await dragging(browser, server.url, engine.name(), failures);
   await browser.close();
-  const apple = await webkit.launch({ headless: true }).catch(() => {
-    if (process.env.CI) expect(false, 'WebKit is not installed for Playwright, so dragging was not tried in the Mac\'s engine');
-    else console.log('NOTE  WebKit is not installed for Playwright: dragging tried in Chromium only');
-  });
-  if (apple) await dragging(apple, server.url, 'webkit', failures).finally(() => apple.close());
+  if (!process.argv.some(arg => arg === '--webkit' || arg === '--chromium')) {
+    const apple = await require('playwright').webkit.launch({ headless: true }).catch(() => {
+      if (process.env.CI) expect(false, 'WebKit is not installed for Playwright, so dragging was not tried in the Mac\'s engine');
+      else console.log('NOTE  WebKit is not installed for Playwright: dragging tried in Chromium only');
+    });
+    if (apple) await dragging(apple, server.url, 'webkit', failures).finally(() => apple.close());
+  }
   server.close();
   console.log(JSON.stringify(measured, null, 1));
   if (failures.length) {

@@ -13,7 +13,7 @@
   --record-hair:color-mix(in srgb,var(--fg) 5%,transparent);
   --record-lit:var(--field-fill);
 }
-.record-runs{display:grid;gap:var(--sp3);max-width:720px;margin-top:var(--sp5)}
+.record-runs{display:grid;gap:var(--sp2);max-width:720px;margin-top:var(--sp5)}
 .record-day{display:contents}
 .record-entry,.record-older{margin-top:var(--sp5)}
 .record-runs>.record-older{justify-self:start;margin-top:var(--sp2)}
@@ -21,15 +21,19 @@
 .project-page .btn.record-older{min-height:24px;height:auto;padding:var(--sp1) var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small)}
 .project-page .btn.record-older:hover{background:var(--flow-edge);box-shadow:var(--depth-key-hover)}
 
-/* The head's tile: the writer's mark, grey once read, lit while the run holds a line new to this device. */
-.record-writer{display:grid;place-items:center;color:var(--fg3)}
-.record-writer[data-new]{color:var(--craft-active)}
+.project-record .craft-tile {
+  background:color-mix(in srgb,var(--record-writer) var(--record-fill),transparent);
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--record-writer) var(--record-ring),transparent);
+}
+.project-record [data-tint=waits]{color:#e4b363}
+/* The wrapper sizes the writer's own mark in a head or proof tile. */
+.record-writer{display:grid;place-items:center}
 .record-writer :is(.amark,svg){width:var(--craft-glyph);height:var(--craft-glyph)}
 .craft-well [data-writer]{width:var(--craft-glyph);height:var(--craft-glyph)}
 /* A head's statement that leads to the board where the line wrote. */
 .project-record .craft-statement>.record-row{display:inline;margin:0;padding:0;border-radius:var(--r1);font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere}
 .project-record .craft-statement>.record-row:hover{text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
-.project-record .craft-statement>.record-row:focus-visible{outline:1.5px solid var(--accent);outline-offset:var(--craft-hair)}
+.project-record .craft-statement>.record-row:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px var(--accent)}
 
 /* The lines in the well. */
 .record-lines{flex:1;min-width:0;display:grid;padding:var(--record-lines-pad) var(--sp1)}
@@ -72,3 +76,7 @@
 .record-entry .record-tool{color:var(--fg2)}
 /* A single line's key and ring stand on its first line of words. */
 .record-single .craft-head>.record-end{align-self:start;height:1lh;font:var(--f-label)}
+
+.record-row:is(:hover,:focus-visible) .record-subject {
+  color: var(--fg); text-decoration: underline 1px color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px;
+}

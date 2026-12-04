@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 // “Package 28. Record”. Keep days in local time. The cursor belongs to the
 // chosen filter so a page of ordinary work cannot hide an older decision. “Realignment”, decision 2: a line that
 // kept the previous blocks offers Take back while the pointer or the keyboard is on it.
@@ -9,7 +10,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact
 import type { LiveMark, PlanPage, ProjectRecord, RecordPage } from '../../../core/proto/protocol.ts';
 import { agentName, call, fail as failed, records, redraw } from '../page.ts';
 import { uuid7 } from '../client.ts';
-import { Clock, Cut, Dots, Head, crossOnce, Key, Shimmer, Surface, Verdict, Well, WorkSign, Word, type Verdicts } from '../craft/index.tsx';
+import { Clock, Cut, Head, Key, Shimmer, Surface, Well, WorkSign, Word } from '../craft/index.tsx';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
 import { LivePlaces, doesWords } from './live-work.tsx';
 import { focusTerminal, layout as layoutOf, setLayout } from './model.ts';
@@ -21,12 +22,15 @@ import { planFor, takeBack } from './plan-reader.ts';
 import { TAKE_BACK_KEY, isTakeBackKey } from './authored.tsx';
 import { WriterMark } from './writer-mark.tsx';
 import { OfferKey } from './board-keys.tsx';
-import { nounOfTool } from './change-words.ts';
+import { agentColor } from '../ui.tsx';
+import { actionTint, nounOfTool } from './change-words.ts';
 import { foretell, putBack, sentenceCase, undoLabel } from './outcome.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { Drawing, tools, type ToolName } from '../drawings/index.tsx';
-import { canvasName } from './part-canvas.ts';
+import { showOnBoard } from './board-view.ts';
+import { canvasName, scopeOfKey } from './part-canvas.ts';
 import { carriedEntry } from './board-selection.ts';
+import { PinThumbnail } from './picture.tsx';
 import { Fold } from './fold.tsx';
 import { outcomeWords, tookWords } from './proof-run.ts';
 import { focusSession, planWindow } from './model.ts';
@@ -39,9 +43,16 @@ const shortDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'sh
 /** A day as the facts say it: “Today”, “Dec 1”, and the year only when it is another. */
 const dayWords = (ms: number, now = Date.now()) => new Date(ms).toDateString() === new Date(now).toDateString() ? 'Today'
   : new Date(ms).getFullYear() === new Date(now).getFullYear() ? shortDay.format(ms) : date.format(ms);
-const VERDICT: Record<string, Verdicts> = { passed: 'passed', failed: 'failed', signalled: 'stopped', interrupted: 'stopped' };
-const TINT = { passed: 'passed', failed: 'failed' } as const;
+function tileStyle(who: string) {
+  return { '--record-writer': agentColor(who === 'helper' ? 'own' : who),
+    '--record-fill': who === 'you' ? '13%' : '14%', '--record-ring': who === 'you' ? '28%' : '30%' };
+}
 
+/** Paint only the verb. A phrasal verb keeps its particle, a failure keeps its exit code in the facts' tone. */
+function Action({ words, action = words }: { words: string; action?: string }) {
+  const verb = /^(put back|took back|set aside|[^ ,]+)/i.exec(words)?.[0] ?? '';
+  return <><Word tint={actionTint(action) ?? actionTint(verb)}>{verb}</Word>{words.slice(verb.length)}</>;
+}
 
 /** The name of the part a place stands in, for a head's facts. */
 function partName(page: PlanPage | undefined | null, place: string) {
@@ -84,6 +95,12 @@ export function lineOutcome(line: ProjectRecord) {
 export const recordWords = (line: ProjectRecord, page?: PlanPage | null) => speaker(line.who) + ' ' + actionText(line, page);
 /** What a line in a run wrote, the run's head saying who and how: the thing alone, a board by its canvas's name. */
 const thingText = (line: ProjectRecord, page?: PlanPage | null) => (line.thing === line.place && page ? canvasName(page, line.place)?.name : undefined) ?? line.thing;
+function statement(line: ProjectRecord, words: string, subject?: string) {
+  const writer = speaker(line.who);
+  const at = subject ? words.lastIndexOf(subject) : -1;
+  if (at >= 0) return <>{writer} <Action words={words.slice(writer.length + 1, at)} action={line.action}/><span class="record-subject">{subject}</span>{words.slice(at + subject!.length)}</>;
+  return <>{writer} <Action words={words.slice(writer.length + 1)} action={line.action}/></>;
+}
 /** How long before its mark an agent's newest line may stand and still belong to the run it writes now. */
 const LATE = 60_000;
 
@@ -121,8 +138,8 @@ const runWords = (run: Run) => {
   return speaker(run.lines[0]!.who) + ' ' + run.lines[0]!.action + ' ' + run.lines.length + ' ' + noun;
 };
 
-export function ProjectRecordView({ project, name, version, back, visit, historical }: {
-  project: string; name: string; version?: string; back: () => void;
+export function ProjectRecordView({ project, path, version, visit, historical }: {
+  project: string; path: ComponentChildren; version?: string;
   visit: (line: ProjectRecord) => void; historical?: ProjectRecord;
 }) {
   const [decisions, filter] = useState(false);
@@ -215,8 +232,6 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.focus({ preventScroll: true });
-    // A line that is a surface of its own is arrived at as a board is: its light crosses it once.
-    if (!row.closest('.record-lines')) crossOnce(row.closest('.craft-surface'));
   }, [stood, whole]);
   // Where an agent writes now: its newest run (begun since its mark stood, in the same terminal where both say one)
   // is the run being written; an agent whose first line has not arrived yet stands above the day as a run to come.
@@ -247,8 +262,6 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       { duration: duration('--draw-settle'), delay: n * duration('--draw-settle') / 2, easing: token('--draw-ease'), fill: 'backwards' }));
   });
 
-  const authorOf = (who: string) => who === 'helper' ? {kind:'helper' as const} : who === 'you' ? {kind:'person' as const}
-    : who === 'outside' ? undefined : {kind:'agent' as const,agent:who};
   const isNew = (line: ProjectRecord) => !!plan?.unseen?.some(w => w.record === line.id);
   /** The key that takes a line back, shown while the pointer or the keyboard is on its line. */
   const takeKey = (line: ProjectRecord) => <button type="button" class="btn take-back" disabled={!!taking} title={lineOutcome(line).label + ': ' + actionText(line) + '  ' + spell(TAKE_BACK_KEY)}
@@ -257,16 +270,24 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     <span>{lineOutcome(line).label}</span>{taking === line.id ? <Loading local label="Taking back"/> : <kbd>{spell(TAKE_BACK_KEY)}</kbd>}
   </button>;
   const takes = (line: ProjectRecord) => (e: KeyboardEvent) => { if (line.blocks?.length && isTakeBackKey(e)) { e.preventDefault(); void takeLineBack(line); } };
+  const canvasTarget = (line: ProjectRecord) => plan && (plan.board?.some(i => i.key === line.place) || scopeOfKey(plan, line.place));
+  const follow = (line: ProjectRecord) => canvasTarget(line) ? showOnBoard(project, line.place) : visit(line);
+  // Only the latest entry for a pin can show its current file.
+  const thumbnail = (line: ProjectRecord) => {
+    if (!line.place.startsWith('pin/') || latest.get(line.place) !== line.id) return null;
+    const item = plan?.board?.find(i => i.key === line.place);
+    return plan && item ? <PinThumbnail page={plan} item={item}/> : null;
+  };
   /** One line in a run's well: its kind's glyph, what it wrote, its kind at the right. */
   const lineOf = (line: ProjectRecord) => {
     const what = thingText(line, plan);
     const words = speaker(line.who) + ' ' + actionText(line, plan) + ' at ' + clock.format(line.when) + ' ' + line.tool;
     return <div class="record-line" key={line.id} data-line={line.id} data-pointed={stood === line.id || undefined} data-new={isNew(line) || undefined}>
-      <button type="button" class="record-row" onClick={() => visit(line)} title={words} aria-label={words}
+      <button type="button" class="record-row" role={canvasTarget(line) ? 'link' : undefined} onClick={() => follow(line)} title={words} aria-label={words}
         aria-keyshortcuts={line.blocks?.length ? 'Alt+Meta+Z' : undefined} onKeyDown={takes(line)}>
         <span class="record-kind" aria-hidden="true"><RecordTool name={line.tool}/></span>
-        <span class="record-action">{what}{line.replaces && <span class="record-replaces">Replaces “{line.replaces}”</span>}</span>
-        <span class="record-tool">{line.tool}</span>
+        <span class="record-action"><span class={canvasTarget(line) ? 'record-subject' : undefined}>{what}</span>{line.replaces && <span class="record-replaces">Replaces “{line.replaces}”</span>}</span>
+        <span class="record-tool">{thumbnail(line)}{line.tool}</span>
         <span class="entry-end">{latest.get(line.place) === line.id && <DeliveryRings page={plan} at={line.place}/>}</span>
       </button>
       {!!line.blocks?.length && takeKey(line)}
@@ -274,7 +295,7 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     </div>;
   };
   /** The tile of a run that is nobody's work now: its writer's mark, lit while the run holds a line new to this device. */
-  const writerTile = (who: string, fresh: boolean) => <span class="record-writer" data-new={fresh || undefined} title={speaker(who)}><WriterMark who={who} label={false}/></span>;
+  const writerTile = (who: string, fresh: boolean) => <span class="record-writer" data-new={fresh || undefined} title={speaker(who)}><WriterMark who={who} fresh={fresh} label={false}/></span>;
   const workHead = (mark: LiveMark) => <Head tile={<WorkSign agent={mark.agent}/>} statement={doesWords(mark, markPart(plan, mark))}
     facts={<><Shimmer>{mark.word === 'drawing' ? 'Drawing' : 'Writing'}</Shimmer><span>since {clock.format(mark.since)}</span><Clock since={mark.since}/></>}/>;
   /** A proof's run, as the proof on the canvas: who ran what, how it ended and when, the one key, the command in the well. */
@@ -301,11 +322,11 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
       } catch (e) { failed(e); } finally { redraw(); }
     };
     const key = running ? (terminal ? 'Show its terminal' : undefined) : command ? 'Run again' : undefined;
-    return <Surface key={line.id} class="record-proof-run" live={running} data-line={line.id} data-proof={run.outcome} data-pointed={stood === line.id || undefined}>
-      <Head tile={running ? <Dots label="Running"/> : <Verdict is={VERDICT[run.outcome] ?? 'stopped'}/>}
-        statement={<button type="button" class="record-row" title={'Show “' + line.thing + '” on the board'} aria-label={words} onClick={() => visit(line)}>{words}</button>}
+    return <Surface key={line.id} class="record-proof-run" style={tileStyle(line.who)} live={running} data-line={line.id} data-proof={run.outcome} data-pointed={stood === line.id || undefined}>
+      <Head tile={writerTile(line.who, isNew(line))}
+        statement={<button type="button" class="record-row" role={canvasTarget(line) ? 'link' : undefined} title={'Show “' + line.thing + '” on the board'} aria-label={words} onClick={() => follow(line)}>{speaker(line.who)} ran “<span class={canvasTarget(line) ? 'record-subject' : undefined}>{line.thing}</span>”</button>}
         facts={running ? <><Shimmer>Running</Shimmer><span>since {clock.format(run.started)}</span><Clock since={run.started}/></>
-          : <><Word tint={TINT[run.outcome as keyof typeof TINT]}>{outcomeWords(run)}</Word><span>{dayWords(ended)}</span><span><time dateTime={new Date(ended).toISOString()}>{clock.format(ended)}</time></span>
+          : <><span><Action words={outcomeWords(run)}/></span><span>{dayWords(ended)}</span><span><time dateTime={new Date(ended).toISOString()}>{clock.format(ended)}</time></span>
             {(run.outcome === 'passed' || run.outcome === 'failed') && run.ended != null && <span>{tookWords(run.ended - run.started)}</span>}</>}
         keys={key && <Key also={['Run again', 'Show its terminal']} onClick={running ? showTerminal : () => void again()}>{key}</Key>}/>
       <Well who={<WriterMark who={line.who} label={false}/>}><Cut code text={run.command}/></Well>
@@ -322,11 +343,11 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     if (run.lines.length === 1 && !mark) {
       const words = recordWords(newest, plan);
       const said = words + ' at ' + clock.format(newest.when) + ' ' + (newest.replaces ? 'Replaces “' + newest.replaces + '”' : newest.tool);
-      return <Surface key={run.id} class="record-run record-single" data-run={run.id} data-count={1} data-line={newest.id} data-pointed={stood === newest.id || undefined} data-new={fresh || undefined}>
-        <Head tile={writerTile(newest.who, fresh)} statement={<><button type="button" class="record-row" title={said} aria-label={said}
-          aria-keyshortcuts={newest.blocks?.length ? 'Alt+Meta+Z' : undefined} onKeyDown={takes(newest)} onClick={() => visit(newest)}>{words}</button>
+      return <Surface key={run.id} class="record-run record-single" style={tileStyle(newest.who)} data-run={run.id} data-count={1} data-line={newest.id} data-pointed={stood === newest.id || undefined} data-new={fresh || undefined}>
+        <Head tile={writerTile(newest.who, fresh)} statement={<><button type="button" class="record-row" role={canvasTarget(newest) ? 'link' : undefined} title={said} aria-label={said}
+          aria-keyshortcuts={newest.blocks?.length ? 'Alt+Meta+Z' : undefined} onKeyDown={takes(newest)} onClick={() => follow(newest)}>{statement(newest, words, canvasTarget(newest) ? thingText(newest, plan) : undefined)}</button>
           {newest.replaces && <span class="record-replaces">Replaces “{newest.replaces}”</span>}</>}
-          facts={<>{facts}<span>{newest.tool}</span></>}
+          facts={<>{facts}{thumbnail(newest)}<span>{newest.tool}</span></>}
           keys={<span class="record-end">{!!newest.blocks?.length && takeKey(newest)}{latest.get(newest.place) === newest.id && <span class="entry-end"><DeliveryRings page={plan} at={newest.place}/></span>}</span>}/>
         {refusal?.line === newest.id && <Failed>{refusal.words}</Failed>}
       </Surface>;
@@ -334,8 +355,8 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
     const words = runWords(run), every = whole.has(run.id), n = run.lines.length;
     const rest = run.lines.slice(FIRST);
     const all = 'Show all ' + n, fewer = 'Show the newest ' + FIRST;
-    return <Surface key={run.id} class="record-run" live={!!mark} data-run={run.id} data-count={n} data-live={mark ? '' : undefined} data-new={fresh || undefined}>
-      {mark ? workHead(mark) : <Head tile={writerTile(newest.who, fresh)} statement={words} facts={facts}
+    return <Surface key={run.id} class="record-run" style={tileStyle(newest.who)} live={!!mark} data-run={run.id} data-count={n} data-live={mark ? '' : undefined} data-new={fresh || undefined}>
+      {mark ? workHead(mark) : <Head tile={writerTile(newest.who, fresh)} statement={statement(newest, words, canvasTarget(newest) ? thingText(newest, plan) : undefined)} facts={facts}
         keys={n > FIRST && <Key also={[all, fewer]} aria-expanded={every} onClick={() => toggle(whole, run.id, showWhole)}>{every ? fewer : all}</Key>}/>}
       <Well><div class="record-lines" role="group" aria-label={words}>{run.lines.slice(0, FIRST).map(lineOf)}
         {rest.length > 0 && <Fold open={every} still={travelled.current === run.id}>{fold => <div {...fold} class={fold.class + ' record-more-lines'}>
@@ -344,22 +365,21 @@ export function ProjectRecordView({ project, name, version, back, visit, histori
   };
   return <section class="project-record" aria-label="Project record" ref={scroller}>
     <header class="part-heading path-heading">
-      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Record</h1>
+      {path}
       {!historical && (usedFilter || !!page?.lines.length) && <nav class="plan-view-switch" aria-label="Record filter">
         {['All', 'Rules'].map((label, i) => <button key={label} type="button" aria-pressed={decisions === !!i}
           onClick={() => { if (decisions !== !!i) { setUsedFilter(true); setPage(undefined); filter(!!i); } }}>{label}</button>)}
       </nav>}
-      <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
     {historical ? <div class="record-entry">
-      <h2>{speaker(historical.who)} {actionText(historical, planFor(project).page)}</h2>
-      <p class="record-tool"><RecordTool name={historical.tool}/>{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
+      <h2>{statement(historical, recordWords(historical, planFor(project).page))}</h2>
+      <p class="record-tool"><RecordTool name={historical.tool}/>{thumbnail(historical)}{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
       {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
       <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>
     </div> : <div class="record-runs">
       {error && <Failed>{error} <button type="button" class="btn" onClick={() => retry(n => n + 1)}>Read record again</button></Failed>}
       {reading && !page && <Loading label="Reading project record"/>}
-      {coming.map(mark => <Surface key={'coming\n' + mark.agent + '\n' + (mark.terminal ?? '')} class="record-run record-coming" live data-live="">{workHead(mark)}</Surface>)}
+      {coming.map(mark => <Surface key={'coming\n' + mark.agent + '\n' + (mark.terminal ?? '')} class="record-run record-coming" style={tileStyle(mark.agent)} live data-live="">{workHead(mark)}</Surface>)}
       {[...days].map(([day, lines]) => <section key={day} class="record-day" aria-label={day}>
         <h2 class="sr">{day}</h2>
         {runsOf(lines).map(group)}

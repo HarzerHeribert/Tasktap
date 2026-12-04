@@ -133,7 +133,8 @@ struct State {
     /// A check's run says where the window is instead of the system, which never puts a passive run in front.
     told: Option<bool>,
     /// While the window's own dialog is open (the folder chooser) the window stays as it was.
-    paused: bool,
+    workspace_panels: usize,
+    panels: usize,
     front: bool,
     /// What each workspace window shows, by its label.
     shows: Vec<(String, Shows)>,
@@ -148,7 +149,8 @@ static STATE: Mutex<State> = Mutex::new(State {
     last: String::new(),
     unseen: Vec::new(),
     told: None,
-    paused: false,
+    workspace_panels: 0,
+    panels: 0,
     front: false,
     shows: Vec::new(),
     question: None,
@@ -181,6 +183,11 @@ pub fn situation() -> Situation {
 /// Whether the window is in front now.
 pub fn front() -> bool {
     with(|st| st.front)
+}
+
+/// The native folder panel keeps presence in front while it owns keyboard editing.
+pub fn can_edit_workspace() -> bool {
+    with(|st| st.can_edit())
 }
 
 /// WebView2 can keep focus on its child window when another process becomes active.
@@ -232,10 +239,10 @@ pub fn told(app: &AppHandle, active: Option<bool>, window: Option<Option<&str>>)
             }
         }
         let front = st.told.unwrap_or(st.active && st.key && seen_now(st));
-        if !st.paused {
+        if st.workspace_panels == 0 {
             st.front = front;
         }
-        !st.paused
+        st.workspace_panels == 0
     });
     if moved {
         changed(app);
@@ -292,9 +299,33 @@ fn tell_in(st: &mut State, front: Option<bool>) {
     st.front = front.unwrap_or(st.active && st.key && seen_now(st));
 }
 
-/// The window's own dialog opens or has closed: while it is open the window counts as it did before.
-pub fn pause(on: bool) {
-    with(|st| st.paused = on);
+impl State {
+    fn can_edit(&self) -> bool {
+        self.front && self.panels == 0
+    }
+
+    fn panel_opened(&mut self, workspace: bool) {
+        self.panels += 1;
+        self.workspace_panels += usize::from(workspace);
+    }
+
+    fn panel_closed(&mut self, workspace: bool) {
+        self.panels -= 1;
+        self.workspace_panels -= usize::from(workspace);
+    }
+}
+
+/// A native chooser owns Edit until it returns, including one opened by a detached window.
+pub fn with_folder_panel<T>(workspace: bool, choose: impl FnOnce() -> T) -> T {
+    struct Panel(bool);
+    impl Drop for Panel {
+        fn drop(&mut self) {
+            with(|st| st.panel_closed(self.0));
+        }
+    }
+    with(|st| st.panel_opened(workspace));
+    let _panel = Panel(workspace);
+    choose()
 }
 
 /// What a workspace window shows, from its page.
@@ -351,6 +382,21 @@ pub fn state() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_panels_take_edit_until_the_last_one_closes() {
+        let mut st = State { front: true, ..Default::default() };
+        assert!(st.can_edit());
+        st.panel_opened(true);
+        st.panel_opened(false);
+        assert!(!st.can_edit());
+        st.panel_closed(true);
+        assert!(!st.can_edit());
+        st.panel_closed(false);
+        assert!(st.can_edit());
+        st.front = false;
+        assert!(!st.can_edit());
+    }
 
     #[test]
     fn a_prompt_uses_its_terminal_the_title_line_or_the_status_menu() {

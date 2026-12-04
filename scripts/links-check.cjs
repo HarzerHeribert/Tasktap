@@ -37,15 +37,17 @@ const state = ([id, needle]) => {
 };
 
 async function main(out) {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   if (out) fs.mkdirSync(out, { recursive: true });
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const failures = [];
   const expect = (ok, what) => ok || failures.push(what);
   try {
     const records = scene('workspace');
     const page = await open(browser, { label: 'workspace', records, url: server.url, viewport: { width: 1180, height: 820 } });
+    // The local address shown in the fixture terminal has a real preview document.
+    await page.route('http://localhost:5173/**', route => route.fulfill({ contentType:'text/html', body:'<title>Rehearsal preview</title>' }));
     await page.evaluate((p) => window.__ws.show(p), records.ids.projects.cuegrid);
     await page.locator(`.tab[data-id="${records.ids.devsrv.terminal}"]`).click();
     await page.waitForTimeout(900);
@@ -116,4 +118,4 @@ async function main(out) {
     : 'PASS  in a terminal a path that exists, a web address and a program\'s own hyperlink are links only while ⌘ is held: underlined under the pointer, shown beside the terminal by ⌘-click where it can be (a web address of this machine) and opened through the host otherwise, the other of the two by ⌥⌘-click, shown in Finder by ⇧⌘-click, their real target said where the text does not say it; a plain click opens nothing, and a path nothing is at is no link');
   if (failures.length) process.exitCode = 1;
 }
-main(process.argv[2] && path.resolve(process.argv[2])).catch((e) => (console.error(e), process.exit(1)));
+main(process.argv.slice(2).find(arg => !arg.startsWith('--')) && path.resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')))).catch((e) => (console.error(e), process.exit(1)));

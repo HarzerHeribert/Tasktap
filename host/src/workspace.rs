@@ -776,8 +776,9 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 "Edit",
                 true,
                 &[
-                    &PredefinedMenuItem::undo(app, None)?,
-                    &PredefinedMenuItem::redo(app, None)?,
+                    // The web view routes physical Undo and Redo to its focused field, terminal or canvas.
+                    &MenuItem::with_id(app, "undo", "Undo", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "redo", "Redo", true, None::<&str>)?,
                     &sep()?,
                     &PredefinedMenuItem::cut(app, None)?,
                     &PredefinedMenuItem::copy(app, None)?,
@@ -830,6 +831,7 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 /// only while a workspace window is the key window, so a background tab keeps running.
 pub fn on_menu(app: &AppHandle, id: &str) {
     match id {
+        "undo" | "redo" if !crate::presence::can_edit_workspace() => {}
         "show" => drop(show(app, None)),
         "new-task" | "new-terminal" => {
             let label = keyed(app);

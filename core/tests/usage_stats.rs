@@ -119,6 +119,11 @@ fn turn(s: &Scene, root: &Path, start: u64, end: u64) -> std::path::PathBuf {
     let prompt = |ms: u64| json!({"type":"user","promptId":"p1","timestamp":iso(ms),"message":{"role":"user","content":"words"}});
     agent_file(
         s,
+        ".claude/projects/-app/s7/subagents/agent-a1.meta.json",
+        &[json!({"description": "Check the totals", "agentType": "Explore"})],
+    );
+    agent_file(
+        s,
         ".claude/projects/-app/s7/subagents/agent-a1.jsonl",
         &[prompt(start + 600), answer("x1", start + 700, 49)],
     );
@@ -293,6 +298,11 @@ fn a_turn_is_named_by_the_part_it_wrote_and_a_wait_by_when_it_began_and_ended() 
         ("s7", 350, 300)
     );
     assert_eq!(spent.sub_agents.len(), 1);
+    assert_eq!(
+        spent.sub_agents[0].name.as_deref(),
+        Some("Check the totals")
+    );
+    assert_eq!(spent.sub_agents[0].models, ["claude-o"]);
     assert_eq!(
         (spent.sub_agents[0].id.as_str(), spent.sub_agents[0].tokens),
         ("agent-a1", 50)
@@ -522,7 +532,13 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
     s.w.ok::<call::FixtureUsage>(&FixtureUsage {
         sessions: vec![
             f1,
-            session("f3", Some(p), vec![turn(7, 8, 100, false)]),
+            session(
+                "f3",
+                Some(p),
+                std::iter::once(turn(7, 8, 100, false))
+                    .chain((1..=30).map(|tokens| turn(7, 8, tokens, true)))
+                    .collect(),
+            ),
             session("f2", None, vec![turn(5, 6, 200, false)]),
         ],
         limits: vec![],
@@ -597,6 +613,15 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
         .map(|x| (x.session.as_str(), x.worker))
         .collect();
     assert_eq!(workers, [("f1", true), ("f3", false)]);
+    let subs = &proj.sessions[1].sub_agents;
+    assert_eq!(
+        subs.iter().map(|s| s.tokens).collect::<Vec<_>>(),
+        (1..=30).rev().collect::<Vec<_>>()
+    );
+    assert!(
+        subs.iter()
+            .all(|s| s.name.is_none() && s.models == ["claude-o"])
+    );
     assert!(!proj.registry, "no code registry in this project");
     assert_eq!(proj.lines.len(), 1);
     assert_eq!(
@@ -611,7 +636,7 @@ fn a_page_check_gives_the_service_turns_waits_writes_lines_and_live_sessions() {
     let shares: Vec<_> = (view.projects.iter())
         .map(|x| (x.project, x.tokens.total, x.sessions))
         .collect();
-    assert_eq!(shares, [(Some(p), 1600, 2), (None, 200, 1)]);
+    assert_eq!(shares, [(Some(p), 2065, 2), (None, 200, 1)]);
 }
 
 #[test]

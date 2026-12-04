@@ -227,8 +227,7 @@ async function main() {
     }
     for (const name of ['Flow', 'States', 'Screen drawings', 'Decisions', 'Packages']) {
       if (currentBuild) {
-        const section = {Flow:'Flow', States:'States', 'Screen drawings':'Screen drawings', Decisions:'Decision', Packages:'Package'}[name];
-        const group = scroller.getByRole('region', {name:section,exact:true});
+        const group = scroller.getByRole('region', {name, exact:true});
         await group.scrollIntoViewIfNeeded();
         if (await group.locator('.section-toggle[aria-expanded=false]').count()) await group.locator('.section-toggle').click();
       } else await btn(name).click();

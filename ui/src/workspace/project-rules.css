@@ -59,3 +59,8 @@
 .craft-key.rule-take-back>*{grid-area:auto}
 .rule-take-back kbd{font:var(--f-key);color:var(--fg3)}
 .rule-row>[role=alert]{grid-row:4;grid-column:2;margin:var(--sp1) 0}
+
+.project-rules:has([data-count-mark]) > .path-heading { position: sticky; top: 0; z-index: var(--layer-row); background: var(--bg); }
+.rule-group:has([data-count-mark]) { scroll-margin-top: 64px; }
+.rule-row[data-count-mark] { position: relative; box-shadow: var(--craft-selection); }
+.rule-row[data-count-mark] .rule-select { color: var(--craft-active); }

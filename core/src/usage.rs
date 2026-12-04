@@ -237,7 +237,11 @@ fn list(wanted: Option<Vec<Wanted>>, follows: HashMap<String, Follow>, now: u64)
         let path = path.canonicalize().unwrap_or(path);
         let key = key_of(kind, &path);
         let follow = follows.get(&key).cloned().unwrap_or_default();
-        if from.is_none() && follow.read > 0 && meta.len() == follow.offset {
+        if from.is_none()
+            && follow.read > 0
+            && meta.len() == follow.offset
+            && !read::labels_changed(kind, &path, &follow)
+        {
             continue;
         }
         match jobs.iter_mut().find(|j| j.key == key) {
@@ -430,7 +434,8 @@ fn store(
     if !found.seen.is_empty() {
         tx.usage_put_seen(&job.key, &found.seen)?;
     }
-    let mut changed = false;
+    let mut changed = job.follow.label != found.follow.label
+        || job.follow.assignments != found.follow.assignments;
     if found.plan.is_some() || !found.limits.is_empty() {
         changed |= merge_limits(
             tx,

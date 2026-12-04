@@ -110,20 +110,34 @@ async function boardStory(ask, until, part, native, capture, state) {
       .querySelector('.board-writing')
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
   );
-  // “Board order”, D2: the note made at the part is a row docked under its card. The person drags it out onto the
-  // board below the card, where it stays as a free entry of the part.
-  const docked = p.replace('data-part', 'data-board-key') + ' [data-dock-key]';
-  await until('document.querySelector(' + JSON.stringify(docked + ' .entry-sentence') + ')?.textContent === "Keep the steep time visible beside the tea name."', 6, 'Saved note');
+  // The saved note belongs to its part until the person moves it onto the project board.
+  const link = p + ' .count-link[data-kind=note]';
+  await until('document.querySelector(' + JSON.stringify(link) + ')?.innerText.includes("1")', 6, 'Saved note');
+  await click(link);
+  const entry = '.board-worktable[data-scope] .canvas-board.selected';
+  await until('document.querySelector(' + JSON.stringify(entry) + ')?.textContent.includes("Keep the steep time visible beside the tea name.")', 6, 'Selected note');
+  await evalPage(() => [...document.querySelectorAll('.selection-keys button')].find(b => b.textContent === 'Move to project board').click());
+  await until('!document.querySelector(' + JSON.stringify(entry) + ')', 6, 'Moved note');
+  await click('.path-heading .path-up');
+  const free = '.board-thing.note .board-card';
+  await until('!!document.querySelector(' + JSON.stringify(free) + ')', 6, 'Free note');
   await click('.board-fit');
   await pause(450);
-  const row = await readBox(docked + ' .dock-entry');
+  // Fit includes the cards. Leave some empty paper below them for the free note and pen stroke.
+  await evalPage(() => {
+    const board = document.querySelector('.project-board'), view = board.getBoundingClientRect();
+    board.dispatchEvent(new WheelEvent('wheel', { bubbles:true, cancelable:true, metaKey:true,
+      clientX:view.left + view.width / 2, clientY:view.top + view.height / 2, deltaY:45 }));
+  });
+  await pause(450);
+  const row = await readBox(free);
   // The nearest empty place at least 40 px under the card's lower edge with room for the free note.
   const below = await evalPage((part, entry) => {
     const card = document.querySelector(part).getBoundingClientRect(),
       grab = document.querySelector(entry).getBoundingClientRect(),
       view = document.querySelector('.project-board').getBoundingClientRect(),
       z = +document.querySelector('.board-plane').dataset.zoom,
-      width = 280 * z, height = 60 * z, margin = 12;
+      width = grab.width, height = grab.height, margin = 12;
     const occupied = [...document.querySelectorAll('.board-thing, .tool-tray, .board-zoom[data-shown], .board-foot > *')].map((n) => n.getBoundingClientRect());
     let best = null, score = Infinity;
     for (let y = card.bottom + 40 * z; y + height < view.bottom - margin; y += 8)
@@ -134,13 +148,12 @@ async function boardStory(ask, until, part, native, capture, state) {
       }
     if (!best) throw Error('No empty place under ' + part);
     return { x: best.x + grab.width / 2, y: best.y + grab.height / 2 };
-  }, p, docked + ' .dock-entry');
+  }, p, free);
   await pointer('pointerdown', row.x, row.y);
   await pointer('pointermove', row.x + (below.x - row.x) / 2, row.y + (below.y - row.y) / 2);
   await pointer('pointermove', below.x, below.y);
   await pointer('pointerup', below.x, below.y);
-  const freed = '.board-thing.note[data-owned-by="' + part + '"] .entry-sentence';
-  await until('!!document.querySelector(' + JSON.stringify(freed) + ') && !document.querySelector(' + JSON.stringify(docked) + ')', 6, 'Free note');
+  await until('!document.querySelector(' + JSON.stringify(link) + ')', 6, 'The note left its part');
   await pause(450);
   const from = await readBox('.board-thing.note'),
     to = await readBox(p);

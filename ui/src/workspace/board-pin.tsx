@@ -4,7 +4,7 @@
 // `file:line` reference or an address moves to the next line whole and never breaks in its middle.
 import { Fragment, type ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { Head, Light, Well, crossOnce } from '../craft/index.tsx';
+import { Head, Light, Well } from '../craft/index.tsx';
 import type { BoardItem, PlanAuthor, PlanPage } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
 import { call, fail } from '../page.ts';
@@ -18,7 +18,8 @@ import { FileGlyph, NoteGlyph, WriterMark } from './writer-mark.tsx';
 import './entry-card.css';
 
 /** A file a picture pin shows as a picture: an image, a self-contained mock or a recording. Any other file is a file. */
-const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif|html?|mp4|m4v|webm|mov)$/i;
+import { pictureFile } from './board-scope.ts';
+export { docks, entryKinds } from './board-scope.ts';
 const ADDRESS = /^https?:\/\/\S+$/i;
 
 export type Entry = {
@@ -34,13 +35,6 @@ export type Entry = {
   /** An image, mock or recording. */
   picture?: string;
 };
-
-/** The order of kinds in a dock and in the part's outline: the tool tray's. */
-export const entryKinds = ['note', 'picture', 'other'] as const;
-
-/** D2: a pin or note made at a part stays with that part, drawn as a row under its card, until the person drags it out
- *  onto the board (`by_person`). Drawings and shapes keep the place they were drawn at. */
-export const docks = (i: BoardItem) => !!i.part && !i.by_person && (entryKinds as readonly string[]).includes(i.pin?.body.kind ?? '');
 
 /** The speaker of quoted words comes first: a note the person pinned from an agent's terminal keeps that agent's mark. */
 export const writerOf = (i: BoardItem): PlanAuthor | undefined =>
@@ -62,7 +56,7 @@ export function entryOf(item: BoardItem): Entry | undefined {
   }
   if (body.kind === 'picture') {
     const sentence = says || leaf(body.file);
-    return PICTURE.test(body.file) ? { sentence, glyph: 'picture', picture: body.file } : { sentence, glyph: 'picture', file: body.file };
+    return pictureFile(body.file) ? { sentence, glyph: 'picture', picture: body.file } : { sentence, glyph: 'picture', file: body.file };
   }
   if (body.kind === 'other') return { sentence: says, glyph: 'select' };
 }
@@ -148,12 +142,13 @@ export function EntryLine({ item, entry, fresh = false, hidden, draggable, proje
 /** An entry's detail: words with their line breaks, a link's address, a file's name or a picture. At most 440 by 320 px;
  *  longer detail scrolls inside the block. The part view, the List and the board show a detail with this block. A
  *  drawing's strokes come as children. */
-export function EntryDetail({ words, address, file, picture, sentence = '', project, rev = 0, children }: {
+export function EntryDetail({ words, address, file, picture, sentence = '', project, rev = 0, inspect, children }: {
   words?: string;
   address?: string;
   file?: string;
   picture?: string;
   sentence?: string;
+  inspect?: string;
   project?: string;
   rev?: number;
   children?: ComponentChildren;
@@ -166,7 +161,7 @@ export function EntryDetail({ words, address, file, picture, sentence = '', proj
       if (!e.metaKey && !e.ctrlKey && el.scrollHeight > el.clientHeight) e.stopPropagation();
     }}>
       {children}
-      {picture && project && <FacePicture project={project} rev={rev} picture={{ file: picture, sentence }} />}
+      {picture && project && <FacePicture project={project} rev={rev} inspect={inspect} picture={{ file: picture, sentence }} />}
       {file && <div class="entry-words"><Whole text={leaf(file)} /></div>}
       {words?.trim() && <div class="entry-words"><EntryWords text={words.replace(/^\n+|\s+$/g, '')} /></div>}
       {address && <div class="entry-words"><Address to={address} /></div>}
@@ -202,13 +197,14 @@ function roomFor(open: HTMLElement | null) {
 
 /** A selected entry opened in place: its line again, with the whole sentence, and its detail under the sentence. It lies
  *  over what is beneath it and takes no room on the board. A free picture keeps its picture on top. */
-export function EntryOpen({ item, page, fresh, pictureFirst = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; pictureFirst?: boolean }) {
+export function EntryOpen({ item, page, fresh, pictureFirst = false, live = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; pictureFirst?: boolean; live?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => roomFor(ref.current), []);
   const entry = entryOf(item);
   if (!entry) return null;
   return (
     <div class="entry-open" ref={ref} data-picture-first={pictureFirst || undefined}>
+      {live && <Light live/>}
       {pictureFirst && entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }} />}
       {/* The opened line lies over the entry's own line and is dragged like it: onto the board, a terminal or the Composer. */}
       <EntryLine item={item} entry={entry} fresh={fresh} hidden draggable project={page.project_id} />
@@ -241,17 +237,15 @@ export function EntryCard({ item, entry, fresh = false, project }: { item: Board
 
 /** “Craft”: a pinned entry opened: its head again, and what it holds whole in the well, with the mark of whoever wrote
  *  it. It lies over the entry, as the entry grown, and takes no room on the board. */
-export function EntryCardOpen({ item, page, fresh }: { item: BoardItem; page: PlanPage; fresh?: boolean }) {
+export function EntryCardOpen({ item, page, fresh, live = false }: { item: BoardItem; page: PlanPage; fresh?: boolean; live?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => roomFor(ref.current), []);
-  // It opens as the note is selected: its light crosses it once, as a selected board's does (form A).
-  useLayoutEffect(() => crossOnce(ref.current), []);
   const entry = entryOf(item);
   if (!entry) return null;
   const words = entry.words?.replace(/^\n+|\s+$/g, '');
   return (
     <div class="entry-open entry-card-open craft-surface" ref={ref}>
-      <Light />
+      {live && <Light live/>}
       {/* The head lies over the entry's own head and is dragged like it: onto the board, a terminal or the Composer. */}
       <div class="entry-card-head" aria-hidden="true" draggable><EntryCard item={item} entry={entry} fresh={fresh} project={page.project_id} /></div>
       <Well who={<WriterMark author={writerOf(item)} fresh={fresh} />}>

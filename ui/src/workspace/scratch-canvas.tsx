@@ -5,6 +5,7 @@
 // right after drawing it or by a double-click.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ScratchLabel, ScratchPad, ScratchShape, ScratchStroke } from '../../../core/proto/protocol.ts';
+import { keepStep, type PadStore, type PadSnapshot as Snapshot } from './pad-store.ts';
 import { duration } from '../motion/timing.ts';
 import { hit as keyHit, spell } from '../keys.ts';
 import { DrawingBar, type Swatch } from './drawing-bar.tsx';
@@ -36,7 +37,6 @@ export function PadShapes({ shapes, palette }: { shapes: ScratchShape[]; palette
   })}</>;
 }
 
-type Snapshot = Pick<ScratchPad, 'strokes' | 'shapes' | 'labels'>;
 type Chosen = { kind: 'label' | 'shape'; index: number };
 type Drag = {
   id: number;
@@ -62,7 +62,7 @@ function regrip(was: Geometry, grip: string, p: { x: number; y: number }, shift:
   return { ...g, w: Math.max(8, g.w), h: Math.max(8, g.h) };
 }
 
-export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColour, locked, update }: {
+export function ScratchCanvas({ store, pad, palette, swatches, color, setColor, addColour, locked, update }: {
   pad: ScratchPad;
   palette: string[];
   swatches: Swatch[];
@@ -70,7 +70,8 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
   setColor: (index: number) => void;
   addColour: (hex: string) => void;
   locked: boolean;
-  update: (change: Partial<ScratchPad>) => void;
+  store: PadStore;
+  update: (change: Partial<ScratchPad>, preview?: boolean) => void;
 }) {
   const canvas = useRef<SVGSVGElement>(null);
   const pointer = useRef<Drag | undefined>(undefined);
@@ -84,7 +85,8 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
   const [wording, word] = useState<{ index: number; text: string }>();
   const [sketch, setSketch] = useState<{ kind: Exclude<PenTool, 'free'>; g: Geometry }>();
   const input = useRef<HTMLInputElement>(null);
-  const history = useRef<{ past: Snapshot[]; future: Snapshot[] }>({ past: [], future: [] });
+  const history = store.stepsFor(pad.drawing);
+  const pinStore = store.pin ? store : undefined;
   const [offer, setOffer] = useState<{ label: 'Undo' | 'Redo'; until: number }>();
   useLayoutEffect(() => { if (editing || wording) input.current?.focus(); }, [!!editing, wording?.index]);
   useLayoutEffect(() => {
@@ -96,17 +98,26 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
   const offerBack = (label: 'Undo' | 'Redo') => setOffer({ label, until: performance.now() + duration('--t-offer') });
   /** An edit that can be taken back: the pad as it was goes on the history, and Undo stands for a moment. */
   const commit = (change: Partial<Snapshot>, before: Snapshot = now.current) => {
-    history.current.past.push(before);
-    history.current.future = [];
+    if (!pinStore) {
+      keepStep(history.past, before);
+      history.future = [];
+    }
     now.current = { ...now.current, ...change };
     update(change);
+    pinStore?.checkpoint();
     offerBack('Undo');
   };
   const travel = (back: boolean) => {
-    const h = history.current, from = back ? h.past : h.future, to = back ? h.future : h.past;
+    if (pinStore) {
+      pinStore.reversePin(back);
+      select(undefined);
+      offerBack(back ? 'Redo' : 'Undo');
+      return;
+    }
+    const h = history, from = back ? h.past : h.future, to = back ? h.future : h.past;
     const snap = from.pop();
     if (!snap) return;
-    to.push(now.current);
+    keepStep(to, now.current);
     now.current = snap;
     select(undefined);
     update(snap);
@@ -137,8 +148,8 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
   };
   const position = (e: MouseEvent) => new DOMPoint(e.clientX, e.clientY)
     .matrixTransform(pointer.current?.transform ?? canvas.current!.getScreenCTM()!.inverse());
-  const replaceStrokes = (next: ScratchStroke[]) => { now.current = { ...now.current, strokes: next }; update({ strokes: next }); };
-  const setShapes = (next: ScratchShape[]) => { now.current = { ...now.current, shapes: next }; update({ shapes: next }); };
+  const replaceStrokes = (next: ScratchStroke[]) => { now.current = { ...now.current, strokes: next }; update({ strokes: next }, true); };
+  const setShapes = (next: ScratchShape[]) => { now.current = { ...now.current, shapes: next }; update({ shapes: next }, true); };
   const chosenShape = selected?.kind === 'shape' ? shapes[selected.index] : undefined;
   /** A colour or a weight picked in the bar also goes to what is selected. */
   const chooseColour = (i: number) => {
@@ -150,8 +161,19 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
     setWeight(w);
     if (selected?.kind === 'shape' && chosenShape && chosenShape.weight !== w) commit({ shapes: shapes.map((s, k) => (k === selected.index ? { ...s, weight: w } : s)) });
   };
+  const cancelGesture = () => {
+    if (pointer.current) update(pointer.current.before);
+    pointer.current = undefined;
+    setSketch(undefined);
+  };
   const pick = (next: PenTool) => { setTool(next); select(undefined); };
-  return <div class="scratch-paper">
+  return <div class="scratch-paper" onKeyDown={e => {
+    if (locked || pointer.current || (e.target as Element).closest('input,textarea,[contenteditable]')) return;
+    if (keyHit('⌘Z', e) || keyHit('⇧⌘Z', e)) {
+      e.preventDefault();
+      travel(!e.shiftKey);
+    }
+  }}>
     {!locked && <div class="scratch-bar">
       <DrawingBar tool={tool} pick={pick} weight={chosenShape?.weight ?? weight} weigh={chooseWeight} palette={swatches}
         color={chosenShape?.color ?? color} choose={chooseColour} add={addColour} />
@@ -160,7 +182,6 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
       tabindex={locked ? -1 : 0} fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"
       onKeyDown={e => {
         if (locked || editing || wording || e.target instanceof HTMLInputElement) return;
-        if (keyHit('⌘Z', e) || keyHit('⇧⌘Z', e)) { e.preventDefault(); travel(!e.shiftKey); return; }
         if (e.key === 'Delete' || e.key === 'Backspace') {
           if (selected !== undefined) { e.preventDefault(); remove(); }
           return;
@@ -190,15 +211,22 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
         const dots = lastDots.current;
         const all = strokes;
         if (dots.length === 2 && dots.every((s, i) => s === all[all.length - 2 + i])) {
-          replaceStrokes(all.slice(0, -2));
-          history.current.past.splice(-2);
+          if (pinStore) {
+            pinStore.reversePin(true);
+            pinStore.reversePin(true);
+          } else {
+            replaceStrokes(all.slice(0, -2));
+            history.past.splice(-2);
+          }
         }
         lastDots.current = [];
         place(clamp(p.x, 620), clamp(p.y, 390));
       }}
       onPointerDown={e => {
-        if (locked || editing || wording || e.button !== 0 || pointer.current) return;
+        if (locked || pinStore?.reversingPin || editing || wording || e.button !== 0 || pointer.current) return;
+        pinStore?.checkpoint();
         const p = position(e);
+        e.currentTarget.focus({ preventScroll: true });
         const transform = canvas.current!.getScreenCTM()!.inverse();
         const at = e.target as Element;
         const grip = at.closest('[data-pad-grip]')?.getAttribute('data-pad-grip') ?? undefined;
@@ -245,7 +273,7 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
         const dx = Math.round(p.x - drag.start.x), dy = Math.round(p.y - drag.start.y);
         if (drag.mode === 'label') {
           update({ labels: labels.map((label, i) => i === drag.index ?
-            { ...label, x: clamp(drag.was!.x + dx, 630), y: clamp(drag.was!.y + dy, 395) } : label) });
+            { ...label, x: clamp(drag.was!.x + dx, 630), y: clamp(drag.was!.y + dy, 395) } : label) }, true);
         } else if (drag.mode === 'move') {
           setShapes(shapes.map((s, i) => (i === drag.index ? { ...s, x: drag.was!.x + dx, y: drag.was!.y + dy } : s)));
         } else if (drag.mode === 'grip') {
@@ -275,13 +303,16 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
           if (holdsWords(tool)) word({ index, text: '' });
         } else if (drag.moved || drag.mode === 'stroke') {
           // A stroke, a move or a resize: one step of the history.
-          history.current.past.push(drag.before);
-          history.current.future = [];
+          if (pinStore) pinStore.checkpoint();
+          else {
+            keepStep(history.past, drag.before);
+            history.future = [];
+          }
           offerBack('Undo');
         }
       }}
-      onPointerCancel={() => { pointer.current = undefined; setSketch(undefined); }}
-      onLostPointerCapture={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) pointer.current = undefined; }}>
+      onPointerCancel={cancelGesture}
+      onLostPointerCapture={e => { if (pointer.current && !e.currentTarget.hasPointerCapture(e.pointerId)) cancelGesture(); }}>
       {strokes.map((s, i) => <path key={i} d={line(s)} stroke={palette[s.color]} stroke-width={s.weight ? strokeWidth(s.weight) + 0.5 : undefined} />)}
       {shapes.map((s, i) => {
         const r = bounds(s);
@@ -326,7 +357,7 @@ export function ScratchCanvas({ pad, palette, swatches, color, setColor, addColo
         </foreignObject>;
       })()}
     </svg>
-    {offer && !locked && history.current[offer.label === 'Undo' ? 'past' : 'future'].length > 0 &&
+    {offer && !locked && (pinStore ? pinStore.canReverse(offer.label === 'Undo') : history[offer.label === 'Undo' ? 'past' : 'future'].length > 0) &&
       <button type="button" class="btn board-offer scratch-offer" onPointerEnter={() => setOffer({ ...offer, until: Infinity })}
         onPointerLeave={() => setOffer({ ...offer, until: performance.now() + duration('--t-linger') })}
         onClick={() => travel(offer.label === 'Undo')}>

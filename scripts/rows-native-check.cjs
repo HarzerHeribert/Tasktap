@@ -86,9 +86,10 @@ async function check() {
     await press('List');
     await wait("document.querySelectorAll('.part-list tbody tr [data-column=Drawn]').length >= 7");
     for (const column of ['Part', 'Drawn', 'Open', 'Package', 'Changed']) {
-      const selector = JSON.stringify('.part-list th[data-column="' + column + '"]');
-      await ask(`(document.querySelector(${selector}).querySelector('button').click(),true)`);
-      await wait(`!!document.querySelector(${selector}).ariaSort`);
+      await ask("(document.querySelector('.list-heading button').click(),true)");
+      const option = column === 'Drawn' ? 'Holds' : column;
+      await ask(`([...document.querySelectorAll('[role=menuitemradio]')].find(e=>e.textContent.trim()===${JSON.stringify(option)}).click(),true)`);
+      await wait(`document.querySelector('.list-heading button').ariaLabel.startsWith('Sort parts, ${column},')`);
     }
     await ask(
       // A press selects a part's row in the outline; a double press opens its part view.
@@ -128,7 +129,7 @@ async function check() {
       /The native window saves the brief/,
     );
     await ask("document.querySelector('.path-heading h1 button').click()");
-    await wait("!!document.querySelector('.part-list tr:has(time)')");
+    await wait("[...document.querySelectorAll('.part-list td.holds[title]')].some(e=>Number.isFinite(Date.parse(e.title.split('\\n').at(-1))))");
     console.log(
       'Native window passed popup placement, fitted board, eleven tool shortcuts, the Flow example, CLI arrival and focus, three stage destinations, seven board and List marks, five sorts, Challenge, agent selection and inline save to disk.',
     );

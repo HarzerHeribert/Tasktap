@@ -38,7 +38,7 @@
 // usage: node scripts/settings-rows-check.cjs <outdir>   (TEXT=small or large for that text size; ui/dist must be built)
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium, webkit } = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const { serve, open, workspaceReady, settingsRowsReady, TEXT } = require('./motion-pages.cjs');
 const { projects } = require('./projects-fixtures.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
@@ -47,7 +47,7 @@ const failures = [];
 /** The engine the rows run in now. */
 let ENGINE = 'chromium';
 const expect = (ok, what) => (console.log(`${ok ? 'ok  ' : 'FAIL'} [${ENGINE}] ${what}`), ok || failures.push(`[${ENGINE}] ${what}`));
-const out = path.resolve(process.argv[2] || 'settings-rows');
+const out = path.resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'settings-rows');
 
 /** A press of the pointer as a person makes it: moved to the middle of the element and pressed there. */
 async function click(page, locator) {
@@ -558,9 +558,10 @@ async function behaviour(browser, url, system) {
 async function main() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   // Chromium on both systems; WebKit, the Mac's engine, on the Mac.
-  const engines = [['chromium', chromium, ['mac', 'windows']], ['webkit', webkit, ['mac']]], tried = [];
+  const tried = [];
   try {
-    for (const [name, launcher, systems] of engines) {
+    for (const launcher of checkEngines()) {
+      const name = launcher.name(), systems = name === 'chromium' ? ['mac', 'windows'] : ['mac'];
       ENGINE = name;
       // WebKit not installed for Playwright: a NOTE at a desk, a failure where CI is set, which must try the Mac's engine.
       const browser = await launcher.launch({ headless: true }).catch((e) => {

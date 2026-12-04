@@ -292,7 +292,8 @@ function suite() {
   const offset = fs.existsSync(log) ? fs.statSync(log).size : 0;
   try {
     const env = { ...process.env, TASKTAP_FLAT_LOG: log, TASKTAP_FLAT_NARROW: '1' };
-    for (const engine of ['chromium', 'webkit']) {
+    for (const browser of require('./check-engines.cjs')()) {
+      const engine = browser.name();
       const out = path.join(dir, engine);
       const drivers = [
         ['flat-check', '--sheets'],

@@ -3,7 +3,7 @@
 // person gave; the window lays the rest out by itself. Nothing here draws: this file says which things stand on a
 // canvas, where each stands, which entries count on which board, and where an opened entry or a title finds free room.
 import type { BoardItem, CanvasBoard, ChallengePoint, PartCanvas, PlanAuthor, PlanElement, PlanPage, RuleGround } from '../../../core/proto/protocol.ts';
-import { boardOf } from './board-scope.ts';
+import { attachedKind, attachedTo, boardOf, docks } from './board-scope.ts';
 
 /** Whether `e` belongs to `part`, by its part or the thing it is at, as the part view reads it (part-face.tsx). It
  *  stands here so that this file, which the task field's selection reads, imports nothing of the window's faces. */
@@ -21,32 +21,19 @@ function onPart(e: PlanElement, part: string, items: PlanPage['items']) {
 }
 
 export type XY = { x: number; y: number };
+/** An item's layout stays in world pixels. Its paint origin also lets WKWebView project it independently. */
+export function worldPosition({ x, y }: XY) {
+  const left = x + 'px', top = y + 'px';
+  return { left, top, '--world-x': left, '--world-y': top };
+}
 export type Box = { x: number; y: number; w: number; h: number };
-
-/** What differs between the project board and the inside of a part: which cards stand there, where a pin of a thing
- *  docks, and whether the drawing tools and the part tools stand beside it. One policy per scope; the board component
- *  is the same. */
-export type ScopePolicy = {
-  /** The part whose canvas this is; absent on the project board. */
-  scope?: string;
-  /** The tool tray, the pen and the connection handles. */
-  tools: boolean;
-  /** A double-click on the empty board adds a part. */
-  addsParts: boolean;
-  /** Whether a pin of `holder` docks under it: under a part's card on the project board, under any board in a part. */
-  docksUnder: (holder: BoardItem) => boolean;
-};
-export const policyOf = (scope?: string): ScopePolicy =>
-  scope
-    ? { scope, tools: false, addsParts: false, docksUnder: () => true }
-    : { tools: true, addsParts: true, docksUnder: (holder) => !holder.pin };
 
 export const canvasOf = (page: Pick<PlanPage, 'canvases'> | undefined | null, part?: string): PartCanvas | undefined =>
   part ? page?.canvases?.find((c) => c.part === part) : undefined;
 
 /** A part opens as its canvas when something stands on it; a part nobody has drawn for opens as its List. */
 export const drawnFor = (page: PlanPage | undefined | null, part?: string) =>
-  !!part && (!!canvasOf(page, part)?.boards.length || boardOf(page, part).length > 0);
+  !!part && (!!canvasOf(page, part)?.boards.length || boardOf(page, part).length > 0 || !!page && attachedTo(page, part).length > 0);
 
 // Canvas or List, per part, for as long as the window runs. A part that has a canvas opens as it.
 const modes = new Map<string, 'canvas' | 'list'>();
@@ -58,6 +45,12 @@ export const choosePartMode = (project: string, part: string, mode: 'canvas' | '
 export function canvasBoards(page: PlanPage, scope: string) {
   const stored = new Map(boardOf(page, scope).map((i) => [i.key, i]));
   const boards = new Map((canvasOf(page, scope)?.boards ?? []).map((b) => [b.key, b]));
+  for (const pin of [...attachedTo(page, scope), ...[...stored.values()].filter(i => !i.part && !i.title && i.pin?.body.kind === 'other')]) {
+    const kind = attachedKind(pin);
+    const group = { note: 'Notes', picture: 'Pictures', file: 'Files', pin: 'Pins' }[kind];
+    boards.set(pin.key, { key: pin.key, kind: kind === 'picture' ? 'mock' : 'text', group, name: pin.pin!.says || (pin.pin!.body.kind === 'note' && pin.pin!.body.words.split('\n')[0]) || group });
+    stored.set(pin.key, pin);
+  }
   const items = [...boards.values()].map((b): BoardItem => {
     const s = stored.get(b.key);
     return { ...(s ?? { key: b.key, x: 0, y: 0, part: null, scope, pin: null }), group: b.group };
@@ -175,7 +168,7 @@ export type Laid = { at: Map<string, XY>; labels: GroupLabel[]; banded: Set<stri
  *  first of them, never alone over an empty row. */
 export function layoutGroups(
   groups: string[],
-  boards: { key: string; group: string; kind: CanvasBoard['kind']; moved?: XY }[],
+  boards: { key: string; group: string; kind: CanvasBoard['kind']; nameInside?: boolean; moved?: XY }[],
   size: (key: string) => XY,
   { top, width, laid }: { top: number; width: number; laid: (key: string) => boolean },
 ): Laid {
@@ -184,7 +177,7 @@ export function layoutGroups(
   // A picture shows its sentence in its own head: at 100 % no name stands over it, and a row of pictures alone begins
   // with their surfaces, `GAP.bare` lower than a row whose names stand over its boards, so that every heading stands as
   // far under the group above it.
-  const mock = new Set(boards.filter((b) => b.kind === 'mock').map((b) => b.key));
+  const mock = new Set(boards.filter((b) => b.kind === 'mock' || b.nameInside).map((b) => b.key));
   const bare = (l: { key: string }[]) => l.length > 0 && l.every((b) => mock.has(b.key));
   // A board the person placed before this visit stands where it was put: the groups go around it, never under it.
   const placed: Box[] = boards.filter((b) => b.moved && !laid(b.key)).map((b) => ({ x: b.moved!.x, y: b.moved!.y - GAP.label, w: size(b.key).x, h: size(b.key).y + GAP.label }));
@@ -249,20 +242,48 @@ export const overlaps = (a: Box, b: Box, pad = 0) =>
 const touches = (b: Box, points: XY[], pad: number) =>
   points.some((p) => p.x > b.x - pad && p.x < b.x + b.w + pad && p.y > b.y - pad && p.y < b.y + b.h + pad);
 
-/** The nearest place to `want` where a box of `size` lies over none of `taken` and no point of `lines`. */
-export function freeSpot(want: Box, taken: Box[], lines: XY[] = [], pad = 16): XY {
+/** The dot pitch in the coordinate system of the thing being dragged. */
+export function groundPitch(port: Element, scale: number) {
+  return Math.round(parseFloat(getComputedStyle(port).getPropertyValue('--grid-size')) / scale * 1e6) / 1e6;
+}
+export function snapPoint(p: XY, pitch: number): XY {
+  return { x: Math.round(p.x / pitch) * pitch, y: Math.round(p.y / pitch) * pitch };
+}
+
+/** Keep a clear place exactly. On collision choose the closest lattice point, measured from the original place.
+ *  At the minimum, each coordinate is either nearest to the request or just outside an obstacle's padded edge. */
+export function freeSpot(want: Box, taken: Box[], lines: XY[] = [], pad = 16, step = 16, origin: XY = want): XY {
   const free = (b: Box) => !taken.some((t) => overlaps(b, t, pad)) && !touches(b, lines, pad / 2);
   if (free(want)) return { x: want.x, y: want.y };
-  const step = 16;
-  for (let ring = 1; ring < 200; ring++) {
-    const r = ring * step;
-    const spots: XY[] = [];
-    for (let d = -r; d <= r; d += step) spots.push({ x: want.x + d, y: want.y - r }, { x: want.x + d, y: want.y + r }, { x: want.x - r, y: want.y + d }, { x: want.x + r, y: want.y + d });
-    spots.sort((a, b) => Math.hypot(a.x - want.x, a.y - want.y) - Math.hypot(b.x - want.x, b.y - want.y));
-    const hit = spots.find((s) => free({ ...want, ...s }));
-    if (hit) return hit;
+
+  const axis = (key: 'x' | 'y', extent: 'w' | 'h') => {
+    const base = origin[key];
+    const indices = new Set([Math.round((want[key] - base) / step)]);
+    const edges = (lo: number, hi: number) => {
+      indices.add(Math.floor((lo - base) / step));
+      indices.add(Math.ceil((hi - base) / step));
+    };
+    for (const t of taken) edges(t[key] - want[extent] - pad, t[key] + t[extent] + pad);
+    for (const p of lines) edges(p[key] - want[extent] - pad / 2, p[key] + pad / 2);
+    return [...indices].map(n => base + n * step)
+      .sort((a, b) => Math.abs(a - want[key]) - Math.abs(b - want[key]) || a - b);
+  };
+  const xs = axis('x', 'w'), ys = axis('y', 'h');
+  let best = { x: want.x, y: want.y }, distance = Infinity;
+  for (const y of ys) {
+    const dy = (y - want.y) ** 2;
+    if (dy >= distance) break;
+    for (const x of xs) {
+      const d = dy + (x - want.x) ** 2;
+      if (d >= distance) break;
+      if (free({ ...want, x, y })) {
+        best = { x, y };
+        distance = d;
+        break;
+      }
+    }
   }
-  return { x: want.x, y: want.y };
+  return best;
 }
 
 /** Where an opened entry lies: in the free room at its board's right, else at its left, under it or over it, and
@@ -295,7 +316,7 @@ export function titleSpot(thing: Box, size: XY, taken: Box[], lines: XY[], width
 export function scopeOfKey(page: PlanPage | undefined | null, key: string): string {
   if (!page) return '';
   const item = page.board?.find((i) => i.key === key);
-  if (item) return item.scope ?? '';
+  if (item) return item.scope ?? (docks(item) && page.items.some(i => i.element.key === item.part) ? item.part! : '');
   for (const c of page.canvases ?? []) {
     if (c.boards.some((b) => b.key === key || b.drawing?.nodes.some((n) => n.key === key && (n.role === 'entry' || n.taken)))) return c.part;
   }
@@ -305,7 +326,7 @@ export function scopeOfKey(page: PlanPage | undefined | null, key: string): stri
   if (element && (element.body.kind === 'decision' || element.body.kind === 'assumption')) {
     const at = element.body.at;
     if (at) {
-      if (canvasOf(page, at)) return at;
+      if (page.items.some(i => i.element.key === at && i.element.body.kind === 'part')) return at;
       const owner = scopeOfKey(page, at);
       if (owner) return owner;
       for (const c of page.canvases ?? []) if (onPart(element, c.part, page.items)) return c.part;
@@ -326,6 +347,7 @@ export function canvasName(page: PlanPage, key: string): { name: string; part: s
  *  whose drawing holds it, or the caption (the part's own key) for the part and what no board draws. */
 export function pointHolder(page: PlanPage, scope: string, key: string): string {
   const item = boardOf(page, scope).find((i) => i.key === key);
+  if (attachedTo(page, scope).some(pin => pin.key === key)) return key;
   if (item && (item.title || !item.part)) return key;
   if (item?.part) return item.part;
   if (canvasOf(page, scope)?.boards.some((b) => b.key === key)) return key;

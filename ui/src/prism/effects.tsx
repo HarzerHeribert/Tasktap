@@ -1,7 +1,7 @@
 // “Package 30. Prism, the picked hand”, point 6. Effects that an event starts and that come to rest. Each has its
 // still twin: with motion reduced none of them starts. Nothing here runs while the window rests.
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { duration, motionAllowed, timing, token } from '../motion/timing.ts';
+import { duration, motionAllowed, token } from '../motion/timing.ts';
 import { Scene } from './scene.ts';
 import { sparks, sparksAt } from './sparks.ts';
 
@@ -15,6 +15,7 @@ export function Lamp({ dots = false }: { dots?: boolean } = {}) {
       x = 0,
       y = 0;
     const move = (e: PointerEvent) => {
+      if (dots && e.buttons) return;
       if (e.pointerType === 'touch' || !motionAllowed()) return leave();
       const r = host.getBoundingClientRect();
       x = e.clientX - r.left + host.scrollLeft;
@@ -76,15 +77,6 @@ export function travel(from: Element, to: Element, challenge?: Element) {
     }
   });
   return () => scene.stop();
-}
-
-/** A card the hand let go settles on the spring. */
-export function settle(board: Element | null, keys: string[]) {
-  if (!board || !motionAllowed()) return;
-  for (const key of keys)
-    board
-      .querySelector('[data-board-key="' + CSS.escape(key) + '"] > .board-card')
-      ?.animate([{ transform: 'translateY(-8px) scale(1.06) rotate(-2deg)' }, { transform: 'scale(1)' }], timing('--t-card', '--spring-drop'));
 }
 
 // A celebration belongs to the press that caused it, at the place of that press: the key that was pressed turned

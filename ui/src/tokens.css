@@ -17,6 +17,27 @@
   --fg3:#7c7d84;       /*  4.8 : 1; times, hints, disabled */
   --fg-field:#c4c5cb;  /* secondary words on the Composer's surface: 10 : 1 on it with the keyboard */
   --ink:#0d0d0e;       /* text on metal */
+  /* The product whose mark is drawn, including marks shipped as artwork. */
+  --agent-claude:#d97757;
+  --agent-gemini:#9168c0;
+  --agent-gemini-blue:#4796e3;
+  --agent-gemini-red:#d96570;
+  --agent-agy:#749bff;
+  --agent-qwen:#082dff;
+  --agent-crush:#6b50ff;
+  --agent-aider:#01ffac;
+  --agent-codex:var(--fg);
+  --agent-chatgpt:var(--fg);
+  --agent-cursor:var(--fg);
+  --agent-cursor-agent:var(--agent-cursor);
+  --agent-opencode:var(--fg);
+  --agent-copilot:var(--fg);
+  --agent-pi:var(--fg);
+  --agent-ollama:var(--fg);
+  --agent-droid:var(--fg);
+  --agent-goose:var(--fg);
+  --agent-own:var(--fg);
+  --agent-you:var(--lit-ice);
   --writer-new:#b9c3f6;
   --writer-seen:#8b8c93;
   --writer-glow:rgb(174 185 242/.65);
@@ -67,6 +88,11 @@
      (cards, panels, the opened entry), and inside a board's zoomable plane --depth-plane (the ring and one tight
      shadow, never blur layered on blur, and no shadow at the far zoom level). Rows, quiet keys and chips are flat: a
      wash under the pointer (--hover), deeper while pressed (--sel). */
+  --tray-depth:0 0 0 .5px rgb(255 255 255/.12),inset 0 .5px 0 rgb(255 255 255/.06),0 16px 32px -10px rgb(0 0 0/.8);
+  --tray-key-light:inset 0 .5px 0 rgb(255 255 255/.1);
+  --tray-hint-fill:#1d1d21;
+  --tray-hint-depth:0 0 0 .5px rgb(255 255 255/.12),0 10px 20px -8px rgb(0 0 0/.8);
+  --tray-ease:cubic-bezier(.22,1,.36,1);
   --ring-key:0 0 0 .5px rgb(255 255 255/.1);
   --ring-key-hover:0 0 0 .5px rgb(255 255 255/.16);
   --ring-main:0 0 0 .5px rgb(0 0 0/.5);
@@ -149,6 +175,9 @@
   --entry-key-gap:6px; --entry-text-inset:30px; --entry-editor-inset:22px;
   --entry-row-pad:9px; --entry-editor-pad:3px; --flow-name-pad:10px; --flow-head-overlap:-5px;
   --part-section-space:28px; --flow-detail-space:14px;
+  --fact-column-gap:18px; --outline-indent:52px; --outline-entry-indent:60px;
+  --doc-column-gap:36px; --doc-chapter-gap:44px; --doc-heading-pad:26px;
+  --stat-row-pad:7px; --stat-block-radius:5px;
   --hairline:1px; --optical-inset:2px;
   --r-tick:1px; --r-small:2px; --r-round:50%;
   --r-tree:6px;  /* the elbow of a tree line that hangs detail under its row (Depth by rank) */
@@ -176,6 +205,8 @@
   --t-part:80ms;       /* between the parts of an opened entry as they arrive (Depth by rank) */
   --t-ambient:12s; --ambient:1;
   --t-working:2800ms; --t-loading-delay:1000ms; --t-progress-delay:10s; --t-loading:1100ms; --t-spinner:800ms;
+  --t-selection:180ms; --t-landing-mark:120ms; --t-settle-short:160ms;
+  --t-view-change:200ms; --t-tile-clear:90ms; --t-tile-fade:44ms; --t-tile-words:156ms;
   --t-arrived:1600ms; --t-feedback:300ms;
   --t-linger:1500ms;   /* a situational control stays after its gesture ends (the zoom control) */
   --t-offer:5000ms;    /* Undo or Go back stands this long after the edit it takes back */

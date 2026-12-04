@@ -31,10 +31,10 @@ async function exercise(check) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const url = 'http://127.0.0.1:' + server.address().port + prefix;
   try {
-    const { chromium, webkit } = require('playwright');
+    const checkEngines = require('./check-engines.cjs');
     const shots = process.env.TASKTAP_SCREENSHOTS;
     if (shots) await fs.mkdir(shots, { recursive: true });
-    for (const engine of [chromium, webkit]) {
+    for (const engine of checkEngines()) {
       const browser = await engine.launch();
       try {
         const save = async (page, name, options = {}) => {

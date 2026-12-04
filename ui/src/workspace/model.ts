@@ -9,7 +9,7 @@ import { cap, type DrawIntent } from '../capture.tsx';
 import { CallError, uuid7 } from '../client.ts';
 import { agentName, call, endedSays, fail, focus, openQuestions, page, pref, records, redraw, sentence, serves, title, unheard, why } from '../page.ts';
 import type { State } from '../ui.tsx';
-import { blankPad, padFor } from './pad-store.ts';
+import { blankPad, closePad, closeProjectPads, flushProjectPads, padFor } from './pad-store.ts';
 import { answersPad, drawRoute, rememberRoute } from './draw-route.ts';
 import { placedFile } from './picture-data.ts';
 import { planFor } from './plan-reader.ts';
@@ -393,6 +393,7 @@ export function openPad(target?: string, provided: DrawIntent = cap) {
     (drawWindow ? route.terminal : terminalTab(project));
   if (!route.request || intent.face || intent.question || intent.boardPin) {
     if (provided !== cap) Object.assign(cap, { agent, local, weight });
+    if (route.intent.boardPin !== intent.boardPin) void closePad(project, route.intent.boardPin);
     rememberRoute(project, { terminal, intent });
     // The pad takes the sentence when it has none, also when it is open already and reads no more on its own.
     if (draft) void padFor(project, intent.boardPin).load(draft);
@@ -630,6 +631,7 @@ export async function attach(id: string, again = false) {
  *  keyboard is its terminal's again. */
 export function closeTab(project: string, id: string) {
   if (id === L.DRAW || id.startsWith('result:')) {
+    if (id === L.DRAW) void closePad(project, drawRoute(project).intent.boardPin);
     setLayout(project,L.close(layout(project),id));
     const next = L.selectedPane(layout(project))?.active;
     if (next) focusTerminal(next);
@@ -852,7 +854,10 @@ export async function closeWorkspace(project: string) {
 }
 
 async function finishClose(project: string, stopAll: boolean) {
+  await flushProjectPads(project);
   await call('project.close', { id: project, stop: stopAll });
+  closeProjectPads(project);
+  planFor(project).boardHistories.clear();
   for (const id of [...L.tabs(layout(project)), ...layout(project).background]) {
     ui.starting.delete(id);
     ui.openErrors.delete(id);

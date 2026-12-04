@@ -605,6 +605,12 @@ pub struct UsageRun {
 pub struct SubAgentSpent {
     /// The agent's own id of the sub-agent (its file or thread).
     pub id: String,
+    /// The recorded task, or the agent's recorded name or kind.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Models seen in its counted turns during this period.
+    #[serde(default)]
+    pub models: Vec<String>,
     #[cfg_attr(test, ts(type = "number"))]
     pub tokens: u64,
 }
@@ -626,7 +632,7 @@ pub struct UsageSpent {
     pub main: Tokens,
     /// Its sub-agents, the largest first.
     pub sub_agents: Vec<SubAgentSpent>,
-    /// Sub-agents left out of `sub_agents` to keep the answer small.
+    /// Earlier services capped the list. This service always sends zero.
     pub more_sub_agents: u32,
 }
 

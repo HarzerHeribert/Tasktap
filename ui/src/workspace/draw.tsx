@@ -89,7 +89,7 @@ export function Draw({ project }: { project: string }) {
     );
   const { strokes, names, caption } = pad;
   const firstPurpose = !page.items.some(i=>i.element.body.kind === 'purpose' || i.element.body.kind === 'part');
-  const update = (patch: Partial<typeof pad>) => store.change({ ...store.value!, ...patch });
+  const update = (patch: Partial<typeof pad>, preview = false) => store.change({ ...store.value!, ...patch }, preview);
   const parts = page.items.filter((i) => i.element.body.kind === 'part');
   const intent = route.intent;
   // “Challenge and roles”. An answer stays on the part that owns its point.
@@ -284,7 +284,7 @@ export function Draw({ project }: { project: string }) {
         <p class="sketch-caption">{parts.find(i => i.element.key === route.part)?.element.text}</p>
       ) : (
         <>
-          <ScratchCanvas key={pad.drawing} pad={pad} palette={palette} swatches={swatches} color={color} setColor={ink} addColour={addColour} locked={sent || busy} update={update}/>
+          <ScratchCanvas key={pad.drawing} pad={pad} palette={palette} swatches={swatches} color={color} setColor={ink} addColour={addColour} locked={sent || busy} store={store} update={update}/>
           {used.length > 0 && (
             <div class="draw-legend">
               {used.map((i) => (

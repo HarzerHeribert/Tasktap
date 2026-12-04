@@ -11,7 +11,7 @@ const {visit} = require('./state-pictures.cjs');
 const { fixture } = require('./craft-scenes.cjs');
 const arrival = require('../core/proto/samples/change-worker.json').sets[0].put[0];
 const conflict = require('../core/proto/samples/change-keep-conflict.json').sets[0].put[0].workdir;
-const output = process.argv[2];
+const output = process.argv.slice(2).find(arg => !arg.startsWith('--'));
 async function pictures(browser, url, width, folder) {
   const {records, id, fixtureCall} = fixture('many','settings-agents');
   const active = records.terminals.find(t => t.project_id === id);
@@ -124,7 +124,7 @@ async function startup(browser,url,width,folder) {
   }
 }
 async function main() {
-  const server=await serve(path.resolve('ui/dist')), folder=temporaryFolder(), engines=[webkit];
+  const server=await serve(path.resolve('ui/dist')), folder=temporaryFolder(), engines=require('./check-engines.cjs')([webkit]);
   if(output) fs.mkdirSync(output,{recursive:true});
   try {
     for (const [i,engine] of engines.entries()) {

@@ -2,7 +2,7 @@
 // interaction at the three review widths and text sizes, using the same fixtures.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const {chromium, webkit} = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const {visit} = require('./state-pictures.cjs');
 const {open, serve} = require('./motion-pages.cjs');
 const {chooseText,checkText} = require('./look-project-pictures.cjs');
@@ -70,7 +70,7 @@ cases.board = async (browser,url) => {
     assert(at.targets.every(h => h >= 24), 'Each key at the selection is a 24 px target');
   });
   await board.press('Escape');
-  // Section 2: resting on a tool shows a compact hint (name, key cap, one line) laid over the board, and the
+  // Section 2: resting on a tool shows a compact one-line hint (name and shortcut) laid over the board, and the
   // board's cards keep their place on screen to the pixel.
   const places = () => page.evaluate(() => [...document.querySelectorAll('[data-board-key]')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.boardKey, r.x, r.y, r.width]; }).concat([[document.querySelector('.project-board').getBoundingClientRect().toJSON()]]));
   // The board settles before each rest: the text sizes the pictures go through re-measure its cards and fit it again.
@@ -94,10 +94,12 @@ cases.board = async (browser,url) => {
     await page.waitForTimeout(300);
     assert.deepEqual(await places(), still, 'Resting on '+tool+' moved the board');
     await capture(page,'board','tool-'+tool,async () => {
+      // Changing the pane width or type size can move another field under a stationary pointer.
+      await key.hover();
       const shown = await hint.evaluate(el => ({name: el.querySelector('strong')?.textContent, key: el.querySelector('kbd')?.textContent,
-        line: el.querySelector('span')?.textContent, large: !!el.querySelector('.prism-large,.tool-figure'), events: getComputedStyle(el).pointerEvents}));
+        text: el.textContent, large: !!el.querySelector('.prism-large,.tool-figure'), events: getComputedStyle(el).pointerEvents}));
       assert.equal(shown.name.toLowerCase(), tool, 'The hint names its tool');
-      assert(shown.key && shown.line && /\.$/.test(shown.line) && !shown.large && shown.events === 'none', 'A compact hint: key cap and one line, no large example '+JSON.stringify(shown));
+      assert(shown.key && shown.text === shown.name + shown.key && !shown.large && shown.events === 'none', 'The hint shows only its name and key '+JSON.stringify(shown));
     });
     await key.press('ArrowDown');
   }
@@ -459,8 +461,8 @@ cases.project = async (browser,url) => {
   await card.context().close();
   const blank = await visit(browser,url,'package-edit','empty');
   if (!before) {
-    const save=blank.getByRole('button',{name:'Save', exact:true});
-    assert(await save.isVisible() && await save.isDisabled());
+    const draft = blank.locator('.package-editor');
+    assert.equal(await draft.getByRole('button', {name:'Keep', exact:true}).count(),0);
   }
   await blank.context().close();
   const part = await visit(browser,url,'part','many');
@@ -534,7 +536,7 @@ async function main() {
   const server = await serve(before ? path.join(work,'before-dist') : path.join(root,'ui/dist'));
   const failures = [];
   try {
-    for (const engine of [chromium,webkit]) {
+    for (const engine of checkEngines()) {
       const browser = await engine.launch();
       try {
         for (const [name,run] of Object.entries(cases)) {

@@ -301,7 +301,7 @@ async function main() {
     await page.getByRole('button', {name:'Edit Purpose',exact:true}).click();
     await page.getByRole('textbox',{name:'Purpose',exact:true}).fill('Read the tide before leaving the harbour.');
     await click('Save');
-    await page.getByText('Read the tide before leaving the harbour.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Edit Purpose',exact:true}).getByText('Read the tide before leaving the harbour.',{exact:true}).waitFor();
     assert.deepEqual(snapshot(helper), original);
     assert.ok((await rpc('plan.read',{project_id:planned})).items.some(i=>i.element.key==='purpose'));
     await page.locator('[data-element="purpose"]').waitFor();
@@ -342,14 +342,14 @@ async function main() {
     await registry.getByText('clock/index.js', { exact: true }).waitFor();
     await registry.scrollIntoViewIfNeeded();
     await shot('registry-unmapped-after');
-    await click('esc Board');
+    await page.keyboard.press('Escape');
     await part.dblclick();
     await require('./part-list.cjs')(page);
     for (const kind of ['Flow','States','Look','Decision','Package']) {
       assert.equal(await page.locator('.part-section').count(),0);
       await click(kind);
       await page.getByRole('textbox',{name:kind==='Decision'?'Decision':kind==='Flow'?'Step name':'Name',exact:true}).waitFor();
-      await click('Cancel');
+      await page.keyboard.press('Escape');
     }
     assert.equal((await rpc('plan.read', { project_id: planned })).items.length, 6);
     refuse = true;

@@ -126,20 +126,14 @@ function words() {
   return `${copy.textContent} ${said.join(' ')}`.replace(/\s+/g, ' ');
 }
 
-/** The eleven tool lines, as the tray's source holds them. */
-function toolLines() {
-  const src = fs.readFileSync(path.resolve(__dirname, '../ui/src/workspace/tool-tray.tsx'), 'utf8');
-  const block = /export const toolLines[^{]*\{([\s\S]*?)\n\};/.exec(src)?.[1] ?? '';
-  return Object.fromEntries([...block.matchAll(/^\s*(\w+): '([^']+)',$/gm)].map((m) => [m[1], m[2]]));
-}
-
 async function main() {
   const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await engine.launch({ headless: true });
+  let browser;
   const failures = new Set();
   let seen = 0, helped = 0, sheets = 0;
   try {
+    browser = await engine.launch({ headless: true });
     const { visit } = require('./state-pictures.cjs');
     const agentMenu = await visit(browser,server.url,'agent-menu','many');
     try {
@@ -169,24 +163,16 @@ async function main() {
         }
       } finally {await page.context().close();}
     }
-    // y-board, section 2: the hint beside each of the eleven tools says what the tool makes for the person in one
-    // line: what the person gets first, the sentence names its tool, no bare "it", none of the words a person does not
-    // use, no "·". Read from the source and from the hint the board shows under the pointer.
-    const lines = toolLines();
+    // Every tool's hint contains exactly its name and its keyboard shortcut.
+    const hints = { Select: 'V', Note: 'N', Pen: 'P', Picture: 'I', Connection: 'C', Flow: '1',
+      States: '2', Look: '3', Decision: '4', Package: '5', Challenge: '6' };
     const board = await visit(browser, server.url, 'board', 'many');
     try {
-      for (const [tool, line] of Object.entries(lines)) {
-        const where_ = 'the ' + tool + ' tool\'s hint';
-        const named = { select: /\bselect\b/i, note: /\bnote\b/i, pen: /\bpen\b/i, picture: /\bpicture\b/i, connection: /\bconnection\b/i, flow: /\bflow\b/i,
-          states: /\bstates\b/i, look: /\blook\b/i, decision: /\bdecision\b/i, package: /\bpackage\b/i, challenge: /\bchallenge\b/i }[tool];
-        if (!named?.test(line)) failures.add(where_ + ' does not name its tool: "' + line + '"');
-        if (!/^[A-Z][^.]*\.$/.test(line)) failures.add(where_ + ' is not one sentence: "' + line + '"');
-        if (line.length > 72) failures.add(where_ + ' is longer than one line of the hint: "' + line + '"');
-        const bad = WORDS.exec(line) || /·/.exec(line) || /\b(it|this|that one|another)\b/i.exec(line);
-        if (bad) failures.add(where_ + ' says "' + bad[0] + '": "' + line + '"');
-        await board.locator('.tool-tray [data-tool=' + tool + ']').hover();
-        const shown = await board.getByRole('tooltip').locator('span').textContent({ timeout: 3000 }).catch(() => '');
-        if (shown !== line) failures.add(where_ + ' shows "' + shown + '" instead of "' + line + '"');
+      for (const [name, shortcut] of Object.entries(hints)) {
+        await board.getByRole('toolbar').getByRole('button', { name, exact: true }).hover();
+        const tip = board.getByRole('tooltip');
+        await tip.getByText(name, { exact: true }).waitFor();
+        if (await tip.textContent() !== name + shortcut) failures.add(name + ' hint must show its name and ' + shortcut);
         seen++;
       }
     } finally {
@@ -284,7 +270,7 @@ async function main() {
       await page.context().close();
     }
   } finally {
-    await browser.close();
+    await browser?.close();
     await server.close();
   }
   for (const f of failures) console.log('FAIL  ' + f);

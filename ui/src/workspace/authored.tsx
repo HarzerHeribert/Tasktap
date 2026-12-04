@@ -102,7 +102,7 @@ export function WhatChanged({ project, write, now }: { project: string; write: S
   const statement = line && change && changeStatement(writerOfLine(line.who), nounOf(page, write.at), change);
   const pictures = change?.aspects.includes('picture') ? pictureChange(blocks, entry) : undefined;
   const agent = entry.author?.kind === 'agent' && entry.author.agent ? entry.author.agent : line && !['you', 'helper', 'outside', 'external'].includes(line.who) ? line.who : undefined;
-  const picture = (file: string) => <FacePicture project={project} picture={{ file, sentence: '' }} rev={page?.rev ?? 0} />;
+  const picture = (file: string, sentence: string) => <FacePicture project={project} inspect={write.at} neighbours={pictures && [{ file: pictures.was, sentence: change?.was ?? now }, { file: pictures.now, sentence: now }]} picture={{ file, sentence }} rev={page?.rev ?? 0} />;
   return (
     <span class="what-changed">
       <button type="button" class="btn" aria-expanded={shown} onPointerDown={(e) => e.stopPropagation()}
@@ -118,8 +118,8 @@ export function WhatChanged({ project, write, now }: { project: string; write: S
           {change.was !== undefined && <span class="craft-well change-well"><span class="change-words">{wordDiff(change.was, now).flatMap((w, i) =>
             [i ? ' ' : '', w.kind === 'same' ? w.words : w.kind === 'del' ? <del key={i}>{w.words}</del> : <ins key={i}>{w.words}</ins>])}</span></span>}
           {pictures && <span class="craft-well change-pictures">
-            <span class="change-picture" data-was=""><span class="change-picture-label">Before</span>{picture(pictures.was)}</span>
-            <span class="change-picture"><span class="change-picture-label">Now</span>{picture(pictures.now)}</span>
+            <span class="change-picture" data-was=""><span class="change-picture-label">Before</span>{picture(pictures.was, change.was ?? now)}</span>
+            <span class="change-picture"><span class="change-picture-label">Now</span>{picture(pictures.now, now)}</span>
           </span>}
         </span>
       )}

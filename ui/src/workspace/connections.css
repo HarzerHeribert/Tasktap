@@ -36,17 +36,13 @@
 }
 .board-wires [data-kind='refers-to'] .wire,
 .board-wires .wire[stroke-dasharray] {
-  stroke-dasharray: calc(6px * var(--connection-scale, 1)) calc(5px * var(--connection-scale, 1));
+  stroke-dasharray: calc(4px * var(--connection-scale, 1));
 }
 .connection-scale {
   transform: scale(var(--connection-scale, 1));
 }
-.connection-head.leads-to {
-  fill: currentColor;
-}
-.connection-head.kind-of {
-  fill: var(--bg);
-}
+.connection-head { fill: currentColor; stroke: none; }
+.board-wires .wire { stroke-linecap: butt; }
 /* The ring where a tie leaves its card, filled with the ground it stands on. */
 .connection-port {
   fill: var(--bg);

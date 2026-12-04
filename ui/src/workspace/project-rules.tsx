@@ -1,10 +1,11 @@
+import type { ComponentChildren } from 'preact';
 // “Same page”, 3.4: the project's rules, few, grounded and visible. “Craft”: one surface per part, a rule's sentence whole
 // with its ground under it as a state word and its place: “Proven” with the proof, the line or the code it stands on,
 // “You said” with the person's words whole, “No ground” for a rule that binds no one (it stands last on its part's
 // surface), “Assumption” for an agent's own choice. The writer's mark stands before the rule, lit while it is new. The
 // agents' assumptions are their own filter and are never mixed into the rules. A selected row offers two keys in place
 // and asks nothing.
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlanElement, PlanPage, ProjectRecord } from '../../../core/proto/protocol.ts';
 import { call, redraw } from '../page.ts';
 import { spell } from '../keys.ts';
@@ -125,14 +126,19 @@ function Assumed() {
   return <svg class="craft-glyph" viewBox="0 0 16 16" data-assumed aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7" stroke-dasharray="2.2 2.2"/></svg>;
 }
 
-export function RulesView({ project, name, page, back }: { project: string; name: string; page: PlanPage; back: () => void }) {
+export function RulesView({ project, path, page, marked }: { project: string; path: ComponentChildren; page: PlanPage; marked?: string[] }) {
   // “Many views”: the rules open on the entry selected in another reading, under the filter that shows it.
-  const [filter, setFilter] = useState<Filter>(() => rowsOf(page).find(r => r.element.key === carriedEntry(project))?.assumed ? 'Assumptions' : 'All');
-  const [selected, choose] = useState(() => rowsOf(page).some(r => r.element.key === carriedEntry(project)) ? carriedEntry(project) : '');
-  const select = (key: string) => { choose(key); carry(project, key); };
+  const [filter, setFilter] = useState<Filter>(() => !marked && rowsOf(page).find(r => r.element.key === carriedEntry(project))?.assumed ? 'Assumptions' : 'All');
+  const [selected, choose] = useState(() => !marked && rowsOf(page).some(r => r.element.key === carriedEntry(project)) ? carriedEntry(project) : '');
+  const [marks, mark] = useState(marked);
+  const select = (key: string) => { mark(undefined); choose(key); carry(project, key); };
   const [taking, setTaking] = useState('');
   const [refusal, refuse] = useState<{ key: string; words: string }>();
   const list = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const row = list.current?.querySelector('[data-count-mark]');
+    row?.closest('.rule-group')?.scrollIntoView({ block: 'start' });
+  }, [marked]);
   // A part's group breathes while an agent acts in the part (arrivals.css).
   const live = useContext(LivePlaces);
   const rows = rowsOf(page), total = counts(rows);
@@ -226,7 +232,7 @@ export function RulesView({ project, name, page, back }: { project: string; name
     const mine = e.author?.kind === 'person';
     const sentence = e.text || e.name;
     const fresh = unseen(key);
-    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-selected={on || undefined} data-pointed-entry={on || undefined}
+    return <li class="rule-row" key={key} data-key={key} data-ground={row.assumed ? 'assumed' : row.ground.kind} data-count-mark={marks?.includes(key) || undefined} data-selected={on || undefined} data-pointed-entry={on || marks?.includes(key) || undefined}
       data-new={fresh || undefined}>
       <span class="mark-column"><WriterMark author={e.author} fresh={fresh} row/></span>
       <button type="button" class="rule-select" aria-pressed={on} onClick={() => { refuse(undefined); select(on ? '' : key); }}
@@ -249,12 +255,11 @@ export function RulesView({ project, name, page, back }: { project: string; name
   };
   return <section class="project-rules" aria-label="Rules" ref={list}>
     <header class="part-heading path-heading">
-      <h1><button type="button" title={name} onClick={back}>{name}</button><span aria-hidden="true">›</span>Rules</h1>
+      {path}
       <nav class="plan-view-switch" aria-label="Rules filter">
         {FILTERS.map(label => <button key={label} type="button" aria-pressed={filter === label}
           onClick={() => { setFilter(label); select(''); refuse(undefined); }}>{label}{' '}<span class="filter-count">{total[label]}</span></button>)}
       </nav>
-      <button class="path-up" onClick={back}><kbd>esc</kbd>Board</button>
     </header>
     <div class="rule-groups">
       {groups.map(group => <Surface key={group.key} class="rule-group" role="region" aria-label={group.name} data-group={group.key || 'whole'}>

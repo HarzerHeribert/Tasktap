@@ -197,7 +197,7 @@ async function main() {
     await pressed('u');
     await page.getByRole('region', { name: 'Project board', exact: true }).waitFor();
     const purpose = fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8').split('\n\n')[1].trim();
-    await page.getByText(purpose, { exact: true }).waitFor();
+    await page.getByText(purpose, { exact: true }).filter({visible:true}).waitFor();
     assert.equal(await page.locator('[data-part]').count(), 7);
     assert.equal(await page.locator('[data-board-key]').count(), 8);
     await pressed('u');
@@ -207,9 +207,9 @@ async function main() {
     await page.getByLabel('Plan changed', { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.xterm')));
     await pressed('u');
-    await page.getByText('Purpose changed in an editor.', { exact: true }).waitFor();
+    await page.getByText('Purpose changed in an editor.', { exact: true }).filter({visible:true}).waitFor();
     fs.writeFileSync(purposeFile, originalPurpose);
-    await page.getByText(purpose, { exact: true }).waitFor();
+    await page.getByText(purpose, { exact: true }).filter({visible:true}).waitFor();
     await picture('project', resting);
     await resting.context().close();
     await page.locator('[data-part="part/core"]').dblclick();
@@ -249,7 +249,7 @@ async function main() {
     await button('Compare edits').click();
     assert.equal(await page.locator('.edit-comparison p').innerText(), 'A newer sentence from another editor.');
     await button('Save').click();
-    await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).waitFor();
+    await page.locator('.purpose').getByText('A plan edited in the Project tab.', { exact: true }).filter({visible:true}).waitFor();
     assert.equal(await page.locator('[data-element=purpose] [data-sign=arrived]').count(), 0, 'saving a local edit clears its previous arrival');
     assert.match(fs.readFileSync(path.join(folder, 'purpose.md'), 'utf8'), /edited in the Project tab/);
     await button('Undo your change to Purpose').click();

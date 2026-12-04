@@ -240,21 +240,20 @@
 .plan-line>.plan-status{flex:none;white-space:nowrap}
 
 /* “Frames”. The head stays with its pane when a project shares the window. */
-.stage-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--sp2);height:var(--row-h);padding-inline:var(--sp3);border-bottom:1px solid var(--line)}
+.stage-head{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp2);min-height:var(--row-h);padding-inline:var(--sp3);border-bottom:1px solid var(--line)}
 .project-facts{display:flex;align-items:center;gap:var(--sp4);min-width:0;font:var(--f-small);font-variant-numeric:tabular-nums;color:var(--fg2);white-space:nowrap}
 .project-facts>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .project-facts button{min-height:var(--ctl-h);padding-inline:var(--sp1);border-radius:var(--r1);color:var(--fg2)}
 .project-facts button[aria-current=page]{color:var(--fg);background:var(--sel)}
 /* Foundry rules 1 and 10. Controls against a pane or clipping cell carry
-   their focus line inside the hit area. Each path button clips its own text. */
+   their focus line inside the hit area. */
 .project-page :is(.project-facts button,.part-list th button,.part-list td button,.stage-packages td button):focus-visible{outline-offset:-2px}
 /* Flat plan keys use the same immediate feedback as the window’s quiet keys. */
-.project-page :is(.project-facts button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path):enabled:hover{background:var(--hover);color:var(--fg)}
-.project-page :is(.project-facts button,.plan-view-switch button,.path-heading button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.flow-node):enabled:active,
+.project-page :is(.project-facts button,.plan-view-switch button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path):enabled:hover{background:var(--hover);color:var(--fg)}
+.project-page :is(.project-facts button,.plan-view-switch button,.part-list th button,.brief-lines button,.challenge-words,.challenge-result,.registry-path,.vision-value,.record-row,.plan-line,.flow-node):enabled:active,
 .project-page :is(.part-list,.stage-packages) tbody tr:active{background:var(--sel)}
 .project-page .plan-view-switch button[aria-pressed=true]:active{background:var(--fill-hover)}
-.stage-head .plan-view-switch{margin-left:auto;height:var(--ctl-h);padding:0}
-.path-heading h1{font:var(--f-question)}
+.stage-head .plan-view-switch{margin-left:auto;max-width:100%;height:auto;flex-wrap:wrap;padding:0}
 .empty-home h1{font:600 18px/24px var(--ui)}
 @container(max-width:420px){
   .stage-head{padding-inline:var(--sp2)}
@@ -268,20 +267,67 @@
 }
 .project-page.board-page{display:flex;flex-direction:column}
 .project-page.board-page>article{flex:1;min-height:0}
-.part-heading.path-heading{flex-wrap:nowrap;gap:var(--sp3)}
-.path-heading h1{display:flex;align-items:center;gap:var(--sp2);flex:1;min-width:0;white-space:nowrap}
-.path-heading h1 button{min-width:0;min-height:24px;font:inherit;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.path-heading h1:has(.path-name) button{flex:0 1 auto}
-.path-heading h1 .path-name{flex-shrink:0;max-width:65%}
-.path-heading h1 button:not(:last-child){color:var(--fg2)}
-.path-heading h1 span,.path-up{color:var(--fg3)}
-.path-up{display:flex;align-items:center;gap:var(--sp1);min-height:24px;white-space:nowrap}
-/* Handbook 1.6: the breadcrumb's keys light a ground under the pointer as every other key does. The padding gives
-   their focus ring room; the margin gives it back, so the words keep the column's edges. */
-.path-heading h1 button,.path-up{padding-inline:var(--sp1);margin-inline:calc(-1 * var(--sp1));border-radius:var(--r1)}
-.path-heading h1 button:hover,.path-up:hover{background:var(--hover);color:var(--fg)}
-@container(max-width:480px){.part-heading.path-heading{gap:var(--sp2)}.path-up kbd{display:none}}
-
+.part-heading.path-heading { flex-wrap: wrap; }
+.win .project-page h1.project-path {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--optical-inset);
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  font: var(--f-text);
+  letter-spacing: normal;
+}
+.project-path .path-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--craft-radius-key);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--craft-well-inset) var(--sp2);
+  border-radius: var(--craft-radius-key);
+  font: var(--f-text);
+  color: var(--fg2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.project-path .path-step[aria-current] { color: var(--fg); font-weight: 500; }
+.project-path button.path-step:is(:hover, :focus-visible) { color: var(--fg); background: var(--field-edge); }
+.project-path .path-step.craft-key {
+  padding: var(--craft-key-pad) var(--craft-pad);
+  color: var(--fg);
+  font: var(--f-key);
+}
+.project-path button.craft-key:hover { background: var(--craft-key-hover); }
+.project-path kbd { color: var(--fg3); font: var(--f-cap); }
+.project-path button:focus-visible { outline-offset: 0; }
+.path-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--fg3); }
+.path-glyph.down { width: 12px; height: 12px; }
+.path-glyph.back { width: 16px; height: 16px; color: inherit; }
+.path-part-mark { display: flex; flex: none; }
+.path-part-mark[data-agent=claude] { color: var(--agent-claude, #d97757); }
+.path-part-mark[data-agent=codex] { color: var(--agent-codex, #f2f2f3); }
+.path-picker { position: relative; min-width: 0; max-width: 100%; }
+.path-menu {
+  position: absolute;
+  z-index: var(--layer-menu);
+  top: calc(100% + var(--sp1));
+  left: 0;
+  min-width: 116px;
+  padding: var(--sp1);
+  border-radius: var(--craft-radius-in);
+  background: var(--craft-fill);
+  box-shadow: var(--depth-surface);
+  display: grid;
+}
+.path-menu button { text-align: left; padding: var(--craft-well-inset) var(--sp2); border-radius: var(--craft-radius-key); font: var(--f-text); }
+.path-menu button:is(:hover, :focus-visible) { background: var(--field-edge); }
+.path-menu button[aria-checked=true] { color: var(--craft-active); }
+.canvas-controls > .path-heading { width: 100%; margin: 0; justify-content: space-between; }
+.canvas-controls .path-heading :is(button, .part-view-switch) { pointer-events: auto; }
 .stage-packages .plan-line{border-bottom:1px solid var(--line)}
 .stage-packages .plan-line span{white-space:nowrap;min-width:0;text-overflow:ellipsis;overflow:hidden}
 /* Foundry change 11. The name and brief stay on the page while the person types. */
@@ -332,7 +378,6 @@
 .registry[aria-label="Changed outside Tasktap"]>header h2{color:var(--fg2);font:var(--f-small)}
 
 .project-look.expanded:not(:has(.look-theme-column)){display:flex;flex-direction:column}
-.path-heading h1 .path-name{min-width:0;color:var(--fg);overflow:hidden;text-overflow:ellipsis}
 
 .part-face .face-art:has([data-sign=failed]) { height:auto; min-height:0; }
 
@@ -582,3 +627,5 @@ a.entry-token:hover{text-decoration-color:currentColor}
   border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);border-bottom-left-radius:var(--r-tree);pointer-events:none}
 .board-worktable[data-scope] .board-dock .dock-row:not(:last-child)>.dock-entry::after{content:"";position:absolute;left:6px;top:-1px;bottom:-1px;
   border-left:1px solid var(--line2);pointer-events:none}
+
+.project-page .project-facts button.thing-link { padding: 0; background: transparent; }

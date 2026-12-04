@@ -1,10 +1,11 @@
+import { I } from '../ui.tsx';
 import { DeliveryRings } from './delivery.tsx';
 import '../draw/draw.css';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import type { PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
 import { Drawing, type ToolName } from '../drawings/index.tsx';
-import { AuthorMark, authorName } from './authored.tsx';
+import { AuthorMark } from './authored.tsx';
 import { toolName } from './plan-tools.ts';
 import { fontOf, roomBeside, wholeWords } from '../craft/index.tsx';
 
@@ -32,21 +33,22 @@ function StepName({ name }: { name: string }) {
   return <strong ref={ref} data-name data-full={name} aria-label={shown === name ? undefined : name}>{shown}</strong>;
 }
 
-export function Section({ tool, name = toolName(tool), count, open = true, toggle, writers = [], delivery, children }: {
-  tool: ToolName; name?: string; count?: number; open?: boolean; toggle?: () => void;
-  delivery?: ComponentChildren; writers?: PlanAuthor[]; children?: ComponentChildren;
+export function Chevron() {
+  return <span class="outline-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" class="section-chevron"><path d="m6 3 5 5-5 5"/></svg></span>;
+}
+
+export function Section({ tool, name = toolName(tool), count, open = true, toggle, children }: {
+  tool: ToolName; name?: string; count?: number; open?: boolean; toggle?: () => void; children?: ComponentChildren;
 }) {
   const heading = <>
-    <Drawing name={tool}/>
-    <span>{name} {!!count && <span class="section-count">{count}</span>}</span>
-    <span class="section-end">
-      {!open && [...new Map(writers.map(a => [authorName(a), a])).values()].map(a => <AuthorMark key={authorName(a)} author={a} fresh/>)}
-      {!open && delivery}
-      {toggle && <svg viewBox="0 0 16 16" class="section-chevron" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>}
-    </span>
+    {toggle ? <Chevron/> : <span aria-hidden="true"/>}
+    {name === 'Questions' ? <svg class="craft-glyph" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="6"/><path d="M6.1 6a2 2 0 0 1 4 .3c0 1.5-2.1 1.7-2.1 3.2M8 11.6h.01"/>
+    </svg> : name === 'Mockups' ? <I n="window"/> : <Drawing name={tool}/>}
+    <span class="section-label">{name}{count !== undefined && <> <span class="section-count">{count}</span></>}</span>
   </>;
   return <section class="part-section" aria-label={name} data-tool={tool}>
-    <h2 class="part-tool-heading">{toggle ? <button type="button" class="section-toggle" tabIndex={0} aria-expanded={open} onClick={toggle}>{heading}</button> : heading}</h2>
+    <h2 class="part-tool-heading">{toggle ? <button type="button" class="section-toggle" aria-expanded={open} onClick={toggle}>{heading}</button> : heading}</h2>
     {open && children}
   </section>;
 }

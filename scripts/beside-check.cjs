@@ -386,7 +386,11 @@ async function check(browser, url) {
   assert.equal(await field.locator('.cap-agent .tt').count(), 0, 'the agent\'s name stands alone, never a cut sentence after it');
   assert.match(await field.locator('.cap-agent').getAttribute('title'), / in Make the rehearsal timer readable on mobile$/, 'the task stays in its words for the pointer');
   assert.equal(await field.locator('.cap-agent svg.amark').count(), 1, 'the agent\'s own mark stands in the who-place');
-  assert.deepEqual(await field.locator('.about-chip .about-name').allTextContents(), ['Rehearsal timer']);
+  const chip = field.locator('.about-chip .about-name');
+  await field.getByText('The font has tabular figures', {exact:true}).waitFor();
+  await page.evaluate(p => __ws.selectBoard(p, []), project);
+  await field.getByText('Rehearsal timer', {exact:true}).waitFor();
+  assert.deepEqual(await chip.allTextContents(), ['Rehearsal timer']);
   await fieldWhole(field, 'one chip');
   const look = await field.locator('.cap').evaluate((c) => { const s = getComputedStyle(c), probe = document.createElement('i'); probe.style.background = 'var(--field-fill)'; document.body.append(probe);
     const tint = getComputedStyle(probe).backgroundColor; probe.remove(); return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, shadow: s.boxShadow, background: s.backgroundColor, tint, after: getComputedStyle(c, '::after').display }; });

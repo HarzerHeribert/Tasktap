@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { chromium, webkit } = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { fixture } = require('./craft-scenes.cjs');
 
@@ -61,7 +61,11 @@ async function check(browser, url) {
     const ordered = () => rows.locator('td:first-child').allTextContents();
     const az = [...names].sort(new Intl.Collator('en', { numeric: true }).compare);
     assert.deepEqual(await ordered(), az);
-    const by = async (col) => page.locator('th[data-column="' + col + '"] button').click();
+    const sort = page.getByRole('button', { name: /Sort parts/ });
+    const by = async (col) => {
+      await sort.click();
+      await page.getByRole('menuitemradio', { name: col, exact: true }).click();
+    };
     await by('Part');
     assert.deepEqual(await ordered(), az.toReversed());
     for (const col of ['Open', 'Package']) {
@@ -75,16 +79,14 @@ async function check(browser, url) {
     await by('Changed');
     assert.equal((await ordered()).at(-1), names[1]);
     await page.setViewportSize({ width: 360, height: 760 });
-    assert.equal(await page.locator('th[data-column=Changed]').isVisible(), false);
-    const sort = page.getByRole('button', { name: /Sort parts/ });
-    const direction = async (arrow, word) => {
-      assert((await sort.innerText()).includes(arrow));
+    assert.ok(await sort.isVisible());
+    const direction = async (word) => {
       assert((await sort.getAttribute('aria-label')).includes(word));
     };
-    await direction('↑','ascending');
+    await direction('ascending');
     await sort.click();
     await page.getByRole('menuitemradio', { name:'Changed', exact:true }).click();
-    await direction('↓','descending');
+    await direction('descending');
     await sort.click();
     await page.getByRole('menuitemradio', { name: 'Package', exact: true }).click();
     assert.equal((await ordered()).at(-1), names[0]);
@@ -202,12 +204,12 @@ async function attention(browser, url, output) {
 async function main() {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
   try {
-    for (const engine of [chromium, webkit]) {
+    for (const engine of checkEngines()) {
       const browser = await engine.launch();
       try {
         await check(browser, server.url);
         const output =
-          process.argv.includes('--record') && engine === chromium
+          process.argv.includes('--record') && engine.name() === 'chromium'
             ? path.resolve(__dirname, '../output/rebuild/motion/sidebar-project-arrival.webm')
             : null;
         await attention(browser, server.url, output);

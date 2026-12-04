@@ -342,3 +342,45 @@ figure[data-format="thumbnail"] .picture-image{background:var(--fg);border-radiu
 /* The paper is a region between two hairlines, not a box: the drawing bar floats on it as the Pen's bar floats on
    the board (handbook 1.3, no box inside a box). */
 .scratch-paper{border:0;border-block:1px solid var(--line);border-radius:0}
+
+.picture-workspace { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; container: picture-workspace / inline-size; }
+.picture-workspace[data-inspecting] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+@container picture-workspace (width < 800px) {
+  .picture-workspace > :is(.project-page, .result-pane):has(+ .picture-panel) { display: none; }
+  .picture-workspace > .picture-panel { grid-column: 1 / -1; }
+}
+.picture-workspace > .picture-panel { border-inline-start: 1px solid var(--line); grid-template-rows: auto minmax(0, 1fr); }
+.picture-navigation { display: flex; align-items: center; gap: var(--sp2); }
+.picture-navigation strong { margin-inline-end: auto; }
+.picture-navigation span, .picture-scale { font: var(--f-num); color: var(--fg2); }
+.picture-navigation .ib:disabled, .picture-scale .btn:disabled { visibility: hidden; }
+.picture-navigation .craft-key { margin-inline-start: var(--sp2); }
+.picture-workspace > .picture-panel > .pv-b { display: flex; }
+.picture-workspace > .picture-panel .plan-picture { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; justify-content: center; }
+.picture-workspace > .picture-panel figcaption { flex: none; overflow-wrap: anywhere; }
+.picture-zoom { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.picture-zoom[data-enlarged], .picture-zoom[data-enlarged] > .picture-viewport { flex: 1; }
+.picture-viewport { position: relative; flex: 0 1 auto; min-height: 0; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.picture-viewport:active { cursor: grabbing; }
+.picture-pixels { position: absolute; top: 50%; left: 50%; pointer-events: none; }
+.picture-pixels :is(img, video, iframe, div) { display: block; width: 100%; height: 100%; max-height: none; min-height: 0; border: 0; }
+.picture-scale { order: -1; display: flex; justify-content: flex-end; gap: var(--sp1); margin-bottom: var(--sp2); }
+.picture-recording:has(> .open-plan-picture) { display: grid; }
+.picture-recording:has(> .open-plan-picture) > video,
+.picture-recording > .open-plan-picture { grid-area: 1 / 1; }
+.picture-recording > .open-plan-picture { position: relative; }
+.face-art:has(> .open-plan-picture), .picture-media { position: relative; }
+.open-plan-picture { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; padding: 0; border: 0; border-radius: inherit; cursor: pointer; }
+.open-plan-picture:is(:hover, :focus-visible) { outline: none; box-shadow: inset 0 0 0 1px var(--lit-ice); }
+.doc-picture[data-sized]:has(.open-plan-picture:is(:hover, :focus-visible)) { box-shadow: 0 0 0 1px var(--lit-ice); }
+.doc-picture[data-sized] .open-plan-picture { box-shadow: none; }
+.doc-picture[data-sized] .face-art, .doc-picture .open-plan-picture { border-radius: inherit; }
+
+.face-art > .pin-sign { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--fg2); }
+.pin-sign > svg { flex: none; width: var(--craft-glyph); height: var(--craft-glyph); }
+.pin-sign > small { font: var(--f-cap); color: var(--fg3); }
+:where(.pin-thumbnail) { display: inline-flex; width: 46px; height: 32px; vertical-align: middle; overflow: hidden; }
+.pin-thumbnail .face-art, .pin-thumbnail .face-art :is(img, video, iframe, div) { width: 100%; height: 100%; margin: 0; padding: 0; object-fit: cover; }
+.pin-thumbnail .media-keys { display: none; }
+.picture-strip .face-art > .pin-sign { min-height: 54px; }
+.part-group-thumb.pin-thumbnail .face-art :is(img, video) { object-fit: contain; }

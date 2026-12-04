@@ -4,7 +4,7 @@
 // arrival the element passes through its arriving state and ends at rest: a new board settles in while its neighbours
 // make room, a drawing builds itself (nodes, then lines drawn from their start), a tie draws from its giving end, a
 // badge appears and its count ticks, a title writes itself in, a changed sentence shows its old words struck and then
-// the new ones, a removed entry leaves, and on the project board a part's card takes its new picture with one sweep.
+// the new ones, a removed entry leaves, and on the project board a part's card takes its new picture.
 // A burst of ten writes is staggered and done within the cap. A place an agent acts at is live while the service's
 // mark lasts (“Craft”: the agent's work sign and its shimmering words at the place, and the light crossing the place's
 // surface, every one on the window's one clock; never a ring or a tint) and still after. With nobody acting and nothing pressed no element of the Project view has a running
@@ -447,7 +447,7 @@ async function main() {
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write');
     step('the camera stood still through every arrival');
 
-    // 11. On the project board a part's card takes its new picture: the picture appears and one sweep crosses the card.
+    // 11. On the project board a part's card takes its new picture: the picture appears inside the foot.
     await page.locator('.project-board').focus();
     for (let i = 0; i < 3 && await page.locator('.board-worktable[data-scope]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
     await page.locator('.board-worktable:not([data-scope])').waitFor();
@@ -464,20 +464,27 @@ async function main() {
     n = await mark();
     A('show', 'face.svg', '--at', 'Speech', '--says', 'The word that was heard.');
     const card = page.locator('.board-plane > [data-board-key="part/speech"] .board-card');
-    await until(async () => (await card.getAttribute('data-swept')) !== null || (await moves(n)).some((m) => m.cls.includes('glance-thumb')), 'the card taking its picture', 6000);
+    await until(async () => (await moves(n)).some((m) => m.cls.includes('glance-thumb')), 'the card taking its picture', 6000);
     await film('10-card', card, 14);
     assert.ok((await moves(n)).some((m) => m.cls.includes('glance-thumb')), 'the picture does not appear on the card');
-    assert.notEqual(await card.locator(':scope > .craft-light').getAttribute('data-cross'), null, 'the card\'s light did not cross it once');
-    step('a part\'s card takes its new picture with one crossing of its light');
+    assert.equal(await card.evaluate(e => getComputedStyle(e.querySelector('.craft-light'), '::before').animationName),
+      await card.getAttribute('data-live') === null ? 'none' : 'craft-cross', 'a picture arrival starts a light unrelated to work');
+    step('a part\'s card takes its new picture without starting a separate light');
     // Once the mark ends nothing moves on any Project view while the agent works on without touching the plan: the
     // project board, its List, its Rules and its Record.
-    await until(async () => (await liveMarks()) === 0 && !(await page.locator('[data-live], [data-swept]').count()), 'the project board resting', 20000);
+    await until(async () => (await liveMarks()) === 0 && !(await page.locator('[data-live]').count()), 'the project board resting', 20000);
     await until(async () => (await atRest()).length === 0, 'the project board still', 1400);
     await settle();
     assert.deepEqual(await atRest(), [], 'something moves on the project board while nobody acts');
+    const readListRows = () => page.locator('tr.outline-row').evaluateAll(rows => Object.fromEntries(rows.map(row => {
+      const button = row.querySelector('[data-outline=part]'), facts = row.querySelector('.holds').getBoundingClientRect();
+      return [button.dataset.key, { height: row.offsetHeight, left: facts.left }];
+    })));
+    let restingRows;
     for (const view of ['List', 'Rules', 'Record']) {
       await page.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
       await page.waitForTimeout(900);
+      if (view === 'List') restingRows = await readListRows();
       assert.deepEqual(await atRest(), [], 'something moves in the ' + view + ' while nobody acts');
       const back = page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
       if (await back.count()) await back.first().click();
@@ -528,16 +535,19 @@ async function main() {
       if (view === 'List') {
         // The work line stands under the name: the Core's row grows by it alone, every other row keeps its height, and
         // the Core's other cells stay on its name's line, in their columns.
-        const rows = await page.evaluate(() => [...document.querySelectorAll('tr.outline-row:not(.outline-points-row)')].map((r) => {
-          const name = r.querySelector('.outline-name').getBoundingClientRect(), drawn = r.querySelector('td[data-column=Drawn]')?.getBoundingClientRect();
-          return { live: r.hasAttribute('data-live'), height: r.offsetHeight, top: Math.round(drawn ? drawn.top - name.top : 0), left: drawn && Math.round(drawn.left) };
+        const rows = await readListRows();
+        const { 'part/core': active, ...others } = rows;
+        const { 'part/core': resting, ...unchanged } = restingRows;
+        assert.deepEqual(others, unchanged, 'Working in Core moved another row');
+        assert.equal(active.left, resting.left, 'The Holds column moved');
+        const geometry = await at.evaluate(cell => ({
+          name: cell.querySelector('.outline-name').getBoundingClientRect().top,
+          facts: cell.nextElementSibling.getBoundingClientRect().top,
+          work: cell.querySelector('.list-at-work').getBoundingClientRect().bottom,
+          bottom: cell.parentElement.getBoundingClientRect().bottom,
         }));
-        const live = rows.filter((r) => r.live), rest = rows.filter((r) => !r.live);
-        assert.equal(live.length, 1);
-        assert.equal(new Set(rest.map((r) => r.height)).size, 1, 'the other rows do not keep one height: ' + JSON.stringify(rows));
-        assert.ok(live[0].height > rest[0].height, 'the Core row has no room for the work line under its name');
-        assert.equal(new Set(rows.map((r) => r.top)).size, 1, 'a cell of the Core row left its name\'s line: ' + JSON.stringify(rows));
-        assert.equal(new Set(rows.map((r) => r.left)).size, 1, 'the Drawn column does not keep one edge: ' + JSON.stringify(rows));
+        assert.ok(active.height >= resting.height && geometry.work <= geometry.bottom);
+        assert.ok(Math.abs(geometry.name - geometry.facts) <= 1, 'The live row facts left the name line');
       }
       const back = page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
       if (await back.count()) await back.first().click();

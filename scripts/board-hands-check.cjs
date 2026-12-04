@@ -36,6 +36,7 @@ function plan(folder, source) {
 // This function runs inside the actual window. Keep its helpers independent
 // of Playwright so WKWebView receives the same clipboard and drag events.
 function controls(tin) {
+  document.addEventListener('pointerdown', e => hand.lastPointer = e.pointerId, true);
   const q = (s) => document.querySelector(s);
   const board = () => q('.project-board');
   // A pin docked under its part's card is a row there, with no card of its own.
@@ -95,42 +96,37 @@ function controls(tin) {
   };
   const over = (data, id) => drag('dragover', id ? node(id) : board(), data, id ? xy(node(id)) : empty());
   const drop = (data, id) => drag('drop', id ? node(id) : board(), data, id ? xy(node(id)) : empty());
-  function start(id) {
-    const el = node(id),
-      data = new DataTransfer();
-    pointer('pointerdown', el, xy(el));
-    drag('dragstart', el, data, xy(el));
-    return data;
-  }
-  const end = (id, dt) => drag('dragend', node(id), dt, xy(node(id)));
-  // UI rules 9 and 10: drop a card 48 by 32 pixels away, by pointer or by a native drag, and note its
-  // place in every frame from the release on. The check reads the frames once the save has landed.
-  const watch = (id, native) => {
-    const el = node(id),
-      from = el.closest('[data-board-key]').getBoundingClientRect(),
-      p = xy(el),
-      to = { clientX: p.clientX + 48, clientY: p.clientY + 32 };
-    const run = { frames: [], start: [from.x, from.y], done: false };
-    window.__drop = run;
-    const t0 = performance.now();
+  const reference = (id, destination) => {
+    const source = node(id);
+    pointer('pointerdown', source, xy(source));
+    pointer('pointermove', board(), xy(destination));
+    pointer('pointerup', board(), xy(destination));
+  };
+  // Sample the pointer-owned lift and the saved landing from the same press.
+  const watch = async (id) => {
+    const el = node(id), thing = el.closest('[data-board-key]');
+    const box = (e) => {
+      const r = e.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    };
+    const run = window.__drop = { frames: [], start: box(thing), done: false };
+    const p = xy(el), to = { clientX: p.clientX + 48, clientY: p.clientY + 32 };
+    pointer('pointerdown', el, p);
+    pointer('pointermove', board(), to);
+    // Let the lift finish, as it would under a hand held before release.
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const rectangle = q('[data-landing-for="' + id + '"]');
+    run.target = box(rectangle);
+    run.world = [parseFloat(rectangle.style.left), parseFloat(rectangle.style.top)];
+    run.lifted = box(thing);
+    const startTime = performance.now();
     const tick = () => {
-      const r = node(id).closest('[data-board-key]').getBoundingClientRect();
-      run.frames.push([r.x, r.y]);
-      if (performance.now() - t0 < 1400) requestAnimationFrame(tick);
+      run.frames.push(box(thing));
+      if (performance.now() - startTime < 1400) requestAnimationFrame(tick);
       else run.done = true;
     };
     requestAnimationFrame(tick);
-    if (native) {
-      const data = start(id);
-      drag('dragover', board(), data, to);
-      drag('drop', board(), data, to);
-      drag('dragend', el, data, to);
-    } else {
-      pointer('pointerdown', el, p);
-      for (let i = 1; i <= 6; i++)
-        pointer('pointermove', board(), { clientX: p.clientX + 8 * i, clientY: p.clientY + (32 * i) / 6 });
-      pointer('pointerup', board(), to);
-    }
+    pointer('pointerup', board(), to);
     return true;
   };
   window.hand = {
@@ -149,10 +145,81 @@ function controls(tin) {
     words,
     over,
     drop,
-    start,
-    end,
+    reference,
   };
   return true;
+}
+
+// Cross the pointer threshold in small steps and repeat on the same live DOM.
+async function consecutiveDrags(page, project, card, note) {
+  await page.evaluate(() => {
+    hand.pointers = new Set();
+    document.addEventListener('selectionchange', () => {
+      if (getSelection().toString()) hand.selectedText = true;
+    });
+    document.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') hand.pointers.add(e.pointerId);
+    }, true);
+  });
+  const clean = '[data-hand],[data-drag-source],[data-landing-for],[data-dragging]';
+  let framed;
+  // Cancel the first lift, then make five consecutive drops in the same page.
+  for (const [index, key] of [card, card, card, card, note, note].entries()) {
+    const item = page.locator('[data-board-key="' + key + '"]');
+    if (key !== framed) {
+      await page.evaluate(([project, key]) => __board.showOnBoard(project, key), [project, key]);
+      await item.locator('> .board-card:is([aria-current=true],[aria-pressed=true])').waitFor();
+      framed = key;
+    }
+    const words = item.locator(key === note ? '.entry-card-words .entry-text' : '.glance-says').first();
+    // hover waits for the text to stop moving at the end of the camera glide.
+    await words.hover({ position: { x: 8, y: 8 } });
+    const text = await words.boundingBox(), before = await item.boundingBox();
+    const x = text.x + 8, y = text.y + 8, dx = index % 2 ? -46 : 46;
+    await page.evaluate(() => { hand.pointers.clear(); hand.selectedText = false; });
+    const sample = key === note && index === 4;
+    if (sample) {
+      // Count executions of the other card faces, including renders that leave their DOM identical.
+      await page.evaluate(() => {
+        const opts = __board.renderOptions, render = opts.__r, send = window.windowWire;
+        hand.during = { otherCards: 0, messages: 0 };
+        opts.__r = vnode => {
+          render?.(vnode);
+          if (vnode.props.part?.key && vnode.props.page && typeof vnode.props.enter === 'function')
+            hand.during.otherCards++;
+        };
+        window.windowWire = bytes => { hand.during.messages++; return send(bytes); };
+        hand.endSample = () => { opts.__r = render; window.windowWire = send; return hand.during; };
+      });
+    }
+    await page.mouse.down();
+    await page.mouse.move(x + 4, y, { steps: 2 });
+    await page.mouse.move(x + dx, y + 33, { steps: 8 });
+    await page.mouse.move(x + dx, y + 34);
+    await page.locator('[data-board-key="' + key + '"][data-hand=lifted]').waitFor();
+    if (sample) {
+      await page.mouse.move(x + dx + 18, y + 40, { steps: 12 });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.deepEqual(await page.evaluate(() => hand.endSample()), { otherCards: 0, messages: 0 },
+        'moving the note leaves the neighbouring part card and service idle');
+    }
+    const target = await page.locator('[data-landing-for="' + key + '"]').boundingBox();
+    assert.ok(target && Math.hypot(target.x - before.x, target.y - before.y) > 3, 'drag ' + index + ' previews a move');
+    const cancel = index === 0;
+    if (cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.waitForFunction(selector => !document.querySelector(selector), clean);
+    const after = await item.boundingBox(), expected = cancel ? before : target;
+    assert.ok(['x', 'y', 'width', 'height'].every(k => Math.abs(after[k] - expected[k]) <= 0.5),
+      (cancel ? 'Escape restores the card' : 'drag ' + index + ' lands in its rectangle') + JSON.stringify({after, expected}));
+    const state = await page.evaluate(() => ({
+      captured: [...hand.pointers].some(id => [...document.querySelectorAll('*')].some(el => el.hasPointerCapture(id))),
+      observed: hand.pointers.size > 0,
+      selectedText: hand.selectedText,
+      selection: getSelection().rangeCount,
+    }));
+    assert.deepEqual(state, {captured: false, observed: true, selectedText: false, selection: 0}, 'drag ' + index + ' releases the hand');
+  }
 }
 
 async function story(ask, rpc, folder, other, exe, record, browserPage) {
@@ -181,22 +248,160 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       JSON.stringify(fs.readFileSync(path.join(root, 'scripts/fixtures/tea-tin.svg'), 'utf8')) +
       ')',
   );
+  if (browserPage) {
+    const board = browserPage.locator('.project-board');
+    await board.focus();
+    await browserPage.keyboard.press('p');
+    await browserPage.locator('[data-pen=line]').click();
+    const rect = await board.boundingBox(), x = rect.x + rect.width * .6, y = rect.y + rect.height * .6;
+    for (const end of ['Escape', 'blur', 'hidden', 'lostpointercapture', 'pointercancel', 'outside']) {
+      await browserPage.mouse.move(x, y);
+      await browserPage.mouse.down();
+      await browserPage.mouse.move(x + 35, y + 32, { steps: 4 });
+      await browserPage.locator('.shape-sketch').waitFor({ state: 'attached' });
+      if (end === 'Escape') await browserPage.keyboard.press('Escape');
+      if (end === 'blur') await browserPage.evaluate(() => window.dispatchEvent(new Event('blur')));
+      if (end === 'hidden') await browserPage.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { value:true, configurable:true });
+        try { document.dispatchEvent(new Event('visibilitychange')); } finally { delete document.hidden; }
+      });
+      if (end === 'lostpointercapture' || end === 'pointercancel') {
+        await board.evaluate((el, type) => {
+          const id = hand.lastPointer;
+          const owner = [...el.querySelectorAll('*'), el].find(node => node.hasPointerCapture(id));
+          if (type === 'lostpointercapture') owner.releasePointerCapture(id);
+          else owner.dispatchEvent(new PointerEvent(type, { pointerId: id, bubbles: true }));
+        }, end);
+        await browserPage.mouse.move(x + 38, y + 32);
+      }
+      if (end === 'outside') await browserPage.mouse.move(2, 2);
+      if (end !== 'outside') assert.equal(await browserPage.locator('.shape-sketch').count(), 0, end + ' ends the gesture before release');
+      await browserPage.mouse.up();
+      assert.equal(await browserPage.locator('.shape-sketch,.board-thing.shape-line').count(), 0, end + ' discards the shape');
+    }
+    await board.evaluate(el => {
+      el.setPointerCapture = () => { throw new DOMException('Pointer ended', 'NotFoundError'); };
+    });
+    try {
+      await browserPage.mouse.move(x, y);
+      await browserPage.mouse.down();
+      await browserPage.mouse.move(x, y);
+      await browserPage.mouse.up();
+    } finally { await board.evaluate(el => delete el.setPointerCapture); }
+    await browserPage.mouse.click(x, y);
+    const line = browserPage.locator('.board-thing.shape-line');
+    await line.waitFor();
+    await browserPage.keyboard.press('Escape');
+    const grip = line.locator('[data-grip=end]');
+    const before = await grip.boundingBox();
+    assert.ok(before);
+    await browserPage.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await browserPage.mouse.down();
+    await browserPage.mouse.move(x + 75, y + 32, {steps: 3});
+    await board.evaluate(el => el.releasePointerCapture(hand.lastPointer));
+    await browserPage.mouse.move(x + 76, y + 32);
+    await browserPage.mouse.up();
+    assert.deepEqual(await grip.boundingBox(), before, 'losing capture restores the original endpoint');
+    await board.focus();
+    await browserPage.keyboard.press('Meta+z');
+    await line.waitFor({state:'detached'});
+    const free = await board.evaluate(() => hand.empty());
+    const dragFree = async () => {
+      await browserPage.mouse.move(free.clientX, free.clientY);
+      await browserPage.mouse.down();
+      await browserPage.mouse.move(free.clientX - 45, free.clientY + 36, {steps: 3});
+    };
+    await dragFree();
+    const box = browserPage.locator('.board-rectangle');
+    await box.waitFor();
+    await browserPage.keyboard.press('Escape');
+    await box.waitFor({state:'detached'});
+    await browserPage.mouse.up();
+    const camera = () => board.locator('.board-plane').evaluate(el => getComputedStyle(el).transform);
+    const start = await camera();
+    await board.focus();
+    await browserPage.keyboard.down('Space');
+    await dragFree();
+    assert.notEqual(await camera(), start);
+    await browserPage.keyboard.press('Escape');
+    await browserPage.mouse.up();
+    await browserPage.keyboard.up('Space');
+    assert.equal(await camera(), start, 'Escape restores the camera before a pan');
+    await browserPage.locator('[data-tool=connection]').click();
+    const handle = browserPage.locator('[data-board-key="part/tea-picker"] .connection-handle').first();
+    await handle.scrollIntoViewIfNeeded();
+    const point = await handle.boundingBox();
+    await browserPage.mouse.move(point.x + point.width / 2, point.y + point.height / 2);
+    await browserPage.mouse.down();
+    await browserPage.mouse.move(point.x + 45, point.y + 35, {steps: 3});
+    assert.ok(await board.evaluate(el => el.hasAttribute('data-connecting')));
+    await board.evaluate(el => el.releasePointerCapture(hand.lastPointer));
+    await browserPage.mouse.move(point.x + 46, point.y + 35);
+    await browserPage.mouse.up();
+    assert.equal(await board.getAttribute('data-connecting'), null, 'the loose end is gone');
+    await browserPage.keyboard.press('Escape');
+  }
+  if (browserPage && process.argv.includes('--webkit')) {
+    const showTimer = () => browserPage.evaluate(project => {
+      const port = document.querySelector('.project-board');
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => { observer.disconnect(); reject(Error('The timer glide did not finish')); }, 5000);
+        let began = false;
+        const observer = new MutationObserver(() => {
+          if (port.hasAttribute('data-travel')) began = true;
+          else if (began) {
+            observer.disconnect();
+            clearTimeout(timeout);
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+          }
+        });
+        observer.observe(port, { attributes: true, attributeFilter: ['data-travel'] });
+        __board.showOnBoard(project, 'part/timer');
+      });
+    }, first);
+    await showTimer();
+    // The timer's words and its one crossing share a card. Measure the same words on the neighbouring Tea picker.
+    const neighbor = browserPage.locator('[data-part="part/tea-picker"] .glance-says');
+    const r = await neighbor.boundingBox(), port = await browserPage.locator('.project-board').boundingBox();
+    const x = Math.ceil(Math.max(r.x, port.x + 60)), y = Math.ceil(Math.max(r.y, port.y));
+    const clip = { x, y, width: Math.floor(Math.min(r.x+r.width, port.x+port.width)-x), height: Math.floor(Math.min(r.y+r.height,port.y+port.height)-y) };
+    assert.ok(clip.width >= 24 && clip.height >= 8, 'neighbouring text visible in the crop: ' + JSON.stringify({clip,r,port}));
+    const photo = () => browserPage.screenshot({clip});
+    const arrived = await photo();
+    await wait(1800);
+    const rested = await photo();
+    await rpc('project.signal', {folder, agent: 'claude', places:['part/timer'], word:'writing', refusal:null});
+    await check('hand.node("part/timer").querySelector("[data-work=light]") && hand.node("part/timer").querySelector("[data-work=sign]")');
+    const working = await photo();
+    assert.ok(arrived.equals(rested) && working.equals(rested), 'text at rest, with work running and two frames after a glide must match');
+    await rpc('project.signal', {folder, agent:'claude', places:['outside-the-board'], word:'writing', refusal:null});
+    await ask('hand.q(".board-fit").click()');
+  }
   // UI rules 9 and 10: a dropped card stays at the drop point while the board saves. No frame from
   // the release on shows it back at its start; the last one shows it where it was put, and saved there.
   const placed = async (key) => (await rpc('plan.read', { project_id: first })).board.find((i) => i.key === key);
   const starts = [];
-  for (const [key, native] of [['purpose', false], ['part/tea-picker', true]]) {
+  for (const key of ['purpose', 'part/tea-picker']) {
     const before = await placed(key);
     starts.push(before);
-    await ask('hand.watch(' + JSON.stringify(key) + ',' + native + ')');
+    await ask('hand.watch(' + JSON.stringify(key) + ')');
     await check('window.__drop.done', key + ' drop frames');
     const run = await ask('window.__drop');
     const near = ([x, y], dx, dy) => Math.abs(x - run.start[0] - dx) < 3 && Math.abs(y - run.start[1] - dy) < 3;
     const back = run.frames.findIndex((f) => near(f, 0, 0));
     assert.ok(run.frames.length > 20, key + ' was sampled in ' + run.frames.length + ' frames');
     assert.equal(back, -1, key + ' was back at its start in frame ' + back + ' of ' + run.frames.length);
-    assert.ok(near(run.frames.at(-1), 48, 32), key + ' rests at the drop point: ' + run.frames.at(-1));
+    for (const [n, frame] of run.frames.entries()) {
+      for (const [i, edge] of frame.entries()) {
+        const a = run.lifted[i], b = run.target[i];
+        assert.ok(edge >= Math.min(a,b) - .5 && edge <= Math.max(a,b) + .5,
+          key + ' passed its landing rectangle in frame ' + n + ': ' + JSON.stringify({ frame, lifted: run.lifted, target: run.target }));
+      }
+    }
+    assert.ok(run.frames.at(-1).every((v,i) => Math.abs(v-run.target[i]) <= .5), key + ' rests in its preview rectangle');
     const after = await placed(key);
+    const origin = await ask('((el) => [el.offsetLeft, el.offsetTop])(hand.node(' + JSON.stringify(key) + ').closest("[data-board-key]"))');
+    assert.deepEqual(origin, run.world, key + ' occupies the previewed world coordinates');
     assert.ok(after.x > before.x && after.y > before.y, key + ' was saved at its new place');
   }
   for (const start of starts.reverse()) {
@@ -233,7 +438,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
         return send(bytes);
       };
     });
-    await ask("hand.watch('purpose',false)");
+    await ask("hand.watch('purpose')");
     await check("hand.q('.board-refusal [data-sign=refused]')?.textContent.includes('Tasktap could not save the board change. Try again.')");
     const details = browserPage.locator('.board-refusal details');
     assert.equal(await details.getAttribute('open'), null);
@@ -287,9 +492,13 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await ask("hand.key('z')");
   await check("!hand.q('.board-thing.note .entry-sentence a')");
   const pins = (n) => "document.querySelectorAll('.board-thing.picture').length === " + n;
-  // “Board order”, D2: what is pinned at a part is a row docked under its card; rows without room fold into the count.
-  const docked = (part, n) => `(()=>{const d=document.querySelector('[data-board-key="${part}"] > .board-dock'),more=d?.querySelector('.dock-more');
-    return (d ? d.querySelectorAll('.dock-row').length : 0) + (more ? parseInt(more.getAttribute('aria-label')) : 0)})() === ${n}`;
+  const countAt = (kind, n) => `hand.q('[data-board-key="part/tea-picker"] [data-kind="${kind}"] b')?.textContent === "${n}"`;
+  const inspectPin = async (item, content) => {
+    await ask('__board.showOnBoard(' + JSON.stringify(first) + ',' + JSON.stringify(item) + ',{reading:true})');
+    await check(`hand.q('.selected[data-board-key="${item}"] ${content}')`);
+    await ask("hand.q('.path-up').click()");
+    await check("hand.q('.part-card')");
+  };
   await ask("hand.clip('paste',hand.files('First.svg','Second.svg'))");
   await check(pins(2));
   const positions = await ask(
@@ -359,8 +568,9 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await record('drag over part');
   await ask("hand.drop(hand.files('Leaf.svg','Tin.svg'),'part/tea-picker')");
   await check(pins(0));
-  await check(docked('part/tea-picker', 2));
-  await check("!!document.querySelector('[data-board-key=\"part/tea-picker\"] > .board-dock .dock-entry > .face-art img')");
+  await check(countAt('picture', 2));
+  const attachedPicture = (await rpc('plan.read', {project_id: first})).board.find(i => i.part === 'part/tea-picker' && i.pin?.body.kind === 'picture');
+  await inspectPin(attachedPicture.key, 'img');
   if (process.argv.includes('--shots')) {
     await ask("hand.pointer('pointermove', hand.board(),{clientX:220,clientY:670})");
     await ask("hand.clip('paste',hand.words('https://example.org/tea'))");
@@ -395,7 +605,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await ask("(hand.q('.board-transfer button').click(),window.restoreSlice(),true)");
   await check("!hand.q('.board-transfer')");
   await check(pins(0));
-  await check(docked('part/tea-picker', 2));
+  await check(countAt('picture', 2));
   const read = async (id) => rpc('plan.read', { project_id: id });
   const originalPartOrder = () =>
     fs.readFileSync(path.join(folder, '.tasktap/project/parts.md'), 'utf8').match(/^Key: .*$/gm);
@@ -609,11 +819,10 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await check("hand.q('[data-attach-target]')");
     await ask("hand.drop(answerDrag,'part/tea-picker')");
   }
-  await check(
-    "[...document.querySelectorAll('.dock-row')].some(i=>i.dataset.ownedBy==='part/tea-picker' && i.textContent.includes('Sencha needs cool water.') && i.querySelector('.author-mark'))",
-  );
+  await check(countAt('note', 1));
   const quote = (await read(first)).board.find((i) => i.pin?.body.words === 'Sencha needs cool water.');
   assert.ok(quote.pin.agent && quote.pin.placed_by_person);
+  await inspectPin(quote.key, '.craft-facts .entry-by');
   for (const at of [quote.key, 'part/tea-picker']) {
     const words = execFileSync(exe, ['project', 'read', '--at', at], {
       cwd: folder,
@@ -645,21 +854,23 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       ") && i.querySelector('.author-mark, .craft-facts > .entry-by'))",
   );
   await ask("hand.key('z')");
-  await check("[...document.querySelectorAll('.board-thing.note, .dock-row')].filter(i=>i.querySelector('.author-mark, .craft-facts > .entry-by') && (i.textContent.includes('Sencha needs cool water.') || i.textContent.includes("+JSON.stringify(displayed)+"))).length===1");
+  await check("![...document.querySelectorAll('.board-thing.note')].some(i=>i.textContent.includes("+JSON.stringify(displayed)+"))");
+  await check(countAt('note', 1));
   await record('reference');
   await ask(
     "(()=>{const f=hand.q('.capture textarea');f.focus();document.execCommand('insertText',false,'Review');return true})()",
   );
   for (const item of ['part/tea-picker', pic.key, quote.key]) {
-    await ask("hand.q('.board-fit').click()");
+    // Frame each source on its own canvas before picking it up.
+    await ask('__board.showOnBoard(' + JSON.stringify(first) + ',' + JSON.stringify(item) + ',{reading:true})');
+    await check('hand.node(' + JSON.stringify(item) + ')?.matches("[aria-current=true],[aria-pressed=true]")');
     if (browserPage) {
-      await browserPage
-        .locator('[data-board-key="' + item + '"] .board-card, [data-dock-key="' + item + '"] > .dock-entry')
-        .dragTo(browserPage.locator('.capture textarea'));
+      const holder = browserPage.locator('[data-board-key="' + item + '"], [data-dock-key="' + item + '"]');
+      const opened = holder.locator(':scope > .entry-open');
+      const source = await opened.isVisible() ? opened : holder.locator(':scope > .board-card, :scope > .dock-entry');
+      await source.dragTo(browserPage.locator('.capture textarea'));
     } else {
-      await ask('window.reference=hand.start(' + JSON.stringify(item) + '),true');
-      await ask("hand.drag('drop',hand.q('.capture'),reference,hand.xy(hand.q('.capture')))");
-      await ask('hand.end(' + JSON.stringify(item) + ',reference)');
+      await ask('hand.reference(' + JSON.stringify(item) + ',hand.q(".capture textarea"))');
     }
     await check(
       "hand.q('.capture textarea').value.includes(" +
@@ -670,15 +881,15 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check(
     "!hand.q('.capture textarea[data-board-context]') && hand.q('.capture textarea').value.startsWith('Review ')",
   );
+  await ask("hand.q('.path-up').click()");
+  await check("hand.q('.part-card')");
   await record('Composer references');
   if (browserPage) {
     await browserPage
       .locator('[data-part="part/tea-picker"]')
       .dragTo(browserPage.locator('.term-view:visible'));
   } else {
-    await ask("window.reference=hand.start('part/tea-picker'),true");
-    await ask("hand.drag('drop',teaTerm.element,reference,hand.xy(teaTerm.element))");
-    await ask("hand.end('part/tea-picker',reference)");
+    await ask("hand.reference('part/tea-picker',teaTerm.element)");
   }
   await check(
     "Array.from({length:teaTerm.term.buffer.active.length},(_,i)=>teaTerm.term.buffer.active.getLine(i)?.translateToString(true)).join('').includes('tasktap project read --at part/tea-picker')",
@@ -706,6 +917,15 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   for (const verb of ['pasted','dropped','cut','duplicated','undid','redid'])
     assert(history.some(line=>line.action===verb),'Record includes '+verb);
   assert(history.some(line=>line.thing.includes('(from fixture)')),'The note records the fixture speaker');
+  if (browserPage) {
+    await show(second, 'part/kettle');
+    const page = await read(second), key = 'pin/' + await ask('__ws.uuid7()');
+    await rpc('plan.board_write', { project_id: second, if_rev: page.rev, remove: [],
+      put: [{ key, x: -180, y: -200, part: null, pin: {agent: null, says: 'Water temperature',
+        body: {kind: 'note', words: 'Use water just below boiling.'}} }] });
+    await check('hand.node(' + JSON.stringify(key) + ')');
+    await consecutiveDrags(browserPage, second, 'part/kettle', key);
+  }
   return { first, second };
 }
 
@@ -757,7 +977,7 @@ async function main() {
       core = await planService(tmp, bin, process.env, process.env.TASKTAP_TEST_CORE);
       server = await serve(path.join(root, 'ui/dist'));
       browser = await require('./check-browser.cjs').launch();
-      page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
       page.on('pageerror', (e) => console.error(e));
       await core.rpc('put', { c: 'prefs', id: 'setup_hidden', patch: true });
       await connectPage(page, core, server.url);

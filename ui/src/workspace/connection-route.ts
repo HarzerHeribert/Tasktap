@@ -11,6 +11,7 @@ export const sides = Object.keys(normals) as Side[];
 export type Link = { key: string; from: string; to: string; startSide?: Side; endSide?: Side; head?: boolean };
 export type Route = {
   above?: boolean;
+  corners: XY[];
   arrivalAngle: number;
   d: string;
   points: XY[];
@@ -146,22 +147,22 @@ function orthogonal(p: XY, s: Side, q: XY, t: Side, walls: Box[], endpoints: Box
   return best ?? simplify([p, a, { x: b.x, y: a.y }, b, q]);
 }
 /** The path's words for SVG: straight runs and a rounded elbow at every corner. */
-function rounded(pts: XY[], trim: number) {
+export function rounded(pts: XY[], trim: number, radius = ELBOW) {
   const last = pts.length - 1;
   const end = pts[last]!, before = pts[last - 1]!;
   const len = distance(before, end);
-  const stop = trim && len > trim * 2 ? mix(end, before, trim / len) : end;
+  const stop = len && trim ? mix(end, before, trim / len) : end;
   let d = 'M' + at(pts[0]!);
   const points: XY[] = [pts[0]!];
   for (let i = 1; i < last; i++) {
-    const a = pts[i - 1]!, b = pts[i]!, c = pts[i + 1]!;
-    const r = Math.min(ELBOW, distance(a, b) / 2, distance(b, c) / 2);
+    const a = pts[i - 1]!, b = pts[i]!, c = i + 1 === last ? stop : pts[i + 1]!;
+    const r = Math.min(radius, distance(a, b) / 2, distance(b, c) / 2);
     const p1 = mix(b, a, r / (distance(a, b) || 1)), p2 = mix(b, c, r / (distance(b, c) || 1));
     d += ' L' + at(p1) + ' Q' + at(b) + ' ' + at(p2);
     points.push(p1);
     for (let k = 1; k <= 6; k++) {
       const u = k / 6;
-      points.push(mix(mix(p1, b, u), mix(b, c === b ? b : p2, u), u));
+      points.push(mix(mix(p1, b, u), mix(b, p2, u), u));
     }
   }
   d += ' L' + at(stop);
@@ -231,8 +232,8 @@ function nearSide(box: Box, side: Side, inside: Box[]): Box[] {
     return [];
   });
 }
-function end(id: string, key: string, box: Box, other: Box, side: Side, inside: Box[] = []): End {
-  const spans = freeSpans(box, side, [other, ...nearSide(box, side, inside)]).sort(([a, b], [c, d]) => d! - c! - (b! - a!));
+function end(id: string, key: string, box: Box, other: Box, side: Side, inside: Box[] = [], walls: Box[] = []): End {
+  const spans = freeSpans(box, side, [other, ...walls, ...nearSide(box, side, inside)]).sort(([a, b], [c, d]) => d! - c! - (b! - a!));
   const [low, high] = spans[0] ?? [0, 1],
     target = center(other);
   return {
@@ -316,6 +317,14 @@ export function routes(
       b = things.get(l.to);
     if (!a || !b) continue;
     const stroke = plan(l, a, b, boxes, words, keys);
+    for (const [i, e] of stroke.ends.entries()) {
+      if (e.side !== 'bottom' || !things.has('dock:' + e.key)) continue;
+      const box = i === 0 ? a : b, other = i === 0 ? b : a;
+      const preferred = center(other).x < center(box).x ? 'left' : 'right';
+      const alternatives: Side[] = [preferred, opposite[preferred], 'top'];
+      const side = alternatives.find(s => freeSpans(box, s, [...stroke.walls, other]).length);
+      stroke.ends[i] = end(l.key, e.key, box, other, side ?? preferred, keys(e.key, box), stroke.walls);
+    }
     edges.set(l.key, stroke);
     for (const e of stroke.ends) {
       const group = e.key + ' ' + e.side,
@@ -380,10 +389,10 @@ export function routes(
   for (const { id, stroke, a, b, p, q, inward } of placed) {
     // Inside a containing card the line runs straight from the border inward.
     const pts = inward ? [p, q] : orthogonal(p, a.side, q, b.side, stroke.walls, stroke.endpoints);
-    const { d, points } = rounded(pts, links.find((l) => l.key === id)?.head ? 3 : 0);
+    const { d, points } = rounded(pts, links.find((l) => l.key === id)?.head ? 8 : 0);
     const lastFrom = pts[pts.length - 2]!, tip = pts[pts.length - 1]!;
     result.set(id, {
-      d, points, from: p, to: q, startSide: a.side, endSide: b.side, above: stroke.above,
+      d, points, corners: pts, from: p, to: q, startSide: a.side, endSide: b.side, above: stroke.above,
       arrivalAngle: (Math.atan2(tip.y - lastFrom.y, tip.x - lastFrom.x) * 180) / Math.PI,
     });
   }

@@ -16,24 +16,14 @@ fn sketch_color(color: &str) -> bool {
         })
 }
 
-/// “Board order”, D2: a pin or note with a part, not dragged out by the person, is drawn as a row docked under the
-/// part's card. Drawings and shapes keep the place they were drawn at.
-fn docked(item: &BoardItem) -> bool {
+/// An attached entry is read inside its part. Drawings and shapes keep their own board position.
+fn attached_entry(item: &BoardItem) -> bool {
     item.part.is_some()
         && item.by_person != Some(true)
         && matches!(
             item.pin.as_ref().map(|p| &p.body),
             Some(PinBody::Note { .. } | PinBody::Picture { .. } | PinBody::Other)
         )
-}
-
-/// The height a part's dock takes under its card: up to three rows and the counted row, each one line high.
-fn dock_height(pins: i32) -> i32 {
-    if pins == 0 {
-        0
-    } else {
-        5 + 37 * (pins.min(3) + i32::from(pins > 3))
-    }
 }
 
 fn position(x: i64, y: i64) -> Option<(i32, i32)> {
@@ -430,9 +420,8 @@ impl Board {
     }
 
     fn size(&self, item: &BoardItem) -> (i32, i32) {
-        // A docked pin stands in its part's dock, which the part's card size includes. A scoped item stands on
-        // its part's canvas, which the window lays out: it takes no room on the project board.
-        if docked(item) || item.scope.is_some() {
+        // The window lays these entries out inside their part.
+        if attached_entry(item) || item.scope.is_some() {
             return (0, 0);
         }
         if let Some(pin) = &item.pin {
@@ -537,21 +526,6 @@ impl Board {
                 e.key.clone()
             })
             .collect();
-        // Only the docks under the project board's cards take room on it.
-        let mut pins = BTreeMap::<String, i32>::new();
-        for part in self
-            .items
-            .values()
-            .filter(|i| docked(i) && i.scope.is_none())
-            .flat_map(|i| &i.part)
-        {
-            *pins.entry(part.clone()).or_default() += 1;
-        }
-        for (part, n) in pins {
-            if let Some(size) = self.card_sizes.get_mut(&part) {
-                size.1 += dock_height(n);
-            }
-        }
         let current: HashSet<_> = keys.iter().collect();
         // “Same page”: a board the app draws, a proof, a picture and an entry of a part keep the place the person
         // gave them inside that part while they exist. A title on the project board stays while its entry does.
@@ -903,7 +877,7 @@ impl Plan {
             };
             lines.push(format!("By: {name}"));
         }
-        // A part's pins: those docked under its card and those on its canvas.
+        // A part's pins include attached project entries and scoped canvas entries.
         for item in self
             .board
             .items
@@ -1918,8 +1892,15 @@ mod tests {
         let mut moved = item("flow/clock", Some("part/clock"));
         (moved.x, moved.y, moved.by_person, moved.group) =
             (900, 40, Some(true), Some("Steps".into()));
-        plan.edit_board_plan(None, vec![docked, titled, moved], vec![], vec![], &[])
-            .unwrap();
+        let attached = note("pin/attached", None, Some("part/clock"));
+        plan.edit_board_plan(
+            None,
+            vec![docked, titled, moved, attached],
+            vec![],
+            vec![],
+            &[],
+        )
+        .unwrap();
         let places = fs::read_to_string(root.0.join(DIR).join("board/places.jsonl")).unwrap();
         assert!(places.contains(r#"{"key":"flow/clock","x":900,"y":40,"by_person":true,"scope":"part/clock","group":"Steps"}"#), "{places}");
         assert!(places.contains(r#"{"key":"pin/inside","x":0,"y":0,"part":"flow/clock","scope":"part/clock","group":"Errors"}"#), "{places}");
@@ -1938,7 +1919,7 @@ mod tests {
             (Some("part/clock"), Some("Errors"), Some("flow/clock"))
         );
         assert_eq!(plan.board.items["pin/title"].title, Some(true));
-        // The clock's card is as high as without the pin inside its canvas: scoped docks take no room above.
+        // The clock keeps its own height with both an attached project note and a note on its flow.
         assert_eq!(plan.board.card_sizes["part/clock"], (254, 40 + 22 + 22));
         // A new part is placed on the project board without regard to anything inside a canvas at (0, 0).
         assert_eq!(plan.board.size(&plan.board.items["pin/title"]), (0, 0));

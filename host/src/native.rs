@@ -208,6 +208,24 @@ pub fn writing_configuration() -> Retained<objc2_web_kit::WKWebViewConfiguration
         if config.respondsToSelector(sel!(setWritingToolsBehavior:)) {
             let _: () = msg_send![&*config, setWritingToolsBehavior: NSWritingToolsBehavior::None];
         }
+        // On ProMotion displays WebKit otherwise schedules even a visible workspace near 60 Hz.
+        // Look up the feature on this WebKit version and change only this view's preferences.
+        use objc2::runtime::{AnyClass, AnyObject};
+        use objc2_foundation::{NSArray, NSString};
+        let preferences: Retained<AnyObject> = msg_send![&*config, preferences];
+        let class: &AnyClass = msg_send![&*preferences, class];
+        let has_features: bool = msg_send![class, respondsToSelector: sel!(_features)];
+        let can_set: bool = msg_send![&*preferences, respondsToSelector: sel!(_setEnabled:forFeature:)];
+        if has_features && can_set {
+            let features: Retained<NSArray<AnyObject>> = msg_send![class, _features];
+            for feature in features.iter() {
+                let key: Retained<NSString> = msg_send![&*feature, key];
+                if key.to_string() == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+                    let _: () = msg_send![&*preferences, _setEnabled: false, forFeature: &*feature];
+                    break;
+                }
+            }
+        }
         config
     }
 }

@@ -1,7 +1,7 @@
 // “Routing”: exercise the shared Composer with both browser engines.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium, webkit } = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const { serve, open, scene } = require('./motion-pages.cjs');
 
 async function check(engine, url) {
@@ -130,6 +130,6 @@ async function projectComposer(browser, url, name) {
 }
 (async () => {
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  try { for (const engine of [chromium,webkit]) await check(engine,server.url); }
+  try { for (const engine of checkEngines()) await check(engine,server.url); }
   finally { await server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

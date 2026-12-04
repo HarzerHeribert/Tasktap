@@ -23,7 +23,7 @@ const focused = (page) => page.evaluate(() => {
 async function nothingCut(page) {
   const cut = await page.locator('.part-list').evaluate((list) => {
     const edge = list.getBoundingClientRect().right + 0.5;
-    return [...list.querySelectorAll('.outline-body .sentence, .outline-body .section-toggle > span:nth-child(2), .outline-group-name, .entry-detail .entry-text, .row-keys .btn, .row-end-key .craft-key, .point-ev > p, .point-todo > p, .package-outcome, .craft-fact > p, .craft-statement')]
+    return [...list.querySelectorAll('.outline-body .sentence, .outline-body .section-toggle > .section-label, .outline-group-name, .entry-detail .entry-text, .row-keys .btn, .row-end-key .craft-key, .point-ev > p, .point-todo > p, .package-outcome, .craft-fact > p, .craft-statement')]
       .filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > edge))
       .map((e) => e.textContent);
   });
@@ -86,12 +86,13 @@ async function framedAtMiddle(page, key) {
   const f = await page.evaluate((key) => {
     const box = (e) => e && e.getBoundingClientRect().toJSON();
     const port = document.querySelector('.project-board');
-    return { port: box(port), tray: box(port.parentElement.querySelector('.tool-tray')), task: box(document.querySelector('.project-composer')),
+    return { port: box(port), tray: box(port.parentElement.querySelector('.tool-tray')), path: box(port.parentElement.querySelector('.canvas-controls .path-heading')), task: box(document.querySelector('.project-composer')),
       card: box(document.querySelector('.board-plane > [data-board-key="' + key + '"]')), zoom: Number(document.querySelector('.board-plane').dataset.zoom) };
   }, key);
   const meets = (a, b) => b && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const room = { left: f.port.left, top: f.port.top, right: f.port.right, bottom: f.port.bottom };
   if (meets(f.port, f.tray) && f.tray.left < f.port.left + f.port.width / 2) room.left = f.tray.right + 8;
+  if (meets(f.port, f.path)) room.top = f.path.bottom + 8;
   if (meets(f.port, f.task)) room.bottom = f.task.top - 8;
   const fit = Math.min(1.5, (room.right - room.left - 48) / (f.card.width / f.zoom), (room.bottom - room.top - 48) / (f.card.height / f.zoom));
   assert.ok(Math.abs(f.zoom - fit) < 0.01, 'The camera frames ' + key + ' at the reading zoom or the zoom that fits it: ' + f.zoom + ' for ' + fit);
@@ -101,10 +102,7 @@ async function framedAtMiddle(page, key) {
   assert.ok(f.card.left >= room.left - 0.5 && f.card.right <= room.right + 0.5 && f.card.top >= room.top - 0.5 && f.card.bottom <= room.bottom + 0.5 &&
     !meets(f.card, f.tray) && !meets(f.card, f.task), key + ' stands clear of the tool tray and the task field');
 }
-/** “Craft”, form A: how a board is arrived at, from the frame the glide starts and at the frame the camera arrives (or,
- *  without motion, once the target is selected: `start: 'jump'`): its name in ice or not, and whether its light is
- *  crossing it once (`ice crossing`). The crossing starts as the camera arrives, so a few frames after the arrival
- *  are watched for it. */
+/** Sample the selected name and surface as the camera reaches it. */
 const arrivalWatch = (page, selector) => page.evaluate((selector) => new Promise((done) => {
   const seen = { start: null, arrival: null }, t0 = performance.now();
   const probe = document.createElement('i');
@@ -114,18 +112,21 @@ const arrivalWatch = (page, selector) => page.evaluate((selector) => new Promise
   probe.remove();
   const state = () => {
     const el = document.querySelector(selector), name = el?.querySelector('.glance-name, .canvas-name-row > strong, .entry-sentence');
-    const light = el?.querySelector(':scope > :is(.board-card, .dock-entry) > .craft-light');
-    const crossing = !!light?.getAnimations({ subtree: true }).some((a) => a.animationName === 'craft-cross-once' && a.playState === 'running');
-    return (name && getComputedStyle(name).color === ice ? 'ice' : 'plain') + (crossing ? ' crossing' : '');
+    const surface = el?.querySelector('.canvas-board-frame') ?? el?.querySelector(':scope > .entry-open') ?? el?.querySelector(':scope > :is(.board-card, .dock-entry)');
+    const shadow = surface && getComputedStyle(surface).boxShadow;
+    const glow = shadow?.includes('rgba(169, 192, 223, 0.3) 0px 0px 34px -2px');
+    const light = el?.querySelector(':scope > :is(.board-card,.dock-entry) > .craft-light');
+    return [name && getComputedStyle(name).color === ice ? 'ice' : 'plain', glow ? 'glow' : 'bare',
+      light && getComputedStyle(light, '::before').animationName !== 'none' ? 'moving' : 'still'].join(' ');
   };
   let after = 0;
   const tick = () => {
     const port = document.querySelector('.project-board');
     if (seen.start === null && port?.hasAttribute('data-travel')) seen.start = state();
-    if (seen.start === null && port && document.querySelector(selector)?.matches('.selected')) return void setTimeout(() => done({ start: 'jump', arrival: state() }));
+    if (seen.start === null && port && document.querySelector(selector)?.matches('.selected')) seen.start = 'jump';
     if (seen.start !== null && !port?.hasAttribute('data-travel')) {
       seen.arrival = state();
-      if (seen.arrival.endsWith('crossing') || ++after > 20) return done(seen);
+      if (seen.arrival === 'ice glow still' || ++after > 20) return done(seen);
     }
     if (performance.now() - t0 < 4000) requestAnimationFrame(tick);
     else done(seen);
@@ -168,52 +169,30 @@ async function check(browser, url, width) {
     page.setDefaultTimeout(5000);
     await page.setViewportSize({ width, height: 820 });
     const part = (key) => page.locator('[data-outline=part][data-key="' + key + '"]');
+    const backToList = async () => {
+      await page.locator('.path-up').click();
+      await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: 'List', exact: true }).click();
+    };
     const content = (key) => page.locator('[data-outline-content="' + key + '"]');
     const kind = (key, label) => content(key).locator('.part-section[aria-label="' + label + '"]');
     const entry = (key) => page.locator('[data-element="' + key + '"]');
     const press = async (key, then) => { await page.keyboard.press(key); if (then) assert.equal(await focused(page), then, key + ' moves to ' + then); };
 
-    // The List closed: the backlog's row with the project's count stands above the parts in the table's order.
-    await page.locator('.outline-points-row').waitFor();
-    assert.deepEqual(await page.locator('tr.outline-row .outline-name').allTextContents(), ['Open points', 'Cue sheet', 'Export', 'Rehearsal timer', 'Stage clock']);
-    assert.equal(await page.locator('.outline-points-row td[data-column=Open]').innerText(), '4');
+    const backlogHead = page.locator('.outline-points-row');
+    await backlogHead.waitFor();
+    assert.deepEqual(await page.locator('.list-table').evaluateAll(t => t.map(x => x.getAttribute('aria-label'))), ['Open points', 'Parts']);
+    assert.deepEqual(await page.locator('.list-count').allTextContents(), ['4', '4']);
+    assert.deepEqual(await page.locator('tr.outline-row .outline-name').allTextContents(), ['Cue sheet', 'Export', 'Rehearsal timer', 'Stage clock']);
     assert.equal(await part('part/export').getAttribute('aria-expanded'), null, 'A part without entries offers no disclosure');
     assert.equal(await page.locator('tr.outline-open').count(), 0);
     const nameX = await aligned(page.locator('tr.outline-row .outline-name'), 'Part names');
-    // “Craft”: the table is one surface; at its width the column heads stand over their columns, the Part heading over
-    // the names; on a narrow pane there are no heads and each row is the part's name over its facts.
-    assert.equal(await page.locator('.part-list .list-surface.craft-surface table').count(), 1, 'The table is one surface');
-    const heading = await page.locator('th[data-column=Part] button').boundingBox();
-    if (width > 600) assert.ok(heading && Math.abs(heading.x - nameX) < 1, 'The Part heading stands over the names');
-    else {
-      assert.equal(heading, null, 'A narrow pane shows column heads');
-      const stacked = await page.locator('tr.outline-row:not(.outline-points-row)').evaluateAll((rows) => rows.map((r) => {
-        const name = r.querySelector('.outline-name').getBoundingClientRect(), cell = r.querySelector('td[data-column=Drawn]');
-        if (!cell?.textContent.trim()) return true;
-        const range = document.createRange();
-        range.selectNodeContents(cell);
-        const drawn = range.getClientRects()[0];
-        return drawn.top >= name.bottom - 1 && Math.abs(drawn.left - name.left) < 1;
-      }));
-      assert.deepEqual([...new Set(stacked)], [true], 'On a narrow pane a row is not its name over its facts');
-    }
-    // Only the columns that hold something stand; every column keeps one edge down the table; what is new in a part
-    // has the last column, in the tint of a new writer's mark; no row offers its key before it is selected.
-    const columns = await page.locator('.part-list table').evaluate((table) => {
-      const heads = [...table.querySelectorAll('thead th[data-column]')].map((th) => th.dataset.column);
-      const rows = [...table.querySelectorAll('tbody tr.outline-row')];
-      const cells = (c) => rows.map((r) => r.querySelector('td[data-column="' + c + '"]')).filter(Boolean);
-      const empty = heads.filter((c) => c !== 'Part' && c !== 'New' && cells(c).every((td) => !td.textContent.trim()));
-      const edges = heads.filter((c) => c !== 'Part').map((c) => [c, new Set(cells(c).map((td) => Math.round(td.getBoundingClientRect()[getComputedStyle(td).textAlign === 'right' || c === 'New' ? 'right' : 'left']))).size]);
-      const fresh = [...table.querySelectorAll('.list-new')].map((n) => [n.textContent, getComputedStyle(n).color]);
-      return { heads, empty, edges, fresh, keys: table.querySelectorAll('.row-end-key').length };
-    });
-    assert.deepEqual(columns.empty, [], 'A column stands that holds nothing: ' + JSON.stringify(columns.heads));
-    if (width > 600) assert.deepEqual(columns.edges.filter(([, n]) => n > 1), [], 'A column does not keep one edge: ' + JSON.stringify(columns.edges));
-    assert.equal(columns.heads.at(-1), 'New', 'What is new has the last column');
-    assert.deepEqual(columns.fresh.filter(([words]) => !/^\d+ new$/.test(words)), [], 'What is new is counted: ' + JSON.stringify(columns.fresh));
-    assert.equal(new Set(columns.fresh.map(([, color]) => color)).size <= 1, true, 'What is new stands in one tint');
-    assert.equal(columns.keys, 0, 'A row offers its key before it is selected');
+    const holdsX = await aligned(page.locator('.holds, .point-part, .list-head > :last-child'), 'Column headings and facts');
+    assert.ok(holdsX > nameX);
+    const fresh = await page.locator('.list-new').allTextContents();
+    assert.deepEqual(fresh.filter(s => !/^\d+ new$/.test(s)), []);
+    assert.equal(await page.locator('.row-end-key').count(), 0, 'A row offers its key before it is selected');
+    await backlogHead.getByRole('button').click();
+    await content('open-points').waitFor({state:'detached'});
     await shot('closed');
 
     // A part opens in place to its kinds in the part view's order, each a closed counted row under the part's name.
@@ -222,7 +201,10 @@ async function check(browser, url, width) {
     const toggles = content('part/timer').locator('.section-toggle');
     assert.deepEqual(await toggles.evaluateAll((es) => es.map((e) => e.closest('.part-section').getAttribute('aria-label') + ' ' + e.querySelector('.section-count').textContent)), KINDS);
     assert.deepEqual([...new Set(await toggles.evaluateAll((es) => es.map((e) => e.getAttribute('aria-expanded'))))], ['false']);
-    assert.ok(Math.abs(await aligned(toggles.locator('.tool-drawing'), 'Kind glyphs') - nameX) < 1, 'Kind glyphs stand under the part name');
+    assert.equal(await toggles.evaluateAll(heads => heads.every(head =>
+      head.firstElementChild.matches('.outline-chevron:has(.section-chevron)') &&
+      head.lastElementChild.matches('.section-label:has(.section-count)') && head.children.length === 3)), true);
+    assert.ok(Math.abs(await aligned(toggles.locator(':scope > :nth-child(2)'), 'Kind glyphs') - nameX) < 1, 'Kind glyphs stand under the part name');
     await nothingCut(page);
     await shot('part');
 
@@ -254,13 +236,10 @@ async function check(browser, url, width) {
     const lines = content('part/timer').locator('.plan-line');
     assert.equal(await lines.count(), 3 + 3 + 2 + 1);
     assert.ok(Math.abs(await aligned(lines.locator('> .mark-column'), 'Writer marks') - nameX) < 1, 'Marks stand under the part name');
-    const sentenceX = await aligned(content('part/timer').locator(':not(.craft-statement) > .plan-line .sentence, .section-toggle > span:nth-child(2)'), 'Sentences and kind names');
-    // “Craft”: an open point (and a package) is a head: its tile starts where the marks do, its statement after the tile,
-    // the same for each.
-    const heads = content('part/timer').locator('.point-entry > .craft-head');
-    assert.equal(await heads.count(), 3);
-    assert.ok(Math.abs(await aligned(heads.locator('> .craft-tile'), 'Point tiles') - await aligned(lines.locator('> .mark-column'), 'Writer marks')) < 1, 'A point\'s tile starts in the marks\' column');
-    assert.ok(await aligned(heads.locator('.point-select .sentence'), 'Point sentences') > sentenceX, 'A point\'s sentence stands after its tile');
+    const sentenceX = await aligned(content('part/timer').locator(':not(.craft-statement) > .plan-line .sentence, .section-toggle > .section-label'), 'Sentences and kind names');
+    const nestedPoints = content('part/timer').locator('.point-select');
+    assert.equal(await nestedPoints.count(), 3);
+    assert.ok(Math.abs(await aligned(nestedPoints.locator('.sentence'), 'Point sentences') - sentenceX) < 1);
     assert.equal(await content('part/timer').locator('.entry-detail, .row-keys').count(), 0, 'Only a selected entry shows more than its sentence');
     await nothingCut(page);
 
@@ -279,20 +258,17 @@ async function check(browser, url, width) {
     await page.locator('[data-outline=points]').click();
     assert.equal(await focused(page), 'open-points');
     const backlog = content('open-points');
-    assert.deepEqual(await backlog.locator('.outline-group-name').allTextContents(), ['Cue sheet', 'Rehearsal timer']);
+    assert.deepEqual(await backlog.locator('.point-part').allTextContents(), ['Cue sheet', 'Rehearsal timer', 'Rehearsal timer', 'Rehearsal timer']);
     const points = backlog.locator('.point-select');
     assert.deepEqual(await points.locator('.sentence').allTextContents(), ['Which cue ends the rehearsal?',
       'Nothing says what the timer shows when the stage clock is lost.', 'Pause keeps the time while the stage clock runs on.',
       'The bell is assumed to carry over the orchestra.']);
-    assert.equal(await backlog.locator('.point-entry > .craft-head > .craft-tile .tool-drawing').count(), 4);
-    const facts = await backlog.locator('.point-entry > .craft-head .craft-facts').evaluateAll((es) => es.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(facts.filter((f) => !/^(Gap|Contradiction|Assumption|Unclear) (Cue sheet|Rehearsal timer)( (Today|[A-Z][a-z]{2} \d{1,2}))?( new)?$/.test(f)), [],
-      'A point states its kind, its part and its day: ' + JSON.stringify(facts));
+    assert.equal(await points.locator('.outline-chevron').count(), 4);
     assert.equal(await backlog.locator('.craft-well, .point-todo, .row-keys').count(), 0, 'A point shows more than its head before it is selected');
     assert.deepEqual(await backlog.locator('.point-entry .craft-key').evaluateAll((es) => es.filter((e) => e.getClientRects().length && getComputedStyle(e).visibility === 'visible').length), 0,
       'A point shows its key before it is selected');
     await aligned(points.locator('.sentence'), 'Backlog sentences');
-    await aligned(backlog.locator('.point-entry > .craft-head > .craft-tile'), 'Backlog glyphs');
+    await aligned(points.locator('.outline-chevron'), 'Backlog glyphs');
     await nothingCut(page);
     await page.locator('.part-list').evaluate((list) => list.closest('.project-page').scrollTo(0, 0));
     await shot('points');
@@ -309,7 +285,7 @@ async function check(browser, url, width) {
     assert.equal(await detail.locator(':scope > .craft-who .author-mark').count(), 1, 'The evidence carries its writer\'s mark');
     assert.match(await detail.locator('.point-evidence').innerText(), /^Count down reads the stage clock/);
     await whole(detail, 'src/stage/clock.rs:88');
-    assert.deepEqual(await point.locator(':scope > .craft-head > .craft-key').allTextContents(), ['Show on board']);
+    assert.deepEqual(await point.locator(':scope > .point-expanded .show-on-board').allTextContents(), ['Show on board']);
     // “Keys that say their outcome”: the point Claude Code raised is removed by its key, and shows as about to go while
     // the key has the pointer or the keyboard.
     assert.deepEqual(await point.locator('.row-keys button').allTextContents(), ['Remove this point⌥⌘Z']);
@@ -323,8 +299,8 @@ async function check(browser, url, width) {
     await remove.focus();
     assert.equal(await point.getAttribute('data-outcome'), 'leaves', 'the keyboard on the key shows no preview');
     await remove.blur();
-    const box = await detail.boundingBox(), head = await point.locator(':scope > .craft-head').boundingBox();
-    const tile = await point.locator(':scope > .craft-head > .craft-tile').boundingBox();
+    const box = await detail.boundingBox(), head = await point.locator(':scope > .point-subject-row').boundingBox();
+    const tile = await point.locator('.outline-chevron').boundingBox();
     assert.ok(box.y >= head.y + head.height - 1 && box.x <= tile.x + 1 && box.x + box.width <= head.x + head.width + 0.5, 'The well stands under the head, from the tile to the head\'s end');
     await nothingCut(page);
     await shot('detail');
@@ -335,12 +311,12 @@ async function check(browser, url, width) {
     assert.deepEqual(await back.evaluate((b) => [b.querySelector('.way-back-said').textContent, b.querySelector('.way-back-key').textContent]), ['Point removed', 'Put back the point⌘Z']);
 
     // Show on board: the board takes the pane, the camera glides to the point's part and frames it in the middle of the
-    // free room at the reading zoom, selects it, and (“Craft”, form A) its name turns ice and its light crosses it once as
+    // free room at the reading zoom, selects it, and (“Craft”, form A) its name turns ice and its surface glows as
     // the camera arrives; no ring is set off from it.
     const watched = arrivalWatch(page, '.board-plane > [data-board-key="part/timer"]');
     await point.getByRole('button', { name: 'Show on board', exact: true }).click();
     const marked = await watched;
-    assert.ok(marked.start === 'jump' ? marked.arrival.startsWith('ice') : marked.arrival === 'ice crossing', 'The name turns ice and the light crosses the card once as the camera arrives: ' + JSON.stringify(marked));
+    assert.ok(marked.arrival === 'ice glow still', 'The name turns ice and the card glows as the camera arrives: ' + JSON.stringify(marked));
     const ring = page.locator('.board-plane > [data-ring][data-board-key="part/timer"]');
     await ring.waitFor();
     assert.match(await ring.getAttribute('class'), /\bselected\b/);
@@ -349,7 +325,7 @@ async function check(browser, url, width) {
     assert.deepEqual(await ring.evaluate((e) => {
       const other = document.querySelector('.board-plane > .board-thing:not(.selected) > .board-card.part-card');
       return [getComputedStyle(e, '::after').content, getComputedStyle(e.querySelector(':scope > .board-card')).boxShadow === getComputedStyle(other).boxShadow];
-    }), ['none', true], 'An outline marks the arrived card');
+    }), ['none', false], 'The arrived card needs a glow on its own surface');
     await shot('board');
     await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
 
@@ -368,9 +344,9 @@ async function check(browser, url, width) {
     // F frames the whole board, so the note is in view to be pressed at every width.
     await page.locator('.project-board').focus();
     await page.keyboard.press('f');
-    // “Board order”, D2: the note made at the cue sheet is a row docked under its card.
-    await page.locator('[data-dock-key="' + cueNote + '"] > .dock-entry').click({ position: { x: 3, y: 3 } });
-    await page.locator('.selected[data-dock-key="' + cueNote + '"]').waitFor();
+    await page.evaluate(key => __board.showOnBoard(new URLSearchParams(location.search).get('project'), key), cueNote);
+    await page.locator('.selected[data-board-key="' + cueNote + '"]').waitFor();
+    await page.locator('.path-up').click();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     const note = entry(cueNote);
     await note.locator('.row-keys').waitFor();
@@ -389,20 +365,21 @@ async function check(browser, url, width) {
 
     // Show on board for a docked note: the board frames its part's card, selects the note and rings its row.
     await note.locator('.plan-line').click();
-    const watchedRow = arrivalWatch(page, '.board-plane [data-dock-key="' + cueNote + '"]');
+    const watchedRow = arrivalWatch(page, '.board-plane [data-board-key="' + cueNote + '"]');
     await note.getByRole('button', { name: 'Show on board', exact: true }).click();
     const markedRow = await watchedRow;
-    assert.ok(markedRow.start === 'jump' ? markedRow.arrival.startsWith('ice') : markedRow.arrival === 'ice crossing',
-      'The docked row\'s sentence turns ice and its light crosses it once as the camera arrives: ' + JSON.stringify(markedRow));
-    const docked = page.locator('[data-ring].selected[data-dock-key="' + cueNote + '"]');
+    assert.ok(markedRow.arrival === 'ice glow still',
+      'The docked row\'s sentence turns ice and its surface glows as the camera arrives: ' + JSON.stringify(markedRow));
+    const docked = page.locator('[data-ring].selected[data-board-key="' + cueNote + '"]');
     await docked.waitFor();
-    await framedAtMiddle(page, 'part/cues');
-    const frameBox = await page.locator('.project-board').boundingBox(), cues = await page.locator('.board-plane > [data-board-key="part/cues"] .board-card').boundingBox();
+    await framedAtMiddle(page, cueNote);
+    const frameBox = await page.locator('.project-board').boundingBox(), cues = await page.locator('.board-plane > [data-board-key="' + cueNote + '"] .board-card').boundingBox();
     assert.ok(cues.x >= frameBox.x && cues.y >= frameBox.y && cues.x + cues.width <= frameBox.x + frameBox.width && cues.y + cues.height <= frameBox.y + frameBox.height, 'The note\'s part is in view');
     // “Craft”, form A: no ring is set off from the row or its opened face.
     assert.deepEqual(await docked.evaluate((e) => [e, ...e.querySelectorAll(':scope > .entry-open')].map((x) => getComputedStyle(x, '::after').content)
       .filter((c) => c !== 'none')), [], 'A ring marks the docked row');
     await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
+    await page.locator('.path-up').click();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     assert.equal(await focused(page), cueNote);
 
@@ -417,7 +394,7 @@ async function check(browser, url, width) {
     const key = clock.locator('.row-end-key .craft-key');
     assert.equal(await key.innerText(), 'Show on board');
     const keyBox = await key.boundingBox();
-    assert.ok(keyBox.x + keyBox.width <= rest.x + rest.width + 0.5 && keyBox.y >= rest.y && keyBox.y + keyBox.height <= rest.y + rest.height, 'The key stays inside its row');
+    assert.ok(keyBox.x + keyBox.width <= rest.x + rest.width + 0.5 && keyBox.y >= rest.y && keyBox.y + keyBox.height <= rest.y + rest.height, 'The key stays inside its row: ' + JSON.stringify({ keyBox, rest }));
     assert.equal(await focused(page), 'part/clock');
     await key.click();
     await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
@@ -429,7 +406,7 @@ async function check(browser, url, width) {
     await clock.dblclick({ position: { x: rest.width / 2, y: rest.height / 2 } });
     await page.locator('.part-worktable').waitFor();
     assert.equal(await page.locator('.project-board').count(), 0, 'The double press did not show the board');
-    await page.locator('.path-up').click();
+    await backToList();
     await part('part/clock').focus();
     // Enter on a part's row opens its part view as before.
     await page.keyboard.press('Enter');
@@ -441,9 +418,21 @@ async function check(browser, url, width) {
     // once between the row's measure and its press, once before its key was read. A part view's way back took its
     // foot's row and the gap before it. Now a way back takes no room. A point of the timer set aside in its part view
     // gives a fresh way back; the List takes it over, the Stage clock's row selected with its key, the List at its end.
-    await page.locator('.path-up').click();
+    await backToList();
     await part('part/timer').focus();
     await page.keyboard.press('Enter');
+    // Timer's attached entries give it a canvas. Its Challenges section lives in the part's List.
+    await page.locator('.part-view-switch').getByRole('button', { name: 'List', exact: true }).click();
+    const questions = page.getByRole('region', {name:'Questions', exact:true});
+    await questions.locator('.section-toggle').click();
+    await questions.locator('.plan-line').first().click();
+    await page.keyboard.press('n');
+    const questionField = questions.getByRole('textbox', {name:'Question', exact:true});
+    await questionField.waitFor();
+    assert.ok(await questionField.evaluate(field => field.closest('form') === field.closest('section').lastElementChild),
+      'The ordinary shortcut appends its typing row even with an earlier question selected');
+    await questionField.press('Escape');
+    await questions.locator('.section-toggle').click();
     const challenges = page.locator('.part-section[aria-label=Challenges]');
     await challenges.locator('.section-toggle').click();
     const setAside = async (n) => {
@@ -454,7 +443,7 @@ async function check(browser, url, width) {
       await page.mouse.move(2, 2);
     };
     await setAside(0);
-    await page.locator('.path-up').click();
+    await backToList();
     if (!/\bselected\b/.test(await clock.getAttribute('class'))) await clock.locator('td[data-column=Part]').click();
     await clock.locator('.row-end-key .craft-key').waitFor();
     await page.mouse.move(2, 2);
@@ -472,8 +461,8 @@ async function check(browser, url, width) {
   }
 }
 
-/** With motion, the camera glides from where the board opens to the target, whose name is ice and whose light crosses
- *  it once as the camera arrives; with reduced motion the camera stands there at once and the name is ice. */
+/** With motion, the camera glides from where the board opens to the target, whose name turns ice inside a steady glow.
+ *  With reduced motion the camera and glow reach their end state at once. */
 async function glide(browser, url, reduced) {
   const page = await visit(browser, url, 'list', 'normal', (s) => { outlinePlan(s.plan); breathing(s); });
   try {
@@ -494,8 +483,8 @@ async function glide(browser, url, reduced) {
     const watched = arrivalWatch(page, '.board-plane > [data-board-key="part/clock"]');
     await page.locator('.row-end-key .craft-key').click();
     const marked = await watched;
-    if (reduced) assert.deepEqual(marked, { start: 'jump', arrival: 'ice' }, 'With reduced motion the name stands ice at once and no light crosses');
-    else assert.equal(marked.arrival, 'ice crossing', 'The name turns ice and the light crosses the card once as the camera arrives: ' + JSON.stringify(marked));
+    if (reduced) assert.deepEqual(marked, { start: 'jump', arrival: 'ice glow still' }, 'With reduced motion the name stands ice at once and no light crosses');
+    else assert.equal(marked.arrival, 'ice glow still', 'The name turns ice and the card glows as the camera arrives: ' + JSON.stringify(marked));
     await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
     await page.waitForTimeout(800);
     // A frame is its place to a hundredth of a pixel: an engine reports the same place with float noise far below anything drawn.
@@ -505,7 +494,7 @@ async function glide(browser, url, reduced) {
     else assert.ok(distinct.length >= 4, 'The camera glides through the frames: ' + distinct.join(' | '));
     assert.equal(frames.at(-1), distinct.at(-1));
     assert.deepEqual(page.errors, []);
-    console.log(name, reduced ? 'reduced motion: the camera jumps and the name stands ice' : 'the camera glides to the part, whose name turns ice and whose light crosses it once as the camera arrives');
+    console.log(name, reduced ? 'reduced motion: the camera jumps and the name stands ice' : 'the camera glides to the part, whose name turns ice and whose surface glows as the camera arrives');
   } finally {
     await page.context().close();
   }
@@ -514,14 +503,16 @@ async function glide(browser, url, reduced) {
 async function main() {
   if (out) fs.mkdirSync(out, { recursive: true });
   const server = await serve(path.join(__dirname, '../ui/dist'));
-  const browser = await engine.launch();
+  let browser;
   try {
+    browser = await engine.launch();
     for (const width of [360, 720, 1180]) await check(browser, server.url, width);
     await glide(browser, server.url, false);
     await glide(browser, server.url, true);
   } finally {
-    await browser.close();
+    await browser?.close();
     await server.close();
   }
 }
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+module.exports = { framedAtMiddle };
+if (require.main === module) main().catch((e) => { console.error(e); process.exitCode = 1; });

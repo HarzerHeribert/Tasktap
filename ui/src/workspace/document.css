@@ -1,14 +1,8 @@
-/* “Many views”, the Document (document.tsx): the plan as running text beside a narrow outline of its parts. Running
-   text is the text role (13 px) on a longer line than the dense rows (21 px instead of 18) and a measure of 520 px,
-   about eighty characters, where the rows run to 720 px; tried on his plan beside 720 on 18, 600 on 20 and 480 on 22.
-   The purpose stands in the thought role, a part's name and its sentence in the question role. A drawing or a picture
-   may take the column's whole width. The reading place is kept by hand in both engines, so the scroller's own
-   anchoring stays off. */
 .project-page article:has(> .project-document) { max-width: 1240px; }
 .project-page:has(.project-document) { overflow-anchor: none; }
 .project-document {
-  --doc-measure: calc(520px * var(--ts)); --doc-line: round(21px * var(--ts), 1px); --doc-outline: 184px; --doc-mark: 16px;
-  --doc-room: calc(var(--doc-mark) + var(--sp3)); --doc-key-room: 240px;
+  --doc-measure: calc(520px * var(--ts)); --doc-line: round(21px * var(--ts), 1px); --doc-outline: 150px; --doc-mark: 22px;
+  --doc-room: calc(var(--doc-mark) + var(--sp2)); --doc-key-room: 240px;
 }
 .project-document .path-heading { display: flex; align-items: center; justify-content: space-between; }
 .project-document .path-heading h1 { margin: 0; }
@@ -16,49 +10,48 @@
 /* Where the heading has no room for it, the parts' own counts and the marks where entries stand say what is new. */
 @container (max-width: 600px) { .doc-new-total { display: none; } }
 
-.doc { display: grid; grid-template-columns: var(--doc-outline) minmax(0, 1fr); column-gap: var(--sp7); align-items: start; margin-top: var(--sp5); }
+.doc { display: grid; grid-template-columns: var(--doc-outline) minmax(0, 1fr); column-gap: var(--doc-column-gap); align-items: start; margin-top: var(--sp5); }
 
-/* The outline: each part's name, what is new in it in the tint of a new writer's mark, and the work sign where an agent
-   writes now. The part the reader is in stands on the well's ground. */
-.doc-outline { position: sticky; top: var(--sp4); display: grid; gap: var(--craft-hair); align-content: start; }
+/* Chapter numbers share a baseline with their names in the rail and in the text. */
+.doc-outline { position: sticky; top: var(--sp3); display: grid; gap: var(--optical-inset); align-content: start; }
 .doc-outline-row {
-  display: flex; align-items: center; gap: var(--sp2); min-height: var(--row-h); padding: 0 var(--sp2); border-radius: var(--craft-radius-key);
-  font: var(--f-text); color: var(--fg2); text-align: start;
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: baseline;
+  padding: var(--craft-key-pad) var(--sp2); border-radius: var(--craft-radius-key); font: var(--f-small); color: var(--fg3); text-align: start;
 }
+.doc-number { font: var(--f-num); line-height: inherit; font-variant-numeric: tabular-nums; }
 .doc-outline-row:hover { color: var(--fg); }
-.doc-outline-row[aria-current=true] { background: var(--craft-well); color: var(--fg); }
-.doc-outline-name { flex: 1; display: flex; align-items: center; gap: var(--sp2); min-width: 0; }
-.doc-outline-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-outline-new { flex: none; font: var(--f-small); color: var(--writer-new); font-variant-numeric: tabular-nums; }
+.doc-outline-row[aria-current=true] { background: var(--entry-key); color: var(--fg); }
+.doc-outline-name { display: flex; align-items: center; gap: var(--sp1); min-width: 0; overflow-wrap: anywhere; }
 .doc-working { flex: none; display: inline-flex; gap: var(--sp1); }
 /* A narrow pane gives the text the whole width. */
-@container (max-width: 760px) {
+@container (width < 720px) {
   .doc { grid-template-columns: minmax(0, 1fr); }
   .doc-outline { display: none; }
 }
 
 /* The text. */
 .doc-text { min-width: 0; container-type: inline-size; }
-.doc-chapter + .doc-chapter { margin-top: var(--sp7); }
+.doc-chapter + .doc-chapter { margin-top: var(--doc-chapter-gap); }
+.doc-chapter:last-child { min-height: 75cqh; }
 .doc-part-head {
-  display: flex; align-items: baseline; gap: var(--sp3); max-width: calc(var(--doc-room) + var(--doc-measure) + var(--doc-key-room) - var(--sp2) * 2);
-  padding-bottom: var(--sp2); margin-bottom: var(--sp2); box-shadow: 0 1px 0 var(--line2);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: var(--sp3);
+  border-top: 1px solid #2a2b31; padding-top: var(--doc-heading-pad); margin-bottom: var(--craft-columns-space);
 }
-.project-page .doc-part-head h2 { flex: 1; min-width: 0; margin: 0; font: var(--f-question); letter-spacing: var(--ls-question); color: var(--fg); }
-.doc-new-count { font: var(--f-small); color: var(--writer-new); white-space: nowrap; }
-.doc-open-count { font: var(--f-small); color: var(--fg2); white-space: nowrap; }
+.doc-part-head .doc-number { font-size: calc(13px * var(--ts)); color: var(--fg3); }
+.project-page .doc-part-head h2 { margin: 0; font: 600 calc(24px * var(--ts))/1.25 var(--ui); letter-spacing: -.015em; color: var(--fg); overflow-wrap: anywhere; }
+.doc-new-count { font: var(--f-small); font-weight: 500; color: var(--patina); white-space: nowrap; }
 .doc-section + .doc-section { margin-top: var(--sp5); }
-.project-page .doc-section > h3 { margin: 0 0 var(--sp1) var(--doc-room); font: var(--f-section); color: var(--fg2); }
+.project-page .doc-section > h3 { margin: 0 0 var(--sp2) var(--doc-room); font: var(--f-cap); font-weight: 500; color: var(--fg3); }
 
 /* An entry: the writer's mark in its column, the words on the measure, and while it is selected the way to it at the
    right where there is room, under the words where there is not. */
 .doc-entry {
-  position: relative; display: grid; max-width: calc(var(--doc-room) + var(--doc-measure) + var(--doc-key-room)); grid-template-columns: var(--doc-mark) minmax(0, var(--doc-measure)); column-gap: var(--sp3);
+  position: relative; display: grid; max-width: calc(var(--doc-room) + var(--doc-measure) + var(--doc-key-room)); grid-template-columns: var(--doc-mark) minmax(0, var(--doc-measure)); column-gap: var(--sp2);
   align-items: start; padding: var(--sp1) var(--sp2); margin-inline: calc(-1 * var(--sp2)); border-radius: var(--r2);
   font: var(--f-text); line-height: var(--doc-line);
 }
 .doc-entry > .mark-column { display: flex; align-items: center; height: var(--doc-line); }
-.doc-entry > .mark-column :is(.amark, .craft-dots) { width: var(--doc-mark); height: var(--doc-mark); }
+.doc-entry > .mark-column :is(.amark, .craft-dots) { width: var(--craft-glyph); height: var(--craft-glyph); }
 /* Where an agent writes now: its words of work and the clock over the entry's words. */
 .doc-label.doc-at-work { display: flex; align-items: center; gap: var(--sp2); }
 .doc-entry[data-selected] { background: var(--sel); }
@@ -85,13 +78,10 @@
 .doc-way { font: var(--f-key); }
 
 /* The whole project's lines: the purpose large, the vision lines with their names in a column of their own. */
-.doc-purpose .doc-sentence { font: var(--f-thought); letter-spacing: var(--ls-thought); }
-.doc-purpose > .mark-column { height: round(28px * var(--ts), 1px); }
+:is(.doc-purpose, .doc-lede) .doc-sentence { font: 400 calc(15px * var(--ts))/calc(22px * var(--ts)) var(--ui); }
+:is(.doc-purpose, .doc-lede) > .mark-column { height: calc(22px * var(--ts)); }
 .doc-vision > .doc-words { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: var(--sp3); }
 .doc-vision .doc-label { line-height: var(--doc-line); }
-/* A part's own sentence opens its text. */
-.doc-lede .doc-sentence { font: var(--f-question); letter-spacing: var(--ls-question); line-height: round(24px * var(--ts), 1px); }
-.doc-lede > .mark-column { height: round(24px * var(--ts), 1px); }
 /* A package: its name and state, its outcome, and what it leaves out, settles first and reuses, as fact columns. */
 .doc-package .craft-columns { margin-top: var(--sp2); padding-top: var(--sp3); }
 
@@ -117,4 +107,22 @@
 .doc-figure-words { margin: var(--sp1) 0 0 var(--doc-room); font: var(--f-small); line-height: var(--doc-line); color: var(--fg); }
 
 /* An arrival with reduced motion or still effects: its end state, marked for a moment. */
-.doc-entry[data-arrived] { outline: 1px solid color-mix(in oklch, var(--draw-active) 70%, transparent); outline-offset: calc(-1 * var(--hairline)); }
+.doc-entry[data-arrived] { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--draw-active) 70%, transparent); }
+
+.picture-strip, .part-faces.picture-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp2);
+}
+.picture-strip[data-many] {
+  grid-auto-columns: 44%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: var(--hairline);
+}
+.picture-strip > * { min-width: 0; }
+.picture-strip .doc-caption { grid-template-columns: var(--doc-mark) minmax(0, 1fr); margin-inline: 0; padding-inline: 0; }
+.picture-strip .doc-caption .doc-keys { grid-column: 2; grid-row: auto; justify-self: start; }
+.picture-strip .doc-caption .doc-sentence { overflow-wrap: anywhere; }

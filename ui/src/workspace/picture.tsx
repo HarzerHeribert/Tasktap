@@ -4,8 +4,9 @@ import { Failed, Loading } from '../signs/index.tsx';
 // “The picture panel”: the preview and the Project page read the same asset. “Realignment”: a picture an agent
 // shows holds at once on its element with the agent's mark. Its numbered points are the agent's annotations; the
 // person may settle one as a decision or change the drawing view, and nothing waits for either.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { DrawingView, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
+import { createContext, type ComponentChildren } from 'preact';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { BoardItem, DrawingView, PlanPage, PlanPicture, Preview } from '../../../core/proto/protocol.ts';
 import { agentName, call } from '../page.ts';
 import { mac } from '../system.ts';
 import {
@@ -21,6 +22,12 @@ import {
   sealedHTML,
 } from './picture-data.ts';
 import { MediaKeys, AudioPicture, LocalProject, Shader } from './picture-live.tsx';
+import { Drawing } from '../drawings/index.tsx';
+import { pictureFile, pinnedFile } from './board-scope.ts';
+import { Key } from '../craft/index.tsx';
+import { PictureZoom } from './picture-zoom.tsx';
+import { readDocument } from './document-read.ts';
+import { onPart } from './part-glance.ts';
 import { pictureMark } from './picture-marks.ts';
 import { planFor, writePlan } from './plan-reader.ts';
 import { AuthorMark } from './authored.tsx';
@@ -233,9 +240,10 @@ export function SealedFrame({ html, title, thumbnail }: { html: string; title: s
   return <iframe class="picture-frame" title={title} scrolling={thumbnail ? "no" : undefined} sandbox="" referrerpolicy="no-referrer" srcDoc={html} />;
 }
 
-function Recording({url}: {url:string}) {
-  const video=useRef<HTMLVideoElement>(null);
-  return <div class="picture-recording"><video ref={video} preload="auto" playsInline src={url}/>
+function Recording({ url, visit }: { url: string; visit?: Visit }) {
+  const video = useRef<HTMLVideoElement>(null);
+  return <div class="picture-recording"><video ref={video} preload="auto" playsInline src={url} />
+    {visit && <PictureKey visit={visit} />}
     <MediaKeys media={video} kind="video"/></div>;
 }
 
@@ -273,23 +281,83 @@ function Transcript({ text }: { text: string }) {
   );
 }
 
+type Visit = { project: string; at: string; picture: PlanPicture; snapshot?: string };
+type OpenPicture = (visit: Visit, trigger: HTMLButtonElement, neighbours?: PlanPicture[]) => void;
+const PictureVisits = createContext<OpenPicture | null>(null);
+
+function PictureKey({ visit, neighbours }: { visit: Visit; neighbours?: PlanPicture[] }) {
+  const open = useContext(PictureVisits);
+  return open && <button type="button" class="open-plan-picture" aria-label={(pictureFile(visit.picture.file) ? 'Open picture: ' : 'Open file: ') + (visit.picture.sentence || filename(visit.picture.file))}
+    onClick={e => { e.stopPropagation(); open(visit, e.currentTarget, neighbours); }} />;
+}
+
 /** A picture's face. `sized` hears the size the picture takes at its own density, in CSS pixels, once it is known. */
-export function FacePicture({ project, picture, rev, sized, told }: { project: string; picture: PlanPicture; rev: number; sized?: (size: { w: number; h: number }) => void;
-  /** “Craft”: the face that shows this picture says itself that it cannot be read, and when its file was written. */
-  told?: (read: { error: string; reload: () => void; written?: number }) => void }) {
+type FaceProps = {
+  project: string;
+  picture: PlanPicture;
+  rev: number;
+  inspect?: string;
+  neighbours?: PlanPicture[];
+  sized?: (size: { w: number; h: number }) => void;
+  /** A full canvas face reports read failures and offers its own retry. */
+  told?: (read: { error: string; reload: () => void; written?: number }) => void;
+};
+
+/** A thumbnail without pixels keeps its cell and identifies the original file. */
+function PinSign({ file, missing = false }: { file: string; missing?: boolean }) {
+  const name = filename(file), dot = name.lastIndexOf('.');
+  return <span class="pin-sign" role="img" aria-label={(missing ? 'Unavailable picture: ' : 'File: ') + name}>
+    <Drawing name={missing ? 'picture' : 'note'}/>
+    {dot > 0 && <small>{name.slice(dot + 1).toUpperCase()}</small>}
+  </span>;
+}
+
+export function FacePicture(props: FaceProps) {
+  const { picture, project, inspect, neighbours } = props;
+  if (!pictureFile(picture.file)) return <figure class="face-art" data-picture={picture.file} data-format="file">
+    <PinSign file={picture.file}/>
+    {inspect !== undefined && <PictureKey visit={{ project, at: inspect, picture }} neighbours={neighbours}/>}
+  </figure>;
+  return <MediaFace key={project + '/' + picture.file} {...props}/>;
+}
+
+/** A small, passive preview beside a pin's words. The row owns pointer and keyboard input. */
+export function PinThumbnail({ page, item, class: name }: { page: PlanPage; item: BoardItem; class?: string }) {
+  const file = pinnedFile(item);
+  return file ? <span class={'pin-thumbnail' + (name ? ' ' + name : '')} inert><FacePicture project={page.project_id} rev={page.rev}
+    picture={{ file, sentence: item.pin!.says }}/></span> : null;
+}
+
+function MediaFace({ project, picture, rev, sized, told, inspect, neighbours }: FaceProps) {
   const { asset, error, reload, unreadable, written } = useAsset(project, picture, rev);
   useLayoutEffect(() => told?.({ error, reload, written }), [error, written]);
+  useLayoutEffect(() => { if (inspect !== undefined && asset?.kind === 'html') sized?.({ w: 960, h: 600 }); }, [asset]);
+  const [decoded, setDecoded] = useState<string>();
   const own = (e: Event) => {
-    const img = e.currentTarget as HTMLImageElement, d = asset?.density ?? 1;
+    const img = e.currentTarget as HTMLImageElement, d = inspect === undefined ? asset?.density ?? 1 : 1;
     const s = asset?.size ?? (img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth / d, h: img.naturalHeight / d } : undefined);
+    setDecoded(asset?.url);
     if (s) sized?.(s);
   };
   return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind} data-density={asset?.density}>
-    {error ? (told ? null : <Failed as="span">{error} <button class="btn" onClick={e=>{e.stopPropagation();reload();}}>Read picture again</button></Failed>) : !asset ? <Loading /> :
-      asset.kind === 'video' ? <Recording url={asset.url!}/> :
+    {error ? (told ? null : <PinSign file={picture.file} missing/>) : !asset ? <Loading /> :
+      asset.kind === 'video' ? (inspect === undefined ? <Recording url={asset.url!}/> : <video preload="metadata" playsInline src={asset.url} onLoadedMetadata={e => sized?.({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />) :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :
-      <img alt={picture.sentence} src={asset.url} onError={unreadable} onLoad={sized ? own : undefined}/>}
+      asset.url && (asset.url.startsWith('blob:') || asset.kind === 'thumbnail') ? <img alt={picture.sentence} src={asset.url} style={{ visibility: decoded === asset.url ? undefined : 'hidden' }} onError={unreadable} onLoad={own}/> : <PinSign file={picture.file} missing/>}
+    {(asset || error) && inspect !== undefined && <PictureKey visit={{ project, at: inspect, picture }} neighbours={neighbours} />}
   </figure>;
+}
+
+/** Inline drawings use their intrinsic proportions, including the layout viewport of a sealed HTML mockup. */
+export function WholePicture({ project, rev, picture, at, neighbours, keep }: {
+  project: string; rev: number; picture: PlanPicture; at: string; neighbours?: PlanPicture[]; keep?: () => void;
+}) {
+  const [size, setSize] = useState<{ w: number; h: number }>();
+  useLayoutEffect(() => keep?.(), [size]);
+  return <div class="doc-picture" data-sized={size ? '' : undefined} data-own={size && size.w + 'x' + size.h}
+    style={size && { width: size.w + 'px', aspectRatio: size.w + ' / ' + size.h }}>
+    <FacePicture project={project} rev={rev} picture={picture} inspect={at} neighbours={neighbours} sized={setSize} />
+  </div>;
 }
 
 export function Pictures({ pictures, project, at, rev, review }: { pictures: PlanPicture[]; project: string; at: string; rev: number; review?: boolean }) {
@@ -303,7 +371,7 @@ export function Picture({
   rev,
   review = false,
   snapshot,
-  agent, inPad,
+  agent, inPad, inspect = false,
 }: {
   project: string;
   at: string;
@@ -313,6 +381,7 @@ export function Picture({
   review?: boolean;
   agent?: string;
   inPad?: boolean;
+  inspect?: boolean;
 }) {
   const { asset, error, reload } = useAsset(project, picture, rev, snapshot);
   const [failure, say] = useState(''),
@@ -352,12 +421,14 @@ export function Picture({
         element: { key: pointKey(i), name: points[i]!.question, text: answer, body: { kind: 'decision', at }, pictures: [] },
       }, page.rev).then(() => editPoint(null)),
     );
+  const visit = !inspect && !inPad && !review ? { project, at, picture, snapshot } : undefined;
   // The person may move a written drawing to another view of its part; the write holds at once.
   const moveTo = (next: DrawingView) => page && onPart && run(() =>
     writePlan(project, { kind: 'picture', at, picture: { ...onPart, view: next } }, page.rev));
   const image = asset?.url && (
     <span class="picture-image">
       <img src={asset.url} alt={picture.sentence} onError={() => say('The picture could not be displayed.')} />
+      {visit && <PictureKey visit={visit} />}
       {review &&
         points.map((p, i) => (
           <a
@@ -383,9 +454,11 @@ export function Picture({
     content = error ? <Failed>{error} <button class="btn" onClick={reload}>Read picture again</button></Failed> : <Loading label="Reading picture" />;
   else
     switch (asset.kind) {
-      case 'html':
-        content = <SealedFrame html={asset.text!} title={picture.sentence} />;
+      case 'html': {
+        const frame = <SealedFrame html={asset.text!} title={picture.sentence} />;
+        content = visit ? <div class="picture-media">{frame}<PictureKey visit={visit} /></div> : frame;
         break;
+      }
       case 'local':
         content = <LocalProject address={asset.url!} />;
         break;
@@ -393,7 +466,7 @@ export function Picture({
         content = <Shader source={asset.text!} />;
         break;
       case 'video':
-        content = <Recording url={asset.url!} />;
+        content = <Recording url={asset.url!} visit={visit} />;
         break;
       case 'audio':
         content = <AudioPicture url={asset.url!} />;
@@ -436,7 +509,9 @@ export function Picture({
       {!snapshot && <LiveMarks at={picture.file}/>}
       {review && author && author.kind !== 'person' && <div class="picture-by"><AuthorMark author={author}/><span>{author.kind === 'agent' ? agentName(author.agent) : 'Helper'}</span></div>}
       {inPad && asset?.drawingKind && <strong class="drawing-kind">{asset.drawingKind}</strong>}
-      {content}
+      {inspect && asset && ['png', 'jpeg', 'webp', 'gif', 'svg', 'video', 'html', 'thumbnail'].includes(asset.kind)
+        ? <InspectMedia key={asset.url ?? picture.file} asset={asset} picture={picture} />
+        : content}
       <figcaption>{picture.sentence}<Difference page={page} file={picture.file}/></figcaption>
       {mark && (
         <p class="picture-mark" role="note">
@@ -504,6 +579,88 @@ export function Picture({
   );
 }
 
+function InspectMedia({ asset, picture }: { asset: Asset; picture: PlanPicture }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [size, setSize] = useState(asset.size ?? (asset.kind === 'html' ? { w: 960, h: 600 } : undefined));
+  if (failed) return <Failed>This picture could not be displayed.</Failed>;
+  const content = asset.kind === 'html' ? <div inert><SealedFrame html={asset.text!} title={picture.sentence} /></div>
+    : asset.kind === 'video' ? <video ref={video} playsInline preload="metadata" src={asset.url} onError={() => setFailed(true)}
+        onLoadedMetadata={e => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
+    : <img alt={picture.sentence} draggable={false} src={asset.url} onError={() => setFailed(true)}
+        onLoad={e => { if (!asset.size) setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); }} />;
+  return <><PictureZoom own={size ?? { w: 1, h: 1 }}>{content}</PictureZoom>
+    {asset.kind === 'video' && <MediaKeys media={video} kind="video" />}</>;
+}
+
+/** Both a terminal placement and a picture opened from the plan occupy the workspace's picture panel. */
+function PicturePanel({ id, title, header, children, keys }: { id?: string; title: string; header?: ComponentChildren;
+  keys?: (e: KeyboardEvent) => void; children: ComponentChildren }) {
+  return <div class="picture-panel pv" data-preview={id} role="tabpanel" aria-label={title} onKeyDown={keys}>
+    {header}
+    <div class="pv-b" tabIndex={-1}>{children}</div>
+  </div>;
+}
+
+export function PictureWorkspace({ children }: { children: ComponentChildren }) {
+  const [view, show] = useState<{ visit: Visit; pictures: PlanPicture[]; index: number }>();
+  const origin = useRef<{ key: HTMLElement; port: HTMLElement | null; top: number; strip: HTMLElement | null; left: number } | undefined>(undefined);
+  const panel = useRef<HTMLDivElement>(null);
+  const open: OpenPicture = (visit, key, neighbours) => {
+    const page = planFor(visit.project).page;
+    const owner = page?.items.find(i => i.element.key === visit.at)?.element;
+    const chapter = page && readDocument(page).find(c => c.key === visit.at || c.keys.includes(visit.at) || owner && onPart(owner, c.key, page.items));
+    const ordered = chapter?.sections.flatMap(s => s.blocks.flatMap(b => {
+      if (b.kind === 'picture') return [{ file: b.file, sentence: b.sentence }];
+      return 'element' in b ? b.element.pictures : [];
+    })) ?? [];
+    const pictures = new Map<string, PlanPicture>();
+    if (!visit.snapshot) for (const p of [...(neighbours ?? []), ...ordered, ...(owner?.pictures ?? [])]) pictures.set(p.file, p);
+    pictures.set(visit.picture.file, visit.picture);
+    const list = [...pictures.values()];
+    const port = key.closest<HTMLElement>('.project-page, .result-pane');
+    const strip = key.closest<HTMLElement>('.picture-strip');
+    origin.current = { key, port, top: port?.scrollTop ?? 0, strip, left: strip?.scrollLeft ?? 0 };
+    show({ visit, pictures: list, index: list.findIndex(p => p.file === visit.picture.file) });
+  };
+  useLayoutEffect(() => {
+    if (view) {
+      panel.current?.querySelector<HTMLElement>('.picture-panel > .pv-b')?.focus({ preventScroll: true });
+      return;
+    }
+    if (!origin.current) return;
+    const { key, port, top, strip, left } = origin.current;
+    origin.current = undefined;
+    if (port) port.scrollTop = top;
+    if (strip) strip.scrollLeft = left;
+    const target = [key, strip, port, panel.current?.querySelector<HTMLElement>('.project-page, .result-pane'), panel.current]
+      .find(el => el?.isConnected && el.getClientRects().length);
+    if (target) {
+      if (target !== key && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
+  }, [view?.visit]);
+  const step = (by: number) => show(v => v && ({ ...v, index: Math.max(0, Math.min(v.pictures.length - 1, v.index + by)) }));
+  const picture = view?.pictures[view.index];
+  return <PictureVisits.Provider value={open}><div ref={panel} class="picture-workspace" data-inspecting={view ? '' : undefined}
+    onKeyDownCapture={e => {
+      if (view && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); show(undefined); }
+    }}>
+    {children}
+    {view && picture && <PicturePanel title="Picture" keys={e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' || (e.target as Element).matches('input,textarea')) return;
+      step(e.key === 'ArrowLeft' ? -1 : 1);
+      e.stopPropagation(); e.preventDefault();
+    }} header={<header class="picture-navigation"><strong>Picture</strong>
+      {view.pictures.length > 1 && <><button class="ib" aria-label="Previous picture" disabled={!view.index} onClick={() => step(-1)}>←</button>
+        <span>{view.index + 1} / {view.pictures.length}</span>
+        <button class="ib" aria-label="Next picture" disabled={view.index === view.pictures.length - 1} onClick={() => step(1)}>→</button></>}
+      <Key onClick={() => show(undefined)}>Close picture</Key></header>}>
+      <Picture key={picture.file} {...view.visit} picture={picture} rev={planFor(view.visit.project).page?.rev} inspect />
+    </PicturePanel>}
+  </div></PictureVisits.Provider>;
+}
+
 export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
   const reader = planFor(project);
   useEffect(() => reader.listen(), [reader]);
@@ -515,24 +672,21 @@ export function PlacedPanel({ p, project }: { p: Preview; project: string }) {
       (e) => e.picture.file === file && (!placed || e.at === placed.at),
     );
   return (
-    <div class="picture-panel pv" data-preview={p.id} role="tabpanel" aria-label={p.title}>
-
-      <div class="pv-b" tabIndex={-1}>
-        {entry ? (
-          <Picture
-            key={file + entry.at}
-            project={project}
-            rev={reader.page?.rev}
-            picture={entry.picture}
-            at={entry.at}
-            review
-          />
-        ) : reader.page && panel !== undefined ? (
-          <p>This picture has no entry in the current plan.</p>
-        ) : (
-          <Loading />
-        )}
-      </div>
-    </div>
+    <PicturePanel id={p.id} title={p.title}>
+      {entry ? (
+        <Picture
+          key={file + entry.at}
+          project={project}
+          rev={reader.page?.rev}
+          picture={entry.picture}
+          at={entry.at}
+          review
+        />
+      ) : reader.page && panel !== undefined ? (
+        <p>This picture has no entry in the current plan.</p>
+      ) : (
+        <Loading />
+      )}
+    </PicturePanel>
   );
 }

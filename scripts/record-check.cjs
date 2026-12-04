@@ -2,7 +2,7 @@
 // including an older page, a removed item, and a decision opened by keyboard.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium, webkit } = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const { serve, open } = require('./motion-pages.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 
@@ -61,8 +61,9 @@ async function check(browser, url) {
     assert.match(await lines.first().getAttribute('title'),/Replaces “Reset each cue/);
     await lines.first().focus();
     await page.keyboard.press('Enter');
-    await page.locator('[data-element="decided/tempo"]').waitFor();
+    await page.locator('.board-worktable[data-scope="part/timer"] .canvas-entry').waitFor();
     await page.keyboard.press('Escape');
+    await page.locator('.path-up').click();
     await record.click();
     await page.locator('.record-row').first().click();
     await page.locator('.package-brief').waitFor();
@@ -72,7 +73,7 @@ async function check(browser, url) {
 (async () => {
   const server = await serve(path.resolve(__dirname,'../ui/dist'));
   try {
-    for (const engine of [chromium,webkit]) {
+    for (const engine of checkEngines()) {
       const browser = await engine.launch();
       try { await check(browser,server.url); } finally { await browser.close(); }
       console.log(engine.name()+' passed Record navigation, day groups, paging and rule filtering.');

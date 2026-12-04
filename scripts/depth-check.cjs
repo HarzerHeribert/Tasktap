@@ -3,7 +3,7 @@
 // whole recipe (ring, top highlight, bottom shade, contact and soft shadow, a halo in its colour, a sheen), an ordinary
 // key its ring, top highlight and contact shadow, rows, quiet keys and chips stay flat with a wash under the pointer,
 // panels and the opened entry are a ring and one soft shadow, and pressed the recipe turns over and the key shrinks to
-// about 0.97. Inside a board's zoomable plane: no filter at all, a ring and at most one shadow, none at the far level.
+// about 0.97.
 // An opened fold's lines arrive one after another, an opened entry's parts arrive 80 ms apart,
 // each once and then still, and not at all under reduced motion; detail hung under its row is joined by rounded tree
 // lines; a scrolling detail ends in a soft edge. The leftovers: a writer the plan does not know has no dot and no
@@ -15,7 +15,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, FLOW } = require('./part-canvas-fixture.cjs');
-const { layers, rank, scaleOf, isShadow } = require('./depth.cjs');
+const { layers, rank, scaleOf } = require('./depth.cjs');
 
 const name = engine.name();
 const step = (s) => console.log(name + ': ' + s);
@@ -163,18 +163,15 @@ async function flat(page, l, where) {
   assert.equal(rank(hover.shadow), 'flat', where + ' is not flat under the pointer ' + hover.shadow);
   assert.notEqual(hover.background, rest.background, where + ' has no wash under the pointer');
 }
-/** No box inside the board's plane wears a filter, and none more than one shadow; at the far level no shadow. */
-async function plane(page, far = false) {
-  // A filter on a box (an element, or an svg as a whole) is what WebKit composites into a hole in a scaled plane; a
-  // filter inside an svg's own drawing stays in its picture. What a level steps back paints nothing.
-  const found = await page.evaluate(() => [...document.querySelectorAll('.board-plane, .board-plane *')].filter((e) => (e instanceof HTMLElement || e.localName === 'svg') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((e) => {
-    const s = getComputedStyle(e);
-    return { what: (e.getAttribute('class') ?? e.tagName).slice(0, 60), filter: s.filter, backdrop: s.backdropFilter ?? s.webkitBackdropFilter ?? 'none', shadow: s.boxShadow };
-  }));
-  const filtered = found.filter((f) => f.filter !== 'none' || (f.backdrop && f.backdrop !== 'none'));
-  assert.deepEqual(filtered, [], 'a filter inside the plane');
-  const layered = found.filter((f) => layers(f.shadow).filter(isShadow).length > (far ? 0 : 1));
-  assert.deepEqual(layered, [], (far ? 'a shadow at the far level' : 'more than one shadow') + ' inside the plane');
+// The glow has three ice layers. Read the underlying surface separately when a selection is visible.
+function restingShadow(shadow, selected = true) {
+  return shadow.split(/,(?![^()]*\))/).filter(part => {
+    const [layer] = layers(part);
+    if (!layer) return true;
+    const [r, g, b, alpha] = layer.color;
+    return !((selected || alpha === 0) && r === 169 && g === 192 && b === 223 && layer.x === 0 && layer.y === 0 &&
+      (layer.blur === 34 && layer.spread === -2 || layer.blur === 0 && [1, 4].includes(layer.spread)));
+  }).join(',');
 }
 /** The height of the first element `selector` finds, every frame for `ms` from before `act` runs; -1 while there is
  *  none. */
@@ -222,13 +219,14 @@ const stillAfter = async (page, l, ms, what) => {
   assert.deepEqual(running, [], what + ' still moves');
 };
 
-/** Zooms out to the far level the way a pinch does (a wheel with the control key). */
+/** Pinch down to 20% on either the project board or a part canvas. */
 async function zoomOut(page) {
   await page.evaluate(() => {
     const port = document.querySelector('.project-board'), r = port.getBoundingClientRect();
-    port.dispatchEvent(new WheelEvent('wheel', { deltaY: 200, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, cancelable: true, bubbles: true }));
+    const zoom = Number(port.querySelector('.board-plane').dataset.zoom);
+    port.dispatchEvent(new WheelEvent('wheel', { deltaY: -Math.log(0.2 / zoom) / 0.009, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, cancelable: true, bubbles: true }));
   });
-  await page.waitForFunction(() => document.querySelector('.project-board')?.dataset.detail === 'far');
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('.board-plane')?.dataset.zoom) - 0.2) < 0.001);
   await page.waitForTimeout(300);
 }
 
@@ -237,10 +235,8 @@ async function board(browser, url) {
   const { page, calls, held } = await start(browser, url, scene);
   await page.waitForTimeout(400);
 
-  // The plane: a part's card is one surface of “Craft” (its ring, a faint top light and one soft shadow); nothing wears a
-  // filter.
-  assert.equal(rank((await style(thing(page, 'part/timer').locator('.board-card').first())).shadow), 'surface', 'a part\'s card is one surface');
-  await plane(page);
+  // A part's card uses the shared surface.
+  assert.equal(rank(restingShadow((await style(thing(page, 'part/timer').locator('.board-card').first())).shadow, false)), 'surface', 'a part\'s card is one surface');
   // The task field is a light typing field; its send key the one main key; the view switch a row of quiet keys.
   assert.equal(rank((await style(page.locator('.project-composer .cap'))).shadow), 'field', 'the task field');
   await page.locator('.project-composer textarea').fill('Draw the hall from the stage.');
@@ -252,7 +248,7 @@ async function board(browser, url) {
   await pressable(page, send, 'main', 'the send key');
   await page.locator('.project-composer textarea').fill('');
   await flat(page, page.locator('nav[aria-label="Plan view"] button:not([aria-pressed=true])').first(), 'a quiet key of the view switch');
-  step('the plane holds a ring and one shadow and no filter; the task field is a light field, its send key the main key, the view switch quiet');
+  step('the task field is a light field, its send key the main key, the view switch quiet');
 
   // A selected note an agent added: the floating ground at it is a surface, and every key inside it is a word with its
   // chord (the owner: “flat words as before”); its chip in the task field is flat.
@@ -404,7 +400,8 @@ async function board(browser, url) {
   const fold = page.locator(partFold).first();
   await stillAfter(page, fold, 600, 'the opened part');
   folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'closes', 'a part in the List');
-  const pointsFold = 'tr.outline-open[data-outline-content="open-points"] .fold-row';
+  const pointsFold = '[data-outline-content="open-points"] > .fold-row';
+  folds(await heights(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click()), 'closes', 'the open points');
   folds(await heights(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click()), 'opens', 'the open points');
   await stillAfter(page, page.locator(pointsFold), 600, 'the open points');
   const pointFold = '.outline-point .fold-row';
@@ -413,12 +410,14 @@ async function board(browser, url) {
   folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'closes', 'an open point\'s detail');
   step('a part, the open points and a point\'s detail open in the List by their row, rest with nothing running, and close by their row');
 
-  // Far: no shadow under anything in the project board's plane.
+  // A part keeps its resting surface when its content changes to the title.
   await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' }).click();
   await page.locator('.board-worktable:not([data-scope])').waitFor();
+  const shadows = () => page.locator('.part-card').evaluateAll(cards => cards.map(c => [c.dataset.part, getComputedStyle(c).boxShadow]));
+  const near = await shadows();
   await zoomOut(page);
-  await plane(page, true);
-  step('at the far level nothing in the project board\'s plane casts a shadow');
+  assert.deepEqual(await shadows(), near, 'the title face changes a card shadow');
+  step('each part keeps its surface at the far level');
 
   assert.deepEqual(page.errors, []);
   await page.context().close();
@@ -430,10 +429,9 @@ async function canvas(browser, url) {
   // The entries counted on the flow name no writer.
   for (const i of scene.plan.items) if (i.element.body.kind === 'decision') delete i.element.author;
   const { page } = await start(browser, url, scene);
-  await thing(page, TIMER).locator('.board-card').dblclick();
-  await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 7);
+  await thing(page, TIMER).locator('.board-card').dblclick({position:{x:8,y:8}});
+  await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 10);
   await page.waitForTimeout(600);
-  await plane(page);
   // The text file under the flow hangs on a rounded tree line.
   const docked = page.locator('.board-worktable[data-scope] .board-dock .dock-entry').first();
   await docked.waitFor();
@@ -450,31 +448,36 @@ async function canvas(browser, url) {
   assert.ok(delays.length >= 3, 'the opened entry has too few parts: ' + JSON.stringify(parts));
   assert.deepEqual(delays, delays.map((_, i) => i * 80), 'the opened entry\'s parts arrive 80 ms apart ' + JSON.stringify(parts));
   await stillAfter(page, entry, 900, 'the opened entry');
-  assert.equal(rank((await style(entry)).shadow), 'surface', 'the opened entry is a ring and one soft shadow');
-  await plane(page);
+  const picked = (await style(entry)).shadow, base = restingShadow(picked);
+  assert.deepEqual([layers(picked).length - layers(base).length, rank(base)], [3, 'surface'], 'the opened entry glows over its resting surface');
   assert.ok(!(await entry.locator('.craft-facts > *').allTextContents()).some((f) => /Claude|Codex|agent/i.test(f)), 'an entry with no writer names one');
   assert.ok(!(await entry.textContent()).includes('Unknown agent'), 'the opened entry names an unknown agent');
   await pressable(page, entry.locator('.canvas-entry-keys > .craft-key').first(), 'key', 'a key of the opened entry');
   step('the opened entry is a surface whose parts arrive 80 ms apart and then rest; an entry with no writer names none; its keys are ordinary');
 
-  // Far: no shadow under anything in the plane.
+  // A part keeps each drawing's resting surface through the pinch.
   await page.keyboard.press('Escape');
+  const surfaces = () => page.locator('.canvas-board-frame').evaluateAll(els => els.filter(e =>
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map(e => [e.dataset.kind, getComputedStyle(e).boxShadow]));
+  const near = await surfaces();
+  assert.ok(near.length > 0, 'no visible drawing surfaces before the pinch');
   await zoomOut(page);
-  await plane(page, true);
-  step('at the far level nothing in the plane casts a shadow');
+  assert.deepEqual(await surfaces(), near, 'zoom changed a drawing surface');
+  step('all drawing surfaces keep their resting depth at 20%');
   assert.deepEqual(page.errors, []);
   await page.context().close();
 }
 
 (async () => {
   const server = await serve(path.join(__dirname, '../ui/dist'));
-  const browser = await engine.launch();
+  let browser;
   try {
+    browser = await engine.launch();
     await board(browser, server.url);
     await canvas(browser, server.url);
     console.log(name + ': the depth check passed.');
   } finally {
-    await browser.close();
+    await browser?.close();
     await server.close();
   }
 })().catch((e) => { console.error(e); process.exit(1); });

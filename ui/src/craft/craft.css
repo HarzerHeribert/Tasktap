@@ -6,7 +6,7 @@
    cut at the letter and shows whole under the pointer and the keyboard (cut.ts).
    Work shows in the sign and the word, never as a frame: an agent's mark lights its parts in turn, a run that is
    nobody's shows nine dots, the word shimmers, the clock counts, and one soft light crosses the working surface about
-   every three seconds; the same light crosses a surface once when it is selected or arrived at. Waiting on the person
+   every three seconds. Waiting on the person
    is still, in amber. Everything here comes from tokens.css and draw/draw.css; the four values none of them had are
    marked “new”. */
 :root {
@@ -18,6 +18,9 @@
   --craft-radius: var(--draw-radius-board);        /* 12: a surface */
   --craft-radius-in: var(--draw-radius-node);      /* 8: a tile, a well, the whole form */
   --craft-radius-key: 7px;                         /* new: the key in a head */
+  --craft-selection: 0 0 0 1px rgb(169 192 223/.6), 0 0 0 4px rgb(169 192 223/.1), 0 0 34px -2px rgb(169 192 223/.3);
+  --craft-selection-rest: 0 0 0 1px rgb(169 192 223/0), 0 0 0 4px rgb(169 192 223/0), 0 0 34px -2px rgb(169 192 223/0);
+  --craft-selection-ease: cubic-bezier(.22,1,.36,1);
   --craft-depth: var(--depth-surface);
   --craft-tile-ring: 0 0 0 .5px rgb(255 255 255/.08);
   --craft-well-ring: inset 0 0 0 .5px rgb(255 255 255/.05);
@@ -39,14 +42,12 @@
   --craft-waits: var(--asks);                      /* amber: only for “waits on the person” */
   --craft-shine: var(--lit-white);                 /* the crest of a shimmering word */
   --craft-light: color-mix(in srgb, var(--lit-ice) 9%, transparent);    /* the light across a working surface */
-  --craft-light-once: color-mix(in srgb, var(--lit-ice) 12%, transparent); /* the one crossing on selection or arrival */
   /* The motions of work and their one clock (clock.ts). */
   --craft-turn: 1200ms;      /* a mark's parts lit in turn, once round */
   --craft-dot: 1400ms;       /* the nine dots' wave */
   --craft-dot-step: 140ms;   /* from one diagonal of dots to the next */
   --craft-shimmer: 2400ms;   /* the crest across a word */
   --craft-cross: 3200ms;     /* the light across a working surface, and its pause */
-  --craft-cross-once: 1100ms;
   --craft-rest: .22;         /* a part of a sign between its turns */
   --craft-still: .75;        /* every part of a sign where motion is reduced or still */
 }
@@ -120,21 +121,14 @@
 .craft-shimmer > [data-work=shimmer] { display: none; }
 /* The running clock (clock.ts): quiet, in figures of one width. */
 .craft-clock { color: var(--fg3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* The light: a soft band crossing its surface. Endless on a working surface (data-work="light"), once on selection
-   and arrival (data-cross); otherwise nothing. */
 .craft-light { position: absolute; inset: 0; z-index: var(--layer-row); border-radius: inherit; overflow: hidden; pointer-events: none; }
 .craft-light::before { content: ''; position: absolute; inset-block: 0; left: 0; width: 42%; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, var(--craft-light) 50%, transparent); }
-.craft-light[data-cross]:not([data-work])::before { width: 46%; transform: translateX(-110%);
-  background: linear-gradient(90deg, transparent, var(--craft-light-once) 50%, transparent); }
-/* A selected surface's name and mark: ice while it is selected (the views say which). */
-
 @keyframes craft-turn { 0% { opacity: 1; } 55%, 100% { opacity: var(--craft-rest); } }
 @keyframes craft-dot { 0%, 60%, 100% { opacity: var(--craft-rest); } 25% { opacity: 1; } }
 @keyframes craft-glint { from { transform: translateX(-175.8%); } to { transform: translateX(237.1%); } }
 @keyframes craft-glint-text { from { transform: translateX(109%); } to { transform: translateX(-147%); } }
 @keyframes craft-cross { 0% { transform: translateX(-100%); } 55%, 100% { transform: translateX(240%); } }
-@keyframes craft-cross-once { from { transform: translateX(-110%); } to { transform: translateX(230%); } }
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-effects=still], [data-effects=off]) svg:not([data-away]) > [data-work=sign] {
@@ -152,6 +146,4 @@
     animation: craft-glint-text var(--craft-shimmer) var(--ease-linear) infinite; }
   :root:not([data-effects=still], [data-effects=off]) .craft-light[data-work=light]:not([data-away])::before {
     animation: craft-cross var(--craft-cross) var(--ease-glide) infinite; }
-  :root:not([data-effects=still], [data-effects=off]) .craft-light[data-cross]:not([data-work])::before {
-    animation: craft-cross-once var(--craft-cross-once) var(--ease-glide) forwards; }
 }

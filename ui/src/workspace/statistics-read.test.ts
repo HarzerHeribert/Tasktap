@@ -41,14 +41,28 @@ test('a limit is a meter with its reset and the time gone; an absent window is a
   ] };
   const m = meters(l, at);
   assert.deepEqual(m.map((x) => [x.label, x.value, x.state]), [
-    ['Weekly', '24.9 %', 'used'], ['Five hours', 'none', 'absent'], ['Fable', '17 %', 'used'], ['bucket', 'unknown', 'unknown'], ['Beyond the plan', 'switched off', 'absent'],
+    ['Weekly', '24.9 %', 'used'], ['Fable', '17 %', 'used'], ['bucket', 'unknown', 'unknown'],
   ]);
   assert.ok(Math.abs(m[0]!.elapsed! - 2 / 7) < 1e-9);
   assert.equal(m[0]!.span, 'of the week');
-  assert.equal(m[2]!.elapsed, undefined, 'a model window of unknown length has no time gone');
-  assert.equal(m[3]!.words, 'The agent named no share used.');
-  assert.deepEqual([m[1]!.words, m[4]!.words], ['This plan has no such window.', 'Spending beyond the plan is switched off.'], 'an absent window is one sentence');
-  assert.equal(m[1]!.fraction, undefined, 'an absent window draws no fill');
+  assert.equal(m[0]!.resets, at + 5 * DAY);
+  assert.equal(m[0]!.split, undefined, 'no model share was reported');
+  assert.equal(m[1]!.elapsed, undefined, 'a model window of unknown length has no time gone');
+  assert.equal(m[2]!.words, 'The agent named no share used.');
+  assert.equal(m[2]!.fraction, undefined);
+
+  const provider = { read: at, window_started: null, day: null, week: null, surfaces: [],
+    models: [{ name: 'Fable', used_percent_of_weekly: 8, allowance_percent_of_weekly: 50 }] };
+  assert.deepEqual(meters({ ...l, provider }, at)[0]!.split, {
+    models: [{ name: 'Fable', percent: 8 }], other: 16.9, fractionOfFill: 8 / 24.9,
+  });
+  const spend = l.windows.find(w => w.kind === 'spend')!;
+  const credits = (state: typeof spend.state) => meters({ ...l, windows: [{ ...spend, state }] }, at);
+  assert.deepEqual(credits({ state: 'absent' }), []);
+  const [used] = credits({ state: 'used', percent: 0, resets: null });
+  assert.deepEqual([used!.label, used!.value, used!.fraction], ['Usage credits', '0 %', 0]);
+  const [on] = credits({ state: 'unknown', why: 'On' });
+  assert.deepEqual([on!.label, on!.words, on!.fraction ?? null], ['Usage credits', 'On', null]);
 });
 
 test("Claude Code's reading of the week passes on as the provider's figures and words", () => {
@@ -108,6 +122,7 @@ test('tokens and lines per part: the largest first, what no part holds last, and
   assert.equal(many.total, 1045, 'the whole is every part');
   const lines = lineRows(p);
   assert.deepEqual(lines.rows.map((r) => [r.name, r.added, r.removed, r.from, r.underWay]), [['Board', 40, 4, 'package', true], ['Core', 10, 2, 'commits', false], ['no part', 100, 0, 'commits', false]]);
+  assert.equal(lines.most, 44, 'the largest mapped part sets the bar scale');
   assert.equal(lines.outside, false);
   assert.equal(lineRows(project({ lines: [p.lines[1]!] })).outside, true);
   assert.equal(lineRows(project({})).outside, false);
@@ -119,8 +134,8 @@ test('what the service says of a source decides the words: sub-agents reported o
   assert.deepEqual(['claude', 'agy', 'unlisted'].map((a) => shortWords(v, a) ?? null), [null, 'can be short', null]);
   const other = view({ sources: [{ ...v.sources[0]!, agent: 'agy', sub_agents: 'estimated', short: false }, { ...v.sources[2]!, agent: 'claude' }] });
   assert.deepEqual([reportsSubAgents(other, 'agy'), reportsSubAgents(other, 'claude'), shortWords(other, 'agy') ?? null, shortWords(other, 'claude')], [true, false, null, 'can be short'], 'the words follow the field, never the agent');
-  assert.equal(lineRows(project({ registry: false })).why, 'no file of this project is mapped to a part.');
-  assert.equal(lineRows(project({ registry: true })).why, 'no changed file is mapped to a part.');
+  assert.equal(lineRows(project({ registry: false })).why, 'None. No file of this project is mapped to a part.');
+  assert.equal(lineRows(project({ registry: true })).why, 'None. No changed file is mapped to a part.');
 });
 
 test("today's lanes: one per session, stretches named by the part written most, waits, and what runs now reaching now", () => {
@@ -154,7 +169,16 @@ test("today's lanes: one per session, stretches named by the part written most, 
   assert.ok(got.end > at);
 });
 
-test('where a session went: its own thread, each sub-agent, the ones left out as one', () => {
-  const f = flame({ agent: 'claude', session: 's', terminal: null, worker: false, first: 0, last: 1, tokens: T(100), main: T(11), sub_agents: [{ id: 'x', tokens: 50 }, { id: 'y', tokens: 30 }], more_sub_agents: 2 });
-  assert.deepEqual([f.total, f.main, f.sub, f.rest, f.more], [100, 11, 89, 9, 2]);
+test('the explorer keeps every child, its recorded label and models, and its share of the whole session', () => {
+  const subs = Array.from({ length: 62 }, (_, i) => ({ id: 'id-' + i, tokens: i ? 1 : 196_900_000,
+    name: i ? null : 'Read the board code', models: i ? [] : ['Opus', 'Sonnet'] }));
+  const total = 2_625_000_000;
+  const f = flame({ agent: 'claude', session: 's', terminal: null, worker: false, first: 0, last: 1, tokens: T(total),
+    main: T(total - 196_900_061), sub_agents: subs, more_sub_agents: 0 });
+  assert.equal(f.sub, 196_900_061);
+  assert.equal(f.subs.length, 62);
+  assert.deepEqual(f.subs[0], { id: 'id-0', name: 'Read the board code', model: 'Opus, Sonnet', tokens: 196_900_000,
+    figures: { tokens: '196.9 M', share: '7.5 %' } });
+  assert.deepEqual(f.subs.at(-1), { id: 'id-61', name: 'id-61', model: 'Model unknown', tokens: 1,
+    figures: { tokens: '1', share: 'under 0.1 %' } });
 });

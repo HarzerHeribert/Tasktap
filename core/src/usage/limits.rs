@@ -239,6 +239,13 @@ pub fn claude_reading(v: &Value, read: Time) -> Result<Reading, String> {
             );
         } else if percent_of(w).is_some() {
             push(&mut out, window(LimitKind::Spend, "spend", w, read, source));
+        } else if ["enabled", "is_enabled"]
+            .iter()
+            .any(|k| w.get(*k) == Some(&Value::Bool(true)))
+        {
+            let mut spend = window(LimitKind::Spend, "spend", w, read, source);
+            spend.state = LimitState::Unknown { why: "On".into() };
+            push(&mut out, spend);
         } else {
             continue;
         }
@@ -633,6 +640,9 @@ mod tests {
             1
         );
         assert_eq!(find(LimitKind::Spend, "spend"), Some(LimitState::Absent));
+        let enabled = claude_reading(&json!({"extra_usage": {"is_enabled": true}}), t(5)).unwrap();
+        assert!(enabled.windows.iter().any(|w| w.kind == LimitKind::Spend
+            && matches!(&w.state, LimitState::Unknown { why } if why == "On")));
         assert_eq!((r.plan.as_deref(), r.limited), (Some("max"), Some(true)));
 
         let bare = claude_reading(&json!({"subscription_type": "pro"}), t(5)).unwrap();

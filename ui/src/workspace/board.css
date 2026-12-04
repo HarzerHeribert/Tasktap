@@ -55,6 +55,20 @@
   height: 0;
   transform-origin: 0 0;
 }
+/* The native zoomed-out board has one unscaled origin. Each child's CSS scale acts around its
+   own transform origin, so translate that origin to the projected world position as well. */
+.project-board:not([data-travel], [data-prepare-travel]) > .board-plane[data-project-items] {
+  left: var(--view-x); top: var(--view-y); transform: none !important; scale: none !important;
+  & > * {
+    --origin-x: 50%; --origin-y: 50%;
+    scale: var(--view-scale);
+    translate: calc((var(--view-scale) - 1) * (var(--world-x, 0px) + var(--origin-x)))
+      calc((var(--view-scale) - 1) * (var(--world-y, 0px) + var(--origin-y)) + var(--view-scale) * var(--label-shift, 0px));
+  }
+  & > :is(.canvas-caption, .canvas-group-label) { --origin-x: 0px; --origin-y: 100%; }
+  & > .canvas-entry { --origin-x: 0px; --origin-y: 0px; }
+  & > .canvas-group-label { --origin-y: calc(100% + var(--sp1)); }
+}
 .board-ink-tools {
   position: absolute;
   z-index:var(--layer-sheet);
@@ -242,8 +256,8 @@
   color: var(--fg);
   text-align: left;
   cursor: grab;
-  user-select: text;
-  -webkit-user-select: text;
+  -webkit-user-select: none;
+  user-select: none;
   /* Depth by rank: inside the plane a card is its ring and one tight shadow (tokens.css, --depth-plane). */
   box-shadow: var(--depth-plane);
 }
@@ -252,10 +266,6 @@
 .board-thing.selected {
   z-index:var(--layer-bar);
 }
-/* “Craft”, form A for every thing on the project board, and for the keyboard's place on it: no ring set off from it.
-   A thing with a name turns its name and its mark ice and its light crosses it once (board.tsx); a thing with neither
-   name nor surface (a shape, a drawing) turns its own ink ice. What Delete, a connection and ⌥⌘Z act on is the thing
-   in ice. */
 .board-thing.selected > .board-card:not(.part-card),
 .board-card:not(.part-card):focus-visible { outline: none; }
 .board-thing.selected > .board-card.craft-surface .craft-head :is(.craft-statement, .craft-tile),
@@ -271,22 +281,19 @@
 .dock-row.selected > :is(.dock-entry, .entry-open) > .entry-line :is(.entry-sentence, .author-mark),
 .dock-entry:focus-visible > .entry-line :is(.entry-sentence, .author-mark),
 .dock-more:focus-visible > .entry-sentence { color: var(--craft-active); }
-/* “Craft”, form A: a selected board (a part's card here, a board on a part's canvas below) wears no outline set off
-   from it: its name and its mark turn ice and stay so while it is selected, and its light crosses it once as it is
-   selected or arrived at (board.tsx, board-view.ts). Delete, a connection and ⌥⌘Z act on the board whose name is ice.
-   The keyboard's place on a board reads the same way. */
+.board-thing.selected > .board-card .board-copy > strong,
 .board-thing.selected > .part-card .glance .glance-name,
 .board-card.part-card:focus-visible .glance .glance-name,
 .board-thing.canvas-board:is(.selected, :has(> .board-card:focus-visible)) .canvas-name-row > strong,
 .board-thing.canvas-board:is(.selected, :has(> .board-card:focus-visible)) .canvas-name-row .author-mark { color: var(--craft-active); }
-/* At the far zoom level nothing that shows work moves: a board there is a silhouette, its sign and words stand still. */
+/* Work rests on the project board’s distant title face. */
 .project-board[data-detail=far] .craft-light[data-work=light]::before,
 .project-board[data-detail=far] svg > [data-work=sign] { animation: none !important; }
 .project-board[data-detail=far] [data-work=shimmer] { display: none !important; }
 /* The light of a board on a part's canvas crosses its drawn surface, under the band of its name. */
 .board-thing.canvas-board > .board-card > .craft-light { top: var(--name-band, 0); border-radius: var(--draw-radius-board); }
 /* A picture with no band over it: its light crosses from its top. Selected, its statement and its mark turn ice. */
-.board-thing.canvas-board > .board-card:has(> .canvas-board-name[data-kind=mock]:not([data-banded])) > .craft-light { top: 0; }
+.board-thing.canvas-board > .board-card:has(> .canvas-board-name[data-name-inside]:not([data-banded])) > .craft-light { top: 0; }
 .board-thing.canvas-board:is(.selected, :has(> .board-card:focus-visible)) > .board-card > .canvas-board-frame[data-kind=mock] :is(.craft-statement, .craft-tile .author-mark) { color: var(--craft-active); }
 .board-copy, .board-caption {
   overflow-wrap: anywhere;
@@ -430,7 +437,7 @@
   background: var(--raised);
   border-radius: var(--r2);
   box-shadow: var(--depth-surface);
-  cursor: default;
+  cursor: grab;
 }
 .entry-open > .entry-line > .entry-sentence { display: block; overflow: visible; -webkit-line-clamp: none; line-clamp: none; }
 .entry-open > .entry-detail { margin-left: var(--entry-lead); max-width: calc(100% - var(--entry-lead)); max-height: min(320px, max(96px, var(--detail-room, 320px))); }
@@ -502,6 +509,7 @@
 .shape-author { left:0; transform:translateY(-100%); }
 
 .shape-art { position: absolute; left: 0; top: 0; overflow: visible; }
+.board-worktable[data-scope] :is(.shape-art, .shape-sketch) > * { vector-effect: none; }
 .shape-words {
   position: relative;
   max-width: calc(100% - var(--sp3));
@@ -603,16 +611,8 @@
 .board-thing.drawing:is(.selected, :has(> .board-card:focus-visible)) .board-sketch text { fill: var(--craft-active); }
 .board-thing:is(.selected, :has(> .board-card:focus-visible)) > .board-card > .board-author :is(.author-mark, *) { color: var(--craft-active); }
 .board-thing:is(.selected, :has(> .board-card:focus-visible)) > .board-card > .board-author { color: var(--craft-active); }
-/* At the far level a card is its ring alone: no shadow under anything in the plane there. */
-.board-worktable:not([data-scope]) > .project-board[data-detail=far] .board-plane > .board-thing:not(.selected, .drawing, .shape) > .board-card { box-shadow: var(--ring-plane); }
-/* At the far level a thing's name may not show: its own edge turns ice while it is selected, a hairline on the thing
-   itself, as a part's card's does (below), so that what Delete and a connection act on still shows. */
-.board-worktable:not([data-scope]) > .project-board[data-detail=far] .board-plane > .board-thing.selected:not(.drawing, .shape) > .board-card:not(.part-card),
-.board-worktable:not([data-scope]) > .project-board[data-detail=far] .dock-row.selected > .dock-entry { box-shadow: 0 0 0 1px var(--craft-active); }
-/* At the far level a part's name may not show: its card's own edge turns ice while it is selected, so that what Delete
-   and a connection act on still shows. */
-.board-worktable:not([data-scope]) > .project-board[data-detail=far] .board-plane > .board-thing.selected > .board-card.part-card { box-shadow: 0 0 0 1px var(--craft-active); }
-
+/* Part title cards keep their Near surface through the change of face. */
+.board-worktable:not([data-scope]) > .project-board[data-detail=far] .board-plane > .board-thing:not(.selected, .drawing, .shape, .part) > .board-card { box-shadow: var(--craft-selection-rest), var(--ring-plane); }
 /* A sketch can cross a card. Only ink receives the pointer in that area. */
 .board-thing.drawing,
 .board-thing.drawing .board-card {
@@ -653,53 +653,12 @@
 /* Outline: the momentary mark */
 /* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
 .project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
-/* The card clips its own content, so the ring stands on the card's holder; an agent's arrival there draws its own. The
-   mark is an attribute (`data-ring`), which the card's own renders leave alone, so a selection drawn as the ring
-   appears keeps it. A board (a part's card, a board on a part's canvas) wears no ring: it is arrived at as it is
-   selected (“Craft”, form A, above). */
-.board-worktable[data-scope] .board-thing[data-ring]:not(.canvas-board, :has(> .part-card), :has(> .tool-place))::after {
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--sp1));
-  border: 1px solid var(--accent);
-  border-radius: calc(var(--r3) + var(--sp1));
-  pointer-events: none;
-}
-/* On a part's canvas a docked entry wears the ring on its row, or on its opened face while its detail shows. On the
-   project board every thing is arrived at as it is selected (form A, above). */
-.board-worktable[data-scope] :is(.dock-row[data-ring]:not(:has(> .entry-open)), .dock-row[data-ring] > .entry-open)::after {
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--sp1));
-  border: 1px solid var(--accent);
-  border-radius: calc(var(--r2) + var(--sp1));
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) .board-thing[data-ring]:not(.canvas-board, :has(> .part-card), :has(> .tool-place))::after,
-  :root:not([data-effects=still], [data-effects=off]) :is(.dock-row[data-ring]:not(:has(> .entry-open)), .dock-row[data-ring] > .entry-open)::after { animation: board-marked var(--t-arrived) var(--ease-fold) forwards; }
-}
-@keyframes board-marked { 0%, 45% { opacity: 1; } to { opacity: 0; } }
-/* Marked as the glide starts, the ring stands through the glide and the camera's arrival; its own time starts there. */
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) :is(.board-thing[data-ring=glide]:not(:has(> .tool-place)), .dock-row[data-ring=glide]:not(:has(> .entry-open)), .dock-row[data-ring=glide] > .entry-open)::after { animation-delay: var(--t-card); animation-fill-mode: both; }
-}
-
-/* “Same page”, 3.3: the inside of a part is a canvas of this board. It has no tool tray; its boards stand in named
-   groups the window lays out, each board's name over a frame of what it holds; the part's sentence is its caption. */
-.board-worktable[data-scope] { grid-template-columns: minmax(0, 1fr); }
-.board-worktable[data-scope] > .project-board { grid-column: 1; }
-.board-page > .path-heading { padding: var(--sp3) var(--sp4) 0; box-sizing: border-box; }
 .path-heading > .part-view-switch { margin-left: auto; height: var(--ctl-h); padding: 0; }
-/* “Same page”, readable at every zoom (board-view.ts, DETAIL): what a person reads holds its size on the screen below
-   100 % (--hold is 1 / zoom there, 1 above); a board's name stands in a band of fixed height over the board, so that a
-   change of level never moves a thing; the levels near, middle and far show full boards, names over pictures and
-   silhouettes, and one block per group. */
 .board-worktable[data-scope] { --name-band: round(48px * var(--ts), 1px); --name-gap: round(6px * var(--ts), 1px); --name-line: round(18px * var(--ts), 1px); }
 /* “Craft”: the part's sentence large and whole, its entries under it as columns (part-canvas.tsx, Counts): a quiet word
    with its glyph over its count, what is new beside the count in the accent. */
 .canvas-caption { position: absolute; left: 0; top: 0; display: grid; justify-items: start; gap: var(--sp4); width: max-content; max-width: 760px;
-  color: var(--fg); cursor: default; outline: none; border-radius: var(--r1); transform: scale(var(--hold, 1)); transform-origin: 0 100%; }
+  color: var(--fg); cursor: default; outline: none; border-radius: var(--r1); transform-origin: 0 100%; }
 .canvas-caption-sentence { max-width: 36ch; font: var(--f-thought); letter-spacing: var(--ls-thought); min-width: 0; text-wrap: pretty; }
 .canvas-counts { display: flex; flex-wrap: wrap; gap: var(--sp1); margin-inline-start: calc(-1 * var(--sp3)); }
 .canvas-count { display: grid; gap: var(--craft-facts-row); min-width: 84px; padding: var(--sp2) var(--sp3); border-radius: var(--craft-radius-in); text-align: start;
@@ -711,18 +670,19 @@
 .canvas-count-value { display: flex; align-items: baseline; gap: var(--sp2); font: var(--f-question); color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .canvas-count-value small { font: var(--f-small); color: var(--craft-active); }
 .canvas-caption[aria-pressed=true] .canvas-caption-sentence { text-decoration: underline 1px var(--sketch-violet); text-underline-offset: 6px; }
-.canvas-caption:focus-visible { box-shadow: 0 0 0 calc(2px / var(--hold, 1)) var(--accent); }
+.canvas-caption:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 /* “Craft”, a group heading: a quiet line directly over its boards at their left edge, the glyph of what it holds, its
    name and its count, and “Play the flow” right beside the count; no line and no box of its own. It stands 24 px high
    at the foot of its 28 px slot (part-canvas.ts, GAP.label) and sinks toward the names of its first row as far as their
-   lines leave room, so that one gap of 12 px on the screen parts it from them at every zoom (the 6 px are GAP.label less
+   lines leave room, so that one gap of 12 board px parts it from them (the 6 px are GAP.label less
    the slot). */
 .canvas-group-label { position: absolute; display: flex; align-items: center; gap: var(--sp2); height: 24px; margin-top: var(--sp1); white-space: nowrap; z-index: var(--layer-row);
-  font: var(--f-small); color: var(--fg3); transform: scale(var(--hold, 1)); transform-origin: 0 100%;
-  translate: 0 max(0px, calc(6px + var(--name-band) - var(--name-gap) - var(--hold, 1) * (var(--lines, 2) * var(--name-line) + 12px))); }
+  font: var(--f-small); color: var(--fg3); transform-origin: 0 100%;
+  --label-shift: max(0px, calc(6px + var(--name-band) - var(--name-gap) - (var(--lines, 2) * var(--name-line) + 12px)));
+  translate: 0 var(--label-shift); }
 /* Over a row of pictures, which carry no name over them, the heading stands 12 px over their surfaces (`--bare-at`: how
    far under the heading's place they begin; 28 px is the foot of the heading's own box). */
-.canvas-group-label[data-bare] { translate: 0 calc(var(--bare-at) - 28px - 12px * var(--hold, 1)); }
+.canvas-group-label[data-bare] { --label-shift: calc(var(--bare-at) - 28px - 12px); }
 .canvas-group-glyph { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .board-plane .canvas-group-label h2 { margin: 0; font: var(--f-small); color: var(--fg2); }
 .canvas-group-count { font: var(--f-small); color: var(--fg3); font-variant-numeric: tabular-nums; }
@@ -743,11 +703,11 @@
 /* A board's name: in the bright tone, two lines at most as wide as its board, broken between words, at the foot of
    its band. */
 .canvas-board-name { position: relative; height: var(--name-band); min-width: 160px; }
-.canvas-name-row { position: absolute; left: 0; bottom: var(--name-gap); box-sizing: border-box; width: calc(100% / var(--hold, 1)); display: flex; align-items: flex-start;
-  gap: var(--sp1); transform: scale(var(--hold, 1)); transform-origin: 0 100%; }
+.canvas-name-row { position: absolute; left: 0; bottom: var(--name-gap); box-sizing: border-box; width: 100%; display: flex; align-items: flex-start;
+  gap: var(--sp1); transform-origin: 0 100%; }
 .canvas-name-row > .mark-column { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: round(18px * var(--ts), 1px); }
 .canvas-name-row > strong { flex: 0 1 auto; min-width: 0; font: var(--f-title); color: var(--fg); overflow-wrap: normal; word-break: normal; hyphens: none;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--name-lines, 2); line-clamp: var(--name-lines, 2); overflow: hidden; }
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 /* “Craft”: the writer's mark carries “new”, lit in the accent, and the word beside the name says it. */
 .canvas-new { flex: none; font: var(--f-small); line-height: var(--name-line); font-style: normal; color: var(--craft-active); }
 .canvas-name-row .author-mark[data-new] { color: var(--craft-active); }
@@ -793,14 +753,9 @@
 .canvas-board-frame[data-kind=mock][data-missing] .canvas-picture-well { display: flex; padding: var(--sp2) var(--craft-pad); }
 .canvas-board-frame[data-kind=mock][data-missing] .canvas-picture { display: none; }
 .canvas-board-frame[data-kind=mock][data-missing] .craft-cut { color: var(--fg2); }
-/* At 100 % the sentence of a picture that reads is its head's statement, not a name over it; in the middle the head
-   steps back and the name stands over the picture. */
-.project-board[data-detail=near] .canvas-board-name[data-kind=mock] > .canvas-name-row { display: none; }
-/* A picture with no other board in its row has no band: its surface begins under the group's heading; in the middle
-   its name stands on the top of its surface, where its head steps back. */
-.canvas-board-name[data-kind=mock]:not([data-banded]) { height: 0; }
-.canvas-board-name[data-kind=mock]:not([data-banded]) > .canvas-name-row { bottom: auto; top: var(--craft-pad); left: var(--craft-pad); z-index: var(--layer-row);
-  width: calc((100% - 2 * var(--craft-pad)) / var(--hold, 1)); transform-origin: 0 0; }
+/* The head already names this board. Keep the name band only when a neighbour uses it. */
+.canvas-board-name[data-name-inside] > .canvas-name-row { display: none; }
+.canvas-board-name[data-name-inside]:not([data-banded]) { height: 0; }
 /* A picture whose file is gone: its sentence over its path in the well. */
 .canvas-picture-gone { flex: 1; min-width: 0; display: grid; gap: var(--craft-facts-row); }
 .canvas-picture-says { font: var(--f-text); color: var(--fg); text-wrap: pretty; }
@@ -811,40 +766,17 @@
 .board-plane .canvas-board-frame[data-kind=proof] .craft-cut[data-marked] { text-decoration: underline 1px var(--craft-active); text-underline-offset: 3px; }
 .craft-facts-live { display: contents; }
 .canvas-board-frame[data-kind=text] { width: 300px; max-height: 200px; padding-bottom: var(--sp2); display: grid; gap: var(--sp1); align-content: start; overflow: hidden; }
+.canvas-board-frame[data-kind=text][data-pin] { max-height: none; padding: 0; gap: 0; }
+.canvas-board-frame[data-pin] .entry-detail { padding: var(--sp2) var(--craft-pad); }
 .canvas-text-file { font: var(--f-code); color: var(--fg2); }
 .canvas-text-words { margin: 0; font: var(--f-small); color: var(--fg); white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
 .canvas-diagram-wait { width: 320px; height: 160px; }
 .canvas-diagram-refused { margin: 0; max-width: 360px; font: var(--f-text); color: var(--fg); }
-/* Far: each group is one block with its name and count; the boards, the titles and the ties step back. */
-.canvas-group-block { position: absolute; box-sizing: border-box; visibility: hidden; opacity: 0; pointer-events: none; overflow: hidden;
-  background: var(--fill); box-shadow: inset 0 0 0 1px var(--line2); border-radius: calc(var(--r2) * var(--hold, 1)); }
-.canvas-block-label { position: absolute; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp2); row-gap: 0; width: max-content;
-  visibility: hidden; opacity: 0; padding: var(--sp2); white-space: nowrap; pointer-events: none; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
-.canvas-block-label strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--f-label); color: var(--fg); }
-.canvas-title-held { display: none; }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) :is(.canvas-group-block, .canvas-block-label, .canvas-board .canvas-board-frame, .canvas-board .board-dock, .canvas-badges, .canvas-new, .board-thing.canvas-title, .canvas-group-label, .canvas-entry) {
-    transition: opacity var(--t-switch) var(--ease); }
-}
-.project-board[data-detail=middle] .canvas-board :is(.canvas-badges, .canvas-new),
-.project-board[data-detail=middle] .canvas-board :is(.canvas-diagram :is(.diagram-text, .diagram-note, .diagram-word, .diagram-group-name, .diagram-tick), .canvas-board-frame[data-kind=proof] > *, .canvas-board-frame[data-kind=mock] > .craft-head, .canvas-board-frame[data-kind=text] > *, .board-dock .dock-row > *),
-.project-board[data-detail=middle] .canvas-title .board-card > :not(.canvas-title-held),
-.board-worktable[data-scope] > .project-board:is([data-detail=middle], [data-detail=far]) .board-wires [data-caption],
-.project-board[data-detail=far] .board-plane > :is(.canvas-board, .canvas-title, .canvas-group-label),
-.board-worktable[data-scope] > .project-board[data-detail=far] .board-wires { visibility: hidden; opacity: 0; }
-.project-board[data-detail=far] .board-plane > :is(.canvas-group-block, .canvas-block-label) { visibility: visible; opacity: 1; }
-/* In the middle a title is its sentence on one line at the size of a name. */
-.project-board[data-detail=middle] .canvas-title-held { display: block; position: absolute; left: 0; top: var(--sp2); box-sizing: border-box; width: calc(100% / var(--hold, 1));
-  font: var(--f-label); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: scale(var(--hold, 1)); transform-origin: 0 0; }
-/* Below near every card but a part's (part-glance.css) and every docked row is its outline and its pictures, without
-   small text. */
-.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-plane > .board-thing:not(:has(.part-card)) > .board-card :is(span, strong, p, small, em, dt, dd, li, h2, h3, svg:not(.face-art svg)),
-.board-worktable:not([data-scope]) > .project-board:is([data-detail=middle], [data-detail=far]) .board-dock :is(.dock-entry, .dock-more) > :not(.face-art) { visibility: hidden; }
 /* “Craft”, an entry opened from its badge (part-canvas.tsx, EntryPanel): one surface in the free room beside its board.
    Its head: what it stands on in the tile, the sentence whole, the state word, kind and writer in the facts. Its
    material in wells: the detail, the person's own words as a quote, the line of code under its path. Its keys in one
    row under the statement, only the one that removes it in red. */
-.canvas-entry { position: absolute; z-index: var(--layer-bar); width: 400px; transform: scale(var(--hold, 1)); transform-origin: 0 0; cursor: default; user-select: text; -webkit-user-select: text; }
+.canvas-entry { position: absolute; z-index: var(--layer-bar); width: 400px; transform-origin: 0 0; cursor: default; user-select: text; -webkit-user-select: text; }
 /* A point's three keys (“Close this point unanswered” the longest) need more room to stand in one row. */
 .canvas-entry[data-kind=point] { width: 468px; }
 /* A writer's mark in a head's tile (an entry's, a picture's): quiet once seen, lit in the accent while new, no glow. */
@@ -885,3 +817,100 @@
 .part-group-count svg { width: 14px; height: 14px; }
 .part-group-count[data-kind=decision] { color: var(--tool-decision); }
 .part-group-count[data-kind=point] { color: var(--tool-challenge); }
+
+/* Matched transparent layers keep every radius, offset and resting shadow stationary through the fade. */
+.board-card { --pick-on: var(--craft-selection), var(--depth-plane); }
+.board-card.craft-surface, .canvas-board-frame.craft-surface, .entry-open, .canvas-entry, .project-record .craft-surface {
+  --pick-on: var(--top-light-surface), var(--craft-selection), var(--ring-surface), var(--soft-surface);
+  box-shadow: var(--top-light-surface), var(--craft-selection-rest), var(--ring-surface), var(--soft-surface);
+}
+.canvas-board-frame:not(.craft-surface), .dock-entry { --pick-on: var(--craft-selection); }
+.canvas-board-frame[data-kind=mock]:not(.craft-surface) { --pick-on: var(--craft-selection), 0 0 0 1px var(--line2); }
+.board-thing:where(:not(.shape,.drawing,.canvas-board,.canvas-title)) > .board-card:not(.craft-surface) { box-shadow: var(--craft-selection-rest), var(--depth-plane); }
+.dock-entry, .project-record .record-line, .canvas-board-frame[data-kind=text] { box-shadow: var(--craft-selection-rest); }
+.canvas-board-frame[data-kind=mock]:not(.craft-surface) { box-shadow: var(--craft-selection-rest), 0 0 0 1px var(--line2); }
+.board-thing.selected:not(.shape,.drawing,.canvas-board,.canvas-title):not(:has(> .entry-open)) > .board-card,
+.project-board[data-detail=far] .board-thing.selected > .board-card:has(> :is(.card-title,.compact-statement)),
+.board-thing.canvas-board.selected > .board-card > .canvas-board-frame,
+:is(.board-thing,.dock-row).selected > .entry-open,
+.dock-row.selected:not(:has(> .entry-open)) > .dock-entry,
+.project-board[data-detail=far] .dock-row.selected > .dock-entry,
+.board-plane > .canvas-entry.craft-surface, .project-record .craft-surface[data-pointed] {
+  box-shadow: var(--pick-on);
+}
+.board-thing.canvas-board.selected > .board-card .craft-statement,
+.board-plane > .canvas-entry .craft-statement, .project-record .craft-surface[data-pointed] .craft-statement,
+.project-record .record-line[data-pointed] .record-action { color: var(--craft-active); }
+.board-plane .diagram-node { --node-ring: var(--draw-ring-well); box-shadow: var(--craft-selection-rest), var(--node-ring); }
+.board-plane .diagram-node[data-role=subject] { --node-ring: 0 0 0 1px color-mix(in oklch, var(--lit-ice) 50%, transparent); --node-fill: var(--draw-self-fill); }
+.board-plane .diagram-node[data-role=option]:not([data-taken]) { --node-ring: 0 0 0 1px var(--draw-ring); box-shadow: var(--craft-selection-rest), var(--node-ring); }
+.board-plane .diagram-node[data-taken] { --node-ring: 0 0 0 1.5px var(--draw-active); --node-fill: var(--draw-active-fill); }
+.board-plane .diagram-node[data-state=chosen], .board-plane .diagram-node[data-role=option][data-state=chosen] {
+  color: var(--craft-active); background: var(--node-fill, var(--draw-node)); box-shadow: var(--craft-selection), var(--node-ring);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=off],[data-effects=still]) :is(.board-thing > .board-card, .dock-entry, .entry-open, .diagram-node, .project-record :is(.record-line,.craft-surface)) {
+    transition: box-shadow var(--t-selection) var(--craft-selection-ease);
+  }
+  :root:not([data-effects=off],[data-effects=still]) :is(.canvas-board .canvas-board-frame,.canvas-entry) {
+    transition: opacity var(--t-switch) var(--ease), box-shadow var(--t-selection) var(--craft-selection-ease);
+  }
+}
+/* At overview scale a full screen-sized handle can cover the next card. Its centre stays on the edge. */
+.project-board[data-detail=far] .connection-handle.right { clip-path: inset(0 calc(50% - 3px) 0 0); }
+.project-board[data-detail=far] .connection-handle.left { clip-path: inset(0 0 0 calc(50% - 3px)); }
+.project-board[data-detail=far] .connection-handle.top { clip-path: inset(calc(50% - 3px) 0 0); }
+.project-board[data-detail=far] .connection-handle.bottom { clip-path: inset(0 0 calc(50% - 3px)); }
+.board-worktable:not([data-scope]) .project-board[data-detail=far] .board-card:not(.part-card) { --pick-on: var(--craft-selection), var(--ring-plane); }
+.project-record .record-line[data-pointed] { background: transparent; box-shadow: var(--craft-selection); }
+.project-board {
+  --hand-ease: cubic-bezier(.22, 1, .36, 1);
+  --hand-shadow: 0 28px 48px -12px rgb(0 0 0/.85), 0 8px 16px -6px rgb(0 0 0/.6);
+}
+.board-landing {
+  position: absolute;
+  pointer-events: none;
+  background: rgb(169 192 223/.13);
+  box-shadow: inset 0 0 0 1px rgb(169 192 223/.45);
+}
+.board-landing[data-released] { opacity: 0; }
+.board-plane > .board-thing[data-hand] { z-index: var(--layer-sheet); }
+.board-plane .board-thing[data-hand=lifted] > .board-card,
+.project-board :is(.diagram-node, .board-thing)[data-hand=lifted] { cursor: grabbing; }
+/* Fade a painted shadow beside the existing ring. Its blur radius never animates. */
+.board-plane [data-hand] { border-radius: var(--hand-radius, var(--craft-radius)); }
+.board-plane .diagram-node[data-hand] { border-radius: var(--draw-radius-node); overflow: visible; }
+.board-plane .canvas-diagram[data-kind=states] .diagram-node[data-hand] { border-radius: var(--draw-radius-state); }
+.board-plane [data-hand]::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: var(--hand-shadow);
+}
+.board-plane [data-hand=landing]::before { opacity: 0; }
+.board-plane .diagram-node[data-hand] { z-index: var(--layer-bar); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) {
+    & .board-landing, & [data-hand=lifted]::before { animation: landing-in var(--t-landing-mark) var(--hand-ease); }
+    & .board-landing[data-released] { animation: landing-out var(--t-landing-mark) var(--hand-ease); }
+    & [data-hand=lifted] { transform: scale(1.03); transition: transform var(--t-landing-mark) var(--hand-ease); }
+    & [data-hand=landing]::before { animation: landing-out var(--t-settle-short) var(--hand-ease); }
+  }
+}
+@keyframes landing-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes landing-out { from { opacity: 1; } to { opacity: 0; } }
+/* Keep the original dock slot while its row follows the pointer. */
+.board-plane .dock-row[data-drag-source] { opacity: 0; pointer-events: none; }
+.project-board:has([data-hand=lifted]) { cursor: grabbing; }
+.board-plane > .board-thing[data-hand=lifted],
+.board-plane > .board-thing[data-hand=lifted] * { pointer-events: none; }
+.board-plane .dock-row[data-landing-for] { position: relative; }
+.board-plane .dock-row[data-landing-for] > * { visibility: hidden; }
+.board-plane .dock-row[data-landing-for]::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: rgb(169 192 223/.13); box-shadow: inset 0 0 0 1px rgb(169 192 223/.45);
+}
+.board-plane .dock-row[data-landing-for][data-released]::after { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects=still], [data-effects=off]) .dock-row[data-landing-for]::after { animation: landing-in var(--t-landing-mark) var(--hand-ease); }
+  :root:not([data-effects=still], [data-effects=off]) .dock-row[data-landing-for][data-released]::after { animation: landing-out var(--t-landing-mark) var(--hand-ease); }
+}
+.board-thing > .board-card[data-sign=drop-target] { outline: none; box-shadow: inset 0 0 0 1px rgb(169 192 223/.45), var(--craft-depth); }

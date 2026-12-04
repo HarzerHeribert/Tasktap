@@ -13,6 +13,7 @@ import { Failed, Loading } from '../signs/index.tsx';
 import { Glyph } from '../ui.tsx';
 import { focusSession } from './model.ts';
 import { changeChallenge } from './plan-reader.ts';
+import { showOnBoard } from './board-view.ts';
 import { Section } from './part-sections.tsx';
 import { AuthorMark, authorName } from './authored.tsx';
 import { foretell, wayBack } from './outcome.tsx';
@@ -111,9 +112,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
   const failed = run && !active && (run.status === 'failed' || (run.status==='done' && !(view?.trial
     ? points.some(p=>p.id===view.trial && p.resolution.state==='tried') : view?.reviewed===run.id)));
   return <Section tool="challenge" name="Challenges" count={points.length} open={requested || expandedSection}
-    toggle={requested ? undefined : () => expandSection(!expandedSection)}
-    delivery={<DeliveryRings page={page} at={points.map(p => 'challenge/' + p.id)}/>}
-    writers={points.flatMap(p => newWrite?.('challenge/' + p.id) ? [{kind:'agent',agent:p.agent}] : [])}>
+    toggle={requested ? undefined : () => expandSection(!expandedSection)}>
     <div class="challenge-section"><LiveMarks at={place}/>
     {challenger && <span class="challenge-who" title={agentName(challenger)}>
       <span class="mark-column"><span><Glyph agent={challenger} size={14} working={!!active}/></span></span>
@@ -127,7 +126,7 @@ export function Challenges({page,part,requested,addPoint,select,newWrite}: {page
       return <li class={'challenge-point' + (expanded ? ' selected' : '')} key={point.id} data-state={point.resolution.state} data-point={'challenge/' + point.id}><LiveMarks at={point.id}/>
         <div class="challenge-says" data-challenge-at={point.at}>
           <Who author={{kind:'agent',agent:point.agent}} fresh={!!newWrite?.('challenge/' + point.id)}/>
-          <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <span class="challenge-at" title={title}>{title}</span>}</span>
+          <span class="challenge-kind"><Drawing name="challenge"/>{kinds[point.kind]}{point.at !== part.key && <button class="challenge-at thing-link" role="link" title={title} onClick={() => showOnBoard(page.project_id, point.at)}>{title}</button>}</span>
           <button type="button" class="challenge-words" disabled={busy} title={point.words} aria-expanded={expanded} onClick={toggle}>{point.words}</button>
           <span class="entry-end">{state && <span class="challenge-state">{state}</span>}<DeliveryRings page={page} at={'challenge/' + point.id}/></span>
           {expanded && <EntryDetail words={point.detail}/>}

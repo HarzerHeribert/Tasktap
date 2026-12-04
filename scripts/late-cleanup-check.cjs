@@ -14,7 +14,7 @@
 //     goes with that field (Home's field rolls again); and a page that is not shown has no timer.
 // usage: node scripts/late-cleanup-check.cjs [--dist folder]   (ui/dist must be built)
 const path = require('node:path');
-const { chromium, webkit } = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 
@@ -86,9 +86,10 @@ async function stablePrompt(browser, url, system) {
 async function main() {
   const dist = process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist');
   const server = await serve(path.resolve(dist));
-  const engines = [['chromium', chromium, ['mac', 'windows']], ['webkit', webkit, ['mac']]], tried = [];
+  const tried = [];
   try {
-    for (const [name, launcher, systems] of engines) {
+    for (const launcher of checkEngines()) {
+      const name = launcher.name(), systems = name === 'chromium' ? ['mac', 'windows'] : ['mac'];
       ENGINE = name;
       const browser = await launcher.launch({ headless: true }).catch((e) => {
         if (name !== 'webkit') throw e;

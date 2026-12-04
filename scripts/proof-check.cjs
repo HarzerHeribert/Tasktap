@@ -5,8 +5,7 @@
 // the command in the well with the mark of the agent that wrote it, cut at the letter and whole under the pointer.
 // Before any run it says “Not run yet”. While the pointer is on the key, the exact command it runs is marked; the press
 // asks the service to run it, the board turns live (its light crosses it, nine dots in its tile) and says “Running
-// since 4:13 PM 0:00” with its clock, the key now shows its terminal; the outcome arrives with one crossing of the
-// light: “Passed 9:05 AM 2 s”, “Failed, exit 1 9:06 AM 1 s”, “Stopped 4:14 PM” for a run whose terminal the person
+// since 4:13 PM 0:00” with its clock, the key now shows its terminal; the outcome ends the work light: “Passed 9:05 AM 2 s”, “Failed, exit 1 9:06 AM 1 s”, “Stopped 4:14 PM” for a run whose terminal the person
 // stopped, “Not run since its command changed”. Every frame from the press to the rest is measured: no board of the
 // canvas and no proof's surface changes its size or its place. The Record shows each run as a line with its outcome
 // (a stopped run “Stopped”, never “Ended by a signal”) that opens to its facts.
@@ -206,14 +205,14 @@ async function main() {
     await page.waitForTimeout(900);
     assert.equal(await board(quick).getAttribute('data-live'), null, 'the board stays live after its run');
     assert.equal(await light(quick).getAttribute('data-work'), null, 'the light goes on crossing after the run');
-    assert.notEqual(await light(quick).getAttribute('data-cross'), null, 'the outcome did not arrive with one crossing of the light');
+    assert.equal(await light(quick).evaluate(e => getComputedStyle(e, '::before').animationName), 'none', 'the light moves after the outcome arrives');
     assert.equal(await face.evaluate((f) => f.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), 0, 'the outcome is not still');
     const seen = await frames();
     assert.ok(seen.length > 30, 'too few frames measured: ' + seen.length);
     const kinds = [...new Set(seen)];
     assert.equal(kinds.length, 1, 'a board or a proof\'s surface changed its size or place while the run came and went:\n' + kinds.join('\n'));
     await shoot('4-passed', face);
-    step('the outcome arrives with one crossing of the light and then is still: ' + JSON.stringify(await facts(face)) + '; ' + seen.length + ' frames, no board changed size or place');
+    step('the outcome ends the work light: ' + JSON.stringify(await facts(face)) + '; ' + seen.length + ' frames, no board changed size or place');
     // The service ran the command its entry held, by the person's press, and nothing else.
     assert.deepEqual(proves.map((a) => [a.proof, a.seen]), [[quick, PASSES]]);
     const ran = (await item(quick)).last_run;
@@ -286,8 +285,8 @@ async function main() {
     assert.match(await runSaid('Plan reads'), /^Passed (Today|[A-Z][a-z]{2} \d{1,2}) \d{1,2}:\d\d\s?[AP]M \d+ (s|min)/);
     assert.match(await runSaid('Lock holds'), /^Failed, exit 1 (Today|[A-Z][a-z]{2} \d{1,2}) \d{1,2}:\d\d\s?[AP]M/);
     assert.match(await runSaid('Soak holds'), /^Stopped (Today|[A-Z][a-z]{2} \d{1,2}) \d{1,2}:\d\d\s?[AP]M$/, 'the Record does not say a stopped run stopped');
-    assert.deepEqual(await Promise.all(['Plan reads', 'Lock holds', 'Soak holds'].map((t) => run(t).locator(':scope > .craft-head > .craft-tile [data-verdict]').getAttribute('data-verdict'))),
-      ['passed', 'failed', 'stopped']);
+    assert.deepEqual(await Promise.all(['Plan reads', 'Lock holds', 'Soak holds'].map((t) => run(t).locator(':scope > .craft-head > .craft-tile [data-writer]').getAttribute('data-writer'))),
+      ['you', 'you', 'you']);
     assert.deepEqual(await Promise.all(['Plan reads', 'Lock holds'].map((t) => run(t).locator('.craft-facts [data-tint]').first().getAttribute('data-tint'))), ['passed', 'failed']);
     assert.equal(await run('Plan reads').locator('.craft-statement').innerText(), 'You ran “Plan reads”');
     assert.equal(await run('Plan reads').locator(':scope > .craft-well .craft-cut').textContent(), PASSES);

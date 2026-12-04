@@ -84,13 +84,14 @@ async function check(browser, url, record) {
     await page.waitForFunction(()=>document.activeElement.closest('.xterm'));
     await page.evaluate(()=>__ws.command('project-tab'));
     const facts = page.getByRole('group',{name:'The project'});
-    await facts.getByText('1 part, 0 drawn').waitFor();
+    await facts.getByRole('link', { name: '1 part', exact: true }).waitFor();
+    assert.match(await facts.textContent(), /1 part, 0 drawn/);
     // “Same page”, 3.5: no stage word stands anywhere in the window, the sidebar included.
     assert.equal(await page.locator('.side-stage').count(),0);
     for (const word of ['Vision','Plan','Build']) assert.ok(!(await page.locator('.tree').innerText()).split(/\s+/).includes(word),'the sidebar names a stage: '+word);
     assert.equal(await page.locator('.spark').count(),0);
-    await facts.getByRole('button',{name:/packages?$/}).click();
-    await page.getByRole('region',{name:'Build',exact:true}).getByRole('button',{name:plan.items.find(i=>i.element.body.kind==='package').element.name,exact:true}).click();
+    await facts.getByRole('link',{name:/packages?$/}).click();
+    await page.getByRole('region',{name:'Packages',exact:true}).getByRole('button',{name:'Open package',exact:true}).first().click();
     const part = plan.items[1].element;
     await page.getByRole('tab',{name:part.name,exact:true}).waitFor();
     assert.equal(await page.locator('.path-heading h1 button').count(),3);
@@ -145,7 +146,7 @@ async function check(browser, url, record) {
 (async()=>{
   const server=await serve(path.join(root,'ui/dist'));
   try {
-    for(const engine of process.argv.includes('--record') ? [chromium,webkit] : [webkit]){
+    for(const engine of require('./check-engines.cjs')(process.argv.includes('--record') ? [chromium,webkit] : [webkit])){
       const browser=await engine.launch(engine===chromium ? {args:['--autoplay-policy=no-user-gesture-required','--disable-audio-output']} : {});
       try {
         const blank = await browser.newPage();

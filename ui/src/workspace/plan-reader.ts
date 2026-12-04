@@ -1,3 +1,4 @@
+import type { BoardHistory } from './connection-edit.ts';
 // “Plan and page”: render complete revisions from the file service. The visible project
 // and its tab mark share one outstanding read even when the person switches panes.
 import type { BoardItem, DraftProject, FolderStart, PlanEdit, PlanElement, PlanPage, PointAction, SeenWrite, WriteReceipt } from '../../../core/proto/protocol.ts';
@@ -23,7 +24,13 @@ export function newKey(elements: PlanElement[], prefix: string, name: string) {
 
 export class PlanReader {
   page?: PlanPage;
-  review?: string;
+  readonly boardHistories = new Map<string, BoardHistory>();
+  private place?: string;
+  get review() { return this.place; }
+  set review(next: string | undefined) {
+    if (this.place && next !== this.place) this.boardHistories.delete(this.place);
+    this.place = next;
+  }
   boardPoint?: string;
   error = '';
   errorDetails?: string;
@@ -154,15 +161,17 @@ export class PlanReader {
     }
     return {...result, action_id: result.action_id ?? null};
   }
-  async read() {
-    if (this.waiting || !this.readers) return;
+  // One plan.read can wait on a connection. A conflict refresh replaces that wait, reads
+  // all pages, and then resumes watching from the snapshot it returned.
+  async read(fresh = false): Promise<PlanPage | undefined> {
+    if ((!fresh && this.waiting) || !this.readers) return;
     const generation = ++this.generation;
     this.waiting = true;
     this.error = '';
     this.errorDetails = undefined;
     try {
       while (this.readers) {
-        const since = this.page?.rev;
+        const since = fresh ? undefined : this.page?.rev;
         let first = await call('plan.read', { project_id: this.project, since, since_record: this.page?.record_version ?? '' });
         if (this.generation !== generation) return;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
@@ -221,6 +230,7 @@ export class PlanReader {
         checkPictures(this.page, since === undefined);
         void this.offerDraft(this.page);
         redraw();
+        if (fresh) return this.page;
       }
     } catch (e) {
       if (this.generation !== generation) return;
@@ -232,8 +242,12 @@ export class PlanReader {
         this.error = e instanceof Error ? e.message : String(e);
       }
       redraw();
+      if (fresh) throw e;
     } finally {
-      if (this.generation === generation) this.waiting = false;
+      if (this.generation === generation) {
+        this.waiting = false;
+        if (fresh) void this.read();
+      }
     }
   }
 }

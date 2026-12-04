@@ -38,10 +38,10 @@ test('thumbnails show mocks first, at most three, with the file of a picture', (
   assert.equal(glanceOf(page, 'part/c').thumbs.length, 0);
 });
 
-test('a proof and a text have no picture: the card counts them beside its pictures', () => {
+test('the last cell counts every remaining board by kind', () => {
   const g = glanceOf(page, 'part/a');
   assert.ok(g.thumbs.every((t) => t.kind !== 'proof'));
-  assert.deepEqual(g.rest, [{ fact: 'proof', n: 1 }]);
+  assert.deepEqual(g.rest, [{ fact: 'diagram', n: 2 }, { fact: 'proof', n: 1 }]);
   assert.deepEqual(glanceOf(page, 'part/b').rest, []);
 });
 

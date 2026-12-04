@@ -15,9 +15,9 @@ const FLOOR = { cols: 20, rows: 4 };
 const said = (s) => `${s.call.replace('terminal.', '')} ${s.cols}x${s.rows}`;
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   const failures = [];
   const expect = (ok, what) => ok || failures.push(what);
   try {

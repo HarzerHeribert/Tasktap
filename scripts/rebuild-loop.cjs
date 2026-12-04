@@ -330,7 +330,7 @@ async function record() {
     await page.getByLabel('Left out').fill('Changes to the Workspace window.');
     await page.getByLabel('Already settled').fill('The green box shows the parts.');
     await page.getByLabel('Reuse').fill('The agreed Project surface drawing.');
-    await button('Save').click();
+    await button('Keep').click();
     {
       const packages = page.locator('section[data-tool=package]');
       await packages.locator('.section-toggle').click();

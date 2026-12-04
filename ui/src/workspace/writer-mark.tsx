@@ -1,12 +1,7 @@
-// “Craft”: whose words these are, as a mark (docs/build/craft-board.md). The window's one writer's mark. An agent
-// shows its own mark; an agent that wrote from outside Tasktap without a name, the prompt of a terminal; the person, a
-// figure. Read, the mark is quiet; new since the person last looked, it is lit. On a surface (a tile, a label, a well:
-// the part's card, the purpose, an opened note, the Record's runs, an entry on a part's canvas) it takes the colour it
-// stands in. In a row of a list (`row`: the Rules, the Document, the List, a docked entry) it is the agent's mark at 14 px,
-// lit and glowing while new, and none for the person's own words or a writer the plan does not know (marks, not dots).
+// Shared writer identity for a surface or a row. A row has room for a 14 px mark.
 import type { PlanAuthor } from '../../../core/proto/protocol.ts';
 import { agentName } from '../page.ts';
-import { Glyph } from '../ui.tsx';
+import { agentColor, Glyph } from '../ui.tsx';
 import './writer-mark.css';
 
 /** The writer's name in words, for titles and accessible names. */
@@ -40,27 +35,24 @@ const outsider = (author?: PlanAuthor | null) => !author || (author.kind === 'ag
 
 /** The writer's mark, of `author` or of a Record line's speaker `who`: quiet when read, lit when new since the person
  *  last looked. `label`: the mark names its writer (a holder that names the writer itself passes false). */
-export function WriterMark({ author, who, fresh = false, row = false, label = true }: {
-  author?: PlanAuthor | null; who?: string; fresh?: boolean; row?: boolean; label?: boolean;
+export function WriterMark({ author, who, fresh = false, row = false, label = true, uncredited = false }: {
+  author?: PlanAuthor | null; who?: string; fresh?: boolean; row?: boolean; label?: boolean; uncredited?: boolean;
 }) {
   const writer = author ?? (who !== undefined ? writerOfWho(who) : undefined);
-  if (row) {
-    if (writer?.kind === 'person' || !knownWriter(writer)) return null;
-    const text = 'Written by ' + authorName(writer) + (fresh ? ', new since your last visit' : ', seen');
-    return <span class="author-mark" data-new={fresh || undefined} title={text} role="img" aria-label={text}>
-      <Glyph agent={writer.kind === 'helper' ? 'own' : writer.agent || 'unknown'} size={14}/>
-    </span>;
-  }
+  if (row && !uncredited && !knownWriter(writer)) return null;
+  const agent = writer?.kind === 'helper' ? 'own' : writer?.kind === 'agent' ? writer.agent || 'unknown' : 'you';
   const name = outsider(writer) ? 'an agent outside Tasktap' : authorName(writer);
-  const text = 'Written by ' + name + (fresh ? ', new since your last visit' : '');
+  const text = !writer && uncredited ? 'Writer not recorded' : 'Written by ' + name + (fresh ? ', new since your last visit' : row ? ', seen' : '');
+  const color = outsider(writer) ? 'var(--fg)' : agentColor(agent);
   return (
-    <span class="writer-mark" data-new={fresh || undefined} role={label ? 'img' : undefined} aria-label={label ? text : undefined} title={label ? text : undefined}
-      aria-hidden={label ? undefined : 'true'}>
+    <span class={row ? 'author-mark writer-mark' : 'writer-mark'} data-new={fresh || undefined}
+      style={{ color, '--writer-glow': color }} role={label ? 'img' : undefined} aria-label={label ? text : undefined}
+      title={label ? text : undefined} aria-hidden={label ? undefined : 'true'}>
       {writer?.kind === 'person'
         ? <svg class="craft-glyph" viewBox="0 0 16 16" data-writer="you" aria-hidden="true"><circle cx="8" cy="5.4" r="2.6" stroke-width="1.4"/><path d="M3.2 13.6c.8-2.7 2.6-4 4.8-4s4 1.3 4.8 4" stroke-width="1.4"/></svg>
         : outsider(writer)
           ? <svg class="craft-glyph" viewBox="0 0 16 16" data-writer="outside" aria-hidden="true"><path d="M3 4.6l3.2 3.2L3 11M8.2 11.6h4.8"/></svg>
-          : <Glyph agent={writer!.kind === 'helper' ? 'own' : (writer as { agent: string }).agent} size={16} />}
+          : <Glyph agent={agent} size={row ? 14 : 16} />}
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type {
   BoardItem,
@@ -6,17 +7,28 @@ import type {
   PlanPage,
   ScratchStroke,
 } from '../../../core/proto/protocol.ts';
-import { uuid7 } from '../client.ts';
-import { blankPad } from './pad-store.ts';
+import { CallError, uuid7 } from '../client.ts';
+import { blankPad, keepStep } from './pad-store.ts';
 import { inkColors } from './scratch-canvas.tsx';
 import type { XY } from './board-view.ts';
 import type { Side } from './connection-route.ts';
 import { call } from './model.ts';
 import { planFor, boardOf } from './plan-reader.ts';
-import { offer } from './board-keys.tsx';
+import { offer, withdrawBoardOffer } from './board-keys.tsx';
 import { foretell } from './outcome.tsx';
 import { type BoardStepWords, boardThing } from './change-words.ts';
 import { spell } from '../keys.ts';
+
+/** A mouse fallback can outlive its pointer. Only an acquired capture starts the gesture. */
+export function takeCapture(element: Element, id: number) {
+  try {
+    element.setPointerCapture(id);
+    return element.hasPointerCapture(id);
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'InvalidStateError')) return false;
+    throw error;
+  }
+}
 
 export type LineBody = Extract<PinBody, { kind: 'line' }>;
 export const kinds: Record<ConnectionKind, string> = {
@@ -25,15 +37,15 @@ export const kinds: Record<ConnectionKind, string> = {
   'refers-to': 'refers to',
   'kind-of': 'is a kind of',
 };
-export function drawing(strokes: ScratchStroke[], part: string | null, colors: string[] = []): BoardItem {
-  const points = strokes.flatMap((s) => s.points);
-  const x = Math.min(...points.map((p) => p[0])) - 6,
-    y = Math.min(...points.map((p) => p[1])) - 6;
-  const width = Math.max(
+export function drawing(strokes: ScratchStroke[], part: string | null, colors: string[] = [], extent: [number, number][] = []) {
+  const points = strokes.flatMap((s) => s.points).concat(extent);
+  const x = Math.floor(Math.min(...points.map((p) => p[0]))) - 6,
+    y = Math.floor(Math.min(...points.map((p) => p[1]))) - 6;
+  const width = Math.ceil(Math.max(
     20,
     Math.max(...points.map((p) => p[0])) - x + 6,
     (Math.max(...points.map((p) => p[1])) - y + 6) * 1.6,
-  );
+  ));
   const pad = {
     ...blankPad('Hand drawing'),
     part: part ?? '',
@@ -53,7 +65,7 @@ export function drawing(strokes: ScratchStroke[], part: string | null, colors: s
     y,
     part,
     pin: { says: pad.caption, agent: null, body: { kind: 'drawing', pad, width: Math.ceil(width) } },
-  };
+  } satisfies BoardItem;
 }
 // A terminal fold back across the shaft distinguishes an arrowhead from a bend.
 export function inkKind({ points }: ScratchStroke): ConnectionKind {
@@ -98,20 +110,25 @@ export function inkKind({ points }: ScratchStroke): ConnectionKind {
 type BoardStep = { id: string; before: string[]; after: string[]; words: BoardStepWords };
 /** `writing`: the board edits on their way to the service; an undo or redo waits for them, so that it takes back the
  *  person's latest edit and not the one before it. */
-type Histories = { undo: BoardStep[]; redo: BoardStep[]; writing: Promise<unknown> };
-const boardHistories = new Map<string, Histories>();
-export function useBoardHistory(project: string, select: (keys: string[]) => void, failed: (e: unknown) => void = () => {}) {
-  const history = boardHistories.get(project) ?? { undo: [], redo: [], writing: Promise.resolve() } as Histories;
-  boardHistories.set(project, history);
+export type BoardHistory = { undo: BoardStep[]; redo: BoardStep[]; writing: Promise<unknown> };
+export function useBoardHistory(project: string, scope: string | undefined, select: (keys: string[]) => void, failed: (e: unknown) => void) {
+  const histories = planFor(project).boardHistories, surface = scope ?? '';
+  const history: BoardHistory = histories.get(surface) ?? { undo: [], redo: [], writing: Promise.resolve() };
+  histories.set(surface, history);
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; withdrawBoardOffer(project, surface); };
+  }, [project, surface]);
   // Section 1 of the owner's first try: Undo stands at the board's lower left for a moment after each edit, and Redo
   // after each undo, each with its shortcut (board-keys.tsx). ⌘Z and ⇧⌘Z work at any time. “Keys that say their
   // outcome”: each names the thing the edit acted on and what the press does to it (“Move Core back”, “Put back the
   // note”), and while the pointer or the keyboard is on it, what it takes away or brings back shows in place.
   const offerNext = (direction: 'undo' | 'redo') => {
     const step = history[direction].at(-1);
-    if (step)
+    if (step && mounted.current)
       offer(project, step.words[direction], () => reverse(direction).catch(failed), direction === 'undo' ? spell('⌘Z') : spell('⇧⌘Z'),
-        { preview: foretell(() => (direction === 'undo' ? step.words.undoes : step.words.redoes)) });
+        { board: surface, preview: foretell(() => (direction === 'undo' ? step.words.undoes : step.words.redoes)) });
   };
   async function reverse(direction: 'undo' | 'redo') {
     await history.writing;
@@ -119,8 +136,8 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
     if (!step) return;
     const result = await call('plan.board_history', { project_id: project, action_id: step.id, direction });
     history[direction].pop();
-    if (result.action_id) history[direction === 'undo' ? 'redo' : 'undo'].push({...step, id:result.action_id});
-    select(direction === 'undo' ? step.before : step.after);
+    if (result.action_id) keepStep(history[direction === 'undo' ? 'redo' : 'undo'], {...step, id:result.action_id});
+    if (mounted.current) select(direction === 'undo' ? step.before : step.after);
     offerNext(direction === 'undo' ? 'redo' : 'undo');
   }
   return {
@@ -132,7 +149,7 @@ export function useBoardHistory(project: string, select: (keys: string[]) => voi
     },
     remember(id: string | null, before: string[], after: string[], words: BoardStepWords) {
       if (!id) return;
-      history.undo.push({id, before, after, words});
+      keepStep(history.undo, {id, before, after, words});
       history.redo.length = 0;
       offerNext('undo');
     },
@@ -161,6 +178,7 @@ export function useConnectionEdit(
   select: (keys: string[]) => void,
   history: ReturnType<typeof useBoardHistory>,
   say: (s: unknown) => void,
+  boardHand: RefObject<unknown>,
   scope?: string,
 ) {
   const [drag, show] = useState<LooseEnd>();
@@ -183,11 +201,82 @@ export function useConnectionEdit(
     if (
       last &&
       Object.hasOwn(kinds, last) &&
-      boardOf(page).some((i) => i.pin?.body.kind === 'line' && [i.pin.body.from, i.pin.body.to].includes(key))
+      boardOf(page, scope).some((i) => i.pin?.body.kind === 'line' && [i.pin.body.from, i.pin.body.to].includes(key))
     )
       return last as ConnectionKind;
     return 'joins';
   };
+  // Every release gets a plan inverse. Consecutive strokes still make one editable drawing.
+  // Keep the original board coordinates while drawing, so repeatedly fitting the pad never rounds older strokes.
+  type InkRun = { key: string; drawing: string; rev: number; strokes: ScratchStroke[] };
+  const pen = useRef<{ run?: InkRun }>({});
+  function stroke(line: ScratchStroke, part: string | null, colors: string[], settled: (rev?: number) => void) {
+    const session = pen.current;
+    save(async () => {
+      const run = session.run;
+      const append = async (rev: number, prev?: BoardItem) => {
+        const body = prev?.pin?.body;
+        if (prev && (body?.kind !== 'drawing' || body.pad.drawing !== run?.drawing))
+          throw Error('The board drawing was replaced.');
+        const old = body?.kind === 'drawing' ? body : undefined;
+        const unit = (old?.width ?? 640) / 640;
+        const onBoard = (x: number, y: number): [number, number] => [prev!.x + x * unit, prev!.y + y * unit];
+        const previous = old && run?.rev === rev ? run.strokes : old?.pad.strokes.map(s =>
+          ({ ...s, points: s.points.map(([x, y]) => onBoard(x, y)) })) ?? [];
+        const palette = [...new Set([...(old?.pad.colors ?? []), ...colors])];
+        const custom = colors[line.color - inkColors.length];
+        const strokes = [...previous, custom ? { ...line, color: inkColors.length + palette.indexOf(custom) } : line];
+        // Include the extents of words and shapes added in the pad as well as the strokes.
+        const extent = old && (old.pad.shapes?.length || old.pad.labels?.length)
+          ? [onBoard(0, 0), onBoard(640, 400)] : [];
+        const fit = drawing(strokes, prev ? prev.part : part, palette, extent);
+        const pad = fit.pin.body.pad;
+        if (run) pad.drawing = run.drawing;
+        if (old) {
+          const scale = 640 / fit.pin.body.width;
+          const transform = (x: number, y: number) => {
+            const [px, py] = onBoard(x, y);
+            return { x: Math.round((px - fit.x) * scale), y: Math.round((py - fit.y) * scale) };
+          };
+          pad.caption = old.pad.caption;
+          pad.names = old.pad.names;
+          pad.version = old.pad.version + 1;
+          pad.labels = old.pad.labels.map(l => ({ ...l, ...transform(l.x, l.y) }));
+          pad.shapes = (old.pad.shapes ?? []).map(s => ({
+            ...s, ...transform(s.x, s.y), w: Math.round(s.w * unit * scale), h: Math.round(s.h * unit * scale),
+          }));
+        }
+        const item: BoardItem = {
+          ...prev, ...fit, key: run?.key ?? fit.key, ...(scope ? { scope } : {}),
+          pin: { ...(prev?.pin ?? fit.pin), body: fit.pin.body },
+        };
+        const result = await reader.editBoard([item], [], rev);
+        session.run = {key:item.key, drawing:run?.drawing ?? pad.drawing, strokes, rev:result.rev};
+        history.remember(result.action_id, old ? [item.key] : [], [item.key], {
+          undo: 'Remove the last stroke', redo: 'Put back the stroke',
+          undoes: [[item.key, old ? 'returns' : 'leaves']], redoes: old ? [[item.key, 'returns']] : [],
+        });
+        return result.rev;
+      };
+      const find = (p: PlanPage) => boardOf(p, scope).find(i => i.key === run?.key);
+      const current = reader.page!;
+      try { return await append(current.rev, find(current)); }
+      catch (error) {
+        if (!(error instanceof CallError) || error.code !== 'conflict') throw error;
+        const fresh = await reader.read(true);
+        if (!fresh) throw error;
+        return append(fresh.rev, find(fresh));
+      }
+    }, settled);
+  }
+  function finishDrawing() {
+    const session = pen.current;
+    pen.current = {};
+    save(async () => {
+      const key = session.run?.key;
+      if (key && boardOf(reader.page, scope).some(i => i.key === key)) select([key]);
+    });
+  }
   function make(
     from: string,
     to: string,
@@ -209,7 +298,7 @@ export function useConnectionEdit(
       // “Connections”. The ink is a real drawing before it becomes a line.
       // If conversion is interrupted, the stroke remains editable on the board.
       if (stroke) {
-        const ink = await reader.editBoard([stroke], [], rev);
+        const ink = await reader.editBoard([scope ? { ...stroke, scope } : stroke], [], rev);
         history.remember(ink.action_id, [], [stroke.key], added([stroke.key], 'the drawing'));
         rev = ink.rev;
         edge.key = stroke.key;
@@ -230,7 +319,7 @@ export function useConnectionEdit(
   ) {
     save(async () => {
       const now = reader.page,
-        item = boardOf(now).find((i) => i.key === key),
+        item = boardOf(now, scope).find((i) => i.key === key),
         pin = item?.pin;
       if (!now || !item || !pin || pin.body.kind !== 'line') return;
       const next = { ...item, pin: { ...pin, ...fn(pin.body, pin) } };
@@ -245,7 +334,7 @@ export function useConnectionEdit(
   function erase(key: string) {
     save(async () => {
       const now = reader.page,
-        item = boardOf(now).find((i) => i.key === key);
+        item = boardOf(now, scope).find((i) => i.key === key);
       if (!now || item?.pin?.body.kind !== 'line') return;
       const thing = boardThing(now, [key]);
       history.remember((await reader.editBoard([], [key], now.rev)).action_id, [key], [], { undo: 'Put back ' + thing, redo: 'Remove ' + thing + ' again',
@@ -263,15 +352,15 @@ export function useConnectionEdit(
   useLayoutEffect(() => {
     if (!drag || !held || held.landed === undefined) return;
     // A moved end is on the page with the revision its write produced; a new wire as soon as the page has it.
-    if (page.rev >= held.landed || (!drag.key && boardOf(page).some((i) => i.key === held.key))) show(undefined);
+    if (page.rev >= held.landed || (!drag.key && boardOf(page, scope).some((i) => i.key === held.key))) show(undefined);
   }, [drag, page]);
   function begin(e: PointerEvent, value: Omit<LooseEnd, 'rev' | 'pointer'>) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || active.current || boardHand.current) return;
     e.stopPropagation();
     e.preventDefault();
     const board = (e.target as Element).closest<HTMLElement>('.project-board')!;
     board.focus({ preventScroll: true });
-    if (e.isTrusted) board.setPointerCapture(e.pointerId);
+    if (e.isTrusted && !takeCapture(board, e.pointerId)) return;
     update({ ...value, pointer: e.pointerId, rev: page.rev });
   }
   function track(e: PointerEvent, here: XY, hit?: string, release = false) {
@@ -303,6 +392,8 @@ export function useConnectionEdit(
       active.current = undefined;
       show((now) => (now?.saving ? now : undefined));
     },
+    stroke,
+    finishDrawing,
     make,
     change,
     erase,

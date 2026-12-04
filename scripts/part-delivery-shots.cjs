@@ -96,6 +96,7 @@ async function photograph(browser, server, width, screen, out) {
       await files.waitFor({state:'detached'});
       await capture('placed',page.locator('.stage-head'));
     } else if (screen === 'part') {
+      await require('./part-list.cjs')(page);
       const flow = section('Flow'), nodes = flow.locator('.flow-node');
       const face = page.locator('.part-face').first();
       await face.locator('.picture-difference').waitFor();
@@ -104,7 +105,8 @@ async function photograph(browser, server, width, screen, out) {
       await nodes.last().waitFor();
       const offsets = await nodes.evaluateAll(es=>es.map(e=>e.querySelector('strong').getBoundingClientRect().left-e.getBoundingClientRect().left));
       assert.ok(Math.max(...offsets)-Math.min(...offsets)<1,'Every step reserves the same mark column');
-      assert.equal(await nodes.locator('.author-mark').count(),2);
+      assert.equal(await nodes.locator('.author-mark').count(),4);
+      assert.equal(await nodes.locator('[data-writer=you]').count(),2);
       await page.mouse.move(0,0);
       // “Same page”, the drawings: the steps stand in one row at every width, equal cards, each joined to the next by
       // a straight 1.5 px line from a ring port into a filled head; a long flow scrolls sideways, never turns down.
@@ -146,9 +148,8 @@ async function photograph(browser, server, width, screen, out) {
       await aligned(nodes.nth(1),'strong');
       await capture('selected',flow);
       const look = section('Screen drawings');
-      // Claude has two queued changes here and appears once while the section is closed.
-      await count(look.locator('.section-end'),2);
-      await aligned(look,'.section-toggle > span');
+      // Delivery belongs to the entry that has been sent.
+      await count(look.locator('.section-toggle'),0);
       await capture('closed-section',look);
       await look.locator('.section-toggle').click();
       const row = look.locator('[data-element="look/timer"]');
@@ -159,13 +160,13 @@ async function photograph(browser, server, width, screen, out) {
       const decisions = page.locator('.part-section[data-tool=decision]');
       await decisions.locator('.section-toggle').click();
       assert.deepEqual(await decisions.locator('.sentence').allTextContents(),sentences);
-      assert.equal(await decisions.locator('.plan-line .author-mark').count(),2);
+      assert.equal(await decisions.locator('.plan-line .author-mark').count(),3);
       await count(decisions.locator('.plan-line .row-trailing > .entry-end'),1);
       await aligned(decisions.locator('.plan-line:has(.delivery-ring)'),'.sentence');
       await capture('decisions',decisions);
       for (const [label,target] of [['Notes','.pin-line'],['Challenges','.challenge-says']]) {
         const group=section(label);
-        await count(group.locator('.section-end'),1);
+        await count(group.locator('.section-toggle'),0);
         await group.locator('.section-toggle').click();
         await count(group.locator(target+' > .entry-end'),1);
         const marked = group.locator(target+':has(.delivery-ring)');
@@ -239,7 +240,8 @@ async function photograph(browser, server, width, screen, out) {
           const box = el.closest('.craft-said').getBoundingClientRect();
           return [...range.getClientRects()].map(rect => ({...rect.toJSON(), inside: rect.left >= box.left - 1 && rect.right <= box.right + 1}));
         });
-        if (width >= 720) assert.equal(fragments.length,1,'The rehearsal sentence fits on one line');
+        if (width >= 720) assert.ok(fragments.every(f => Math.abs(f.top - fragments[0].top) < 1.5),
+          'The record’s coloured word spans share one line');
         assert.ok(fragments.every(f => f.inside),'The sentence stands whole in its head');
         await page.mouse.move(0,0);
         await capture('record-rest',record);

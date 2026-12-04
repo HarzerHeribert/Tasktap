@@ -6,14 +6,16 @@
 // this device.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { CanvasBoard, Taken } from '../../../core/proto/protocol.ts';
+import { groundPitch, snapPoint, type Box } from '../workspace/part-canvas.ts';
+import { landAt, LandingPlace } from '../workspace/board-hands.tsx';
 import { Drawing } from '../drawings/index.tsx';
 import { Glyph } from '../ui.tsx';
-import { flatten, fmt, toD, trimEnd } from './geom.ts';
+import { flatten, fmt, mapSegs, toD, trimEnd } from './geom.ts';
 import { NUM_GAP } from './flow.ts';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
 import './draw.css';
 import { layoutModel } from './layout.ts';
-import type { Kind, LayoutResult, Measure, Model, Previous, Seg } from './model.ts';
+import type { Kind, LaidEdge, LayoutResult, Measure, Model, Previous, Seg } from './model.ts';
 import { canvasMeasure, FONTS, setFonts, type Fonts } from './text.ts';
 
 type XY = { x: number; y: number };
@@ -191,6 +193,25 @@ function lineState(e: { from: string; to: string }, played: Played | undefined, 
   return undefined;
 }
 
+/** Keep a lifted node's attached ends, arrowheads and words with the hand. The other end stays
+ *  anchored. The layout engine chooses the permanent route when the node lands. */
+function liftedEdge(edge: LaidEdge, drag: { node: string; dx: number; dy: number }): LaidEdge {
+  const from = edge.from === drag.node, to = edge.to === drag.node;
+  if (!from && !to) return edge;
+  const start = edge.segs[0]!, end = edge.segs[edge.segs.length - 1]!;
+  const shift = (x: number, y: number) => {
+    const a = Math.hypot(x - start.x, y - start.y), b = Math.hypot(x - end.x, y - end.y);
+    const weight = from && to ? 1 : (from ? b : a) / (a + b || 1);
+    return { x: x + weight * drag.dx, y: y + weight * drag.dy };
+  };
+  return {
+    ...edge,
+    segs: mapSegs(edge.segs, shift),
+    head: to ? edge.head.map(p => ({ x: p.x + drag.dx, y: p.y + drag.dy })) : edge.head,
+    label: edge.label && { ...edge.label, ...shift(edge.label.x, edge.label.y) },
+  };
+}
+
 /** A path's points, every few pixels, for the comet that runs along an arrow. */
 function pathPoints(segs: Seg[]): { x: number; y: number }[] {
   // A straight run flattens to its two ends: it is cut into even steps, so that the comet shows all along it.
@@ -210,7 +231,9 @@ export function Diagram({ project, board, movable = false, played, chosen: point
   const ready = useFontsReady();
   const id = useId();
   const { model, result, pin, measure } = useDiagram(project, board, ready);
-  const [drag, setDrag] = useState<{ node: string; dx: number; dy: number }>();
+  const [drag, setDrag] = useState<{ node: string; dx: number; dy: number; target: Box; radius: string; released?: boolean }>();
+  const gesture = useRef<AbortController | null>(null);
+  useEffect(() => () => gesture.current?.abort(), []);
   const [picked, pick] = useState<string>();
   const comet = useRef<SVGRectElement>(null);
   const before = useRef<string | undefined>(undefined);
@@ -240,34 +263,64 @@ export function Diagram({ project, board, movable = false, played, chosen: point
   // A pointer to the board itself chooses none of its nodes (a choice's question is keyed as its board).
   const chosen = played ? undefined : picked ?? (pointed === board.key ? undefined : pointed);
   const fixed = L.kind === 'lanes' || L.kind === 'choice';
-  const press = (node: string) => (e: PointerEvent) => {
+  const press = (node: string) => (e: MouseEvent) => {
     if (!movable || e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    const figure = (e.currentTarget as Element).closest('.canvas-diagram')!;
-    const scale = figure.getBoundingClientRect().width / Math.max(1, L.width);
+    // WebKit can deliver just mousedown on the first press after the parent board's native drop.
+    if (e.type === 'mousedown' && gesture.current && !gesture.current.signal.aborted) return;
+    const owns = (p: PointerEvent) => e instanceof PointerEvent ? p.pointerId === e.pointerId : p.pointerType === 'mouse';
+    const el = e.currentTarget as HTMLElement;
+    const figure = el.closest('.canvas-diagram')!.getBoundingClientRect();
+    const boardPort = el.closest('.project-board')!;
+    const scale = figure.width / Math.ceil(L.width);
+    const plane = el.closest('.board-plane')!.getBoundingClientRect();
+    const pitch = groundPitch(boardPort, scale);
+    const n = L.nodes.find(n => n.id === node)!;
+    const radius = getComputedStyle(el).borderRadius;
     const start = { x: e.clientX, y: e.clientY };
+    const x = n.x - n.w / 2, y = n.y - n.h / 2;
+    const ground = { x: (figure.x - plane.x) / scale + x, y: (figure.y - plane.y) / scale + y };
+    gesture.current?.abort();
+    const controller = gesture.current = new AbortController();
+    const { signal } = controller;
     let moved = false;
+    let snapped: XY | undefined, target: Box, pins: Record<string, XY>;
     const move = (m: PointerEvent) => {
+      if (!owns(m) || fixed) return;
       const dx = (m.clientX - start.x) / scale, dy = (m.clientY - start.y) / scale;
-      // Who does what keeps its lanes and columns, and a choice its order: their nodes are chosen, never dragged.
-      if (fixed || (!moved && Math.hypot(dx, dy) * scale < 3)) return;
+      if (!moved && Math.hypot(dx, dy) * scale < 3) return;
       moved = true;
-      setDrag({ node, dx, dy });
+      const at = snapPoint({x: ground.x + dx, y: ground.y + dy}, pitch);
+      if (snapped?.x !== at.x || snapped.y !== at.y) {
+        snapped = at;
+        pins = Object.fromEntries(L.nodes.map(i => [i.id, { x: i.x - L.offset.x + (i === n ? at.x - ground.x : 0),
+          y: i.y - L.offset.y + (i === n ? at.y - ground.y : 0) }]));
+        // Routing changes the extent of some diagrams. Preview the same origin that the saved drawing will use.
+        const next = laidOut(modelOf(board, pins), pageMeasure(), result.previous);
+        const placed = 'laid' in next && next.laid.nodes.find(i => i.id === node);
+        target = { x: placed ? placed.x - n.w/2 : x + at.x - ground.x, y: placed ? placed.y - n.h/2 : y + at.y - ground.y, w: n.w, h: n.h };
+      }
+      setDrag({node, dx, dy, target, radius});
     };
+    const cancel = () => { controller.abort(); setDrag(undefined); };
     const up = (u: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      setDrag(undefined);
-      // A press without a move chooses the node, or lets it go again.
-      if (!moved) return pick((was) => (was === node ? undefined : node));
-      // The dragged node goes where it was put, and the others keep the places they stood in, so that only it moves.
-      const dx = (u.clientX - start.x) / scale, dy = (u.clientY - start.y) / scale;
-      pin(Object.fromEntries(L.nodes.map((n) => [n.id, {
-        x: Math.round(n.x - L.offset.x + (n.id === node ? dx : 0)), y: Math.round(n.y - L.offset.y + (n.id === node ? dy : 0)) }])));
+      if (!owns(u)) return;
+      move(u);
+      controller.abort();
+      if (!moved) return pick(was => was === node ? undefined : node);
+      landAt(el, target);
+      pin(pins);
+      setDrag({node, dx: 0, dy: 0, target, radius, released: true});
+      window.setTimeout(() => setDrag(was => was?.released && was.target === target ? undefined : was), 160);
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    window.addEventListener('pointermove', move, {signal});
+    window.addEventListener('pointerup', up, {signal});
+    window.addEventListener('pointercancel', cancel, {signal});
+    window.addEventListener('blur', cancel, {signal});
+    window.addEventListener('keydown', k => {
+      if (k.key === 'Escape') { k.preventDefault(); cancel(); }
+    }, {capture: true, signal});
   };
   const role = new Map((board.drawing?.nodes ?? []).map((n) => [n.key, n.role]));
   const W = Math.ceil(L.width), H = Math.ceil(L.height);
@@ -279,9 +332,10 @@ export function Diagram({ project, board, movable = false, played, chosen: point
   const stateOf = (n: string) => (played?.at === n ? 'current' : done.has(n) ? 'done' : chosen === n ? 'chosen' : undefined);
   // One port where lines leave a node, drawn once however many lines leave there. “Craft”: states, a flow and an
   // architecture are joined by plain arrows, without ports.
+  const edges = drag && !drag.released ? L.edges.map(e => liftedEdge(e, drag)) : L.edges;
   const ports = new Map<string, { x: number; y: number; state?: string }>();
   const plain = L.kind === 'states' || L.kind === 'flow' || L.kind === 'architecture';
-  if (!plain) for (const e of L.edges) {
+  if (!plain) for (const e of edges) {
     const s = e.segs[0]!, k = fmt(s.x) + ',' + fmt(s.y), state = lineState(e, played, chosen) ?? (taken.has(e.to) ? 'active' : undefined);
     const was = ports.get(k);
     if (!was || state === 'active') ports.set(k, { x: s.x, y: s.y, state: state ?? was?.state });
@@ -310,13 +364,14 @@ export function Diagram({ project, board, movable = false, played, chosen: point
         </div>
       ))}
       <svg class="diagram-wires" viewBox={'0 0 ' + W + ' ' + H} width={W} height={H} aria-hidden="true">
-        {(taken.size ? [...L.edges].sort((a, b) => Number(taken.has(a.to)) - Number(taken.has(b.to))) : L.edges).map((e) => (
+        {(taken.size ? [...edges].sort((a, b) => Number(taken.has(a.to)) - Number(taken.has(b.to))) : edges).map((e) => (
           <g key={e.id} class="diagram-line" data-state={lineState(e, played, chosen) ?? (taken.has(e.to) ? 'active' : undefined)}>
             <path data-line={e.id} data-from={e.from} data-to={e.to} d={toD(trimEnd(e.segs, 3))} stroke-dasharray={e.dashed ? '4 4' : undefined} />
             <path class="diagram-head" data-line-head={e.id} d={'M' + e.head.map((p) => fmt(p.x) + ' ' + fmt(p.y)).join('L') + 'Z'} />
           </g>
         ))}
       </svg>
+      {drag && <LandingPlace item={drag.node} box={drag.target} radius={drag.radius} released={drag.released} />}
       {L.nodes.map((n) => {
         const moving = drag?.node === n.id;
         const state = stateOf(n.id);
@@ -325,9 +380,10 @@ export function Diagram({ project, board, movable = false, played, chosen: point
             data-num={n.num} data-follows={(state === 'current' && done.size > 0) || undefined}
             data-taken={n.taken} data-question={n.question || undefined}
             class={'diagram-node' + (movable && !fixed ? ' movable' : '')}
-            style={{ left: fmt(n.x - n.w / 2) + 'px', top: fmt(n.y - n.h / 2) + 'px', width: fmt(n.w) + 'px', height: fmt(n.h) + 'px',
-              ...(moving ? { transform: 'translate(' + fmt(drag.dx) + 'px,' + fmt(drag.dy) + 'px)' } : {}) }}
-            onPointerDown={press(n.id)} onMouseDown={(e) => movable && e.stopPropagation()}>
+            data-hand={moving ? drag.released ? 'landing' : 'lifted' : undefined}
+            style={{ left: fmt(n.x - n.w / 2 + (moving ? drag.dx : 0)) + 'px', top: fmt(n.y - n.h / 2 + (moving ? drag.dy : 0)) + 'px',
+              width: fmt(n.w) + 'px', height: fmt(n.h) + 'px' }}
+            onPointerDown={press(n.id)} onMouseDown={press(n.id)}>
             {n.num ? <>
               <span class="diagram-num" style={{ width: fmt((n.lead ?? 0) - NUM_GAP) + 'px' }}>{n.num}</span>
               <span class="diagram-lines">
@@ -350,7 +406,7 @@ export function Diagram({ project, board, movable = false, played, chosen: point
         <defs><linearGradient id={id + 'c'} class="diagram-comet-light" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0" /><stop offset="1" stop-color="currentColor" /></linearGradient></defs>
         <rect ref={comet} class="diagram-comet" x="-12" y="-1" width="12" height="2" rx="1" fill={'url(#' + id + 'c)'} />
       </svg>
-      {L.edges.flatMap((e) => (e.label ? [
+      {edges.flatMap((e) => (e.label ? [
         <div key={'w' + e.id} data-word={e.id} class="diagram-word"
           style={{ left: fmt(e.label.x) + 'px', top: fmt(e.label.y) + 'px', width: fmt(e.label.w) + 'px' }}>
           {e.label.lines.map((l, i) => <span key={i}>{l}</span>)}

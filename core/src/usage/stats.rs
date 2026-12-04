@@ -24,9 +24,8 @@ const GRACE: u64 = 30_000;
 const KEEP: u64 = (DAYS + 1) * DAY;
 /// How old a project's facts may be when a view narrowed to it reads.
 const STALE: u64 = 30_000;
-/// Sessions and sub-agents given per project, to keep the answer small.
+/// Sessions given per project, to keep the answer small.
 const SPENT: usize = 60;
-const SUB_AGENTS: usize = 24;
 
 /// A wait of an agent on the person, as kept.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -691,7 +690,7 @@ type Tie = Option<(usize, Joined)>;
 /// Lines by part, agent and session.
 type LineKey = (Option<String>, Option<String>, Option<String>);
 type Shares<'a> = BTreeMap<Option<ProjectId>, (UsageShare, HashSet<(&'a str, &'a str)>)>;
-type Spent<'a> = BTreeMap<(&'a str, &'a str), (UsageSpent, HashMap<String, u64>)>;
+type Spent<'a> = BTreeMap<(&'a str, &'a str), (UsageSpent, HashMap<String, SubAgentSpent>)>;
 
 /// What `usage.read` adds to the overview and to the view of one project.
 pub(crate) struct Read<'a> {
@@ -1234,20 +1233,48 @@ fn project_view(
         e.tokens.add(&row.tokens);
         e.first = e.first.min(row.time);
         e.last = e.last.max(row.end);
-        match (&w.tag, w.sub_agent) {
-            (Some(tag), true) => *subs.entry(tag.clone()).or_default() += row.tokens.total,
-            (None, true) => *subs.entry(w.prompt.clone()).or_default() += row.tokens.total,
-            _ => e.main.add(&row.tokens),
+        if w.sub_agent {
+            let id = w.tag.as_ref().unwrap_or(&w.prompt);
+            let sub = subs.entry(id.clone()).or_insert_with(|| SubAgentSpent {
+                id: id.clone(),
+                name: None,
+                models: vec![],
+                tokens: 0,
+            });
+            sub.tokens += row.tokens.total;
+            if let Some(model) = &row.model
+                && !sub.models.contains(model)
+            {
+                sub.models.push(model.clone());
+            }
+        } else {
+            e.main.add(&row.tokens);
+        }
+    }
+    let files = tx.usage_follows().map_err(stored)?;
+    for file in files.values() {
+        let Some(session) = &file.session else {
+            continue;
+        };
+        let Some((_, subs)) = spent.get_mut(&(file.agent.as_str(), session.as_str())) else {
+            continue;
+        };
+        // A task from the parent takes precedence regardless of which file was read first.
+        if let Some(sub) = file.tag.as_ref().and_then(|id| subs.get_mut(id))
+            && sub.name.is_none()
+        {
+            sub.name.clone_from(&file.label);
+        }
+        for (id, task) in &file.assignments {
+            if let Some(sub) = subs.get_mut(id) {
+                sub.name = Some(task.clone());
+            }
         }
     }
     let mut sessions: Vec<UsageSpent> = (spent.into_values())
         .map(|(mut s, subs)| {
-            let mut subs: Vec<SubAgentSpent> = (subs.into_iter())
-                .map(|(id, tokens)| SubAgentSpent { id, tokens })
-                .collect();
+            let mut subs: Vec<_> = subs.into_values().collect();
             subs.sort_by(|a, b| b.tokens.cmp(&a.tokens).then(a.id.cmp(&b.id)));
-            s.more_sub_agents = subs.len().saturating_sub(SUB_AGENTS) as u32;
-            subs.truncate(SUB_AGENTS);
             s.sub_agents = subs;
             s
         })

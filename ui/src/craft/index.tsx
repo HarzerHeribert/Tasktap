@@ -20,8 +20,7 @@ export { fontOf, roomBeside, wholeWords } from './cut.ts';
 
 type Div = Omit<HTMLAttributes<HTMLDivElement>, 'class'>;
 
-/** One surface per thing. `live` while work goes on there: its light crosses it about every three seconds. The light
- *  is its first child, so `crossOnce` can send it across once when the surface is selected or arrived at. */
+/** One surface per thing. `live` while work goes on there: its light crosses it about every three seconds. */
 export function Surface({ live = false, class: cls, children, ...rest }: Div & { live?: boolean; class?: string; children?: ComponentChildren }) {
   return (
     <div class={'craft-surface' + (cls ? ' ' + cls : '')} {...rest}>
@@ -31,20 +30,10 @@ export function Surface({ live = false, class: cls, children, ...rest }: Div & {
   );
 }
 
-/** The light across a surface: endless while `live`, else still until `crossOnce` sends it across. It clips itself to
+/** The light across a surface: endless while `live`, still otherwise. It clips itself to
  *  the corners of whatever it stands in (its parent is positioned and rounded). */
 export function Light({ live = false }: { live?: boolean }) {
   return <span class="craft-light" data-work={live ? 'light' : undefined} aria-hidden="true" />;
-}
-
-/** The single crossing: the light of `host` (a surface, or anything that holds a `Light` as a direct child) crosses it
- *  once, as it is selected or arrived at. Nothing where motion is reduced or still: the selected state shows by itself. */
-export function crossOnce(host: Element | null | undefined) {
-  const light = host?.querySelector<HTMLElement>(':scope > .craft-light');
-  if (!light) return;
-  light.removeAttribute('data-cross');
-  void light.offsetWidth;
-  light.setAttribute('data-cross', '');
 }
 
 /** The head row: a tile carrying the state as a glyph, the statement in weight 500, one quiet line of facts under it,
@@ -73,10 +62,10 @@ export function Word({ tint, children }: { tint?: Tint; children: ComponentChild
 
 /** The one key of a head. It names its thing and its outcome; `also` are the labels it takes in other states, so that
  *  its width is its widest label's and nothing beside it moves when its label changes. */
-export function Key({ also = [], children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class'> & { also?: string[]; children: string }) {
+export function Key({ also = [], cap, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class'> & { also?: string[]; cap?: string; children: string }) {
   return (
     <button type="button" class="craft-key" {...rest}>
-      <span>{children}</span>
+      <span>{children}{cap && <kbd>{cap}</kbd>}</span>
       {also.filter((w) => w !== children).map((w) => <span key={w} data-sizer aria-hidden="true">{w}</span>)}
     </button>
   );

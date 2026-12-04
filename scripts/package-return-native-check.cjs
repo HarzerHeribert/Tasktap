@@ -85,7 +85,7 @@ async function check() {
     }
     assert.equal(fs.readFileSync(kept, 'utf8'), xml);
     await ask("document.querySelector('.path-up').click()");
-    await wait("document.querySelector('.path-up')?.textContent.includes('Board') === true");
+    await wait(`document.querySelector('.path-up')?.textContent === __ws.records.projects.get(${JSON.stringify(project)}).name && document.querySelector('.project-path [aria-current=page]')?.textContent === 'Key'`);
     await ask("document.querySelector('.path-up').click()");
     const card = `document.querySelector('[data-element="purpose"] .board-card')`;
     await wait('!!' + card);

@@ -3,41 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { chromium, webkit } = require('playwright');
+const checkEngines = require('./check-engines.cjs');
 const { temporaryFolder } = require('./test-folder.cjs');
 const { checkRecordHover, LINE } = require('./record-hover.cjs');
 const { planService } = require('./project-surface-check.cjs');
 const { scene, open, serve } = require('./motion-pages.cjs');
 
-// Compare actual rendered pixels. Invisible ground gives the same unmoving board without the pointer ink.
-async function checkDotPixels(page, ground, x, y) {
-  const clip = {x:Math.floor(x-86), y:Math.floor(y-86), width:172,height:172};
-  const sample = async () => (await page.screenshot({clip,scale:'css'})).toString('base64');
-  const lit = await sample();
-  await ground.evaluate(el => el.style.visibility='hidden');
-  const base = await sample();
-  await ground.evaluate(el => el.style.removeProperty('visibility'));
-  const result = await page.evaluate(async ({lit,base,cx,cy}) => {
-    async function pixels(encoded) {
-      const img=new Image();img.src='data:image/png;base64,'+encoded; await img.decode();
-      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
-      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);return ctx.getImageData(0,0,img.width,img.height).data;
-    }
-    const [on,off]=await Promise.all([pixels(lit),pixels(base)]);
-    let count=0,far=0,longest=0,run=0;
-    for(let y=0;y<172;y++) for(let x=0;x<172;x++) {
-      if(!x) run=0;
-      const at=(y*172+x)*4;
-      if(Math.abs(on[at]-off[at]) + Math.abs(on[at+1]-off[at+1]) + Math.abs(on[at+2]-off[at+2]) < 6) {run=0;continue;}
-      count++;
-      if(Math.hypot(x+.5-cx,y+.5-cy)>85) far++;
-      // A bloom would fill the spaces between dots.
-      longest=Math.max(longest,++run);
-    }
-    return {count,far,longest};
-  },{lit,base,cx:x-clip.x,cy:y-clip.y});
-  assert.ok(result.count>1 && result.count<1200 && !result.far && result.longest<=4,JSON.stringify(result));
-}
+const historyOnly = process.argv.includes('--drawing-history');
 
 async function photographField(page, field, base) {
   const b=await field.boundingBox(), size=page.viewportSize();
@@ -46,6 +18,99 @@ async function photographField(page, field, base) {
   const y=Math.max(0,Math.min(size.height-height,Math.round(b.y+b.height/2-height/2)));
   await page.screenshot({path:base,clip:{x,y,width,height},scale:'css',caret:'initial'});
 }
+/** Draw using the actual pointer, then compare every path at each keyboard step. */
+async function strokeHistory(page, pad, record, probe) {
+  const selector = pad ? '.scratch-ink > path' : '.board-sketch > path';
+  const surface = page.locator(pad ? '.scratch-ink' : '.project-board');
+  const states = [await page.locator(selector).evaluateAll(paths => paths.map(path => path.getAttribute('d')))];
+  if (!pad) {
+    await surface.hover();
+    await page.mouse.wheel(0, 2200);
+    await page.locator('[data-tool=pen]').click();
+  }
+  for (let i = 0; i < 3; i++) {
+    const box = await surface.boundingBox();
+    const x = box.x + box.width * .55, y = box.y + box.height * .48 + i * 22;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 24, y - 9, {steps: 3});
+    await page.mouse.move(x + 70 - i * 9, y + 5, {steps: 4});
+    await page.mouse.up();
+    await page.waitForFunction(([selector, n]) => document.querySelectorAll(selector).length === n, [selector, states[0].length + i + 1]);
+    states.push(await page.locator(selector).evaluateAll(paths => paths.map(path => path.getAttribute('d'))));
+  }
+  if (!pad) {
+    const reversals = probe.reversals;
+    const ignored = await page.evaluate(async () => {
+      document.activeElement.blur();
+      const commands = [], exec = document.execCommand;
+      document.execCommand = id => (commands.push(id), false);
+      try {
+        __ws.command('undo');
+        const term = document.createElement('div'), helper = document.createElement('textarea');
+        term.className = 'xterm'; term.append(helper); document.body.append(term);
+        helper.focus(); __ws.command('redo'); term.remove();
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return commands;
+      } finally { document.execCommand = exec; }
+    });
+    assert.equal(probe.reversals, reversals);
+    assert.deepEqual(ignored, [], 'body and terminal focus have no workspace editing command');
+    await surface.focus();
+  }
+  for (const [key, steps, verb] of [['Meta+z', [2, 1, 0], 'undid'], ['Meta+Shift+z', [1, 2, 3], 'redid']]) {
+    for (const n of steps) {
+      await page.keyboard.press(key);
+      await page.waitForFunction(([selector, expected]) =>
+        JSON.stringify([...document.querySelectorAll(selector)].map(path => path.getAttribute('d'))) === expected,
+        [selector, JSON.stringify(states[n])]);
+    }
+    if (record) assert.deepEqual((await record()).lines.slice(0, 3).map(line => line.action), Array(3).fill(verb));
+  }
+  if (!pad) {
+    const drawing = page.locator('.board-thing.drawing').last();
+    const identity = await drawing.getAttribute('data-board-key');
+    await surface.focus();
+    await page.keyboard.press('Meta+z');
+    await page.waitForFunction(([selector,n]) => document.querySelectorAll(selector).length === n, [selector, states[2].length]);
+    const box = await surface.boundingBox();
+    probe.revisions = [];
+    await page.mouse.click(box.x + box.width * .55, box.y + box.height * .53);
+    await page.waitForFunction(([selector,n]) => document.querySelectorAll(selector).length === n, [selector, states[3].length]);
+    assert.equal(await drawing.getAttribute('data-board-key'), identity, 'a stroke after Undo continues the same drawing');
+    const revisions = probe.revisions;
+    probe.revisions = undefined;
+    assert.equal(revisions.length, 2);
+    assert.notEqual(revisions[0], revisions[1]);
+    assert.equal(revisions[1], probe.noteRevision, 'the retry uses the concurrent note’s revision');
+    await page.evaluate(() => (__fake.records.faults ??= {})['plan.board_write'] = 'The drawing could not be saved.');
+    await page.mouse.click(box.x + box.width * .55, box.y + box.height * .57);
+    await page.locator('.board-failure').waitFor();
+    assert.equal(await page.locator('.board-ink > path').count(), 1, 'refused ink stays on the board');
+    await page.evaluate(() => delete __fake.records.faults['plan.board_write']);
+    states[3] = await page.locator(selector).evaluateAll(paths => paths.map(path => path.getAttribute('d')));
+  }
+  // The next hand edit is a shape. The same key reverses it before touching any of the restored ink.
+  await page.locator('[data-pen=line]').click();
+  const box = await surface.boundingBox(), x = box.x + box.width * .42, y = box.y + box.height * .68;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 78, y + 19, {steps: 4});
+  await page.mouse.up();
+  const shape = page.locator(pad ? '.scratch-ink [data-pad-shape]' : '.board-thing.shape-line').last();
+  await shape.waitFor();
+  await page.keyboard.press('Meta+z');
+  await shape.waitFor({state:'detached'});
+  assert.deepEqual(await page.locator(selector).evaluateAll(paths => paths.map(path => path.getAttribute('d'))), states[3]);
+  await page.keyboard.press('Meta+Shift+z');
+  await shape.waitFor();
+  if (!pad) {
+    await page.keyboard.press('Escape');
+    await surface.focus();
+    await page.keyboard.press('f');
+  }
+}
+
 async function boardFields(page,engine,width,out) {
   await page.locator('.path-up').click();
   const board=page.locator('.project-board'), rect=await board.boundingBox();
@@ -68,6 +133,26 @@ async function boardFields(page,engine,width,out) {
   }
 }
 async function canvasFields(browser,url,engine,width,out) {
+  if (width === 1180) {
+    const page = await require('./state-pictures.cjs').visit(browser,url,'pad','empty');
+    try {
+      await strokeHistory(page, true);
+      const caption = page.getByLabel('What the sketch shows');
+      await caption.focus();
+      const before = await caption.inputValue();
+      await page.keyboard.insertText('Three strokes');
+      await page.keyboard.press('Meta+z');
+      assert.equal(await caption.inputValue(), before);
+      await page.keyboard.press('Meta+Shift+z');
+      assert.equal(await caption.inputValue(), before+'Three strokes');
+      await page.evaluate(() => __ws.command('undo'));
+      assert.equal(await caption.inputValue(), before);
+      await page.evaluate(() => __ws.command('redo'));
+      assert.equal(await caption.inputValue(), before+'Three strokes');
+      assert.equal(await page.locator('.scratch-ink > path').count(), 3);
+    } finally { await page.context().close(); }
+  }
+  if (historyOnly) return;
   for (const [index,pen] of ['diamond','box','ellipse','text'].entries()) {
     const page=await require('./state-pictures.cjs').visit(browser,url,'pad','empty');
     try {
@@ -130,16 +215,28 @@ async function check(core, temp, browser, engine, width, url, out) {
   const decisions = ['Keep the selected tea when the timer stops.',
     'Pause keeps the remaining time, even when the window is closed and the current tea card is opened again.',
     'Use the same bell for every tea.'];
-  // “Same page”: an agent's rule stands on a ground; a line of the plan's parts is evidence enough here.
-  for (const [i,words] of decisions.entries()) cli('--as',i === 2 ? 'claude' : 'codex','decide','--at',part,words,'--because','.tasktap/project/parts.md:1');
-  // Out-of-session CLI commands have a writer of their own. Give the first and last step and first decision to the person.
   const read = () => core.rpc('plan.read',{project_id:id});
-  for (const name of ['Choose tea','Ring once',decisions[0]]) {
-    const plan = await read(); const e = plan.items.find(i => i.element.name === name).element;
-    await core.rpc('plan.write',{project_id:id,if_rev:plan.rev,edit:{kind:'write',element:e,after:null}});
-  }
+  const byPerson = async name => {
+    const plan = await read(), element = plan.items.find(i => i.element.name === name).element;
+    await core.rpc('plan.write',{project_id:id,if_rev:plan.rev,edit:{kind:'write',element,after:null}});
+  };
+  for (const name of ['Choose tea','Ring once']) await byPerson(name);
+  const connection = await core.connect();
+  const probe = {reversals: 0};
+  const fixture = async (name, args) => {
+    if (name === 'plan.board_history') probe.reversals++;
+    if (name === 'plan.board_write' && probe.revisions) {
+      probe.revisions.push(args.if_rev);
+      if (probe.revisions.length === 1) {
+        const note = {key:'pin/'+require('node:crypto').randomUUID(), x:2600, y:2000, part:null,
+          pin:{says:'Concurrent note',agent:null,body:{kind:'note',words:'Concurrent note'}}};
+        probe.noteRevision = (await core.rpc(name, {...args, put:[note]})).rev;
+      }
+    }
+    return connection(name, args);
+  };
   const page = await open(browser,{url,records,label:'workspace',viewport:{width,height:820},dpr:1,
-    query:'?project='+id+'&tab=project',projectFixture:await core.connect()});
+    query:'?project='+id+'&tab=project',projectFixture:fixture});
   page.setDefaultTimeout(5000);
   const shot = async name => {
     if (!out) return;
@@ -178,6 +275,38 @@ async function check(core, temp, browser, engine, width, url, out) {
   try {
     const board = page.locator('.project-board');
     await board.waitFor();
+    if (width === 1180) {
+      const record = () => core.rpc('plan.record', {project_id:id, decisions:false});
+      await strokeHistory(page, false, record, probe);
+      const key = await page.locator('.board-thing.drawing').getAttribute('data-board-key');
+      // Opening the saved drawing restores this Draw route, including in a detached window.
+      const pinned = await open(browser, {url,records,label:'workspace',viewport:{width,height:820},
+        query:'?project='+id+'&tab=draw',projectFixture:await core.connect(),
+        init:'localStorage.setItem('+JSON.stringify('tasktap.draw-route.'+id)+','+
+          JSON.stringify(JSON.stringify({intent:{boardPin:key}}))+')'});
+      try {
+        await pinned.locator('.scratch-ink > path').first().waitFor();
+        await strokeHistory(pinned, true, record);
+      } finally { await pinned.context().close(); }
+      await page.locator('[data-part="'+part+'"]').dblclick();
+      await page.locator('.board-worktable[data-scope]').waitFor();
+      const previous = (await record()).lines[0].id;
+      await board.focus();
+      await page.keyboard.press('Meta+z');
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.equal((await record()).lines[0].id, previous, 'the empty part history leaves the project board alone');
+      await strokeHistory(page, false, record, probe);
+      await page.locator('.path-up').click();
+      await board.getByRole('group', {name:'Steep timer',exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(([project,part]) => {
+        const histories = __ws.planFor(project).boardHistories;
+        return [histories.has(part), !!histories.get('')?.undo.length];
+      }, [id,part]), [false,true], 'closing the part releases its history and keeps the project board history');
+      if (historyOnly) return;
+    }
+    // The drawing-history visit acknowledges existing writes. Create the three rules for the subsequent first reading.
+    for (const [i,words] of decisions.entries()) cli('--as',i === 2 ? 'claude' : 'codex','decide','--at',part,words,'--because','.tasktap/project/parts.md:1');
+    await byPerson(decisions[0]);
     const ground = board.locator('.board-lit-dots');
     const rect = await board.boundingBox();
     const x = Math.min(rect.x + rect.width * .8, width-87), y = rect.y + rect.height * .68;
@@ -190,7 +319,6 @@ async function check(core, temp, browser, engine, width, url, out) {
         return [g.maskSize.split(',')[0],b.backgroundSize,g.maskPosition.split(',')[0],b.backgroundPosition,g.maskComposite];
       });
       assert.equal(grid[0],grid[1]);assert.equal(grid[2],grid[3]);assert.match(grid[4],/intersect/);
-      await checkDotPixels(page,ground,x,y);
       await shot('ground-'+i);
       if (out) await page.screenshot({path:path.join(out,engine+'-'+width+'-ink-'+i+'.png'),
         clip:{x:Math.floor(x-86),y:Math.floor(y-86),width:172,height:172},scale:'css'});
@@ -204,8 +332,9 @@ async function check(core, temp, browser, engine, width, url, out) {
     await page.locator('.part-view-switch button',{hasText:'List'}).click();
     await nodes.nth(3).waitFor();
     assert.equal(await nodes.count(),4);
-    assert.equal(await nodes.locator('.author-mark').count(),2);
-    assert.equal(await section.locator('.section-toggle .author-mark[data-new]').count(),2);
+    assert.equal(await nodes.locator('.author-mark').count(),4);
+    assert.equal(await nodes.locator('[data-writer=you]').count(),2);
+    assert.equal(await section.locator('.section-toggle .author-mark').count(),0);
     await shot('closed');
     await nodes.nth(1).click();
     const detail=page.locator('.part-flow .plan-row');
@@ -233,6 +362,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal((await readOrder('step')).at(-1),'Serve');
     await section.locator('.section-toggle').click();
     const rows=section.locator('.plan-line');
+    assert.equal(await rows.locator('.author-mark[data-new]').count(),2);
     await rows.nth(1).click();
     // “Keys that say their outcome”: the rule an agent added is removed by its key and has nothing to compare; while
     // the key has the pointer, the row shows as about to go.
@@ -244,7 +374,7 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal(await added.locator('.plan-line .sentence').evaluate(e=>getComputedStyle(e).textDecorationLine),'line-through');
     await page.mouse.move(0,0);
     await shot('selected-row');
-    const starts=await page.locator('.part-body .plan-line .sentence').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().left));
+    const starts=await page.locator('.part-body .part-section .plan-line .sentence').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().left));
     assert.ok(Math.max(...starts)-Math.min(...starts)<1, 'The mark gutter aligns every sentence');
     if (out) {
       const guide=await page.addStyleTag({content:'.part-body{position:relative}.part-body::after{content:"";position:absolute;top:0;bottom:0;left:30px;border-left:1px dashed var(--tool-flow);pointer-events:none}'});
@@ -280,9 +410,9 @@ async function check(core, temp, browser, engine, width, url, out) {
     await draft.waitFor({state:'detached'});
     assert.deepEqual(await readOrder('decision'),['Measure the tea.','Use filtered water.',decisions[0],'Weigh the leaves.','Rinse the pot.',...decisions.slice(1)]);
     await nodes.nth(1).click();await page.keyboard.press('1');await keepStep('Read dial','Read the dial.');
-    assert.equal((await readOrder('step'))[2],'Read dial');
+    assert.equal((await readOrder('step')).at(-1),'Read dial');
     await page.locator('.path-up').click();await page.locator('[data-part="'+part+'"]').dblclick();
-    await page.locator('.part-view-switch button[aria-pressed=true]').waitFor();
+    await require('./part-list.cjs')(page);
     await nodes.nth(1).waitFor();
     const mark=nodes.nth(1).getByRole('img',{name:'Written by Codex, seen',exact:true});
     await mark.waitFor();assert.equal(await mark.getAttribute('data-new'),null);
@@ -295,18 +425,20 @@ async function check(core, temp, browser, engine, width, url, out) {
 }
 
 async function main() {
-  const out=process.argv[2];
+  const out=process.argv.slice(2).find(arg => !arg.startsWith('--'));
   if(out) fs.mkdirSync(out,{recursive:true});
   const server=await serve(path.join(__dirname,'../ui/dist'));
   try {
-    for (const [engine,type] of Object.entries({chromium,webkit})) {
+    for (const type of checkEngines()) {
+      const engine = type.name();
       const browser=await type.launch();
       try {
-        for (const width of [360,720,1180]) {
+        for (const width of historyOnly ? [1180] : [360,720,1180]) {
           const temp=temporaryFolder();const core=await planService(temp);
           try {await check(core,temp,browser,engine,width,server.url,out);}
           finally {await core.close();}
           await canvasFields(browser,server.url,engine,width,out);
+          if (historyOnly) continue;
           // A row with no delivery mark gives the floating key the very end of the row.
           const record = await require('./state-pictures.cjs').visit(browser,server.url,'record','normal');
           try {

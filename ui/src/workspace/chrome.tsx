@@ -24,6 +24,7 @@ export function heard(said: { over?: string; down?: string; max?: boolean }) {
 
 /** Edit's commands act on what has the keyboard: the terminal in front, or a field. */
 function edit(what: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll', run: Run) {
+  if (what === 'undo' || what === 'redo') return run(what);
   const at = document.activeElement;
   const term = at instanceof Element && at.closest('.xterm') ? engines.get(current()?.id ?? '')?.term : undefined;
   if (term) return what === 'copy' || what === 'paste' ? run(what) : what === 'selectAll' ? term.selectAll() : undefined;

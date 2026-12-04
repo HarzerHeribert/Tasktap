@@ -132,7 +132,3 @@
 .diagram-caption > span, .diagram-ground > span { display: block; font: var(--f-small); }
 .diagram-caption { color: var(--fg2); }
 .diagram-ground { color: var(--draw-active); }
-/* In the middle a drawing is its silhouette: lanes keep their hairlines, steps and options their shapes; words and marks
-   step back, as the other drawings' do (board.css). */
-.project-board[data-detail=middle] .canvas-board .canvas-diagram :is(.diagram-lane, .diagram-caption, .diagram-ground, .diagram-taken-glyph, .diagram-num),
-.project-board[data-detail=middle] .canvas-board .diagram-subject { visibility: hidden; opacity: 0; }

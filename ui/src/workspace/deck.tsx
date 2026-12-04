@@ -28,6 +28,7 @@ import { TerminalFind } from './terminal-find.tsx';
 import { planFor } from './plan-reader.ts';
 import { ResultPane } from './sheets.tsx';
 import { Draw } from './draw.tsx';
+import { PictureWorkspace } from './picture.tsx';
 import { ProjectPage } from './project.tsx';
 import { Preview, focusPreview, openedBy, previewMenu } from './preview.tsx';
 import { engine, engines, flushFits, queueFit } from './terminal.ts';
@@ -206,7 +207,7 @@ function Pane({ project, pane, index, sizes, focused }: { project: string; pane:
       <Pointer session={s}/>
       <div class="surface" ref={surface} role="tabpanel" hidden={!!shows || id === L.PROJECT || id === L.DRAW || id?.startsWith('result:')} />
       {id && ui.find === id && <TerminalFind key={id} id={id} />}
-      {id?.startsWith('result:') && <ResultPane key={id} id={id.slice(7)}/>}
+      {id?.startsWith('result:') && <PictureWorkspace key={id}><ResultPane id={id.slice(7)}/></PictureWorkspace>}
       {id === L.DRAW && <Draw project={project} />}
       {id === L.PROJECT && <ProjectPage project={project} visible={!!rect} />}
       {shows && <Preview key={shows.id} p={shows} project={project} select={select} />}

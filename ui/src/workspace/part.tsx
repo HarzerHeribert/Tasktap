@@ -1,31 +1,33 @@
-import type { ComponentChildren } from 'preact';
+import { listPins } from './board-scope.ts';
+import { WriterMark } from './writer-mark.tsx';
+import { Fragment, type ComponentChildren } from 'preact';
 import {LiveMarks} from './live-work.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Challenges } from './challenges.tsx';
-import { projectName, openPad } from './model.ts';
+import { openPad } from './model.ts';
 import type { BoardItem, PlanElement, PlanPage, SeenWrite } from '../../../core/proto/protocol.ts';
 import { type ToolName } from '../drawings/index.tsx';
 import { Failed } from '../signs/index.tsx';
 import { DeliveryRings } from './delivery.tsx';
-import { FacePicture, Pictures } from './picture.tsx';
+import { FacePicture, Pictures, PinThumbnail } from './picture.tsx';
 import { BoardPinView, EntryDetail, EntrySentence, detailOf, entryOf, writerOf } from './board-pin.tsx';
 import { Packages } from './packages.tsx';
 import { RegistryRows, type CodeRegistry } from './registry.tsx';
 import { PartFace, onPart, facesFor, pictureView } from './part-face.tsx';
 import { scratchPicture } from './picture-data.ts';
 import { ToolTray } from './tool-tray.tsx';
-import { planTools, shortcut, toolName, type PlanTool } from './plan-tools.ts';
+import { planTools, shortcut, type PlanTool } from './plan-tools.ts';
 import type { Adding, Entry } from './project.tsx';
 import { planFor, boardOf } from './plan-reader.ts';
 import { uploadBoardFile } from './board-file.ts';
 import { OfferKey } from './board-keys.tsx';
 import { readingOrder } from './part-order.ts';
 import { Section, FlowPicture, InsertPlace } from './part-sections.tsx';
-import { AuthorMark, TakeBackKey, WhatChanged } from './authored.tsx';
+import { TakeBackKey, WhatChanged } from './authored.tsx';
 import { cap } from '../capture.tsx';
 import { uuid7 } from '../client.ts';
 import { canvasOf, entriesOf } from './part-canvas.ts';
-import { PartGroups, PartViewSwitch } from './part-canvas.tsx';
+import { PartGroups } from './part-canvas.tsx';
 import { showOnBoard } from './board-view.ts';
 
 const sections = {
@@ -41,7 +43,7 @@ export function Part({
   part,
   page,
   registry,
-  back,
+  heading,
   row,
   adding,
   useTool,
@@ -51,17 +53,15 @@ export function Part({
   challenge,
   openPackage,
   newWrite,
-  editingPackage, changePin, pinEditor, view,
+  editingPackage, changePin, pinEditor,
 }: {
-  /** “Same page”: the List of a part offers its Canvas. */
-  view?: (mode: 'canvas' | 'list') => void;
   editingPackage?: string; changePin: (pin: BoardItem) => void; pinEditor?: ComponentChildren;
   initialPackage?: string;
   editing: Entry | null; change: (e: PlanElement) => void; stepName?: ComponentChildren;
   part: PlanElement;
   page: PlanPage;
   registry: CodeRegistry;
-  back: () => void;
+  heading: ComponentChildren;
   row: (e: PlanElement, pictures?: PlanElement['pictures'], section?: string) => ComponentChildren;
   adding: (kind: Adding, at: string | null) => ComponentChildren;
   useTool: (tool: PlanTool, at: string, after?: string | null) => void;
@@ -87,10 +87,10 @@ export function Part({
   const packages = readingOrder(page, scoped.filter(e => e.body.kind === 'package'));
   useEffect(() => {
     if (!editing) return;
-    const tool = Object.entries(sections).find(([,kind]) => kind === editing.body.kind)?.[0];
-    if (tool) reveal(tool);
-    if (editing.body.kind === 'question') reveal('questions');
-  }, [editing?.body.kind]);
+    const group = editing.field === 'note' ? 'note' : editing.body.kind === 'question' ? 'questions' :
+      Object.entries(sections).find(([, kind]) => kind === editing.body.kind)?.[0];
+    if (group) reveal(group);
+  }, [editing?.body.kind, editing?.field]);
   const entriesFor = (tool: keyof typeof sections) => tool === 'package' ? packages : scoped.filter(e => e.body.kind === sections[tool]);
   const insert = (kind: PlanTool, after?: string | null) => {
     reveal(kind);
@@ -103,18 +103,20 @@ export function Part({
     setTool('select');
     if (next === 'note') {
       const point = scoped.find(e => e.key === selected && e.body.kind === 'question');
-      if (point?.body.kind === 'question') return useNote(part.key,point.body.at ?? part.key,point.key);
-      if (entry) return useNote(part.key,entry);
+      if (entry) {
+        const at = point?.body.kind === 'question' ? point.body.at ?? part.key : entry;
+        return useNote(part.key, at, scoped.filter(e => e.body.kind === 'question').at(-1)?.key);
+      }
       reveal('note');
       const notes = readingOrder(page, pins.filter(i => i.pin?.body.kind === 'note'));
-      return useNote(part.key, entry, notes.find(i => i.key === selected)?.key ?? notes.at(-1)?.key ?? null);
+      return useNote(part.key, entry, notes.at(-1)?.key);
     }
     if (next === 'pen') return openPad(page.project_id, { ...cap, face: { part: part.key } });
     if (next === 'picture') return file.current?.click();
     const kind = next as PlanTool;
     if (kind === 'challenge') return insert(kind);
     const rows = entriesFor(kind);
-    insert(kind, rows.find(e => e.key === selected)?.key ?? rows.at(-1)?.key ?? null);
+    insert(kind, rows.at(-1)?.key ?? null);
   };
   useLayoutEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -151,26 +153,16 @@ export function Part({
         pin: { says: '', agent: null, body: { kind: 'line', from: part.key, to, relation: 'joins' } } }], [], page.rev);
     } catch (e) { fail(e instanceof Error ? e.message : String(e)); }
   };
-  const faces = new Set(facesFor(part, page).map((f) => f.picture.file));
-  const pins = boardOf(page).filter((i) => i.part === part.key && i.pin && i.pin.body.kind !== 'line') ?? [];
+  const faces = new Set(facesFor(part, page, true).map((f) => f.picture.file));
+  const pins = listPins(page, part.key);
   const questions = (at: string) => scoped.filter((e) => e.body.kind === 'question' && e.body.at === at);
-  const packageName = packages.find(e => e.key === initialPackage)?.name;
   const targets = elements.filter((e) => (e.body.kind === 'part' || e.body.kind === 'purpose') && e.key !== part.key && boardOf(page).some((i) => i.key === e.key));
   // “Same page”, 3.3: the List of a part with a canvas starts with the canvas's groups, one short row per board that
   // travels to it; the sections under them keep every entry of the part to read and change by hand.
   const canvas = part.key ? canvasOf(page, part.key) : undefined;
   return (
     <>
-      <header class="part-heading path-heading">
-        <h1 aria-label="Project path">
-          <button type="button" title={projectName(page.project_id)} onClick={back}>{projectName(page.project_id)}</button>
-          <span aria-hidden="true">›</span>
-          <button type="button" title={part.name || 'New part'} onClick={() => part.key && openPackage(part.key)}>{part.name || 'New part'}</button>
-          {initialPackage && <><span aria-hidden="true">›</span><button title={packageName} onClick={() => openPackage(initialPackage)}>{packageName}</button></>}
-        </h1>
-        {view && !initialPackage && !challenge && <PartViewSwitch mode="list" choose={view}/>}
-        <button class="path-up" type="button" onClick={initialPackage || challenge ? () => openPackage(part.key) : back}><kbd>esc</kbd>{initialPackage || challenge ? 'Part' : 'Board'}</button>
-      </header>
+      {heading}
       <div class={'part-worktable' + (fresh ? ' fresh' : '')} ref={body}>
         {!fresh && <ToolTray part value={tool} choose={pick} onHint={hint} />}
         <input hidden ref={file} type="file" multiple accept="image/*,.html,.htm,.mp4,.m4v,.mov,.webm" onChange={(e) => {
@@ -238,25 +230,25 @@ export function Part({
                     {gallery(part,pictures)}{entries.map(e => gallery(e))}
                   </section>;
                 }
-                const open = !entries.length || !!opened[t] || !!writing;
+                const open = (opened[t] ?? !entries.length) || !!writing;
                 const noun = sections[t];
-                const writers = entries.flatMap(e => newWrite(e.key) && e.author ? [e.author] : []);
                 const between = (after: string | null, label: string) => <InsertPlace label={label} add={() => insert(t,after)}/>;
                 return <div key={t}>
-                  <Section tool={t} name={t === 'look' ? 'Screen drawings' : toolName(t)} count={entries.length} open={open}
-                    delivery={<DeliveryRings page={page} at={entries.map(e => e.key)}/>} writers={writers} toggle={!entries.length ? undefined : () => {
+                  <Section tool={t} name={{look:'Screen drawings', states:'States', decision:'Decisions', package:'Packages'}[t]} count={entries.length} open={open}
+                    toggle={() => {
                       setOpened(was => ({...was, [t]: !open})); if (open && selectedEntry) select('');
                     }}>
                     {gallery(part,pictures)}
                     <div class="insert-at-top">{between(null,'Add a ' + noun + ' at the top')}</div>
-                    {writing && !editing?.after && writing}
-                    {entries.map(e => <div class="part-entry" key={e.key}>
-                      <div class="entry-with-join">
+                    {editing?.after === null && writing}
+                    {entries.map(e => <Fragment key={e.key}>
+                      <div class="part-entry entry-with-join">
                         {row(e,images(e),'part-entry')}
                         {between(e.key,'Add a ' + noun + ' after ' + e.name)}
                       </div>
-                      {writing && editing?.after === e.key && writing}
-                    </div>)}
+                      {editing?.after === e.key && writing}
+                    </Fragment>)}
+                    {editing?.after === undefined && writing}
                   </Section>
                   {!open && <>{gallery(part,pictures)}{entries.map(e => gallery(e))}</>}
                 </div>;
@@ -267,22 +259,20 @@ export function Part({
                 const writing = at ? adding('question',at) : null;
                 if (!entries.length && !writing) return null;
                 return <Section tool="note" name="Questions" count={entries.length} open={!!opened.questions || !!writing}
-                  delivery={<DeliveryRings page={page} at={entries.map(e => e.key)}/>}
-                  writers={entries.flatMap(e => newWrite(e.key) && e.author ? [e.author] : [])}
                   toggle={() => setOpened(was => ({...was,questions:!was.questions}))}>
                   <div class="insert-at-top"><InsertPlace label="Add a question at the top" add={() => {
                     const first = entries[0]?.body;
                     useNote(part.key, first?.kind === 'question' && first.at || part.key,null);
                   }}/></div>
                   {writing && editing?.after === null && writing}
-                  {entries.map(e => <div key={e.key}>
+                  {entries.map(e => <Fragment key={e.key}>
                     <div class="entry-with-join">{row(e,e.pictures,'part-entry')}
                       <InsertPlace label={'Add a question after ' + e.name} add={() => useNote(part.key,
                         e.body.kind === 'question' && e.body.at || part.key,e.key)}/>
                     </div>
-                    {writing && editing?.after === e.key && writing}
-                  </div>)}
-                  {writing && editing?.after === undefined && writing}
+                    {editing?.after === e.key && writing}
+                  </Fragment>)}
+                  {editing?.after === undefined && writing}
                 </Section>;
               })()}
               {(['note', 'picture', 'drawing', 'other'] as const).map((kind) => {
@@ -292,28 +282,27 @@ export function Part({
                 const tool = {note:'note', picture:'picture', drawing:'pen', other:'select'}[kind] as ToolName;
                 const name = {note:'Notes', picture:'Pictures', drawing:'Drawings', other:'Pins'}[kind];
                 if (!kept.length && !writing) return null;
-                const fold = kind === 'note' || kind === 'other';
+                const open = opened[kind] ?? (kind === 'picture' || kind === 'drawing');
                 return (
-                  <Section key={kind} tool={tool} count={kept.length} open={!fold || !!opened[kind] || !!writing} name={name}
-                    delivery={<DeliveryRings page={page} at={kept.map(i => i.key)}/>}
-                    writers={kept.flatMap(i => newWrite(i.key) && i.pin?.author ? [i.pin.author] : [])}
-                    toggle={fold ? () => setOpened(was => ({...was,[kind]:!was[kind]})) : undefined}>
+                  <Section key={kind} tool={tool} count={kept.length} open={open || !!writing} name={name}
+                    toggle={() => setOpened(was => ({...was,[kind]:!open}))}>
                     {kind === 'note' && <div class="insert-at-top"><InsertPlace label="Add a note at the top" add={() => useNote(part.key,undefined,null)}/></div>}
-                    {writing && !editing?.after && writing}
+                    {editing?.after === null && writing}
                     {kept.map((i) => {
                       const write = newWrite(i.key);
                       // “Board order”, D1: the row holds the sentence; the selected row shows its detail under it.
                       const entry = entryOf(i);
-                      return <div key={i.key}><div class="part-pin" data-board-key={i.key}>
+                      return <Fragment key={i.key}><div class="part-pin" data-board-key={i.key}>
                         <LiveMarks at={i.key}/>
                         {editing?.key === i.key ? pinEditor : <div class="pin-line" tabIndex={0} role="button" aria-pressed={selected === i.key}
                           onDblClick={() => i.pin?.body.kind !== 'other' && changePin(i)}
                           onClick={() => select(selected === i.key ? '' : i.key)}
                           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(selected === i.key ? '' : i.key); } }}>
-                          <span class="mark-column"><AuthorMark fresh={!!write} author={writerOf(i)}/></span>
+                          <span class="mark-column"><WriterMark fresh={!!write} author={writerOf(i)} row uncredited/></span>
                           <div>{entry ? <>
-                            {entry.picture && <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/>}
+                            {entry.picture ? <FacePicture project={page.project_id} rev={page.rev} picture={{ file: entry.picture, sentence: entry.sentence }}/> : entry.file && <PinThumbnail page={page} item={i}/>}
                             <EntrySentence entry={entry} project={page.project_id} at={i.key}/>
+                            {entry.words && !entry.file && selected !== i.key && <span class="entry-explanation">{entry.words}</span>}
                           </> : <BoardPinView item={i} page={page} showAuthor={false}/>}</div><span class="entry-end"><DeliveryRings page={page} at={i.key}/></span>
                         </div>}
                         {selected === i.key && editing?.key !== i.key && entry && <EntryDetail {...detailOf(entry, false)} project={page.project_id} rev={page.rev}/>}
@@ -322,8 +311,9 @@ export function Part({
                           {write && <><TakeBackKey project={page.project_id} write={write}/>
                           <WhatChanged project={page.project_id} write={write} now={i.pin!.says}/></>}</div>}
                         {kind === 'note' && <InsertPlace label={'Add a note after ' + i.pin!.says} add={() => useNote(part.key,undefined,i.key)}/>}
-                      </div>{writing && editing?.after === i.key && writing}</div>;
+                      </div>{editing?.after === i.key && writing}</Fragment>;
                     })}
+                    {editing?.after === undefined && writing}
                   </Section>
                 );
               })}
@@ -336,4 +326,3 @@ export function Part({
     </>
   );
 }
-

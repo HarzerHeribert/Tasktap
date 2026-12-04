@@ -287,15 +287,17 @@ async function main() {
     const field = page.getByRole('textbox', { name: 'Note', exact: true });
     await field.fill('Warm the cup.');
     await field.press('Enter');
-    await page.getByText('Warm the cup.', { exact: true }).waitFor();
+    await card(picker).locator('[data-kind=note] b').filter({hasText: /^1$/}).waitFor({ state: 'attached' });
     await fit();
     await board.focus();
     await page.keyboard.press('i');
     const choosing = page.waitForEvent('filechooser');
     await card(timer).click();
     await (await choosing).setFiles(path.join(__dirname, 'fixtures/tea-tin.svg'));
-    // “Board order”, D2: a picture pinned at a part is a row docked under its card, and keeps showing its picture.
-    await page.locator('[data-dock-key][data-owned-by="' + timer + '"] > .dock-entry img').evaluate((img) => img.decode());
+    // A picture pinned at a part opens at that picture on its canvas.
+    await card(timer).locator('[data-kind=picture]').click();
+    await page.locator('.selected .canvas-board-frame img').evaluate(img => img.decode());
+    await back();
     await fit();
     await button('connection').click();
     await card(picker).click();
@@ -303,12 +305,11 @@ async function main() {
     await page.locator('[data-edge]').waitFor();
     await board.focus();
     await page.keyboard.press('Escape');
-    const empty = { x: 24, y: 24 };
     await page.keyboard.press('p');
     const rect = await board.boundingBox();
-    await page.mouse.move(rect.x + 24, rect.y + 84);
+    await page.mouse.move(rect.x + rect.width - 110, rect.y + 84);
     await page.mouse.down();
-    await page.mouse.move(rect.x + 70, rect.y + 112, { steps: 6 });
+    await page.mouse.move(rect.x + rect.width - 64, rect.y + 112, { steps: 6 });
     await page.mouse.up();
     await page.getByRole('button', { name: 'Done drawing' }).click();
     await page.locator('.board-thing.drawing').waitFor();
@@ -320,16 +321,23 @@ async function main() {
       await page
         .getByRole('textbox', { name: ({package:'Outcome',decision:'Decision',states:'State'})[tool] ?? 'Description', exact: true })
         .fill('Keep the ' + tool + ' with the picker.');
-      await page.getByRole('button', { name: tool === 'package' ? 'Save' : 'Keep', exact: true }).click();
+      await page.getByRole('button', { name: 'Keep', exact: true }).click();
       // Decision 9: the entry is written where it will stand, so its section stands while the entry is written.
       // Wait for the saved entry itself.
       await page
-        .locator('.part-section[aria-label="' + (tool === 'look' ? 'Screen drawings' : tool[0].toUpperCase() + tool.slice(1)) + '"]')
+        .locator('.part-section[aria-label="' + ({look:'Screen drawings',flow:'Flow',states:'States',decision:'Decisions',package:'Packages'}[tool]) + '"]')
         .getByText(tool === 'decision' ? 'Keep the decision with the picker.' : 'Tea ' + tool, { exact: true })
         .waitFor();
       await back();
     }
     await button('challenge').click();
+    const empty = await board.evaluate(port => {
+      const r = port.getBoundingClientRect();
+      for (let y = 16; y < r.height; y += 24) for (let x = r.width - 16; x > 0; x -= 24) {
+        if (document.elementFromPoint(r.x + x, r.y + y) === port) return { x, y };
+      }
+      throw Error('No empty board ground is in view');
+    });
     await board.click({ position: empty });
     await page
       .getByRole('group', { name: 'Part for Challenge' })
@@ -400,9 +408,10 @@ async function main() {
     await action('flow', picker, ['--as', 'codex', 'step', 'Read the steep time', '--at', picker]);
     await action('decision', timer, ['--as', 'codex', 'decide', '--at', timer, 'The timer rings once.', '--because', '.tasktap/project/parts.md:1']);
     await action('connection', picker, ['--as', 'codex', 'join', picker, timer, '--as', 'leads-to', '--says', 'starts']);
-    // “Board order”, D2: an agent's pin docks under its part's card, and the agent's light stands at that card.
+    // The card counts an agent's pin and carries the agent's light.
     const pinned = cli('--as', 'codex', 'pin', 'Serve hot.', '--at', picker, '--says', 'Serve hot.').trim();
-    await agentPage.locator('[data-board-key="' + picker + '"] [data-dock-key="' + pinned + '"]').waitFor();
+    assert.ok((await read()).board.some(i => i.key === pinned && i.part === picker && i.pin.says === 'Serve hot.'));
+    await agentPage.locator('[data-board-key="' + picker + '"] [data-kind=note] b').filter({hasText: /^1$/}).waitFor({ state: 'attached' });
     await agentPage.locator('[data-board-key="' + picker + '"] > .tool-place').waitFor();
     await agentPage.locator('[data-tool=note] [data-sign=arrived]').waitFor();
     await agentPage.waitForTimeout(1750);
@@ -418,7 +427,11 @@ async function main() {
     ).trim();
     await agentPage.locator('[data-board-key="' + timer + '"] > .tool-place').getByText(/pinned a picture/).waitFor();
     await agentPage.locator('[data-tool=picture] [data-sign=arrived]').waitFor();
-    await agentPage.locator('[data-dock-key="' + picture + '"] > .dock-entry img').evaluate((img) => img.decode());
+    // Opening the part unmounts this tray. Its sign can be visible one frame before animationstart is delivered.
+    await agentPage.waitForFunction(() => window.lights.includes('picture'), undefined, { timeout: 5000 });
+    await agentPage.evaluate(([project, key]) => __board.showOnBoard(project, key), [id, picture]);
+    await agentPage.locator('.selected[data-board-key="' + picture + '"] img').evaluate(img => img.decode());
+    await agentPage.locator('.path-up').click();
     await agentPage.waitForTimeout(1750);
     // Decision 4: a question is plan content written by a verb that returns at once; nothing waits for an answer.
     cli('--as', 'codex', 'question', '--at', timer, 'When should the timer ring?');

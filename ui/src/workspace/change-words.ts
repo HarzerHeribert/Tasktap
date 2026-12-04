@@ -231,3 +231,19 @@ export function boardStepWords(page: PlanPage | undefined, put: BoardItem[], rem
   return { undo: 'Undo your change to ' + thing, redo: 'Redo your change to ' + thing,
     undoes: [...all('leaves', added), ...all('returns', [...moved, ...changed])], redoes: [...all('leaves', removed), ...all('returns', [...moved, ...changed])] };
 }
+
+/** The action supplied by the service is separate from the writer and the entry's own words. */
+const actionTints = {
+  passed: ['add', 'added', 'wrote', 'put back', 'passed', 'pasted', 'duplicated', 'dropped', 'kept', 'completed',
+    'answered', 'finished reading', 'redo', 'redid', 'returned', 'returns'],
+  failed: ['remove', 'removed', 'took back', 'failed', 'failed to finish', 'cut', 'cleared agreement', 'undo', 'undid', 'leaves'],
+  waits: ['stopped', 'waiting', 'open', 'asked', 'raised', 'reopened'],
+  active: ['move', 'moved', 'selected', 'changed', 'changed the detail of', 'edited', 'placed', 'showed', 'decided',
+    'agreed to', 'marked agreed', 'mapped', 'set aside', 'took'],
+} as const;
+type ActionTint = keyof typeof actionTints;
+const tintByAction = new Map<string, ActionTint>();
+for (const tint of Object.keys(actionTints) as ActionTint[]) {
+  for (const verb of actionTints[tint]) tintByAction.set(verb, tint);
+}
+export const actionTint = (action: string) => tintByAction.get(action.toLowerCase());

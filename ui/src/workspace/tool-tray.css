@@ -1,97 +1,64 @@
-/* “Tools”. The tray keeps the pane's margin, so it never covers fitted cards, and that margin has one width: the
-   hint a hovered key shows is laid over the board and never changes the board's size or place (the owner,
-   2026-11-28: hovering the rail must not move the canvas). */
 .board-worktable {
   position: relative;
   height: 100%;
-  --rail-space: calc(var(--sp7) + var(--sp5));
-  display: grid;
-  grid-template-columns: var(--rail-space) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
 }
-.board-worktable > .project-board { grid-column: 2; }
-.tool-rail {
-  position: relative;
-  z-index: var(--layer-menu);
-  width: max-content;
-}
-/* A short window: the eleven tools scroll together inside the rail, which never grows past the board's
-   height, so reaching the last tool moves neither the stage row nor the board. The tray is the rail's one
-   flex child, so it shrinks to the rail and scrolls; the hint beside it is placed absolutely. */
-.board-worktable > .tool-rail {
+.canvas-controls {
   position: absolute;
-  top: var(--sp3);
-  left: var(--sp3);
-  max-height: calc(100% - 2 * var(--sp3));
-  display: flex;
-  flex-direction: column;
-  grid-row: 1;
-  grid-column: 1;
+  inset: var(--sp3);
+  z-index: var(--layer-menu);
+  display: grid;
+  grid-template: 'tools extra' minmax(0, 1fr) / max-content minmax(0, 1fr);
+  align-items: start;
+  gap: var(--craft-pad);
+  pointer-events: none;
 }
-.board-worktable > .tool-rail > .tool-tray {
-  min-height: 0;
-  max-height: none;
+.tool-rail { position: relative; width: max-content; z-index: var(--layer-menu); }
+.canvas-controls:has(> .path-heading) { grid-template-areas: 'path path' 'tools extra'; grid-template-rows: auto minmax(0, 1fr); }
+.canvas-controls > .path-heading { grid-area: path; }
+.canvas-controls > :is(.board-ink-tools, .tool-targets) {
+  grid-area: extra;
+  position: relative;
+  inset: auto;
+  width: fit-content;
+  max-width: 100%;
+  max-height: 100%;
+  pointer-events: auto;
 }
+.canvas-controls > .tool-rail { grid-area: tools; display: flex; min-height: 0; max-height: 100%; }
 .tool-tray {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  gap: var(--optical-inset);
   padding: var(--sp1);
-  width: max-content;
-  max-height: inherit;
-  box-sizing: border-box;
   overflow: auto;
-  border-radius: var(--r3);
-  background: var(--raised);
-  box-shadow: var(--floating-edge), var(--floating-shadow);
+  scrollbar-width: none;
+  border-radius: var(--craft-radius);
+  background: color-mix(in srgb, var(--craft-fill) 92%, transparent);
+  box-shadow: var(--tray-depth);
+  pointer-events: auto;
 }
 .tool-tray button {
   position: relative;
-  width: var(--ctl-l);
-  min-height: var(--ctl-l);
-  flex: none;
   display: grid;
   place-items: center;
+  width: var(--sp6);
+  height: var(--sp6);
   padding: 0;
-  color: var(--tool-line);
-  border-radius: var(--r2); /* rule 3: the tray's corner less the gap to its edge */
+  overflow: hidden;
+  border-radius: var(--craft-radius-in);
+  color: var(--fg2);
 }
-.tool-tray button:hover,
-.tool-tray button:focus-visible {
-  color: var(--fg);
-  background: var(--hover);
-}
-/* “Package 30”. The tool in the hand keeps its drawing and takes a fine ring from white light into its own colour. */
 .tool-tray button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--craft-active) 13%, transparent);
+  color: var(--craft-active);
+}
+.tool-tray button:is(:hover, :focus-visible) {
   color: var(--fg);
-  background: var(--sel);
+  background: var(--craft-key-hover);
+  box-shadow: var(--tray-key-light), var(--ring-key);
 }
-.tool-tray button[aria-pressed='true']::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1px solid transparent;
-  border-radius: inherit;
-  background: linear-gradient(160deg, var(--lit-white), var(--h)) border-box;
-  -webkit-mask:
-    linear-gradient(var(--sheet) 0 0) padding-box,
-    linear-gradient(var(--sheet) 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(var(--sheet) 0 0) padding-box exclude,
-    linear-gradient(var(--sheet) 0 0);
-  opacity: 0.7;
+.tool-tray button:focus-visible { outline: none; }
+.board-worktable:has(.project-board:active, .project-board[data-dragging]) .canvas-controls * {
   pointer-events: none;
-}
-.tool-tray button[data-tool='flow']:not(:first-of-type) {
-  margin-top: var(--sp2);
-}
-.tool-tray button[data-tool='flow']:not(:first-of-type)::before {
-  content: '';
-  position: absolute;
-  top: calc(0px - var(--sp1));
-  inset-inline: var(--sp1);
-  height: 1px;
-  background: var(--line2);
 }
 .tool-tray [data-sign='arrived'] svg {
   position: absolute;
@@ -109,13 +76,12 @@
   mix-blend-mode: screen;
 }
 .tool-tray .tool-drawing {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   /* The drawing replays inside the key as the pointer arrives; a press must land on the key itself, or WebKit drops
      the click when the play replaces the node the press began on. */
   pointer-events: none;
 }
-.tool-hint,
 .tool-targets {
   position: absolute;
   left: calc(100% + var(--sp2));
@@ -126,33 +92,27 @@
   padding: var(--sp3);
   color: var(--fg);
 }
-/* The hint: the tool's name and its key cap on one line, the line of what it makes under them. Compact, laid over the
-   board beside the key, and never under the pointer's way (it takes no pointer events). */
+.tool-tray .tool-drawing .L { stroke: currentColor; filter: none; }
+.tool-tray .tool-drawing [fill^="url"] { fill: currentColor; }
+.tool-tray .tool-drawing .t { fill: none; }
 .tool-hint {
-  top: 0;
-  width: max-content;
-  max-width: min(400px, calc(100vw - 98px));
-  box-sizing: border-box;
-  padding: var(--sp2) var(--sp3);
-  pointer-events: none;
+  position: absolute;
+  left: calc(100% + var(--craft-well-inset));
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp1) var(--sp2);
-  z-index: var(--layer-menu);
-}
-.tool-hint > strong {
-  font: var(--f-label);
-  font-weight: 600;
-}
-.tool-hint > kbd.keycap {
-  background: var(--hover);
-}
-.tool-hint > span {
-  flex-basis: 100%;
+  align-items: baseline;
+  gap: var(--sp2);
+  width: max-content;
+  white-space: nowrap;
+  padding: var(--craft-key-pad) var(--entry-row-pad);
+  border-radius: var(--craft-radius-in);
+  background: var(--tray-hint-fill);
+  box-shadow: var(--tray-hint-depth);
   font: var(--f-small);
-  color: var(--fg2);
+  color: var(--fg);
+  pointer-events: none;
 }
+.tool-rail .tool-hint strong { font: var(--f-small); font-weight: 500; }
+.tool-hint kbd { font: inherit; color: var(--fg3); padding: 0; background: none; }
 .part-tool-heading {
   display: flex;
   align-items: center;
@@ -240,36 +200,17 @@
 .part-worktable .package-browser nav button {
   max-width: 100%;
 }
-/* The hint grows from its key as a menu does (UI rule 9) and leaves with the pointer at once. */
-.tool-hint {
-  transform-origin: left center;
-}
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-effects='still'], [data-effects='off']) .tool-tray button {
+    transition: color var(--t-switch) var(--tray-ease), background-color var(--t-switch) var(--tray-ease), box-shadow var(--t-switch) var(--tray-ease);
+  }
   :root:not([data-effects='still'], [data-effects='off']) .tool-hint {
-    transition:
-      transform var(--t-menu-in) var(--ease),
-      opacity var(--t-menu-in) var(--ease);
-    @starting-style {
-      opacity: 0;
-      transform: scale(0.96);
-    }
+    transition: transform var(--t-switch) var(--tray-ease), opacity var(--t-switch) var(--tray-ease);
+    @starting-style { opacity: 0; transform: translateX(-3px); }
   }
 }
 .part-worktable .face-caption svg {
   width: 18px;
   height: 18px;
   flex: none;
-}
-/* “Realignment”, decision 9: one rail on the board and in a part. The six plan tools follow the five board tools
-   after a hairline, so the two groups read apart without a second tray. */
-.tool-tray button[data-group='board'] + button[data-group='plan'] {
-  margin-top: var(--sp2);
-}
-.tool-tray button[data-group='board'] + button[data-group='plan']::before {
-  content: '';
-  position: absolute;
-  top: calc(-1 * var(--sp1));
-  left: var(--sp2);
-  right: var(--sp2);
-  border-top: 1px solid var(--line);
 }

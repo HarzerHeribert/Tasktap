@@ -82,11 +82,12 @@ async function emptyWindow(browser, url) {
 async function main() {
   const dist = process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : path.join(__dirname, '../ui/dist');
   const server = await serve(path.resolve(dist));
-  const pw = require('playwright');
+  const checkEngines = require('./check-engines.cjs');
   try {
-    for (const name of ['chromium', 'webkit']) {
+    for (const engine of checkEngines()) {
+      const name = engine.name();
       ENGINE = name;
-      const browser = await pw[name].launch({ headless: true }).catch((e) => {
+      const browser = await engine.launch({ headless: true }).catch((e) => {
         if (name !== 'webkit') throw e;
         if (process.env.CI) failures.push('WebKit is not installed for Playwright, so these were not tried in the Mac\'s engine');
         else console.log('NOTE  WebKit is not installed for Playwright: tried in Chromium only');

@@ -378,7 +378,8 @@ export function Capture({ raised = false, asks = false, weights = false, line, p
       onDragOver={referenceOver}
       onDrop={e => dropReference(e, (text, source) => {
         // A dragged reference already names the selected thing in the brief.
-        if (part) remove(true);
+        // Clearing the last canvas selection would otherwise add its part back as implicit context.
+        remove(true);
         selectBoard(source, []);
         if (!project && records.projects.has(source)) cap.dest = source;
         const field = area.current!;

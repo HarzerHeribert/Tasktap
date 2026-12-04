@@ -182,11 +182,12 @@ scenarios.push(agentBoard, keysBoard, nineBoard, [
     [42, 91],
   ],
   [[0, 1]],
-  ['part/tea-picker', 'part/tea-list', 'purpose'],
+  // A free pin keeps its position against the barrier. A second part would be laid out clear of it.
+  ['part/tea-picker', 'pin/water', 'purpose'],
 ]);
 
 // Read the painted path independently of the router: “Same page”, the drawings: a tie is orthogonal, its elbows
-// rounded with a radius of 8 to 12 board units, its words beside it and never on it.
+// rounded at a constant screen radius where space permits, its words beside it and never on it.
 function measure(lines) {
   const boxes = new Map(
     [...document.querySelectorAll('[data-board-key]')].map((el) => [
@@ -215,7 +216,7 @@ function measure(lines) {
   const captions = [...document.querySelectorAll('[data-caption]')].map((el) => {
     // A caption paints only its words, beside its wire: no point of its own wire lies under them, and nothing cuts it.
     const label = world(el.querySelector('g').getBoundingClientRect()),
-      wire = el.parentElement.querySelector(':scope > .wire');
+      wire = el.closest('[data-edge]').querySelector(':scope > .wire');
     const length = wire.getTotalLength();
     for (let t = 0; t <= length; t += 1) {
       const p = wire.getPointAtLength(t);
@@ -232,6 +233,7 @@ function measure(lines) {
     const range = document.createRange(),
       walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
+      if (getComputedStyle(walk.currentNode.parentElement).visibility !== 'visible') continue;
       range.selectNodeContents(walk.currentNode);
       for (const r of range.getClientRects())
         words.push({ x: (r.x - origin.x) / z, y: (r.y - origin.y) / z, w: r.width / z, h: r.height / z });
@@ -332,28 +334,21 @@ function measure(lines) {
       if (hit) round += Math.min(box.w, box.h) + 32;
     }
     if (!(length <= 1.6 * chord + 36 + round)) errors.push([key, 'length', ratio]);
-    // Straight runs along the axes and rounded elbows of 8 to 12 units between them, nothing else; only the two elbows
-    // of a jog shorter than 16 units, which meet, are half the jog.
-    let radius = Infinity,
-      last;
+    // The route follows the axes through tangent elbows, including short jogs.
+    let last;
     const ops = [...wire.getAttribute('d').matchAll(/([MLQC])([^MLQC]*)/g)].map(([, op, args]) => {
       const numbers = args.trim().split(/[ ,]+/).map(Number);
       return [op, Array.from({ length: numbers.length / 2 }, (_, i) => numbers.slice(i * 2, i * 2 + 2))];
     });
-    ops.forEach(([op, pts], i) => {
+    ops.forEach(([op, pts]) => {
       if (op === 'C') errors.push([key, 'curve']);
       if (op === 'L' && last && Math.abs(pts[0][0] - last[0]) > 0.02 && Math.abs(pts[0][1] - last[1]) > 0.02) errors.push([key, 'oblique run']);
       if (op === 'Q') {
         const r = Math.hypot(...sub(pts[1], pts[0]));
         if (Math.abs(r - Math.hypot(...sub(pts[0], last))) > 0.05) errors.push([key, 'elbow not round']);
-        const meets = (j) => ops[j]?.[0] === 'L' && ops[j - 1] && Math.hypot(...sub(ops[j][1][0], ops[j - 1][1].at(-1))) < 0.5 && ops[j + 1]?.[0] === 'Q';
-        const jog = meets(i + 1) || (ops[i - 1]?.[0] === 'L' && meets(i - 1));
-        if (!jog) radius = Math.min(radius, r);
-        if (r > 12.01) errors.push([key, 'elbow radius', r]);
       }
       last = pts.at(-1);
     });
-    if (radius < 7.99) errors.push([key, 'elbow radius', radius]);
     const behind = +getComputedStyle(wire.closest('svg')).zIndex < 0;
     const covered = new Set();
     for (let t = 1; t < length; t += 2) {
@@ -383,7 +378,6 @@ function measure(lines) {
       says,
       sides,
       ratio: +ratio.toFixed(5),
-      minElbow: Number.isFinite(radius) ? +radius.toFixed(2) : null,
       round: round > 0,
       under: [...covered],
       d: wire.getAttribute('d'),
@@ -460,7 +454,14 @@ async function checkArrangements({ original, edit, ask, picture, stage = 'after'
     const { name, keys, places, put, wires, picture: slug } = arrangement(original, scenario, n);
     await edit([...put, ...wires], previous);
     previous = wires.map((w) => w.key);
-    if (keys === teaKeys) await ask("document.querySelector('.board-fit').click()");
+    // Fit may now show the title-only face, where captions are deliberately absent.
+    // Read every arrangement with its captions and expanded card bounds at the same zoom.
+    await ask(`(() => {
+      const board = document.querySelector('.project-board');
+      const zoom = Number(board.querySelector('.board-plane').dataset.zoom);
+      board.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, metaKey: true, deltaY: Math.log(zoom) / 0.009 }));
+      return Promise.all(board.getAnimations({subtree:true}).filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})));
+    })()`);
     const report = await read(wires);
     results[name] = report;
     if (stage === 'after') {

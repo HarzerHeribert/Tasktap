@@ -6,7 +6,8 @@ import type { LivePage, LiveMark, PlanPage, ProjectView } from '../../../core/pr
 import { agentName, call, serves } from '../page.ts';
 import { Clock, Shimmer, WorkSign } from '../craft/index.tsx';
 import { focusSession, planWindow, windowLabel } from './model.ts';
-import type { XY } from './board-view.ts';
+import { BoardThing, type HandMotion } from './board-hand-motion.tsx';
+import { worldPosition, type XY } from './part-canvas.ts';
 import './live-work.css';
 import { boardOf } from './plan-reader.ts';
 
@@ -137,7 +138,7 @@ export function LiveSign({ at }: { at: string }) {
 }
 
 /** `refusal`: only a refusal that stands at the place, where the place's own head shows the work (a part's card). */
-export function LiveMarks({ at, position, name, refusal: only = false }: { at: string; position?: XY; name?: string; refusal?: boolean }) {
+export function LiveMarks({ at, position, motion, origin = position, name, refusal: only = false }: { at: string; position?: XY; origin?: XY; motion?: HandMotion; name?: string; refusal?: boolean }) {
   const marks = useContext(LivePlaces).get(at);
   const [more, expand] = useState(false);
   if (!marks?.length || (only && !marks.some(m => m.refusal))) return null;
@@ -153,5 +154,5 @@ export function LiveMarks({ at, position, name, refusal: only = false }: { at: s
     {!only && more && marks.length > 3 && <div class="live-more">{marks.slice(3).map(item)}</div>}
     {refusal && <span class="live-refusal" title={refusal}>{refusal}</span>}
   </div>;
-  return position ? <div class="board-live" style={{ left: position.x + 'px', top: position.y + 'px' }}>{content}</div> : content;
+  return position ? <BoardThing class="board-live" at={position} origin={origin!} motion={motion} style={worldPosition(position)}>{content}</BoardThing> : content;
 }

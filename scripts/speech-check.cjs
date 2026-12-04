@@ -31,17 +31,17 @@ const fed = () => {
 };
 
 async function main() {
-  const { chromium } = require('playwright');
-  const shots = process.argv[2];
+  const engine = require('./check-browser.cjs');
+  const shots = process.argv.slice(2).find(arg => !arg.startsWith('--'));
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
+  const browser = await engine.launch(engine.name() === 'webkit' ? {} : { headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
   const failures = [];
   const hold = async (ok, said) => { if (!(await ok)) failures.push(said); };
   const start = async (speech, kind = 'no-service', sceneName = 'normal') => {
     const records = Object.assign(flow(scene(sceneName), kind, { voice: kind !== 'no-service' }), { speech });
     if (kind === 'no-service') records.prefs.push({ id: 'speech_languages', value: ['de', 'en'], rev: 50 });
-    const page = await open(browser, { label: 'workspace', records, url: server.url, dpr: 2, permissions: ['microphone'] });
+    const page = await open(browser, { label: 'workspace', records, url: server.url, dpr: 2 });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
     await page.getByRole('button',{name:'For later',exact:true}).click();

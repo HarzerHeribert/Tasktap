@@ -6,6 +6,7 @@ import { DeliveryRings } from './delivery.tsx';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { PackageCheck, PackageFields, PackageState, PlanAuthor, PlanElement, PlanPage } from '../../../core/proto/protocol.ts';
+import { WriterMark } from './writer-mark.tsx';
 import { AuthorMark, authorName, knownWriter } from './authored.tsx';
 import { Clock, Columns, Fact, Head, Key, Light, Shimmer, Verdict, Word, WorkSign, type Tint } from '../craft/index.tsx';
 import { focusSession } from './model.ts';
@@ -98,9 +99,9 @@ const OPEN = 'Open package', SHOW = 'Show its terminal';
  *  sign while it is built with “Codex builds it since 3:52 PM” and the clock, built), its name, its facts and the key at
  *  the right; under it its outcome as the statement, large and whole, and what it leaves out, takes as settled and
  *  reuses as columns of full text. Selected, its keys stand under the columns. */
-export function PackageEntry({ page, element, selected, fresh, select, edit, open, onKeyDown, keys }: {
+export function PackageEntry({ page, element, selected, fresh, select, edit, open, onKeyDown, keys, grouped = false }: {
   page: PlanPage; element: PlanElement; selected: boolean; fresh: boolean; select: () => void; edit: () => void; open: () => void;
-  onKeyDown: (e: KeyboardEvent) => void; keys?: ComponentChildren;
+  onKeyDown: (e: KeyboardEvent) => void; keys?: ComponentChildren; grouped?: boolean;
 }) {
   const { data } = usePackageActivity(page.project_id);
   if (element.body.kind !== 'package') return null;
@@ -116,20 +117,27 @@ export function PackageEntry({ page, element, selected, fresh, select, edit, ope
   const name = (key: string) => page.items.find((i) => i.element.key === key)?.element.name ?? key;
   const columns = fields.filter(([f]) => value[f].some((l) => l.trim()));
   const key = building ? (session ? SHOW : undefined) : OPEN;
+  const action = key && <Key also={[OPEN, SHOW]} onClick={e => {
+    e.stopPropagation();
+    if (key === SHOW) focusSession(session!); else open();
+  }}>{key}</Key>;
+  const facts = building ? <><Shimmer>{agentName(worker ?? '') + ' builds it'}</Shimmer>{thought && <span>since {time.format(thought.created)}</span>}{thought && <Clock since={thought.created}/>}</>
+    : <><Word tint={TINTS[state]}>{packageLabels[state]}</Word>{part && <span>{part}</span>}{knownWriter(element.author) && <span>{authorName(element.author)}</span>}
+      {fresh && <Word tint="active">new</Word>}</>;
+  const line = <button type="button" class="plan-line package-select" aria-expanded={selected} aria-keyshortcuts="Enter Delete"
+    onClick={select} onDblClick={edit} onKeyDown={onKeyDown}>
+    {grouped && <span class="mark-column"><WriterMark author={element.author} fresh={fresh} row uncredited/></span>}
+    <span class="sentence"><span>{element.name}</span>{grouped && element.text !== element.name && <span class="entry-explanation">{element.text}</span>}</span>
+  </button>;
   return <div class={'plan-row package-entry' + (selected ? ' selected' : '')} data-element={element.key} data-state={state} data-live={building || undefined}>
     <Light live={building}/>
-    <Head tile={building && worker ? <WorkSign agent={worker}/> : <StateGlyph state={state}/>}
-      statement={<button type="button" class="plan-line package-select" aria-expanded={selected} aria-keyshortcuts="Enter Delete"
-        onClick={select} onDblClick={edit} onKeyDown={onKeyDown}><span class="sentence">{element.name}</span></button>}
-      facts={building ? <><Shimmer>{agentName(worker ?? '') + ' builds it'}</Shimmer>{thought && <span>since {time.format(thought.created)}</span>}{thought && <Clock since={thought.created}/>}</>
-        : <><Word tint={TINTS[state]}>{packageLabels[state]}</Word>{part && <span>{part}</span>}{knownWriter(element.author) && <span>{authorName(element.author)}</span>}
-          {fresh && <Word tint="active">new</Word>}</>}
-      keys={key && <Key also={[OPEN, SHOW]} onClick={(e) => { e.stopPropagation(); if (key === SHOW) focusSession(session!); else open(); }}>{key}</Key>}/>
-    <div class="package-body">
-      <p class="package-outcome">{element.text}</p>
+    {grouped ? line : <Head tile={building && worker ? <WorkSign agent={worker}/> : <StateGlyph state={state}/>}
+      statement={line} facts={facts} keys={action}/>}
+    {(!grouped || selected || building) && <div class="package-body">
+      {grouped ? <p class="craft-facts">{facts}{action}</p> : <p class="package-outcome">{element.text}</p>}
       {columns.length > 0 && <Columns>{columns.map(([f, label]) => <Fact key={f} label={label}>
         {(f === 'depends_on' ? value[f].map(name).join(', ') : value[f].join(' '))}</Fact>)}</Columns>}
-    </div>
+    </div>}
     {selected && keys && <div class="row-keys package-keys">{keys}</div>}
   </div>;
 }

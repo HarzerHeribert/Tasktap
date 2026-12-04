@@ -249,20 +249,20 @@ fn host_call(app: &AppHandle, page: &str, frame: &str) -> String {
             // The window's own folder panel: while it is open the window counts as in front still.
             #[cfg(not(windows))]
             Err(_) => {
-                presence::pause(workspace::is_window(page));
-                let chosen = native::pick_folder(args["at"].as_str());
-                presence::pause(false);
+                let chosen = presence::with_folder_panel(workspace::is_window(page), || {
+                    native::pick_folder(args["at"].as_str())
+                });
                 Ok(json!(chosen))
             }
             // Modal to the window that asks: the workspace's, or the tab's, whose sheet stays open behind it.
             #[cfg(windows)]
             Err(_) => {
-                presence::pause(workspace::is_window(page));
-                let chosen = native::pick_folder(
-                    app.get_webview_window(page).and_then(|w| w.hwnd().ok()).map(|w| w.0 as isize),
-                    args["at"].as_str(),
-                );
-                presence::pause(false);
+                let chosen = presence::with_folder_panel(workspace::is_window(page), || {
+                    native::pick_folder(
+                        app.get_webview_window(page).and_then(|w| w.hwnd().ok()).map(|w| w.0 as isize),
+                        args["at"].as_str(),
+                    )
+                });
                 chosen.map(|folder| json!(folder))
             }
         },

@@ -160,8 +160,13 @@ function fakeRuntime({ label, records: records0, welcome, terms, keys: ownKeys }
     }
     if (window.__projectFixture && (/^registry\./.test(name) || name === 'helper.part' || name === 'usage.read')) return void window.__projectFixture(name,args).then(v => reply(id,v), e => toCore({t:'reply',id,err:{code:'failed',message:String(e)}}));
     if (/^challenge\.|^package\.|^plan\.|^picture\.(pad|draw|review)$|^settings\.project$|^helper\.(draft|picture)$/.test(name)) {
-      if (window.__projectFixture) return void window.__projectFixture(name, args).then((v) => reply(id, v),
-        (e) => toCore({ t: 'reply', id, err: { code: 'failed', message: e instanceof Error ? e.message : String(e) } }));
+      if (window.__projectFixture) return void window.__projectFixture(name, args).then(v => reply(id, v), e => {
+        // The socket fixture rejects with the service's serialized error, including its conflict code.
+        const message = e instanceof Error ? e.message : String(e);
+        let err;
+        try { err = JSON.parse(message.slice(message.indexOf('{'))); } catch {}
+        toCore({t:'reply', id, err: err?.code && err?.message ? err : {code:'failed', message}});
+      });
       if (name === 'plan.start') return reply(id, {readme:null,sources:0,folders:[]});
       if (name === 'plan.read' && args.since != null) return;
       if (name === 'plan.read' && records.projectPlan?.project_id === args.project_id) return reply(id,records.projectPlan);

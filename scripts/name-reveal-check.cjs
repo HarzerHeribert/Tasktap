@@ -118,7 +118,7 @@ async function flow(browser, url, width, reduced) {
   }
 }
 
-/** The parts in the List's table: cut at the letter with an even edge, revealed whole to the right. */
+/** Long names in the List wrap in their column and keep their place. */
 async function column(browser, url, width) {
   const page = await visit(browser, url, 'list', 'normal', (s) => {
     outlinePlan(s.plan);
@@ -129,62 +129,21 @@ async function column(browser, url, width) {
     await page.locator('.outline-points-row').waitFor();
     const names = Object.keys(PARTS).map((k) => page.locator('[data-outline=part][data-key="' + k + '"] .outline-name'));
     await page.waitForTimeout(200);
-    // The browser's own cut at the letter: the whole words stay in the page, the edge is the column's.
-    const cells = await Promise.all(names.map((n) => n.evaluate((e) => ({ text: e.textContent, cut: e.scrollWidth > e.clientWidth, overflow: getComputedStyle(e).textOverflow, right: e.getBoundingClientRect().right }))));
-    cells.forEach((c, i) => {
-      assert.equal(c.text, Object.values(PARTS)[i], 'a part\'s name was changed in the page');
-      assert.ok(c.cut && c.overflow === 'ellipsis', 'a long part name is not cut by the browser: ' + JSON.stringify(c));
-    });
-    const edges = cells.map((c) => c.right);
-    assert.ok(Math.max(...edges) - Math.min(...edges) < 1, 'the column\'s cut names end at different edges: ' + edges);
-    // Where the ink of each cut name ends, read from the window's own picture of the column.
-    const boxes = await Promise.all(names.map((n) => n.boundingBox()));
-    const clip = { x: Math.floor(Math.min(...boxes.map((b) => b.x))), y: Math.floor(Math.min(...boxes.map((b) => b.y))) };
-    clip.width = Math.ceil(Math.max(...boxes.map((b) => b.x + b.width))) - clip.x + 2;
-    clip.height = Math.ceil(Math.max(...boxes.map((b) => b.y + b.height))) - clip.y + 2;
-    const png = (await page.screenshot({ clip, scale: 'css' })).toString('base64');
-    const ends = await page.evaluate(async ({ png, rows, clip }) => {
-      const img = new Image();
-      img.src = 'data:image/png;base64,' + png;
-      await img.decode();
-      const c = document.createElement('canvas');
-      c.width = img.width; c.height = img.height;
-      const g = c.getContext('2d');
-      g.drawImage(img, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height).data;
-      return rows.map((r) => {
-        let last = -1;
-        for (let y = Math.round(r.y - clip.y); y < Math.round(r.y - clip.y + r.height); y++)
-          for (let x = 0; x < c.width; x++) { const k = (y * c.width + x) * 4; if (d[k] + d[k + 1] + d[k + 2] > 360) last = Math.max(last, x); }
-        return clip.x + last + 1;
-      });
-    }, { png, rows: boxes, clip });
-    const glyph = await names[0].evaluate((e) => { const c = document.createElement('canvas').getContext('2d'); const s = getComputedStyle(e); c.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; return c.measureText('W').width; });
-    ends.forEach((x) => assert.ok(edges[0] - x < glyph && x <= edges[0] + 0.5, 'a cut name ends ' + (edges[0] - x).toFixed(1) + ' px before the column\'s edge, more than a letter'));
-    const spread = Math.max(...ends) - Math.min(...ends);
-    // The pointer on a cut name shows it whole, running on to the right inside the pane.
-    const first = names[0], firstBox = boxes[0];
-    await nothingMoves(page, async () => {
-      await first.hover();
-      const now = await revealed(page);
-      assert.ok(now && now.opacity === '1', 'the whole part name does not show at once');
-    }, 'the pointer on a part\'s name');
-    const shown = await revealed(page);
-    assert.equal(shown.words, Object.values(PARTS)[0]);
-    assert.ok(Math.abs(shown.textX - firstBox.x) < 1 && Math.abs(shown.textY - firstBox.y) < 1, 'the whole part name does not start where the cut one does');
-    assert.ok(inside(shown.box, shown.pane), 'the whole part name leaves the pane');
-    assert.equal(shown.color, 'rgb(242, 242, 243)');
-    await shot(page, width + '-column-pointer');
-    await nothingMoves(page, () => page.mouse.move(2, 2), 'the pointer leaving a part\'s name');
-    assert.equal(await revealed(page), null);
-    // The keyboard on a part's row shows its name whole.
-    await nothingMoves(page, () => page.locator('[data-outline=part][data-key="part/clock"]').focus(), 'the keyboard on a part\'s row');
-    assert.equal((await revealed(page))?.words, PARTS['part/clock'], 'the keyboard on a part\'s row does not show its whole name');
-    await shot(page, width + '-column-keyboard');
-    await page.locator('[data-outline=part][data-key="part/clock"]').evaluate((e) => e.blur());
-    assert.equal(await revealed(page), null, 'the whole part name stays after the keyboard left');
-    step(width + ': three cut part names end at the column\'s edge within ' + (Math.max(...edges) - Math.min(...edges)).toFixed(1) + ' px, their letters within ' + spread.toFixed(1) +
-      ' px of each other (the browser\'s ellipsis, at the letter), and show whole to the right on pointer and keyboard, inside the pane, moving nothing');
+    for (const [i, el] of names.entries()) {
+      const row = el.locator('..');
+      await row.scrollIntoViewIfNeeded();
+      const whole = async () => {
+        assert.equal(await el.textContent(), Object.values(PARTS)[i]);
+        assert.equal(await el.evaluate(e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1), true);
+        assert.equal(await revealed(page), null);
+      };
+      await whole();
+      await nothingMoves(page, () => el.hover(), 'the pointer on a wrapped name');
+      await whole();
+      await nothingMoves(page, () => row.focus(), 'the keyboard on a wrapped name');
+      await whole();
+    }
+    step(width + ': long part names remain whole at rest and under the pointer and keyboard');
   } finally {
     await page.close();
   }

@@ -155,20 +155,33 @@ async function reading(browser, url) {
       const column = el.closest('.doc-picture-room, .doc-figure').getBoundingClientRect();
       const [w, h] = el.dataset.own.split('x').map(Number);
       return { file: el.querySelector('[data-picture]').dataset.picture, w: r.width, h: r.height, own: { w, h }, img: { w: i.width, h: i.height, x: i.left - r.left, y: i.top - r.top },
-        natural: img.naturalWidth / img.naturalHeight, inner: el.scrollHeight - el.clientHeight, right: r.right - column.right };
+        column: column.width, natural: img.naturalWidth / img.naturalHeight, inner: el.scrollHeight - el.clientHeight, right: r.right - column.right };
     }));
     assert.ok(pictures.length >= 6, 'pictures: ' + pictures.length);
     for (const p of pictures) {
-      const k = Math.min(1, 960 / p.own.w, 960 / p.own.h);
-      assert.ok(p.w <= p.own.w * k + 0.5, p.file + ' stands larger than its own size up to the cap');
+      assert.ok(Math.abs(p.w - Math.min(p.own.w, p.column)) < 1, p.file + ' does not fill the space up to its own width: ' + JSON.stringify(p));
       assert.ok(Math.abs(p.w / p.h - p.own.w / p.own.h) < 0.01, p.file + ' lost its proportions: ' + JSON.stringify(p));
       assert.ok(Math.abs(p.img.w - p.w) < 1 && Math.abs(p.img.h - p.h) < 1 && Math.abs(p.img.x) < 1 && Math.abs(p.img.y) < 1, p.file + ' is not whole in its frame: ' + JSON.stringify(p));
       assert.ok(p.inner <= 0 && p.right <= 0.5, p.file + ' is cut or scrolls: ' + JSON.stringify(p));
     }
-    const wide = pictures.find((p) => p.file.endsWith('cues-wide.svg')), phone = pictures.find((p) => p.file.endsWith('cues-phone.png'));
-    assert.ok(wide.w > 700, 'the wide picture is small: ' + wide.w);
-    assert.ok(Math.abs(phone.h - Math.min(960, phone.own.h)) < 1, 'the phone\'s page is not whole at its height: ' + JSON.stringify(phone));
-    step('every picture stands whole at its own proportions, up to its own size and the column, the wide one ' + Math.round(wide.w) + ' px wide');
+    const key = page.locator('.doc-picture [data-picture="cues-wide.svg"] .open-plan-picture');
+    await key.scrollIntoViewIfNeeded();
+    const scroll = await page.locator('.project-page').evaluate(el => el.scrollTop);
+    await key.click();
+    const panel = page.getByRole('tabpanel', { name: 'Picture', exact: true });
+    await panel.locator('[data-picture="cues-wide.svg"] .picture-viewport img').waitFor();
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert.ok(await key.evaluate(el => document.activeElement === el), 'Escape did not return focus to the opening picture');
+    assert.equal(await page.locator('.project-page').evaluate(el => el.scrollTop), scroll, 'Escape lost the reading place');
+    await key.click();
+    // A plan refresh can remove the originating control while the picture pane is open.
+    const fallback = await key.evaluateHandle(el => el.closest('.picture-strip, .project-page'));
+    await key.evaluate(el => el.remove());
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert.ok(await fallback.evaluate(el => el === document.activeElement), 'the originating view takes focus when its picture is gone');
+    step('the pictures fill their columns at their own proportions, the pressed picture opens in the pane and Escape returns to it');
 
     // Drawings: by the app's diagram module, without a fault; one too large to read says so.
     const drawn = await diagramFaults(page);
@@ -184,7 +197,7 @@ async function reading(browser, url) {
     // The outline counts what is new per part and marks the agent working in the Core.
     const unseen = new Set(plan.unseen.map((w) => w.at));
     const expected = plan.document.map((c) => { const n = new Set(c.entries.map((e) => e.key).filter((k) => unseen.has(k))).size; return n ? n + ' new' : ''; });
-    const counts = await page.$$eval('.doc-outline-row', (els) => els.map((e) => e.querySelector('.doc-outline-new')?.textContent ?? ''));
+    const counts = await page.$$eval('.doc-part-head', (els) => els.map((e) => e.querySelector('.doc-new-count')?.textContent ?? ''));
     assert.deepEqual(counts, expected);
     assert.equal(await words(page.locator('.doc-new-total')), expected.reduce((n, c) => n + (parseInt(c) || 0), 0) + ' new since you last read');
     assert.equal(await page.locator('.doc-outline-row[data-chapter="' + CORE + '"] .doc-working .amark').count(), 1, 'the Core carries no mark of the agent working there');
@@ -195,8 +208,13 @@ async function reading(browser, url) {
     assert.equal(await page.locator('.doc-entry[data-entry="decided/timer/warn-tone"][data-new] > .mark-column > .author-mark[data-new]').count(), 1, 'a new entry is not marked new where it stands');
     const marks = await page.$$eval('.doc-entry', (els) => els.map((e) => [e.dataset.entry, !!e.dataset.new, e.querySelector(':scope > .mark-column > .author-mark')?.hasAttribute('data-new') ?? null]));
     assert.deepEqual(marks.filter(([, fresh, lit]) => lit !== null && lit !== fresh), [], 'a mark is lit for a read entry or grey for a new one');
-    const tints = await page.evaluate(() => [getComputedStyle(document.querySelector('.doc-outline-new')).color, getComputedStyle(document.querySelector('.doc-entry[data-new] .author-mark[data-new]')).color]);
-    assert.equal(tints[0], tints[1], 'the outline counts what is new in another tint than the lit mark');
+    const countTint = await page.locator('.doc-new-count').first().evaluate(e => getComputedStyle(e).color);
+    assert.equal(countTint, 'rgb(155, 203, 167)');
+    const rail = page.locator('.doc-outline-row[data-chapter="' + CORE + '"]');
+    await rail.click();
+    await page.waitForFunction(key => document.querySelector('.doc-outline-row[aria-current=true]')?.dataset.chapter === key, CORE);
+    await page.locator('.doc-outline-row').first().click();
+    await page.waitForFunction(() => document.querySelector('.doc-outline-row[aria-current=true]')?.dataset.chapter === '');
     step('the outline counts ' + counts.filter(Boolean).join(', ') + ' and marks Claude Code working in the Core');
     assert.equal(await running(page), 0, 'something runs in the Document at rest');
     await shot(page, '1-document-top');
@@ -213,7 +231,7 @@ async function reading(browser, url) {
     assert.equal(await way('package/timer'), 'Open package');
     assert.equal(await way('open/timer/stop'), 'Show in the List');
     assert.equal(await way('decided/one-clock'), 'Show in Rules');
-    assert.equal(await way(P('101')), 'Show on the board');
+    assert.equal(await way(P('101')), 'Show on Rehearsal timer’s canvas');
     assert.equal(await way(TIMER), 'Show on Rehearsal timer’s canvas');
     assert.equal(await way('decided/timer/warn-tone'), 'Show on Rehearsal timer’s canvas');
     const lit = await page.locator('.doc-entry[data-entry="decided/timer/warn-tone"]').evaluate((el) => [el.hasAttribute('data-selected'), getComputedStyle(el).backgroundColor]);
@@ -384,7 +402,7 @@ async function narrow(browser, url) {
   for (const width of [720, 390]) {
     const { page } = await start(browser, url, { width, height: 860 });
     try {
-      assert.equal(await page.locator('.doc-outline').isVisible(), false);
+      assert.equal(await page.locator('.doc-outline').isVisible(), await page.locator('.project-page').evaluate(e => e.clientWidth >= 720));
       const words = page.locator('.doc-entry[data-entry="decided/timer/warn-tone"] > .doc-words');
       await words.scrollIntoViewIfNeeded();
       await words.click();
@@ -393,7 +411,7 @@ async function narrow(browser, url) {
       const over = await page.evaluate(() => document.querySelector('.project-page').scrollWidth - document.querySelector('.project-page').clientWidth);
       assert.ok(over <= 0, 'the Document scrolls sideways at ' + width);
       await shot(page, '4-document-' + width);
-      step('at ' + width + ' px the outline steps back, nothing scrolls sideways and the way stands under the words');
+      step('at ' + width + ' px the rail follows the pane width, nothing scrolls sideways and the way stands under the words');
       assert.deepEqual(page.errors, []);
     } finally {
       await page.context().close();

@@ -3,7 +3,7 @@
 // projects, at the top of the sidebar: what runs now and where, each session a statement on one surface with its agent
 // as the subject (the one that waits on the person first, still, in amber, with the key to its terminal; the working
 // ones with their work sign and shimmering words), each agent's limits on a surface of its own with a meter per window,
-// its reset and the time gone as a tick, a window the plan does not have one sentence and never an empty bar, an
+// its reset and the time gone as a tick, absent windows omitted, an
 // unknown one unknown, tokens per day by agent, which project took what, the sub-agents' part, and Claude Code's own reading of the
 // week as the provider's figures and words. Inside one project, beside its readings of the plan: the same figures by
 // part, today's lanes on one surface named by the part each stretch wrote to with a tick per write (hollow where tied by
@@ -274,35 +274,38 @@ async function main() {
     assert.equal(await page.locator('.stat-now-row').first().evaluate((r) => JSON.stringify(r.getBoundingClientRect())), rowBox, 'the waiting row keeps its place');
     step('now: one surface, waiting first and still in amber with its key, the working signs and words running, the unknown said so');
 
-    // Limits: one surface per agent, its head (mark, name, plan, when read, how known), a meter per window with its
-    // figure, the time gone as a tick on the bar and in words, the reset; a window the plan does not have is one
-    // sentence and never an empty bar, an unknown one says so and draws none, a model's own window after them.
+    // The limit rows keep the reset, the elapsed tick and the provider’s shares. Unknown windows give their reason.
     const limits = await page.locator('.stat-agent-limits').evaluateAll((blocks) => blocks.map((b) => ({ agent: b.dataset.agent, surface: b.classList.contains('craft-surface'),
       tile: !!b.querySelector(':scope > .craft-head .craft-tile .amark'), statement: b.querySelector(':scope > .craft-head .craft-statement').textContent,
       facts: [...b.querySelector(':scope > .craft-head .craft-facts').children].map((c) => c.textContent),
-      rows: [...b.querySelectorAll('.stat-meter-row')].map((r) => ({ state: r.dataset.state, label: r.querySelector('.stat-meter-label').textContent, value: r.querySelector('.stat-figure')?.textContent ?? null,
-        meter: !!r.querySelector('.stat-meter'), fill: r.querySelector('.stat-meter > i') ? r.querySelector('.stat-meter > i').getBoundingClientRect().width / r.querySelector('.stat-meter').getBoundingClientRect().width : null,
-        gone: r.querySelector('.stat-meter > s') ? (() => { const m = r.querySelector('.stat-meter').getBoundingClientRect(), s = r.querySelector('.stat-meter > s').getBoundingClientRect(); return ((s.left + s.width / 2 - m.left) / m.width) * 100; })() : null,
-        tick: r.querySelector('.stat-meter > s') ? (() => { const m = r.querySelector('.stat-meter').getBoundingClientRect(), s = r.querySelector('.stat-meter > s').getBoundingClientRect(); return s.top < m.top && s.bottom > m.bottom; })() : null,
-        words: [...(r.querySelector('.stat-meter-words')?.children ?? [])].map((x) => x.textContent), said: r.querySelector('.stat-meter-said')?.textContent ?? null })) })));
+      rows: [...b.querySelectorAll('.stat-meter-row')].map((r) => {
+        const meter = r.querySelector('.stat-meter')?.getBoundingClientRect();
+        const fill = r.querySelector('.stat-meter-track > i')?.getBoundingClientRect();
+        const tick = r.querySelector('.stat-time-tick')?.getBoundingClientRect();
+        return { state: r.dataset.state, label: r.querySelector('.stat-meter-label').textContent, value: r.querySelector('.stat-figure')?.textContent ?? null,
+          meter: !!meter, fill: fill ? fill.width / meter.width : null,
+          gone: tick ? (tick.left + tick.width / 2 - meter.left) / meter.width * 100 : null,
+          tick: !!tick && tick.top === meter.top - 3 && tick.bottom === meter.bottom + 3 && tick.width === 1,
+          elapsedKnown: r.querySelector('[data-figure=elapsed]')?.dataset.known,
+          words: [...(r.querySelector('.stat-meter-words')?.children ?? [])].map((x) => x.textContent), said: r.querySelector('.stat-meter-said')?.textContent ?? null };
+      }) })));
     assert.deepEqual(limits.map((l) => l.agent), ['claude', 'codex', 'agy']);
     assert.ok(limits.every((l) => l.surface && l.tile), 'each agent’s limits stand on a surface of their own with the agent’s mark in the tile');
     assert.deepEqual([limits[0].statement, limits[0].facts], ['Claude Code', ['Max plan', 'read at ' + await hm(T - 3 * MIN), 'measured']]);
-    const [weekly, five, fable, spend] = limits[0].rows;
+    assert.deepEqual(limits[0].rows.map(r => r.label), ['Weekly', 'Fable'], 'absent windows and disabled spending have no row');
+    const [weekly, fable] = limits[0].rows;
     assert.deepEqual([weekly.label, weekly.value, weekly.state], ['Weekly', '24.9 %', 'used']);
     assert.ok(Math.abs(weekly.fill - 0.249) < 0.01, 'the weekly meter is filled to its share: ' + weekly.fill);
-    assert.ok(Math.abs(weekly.gone - 100 * 2 / 7) < 0.5 && weekly.tick, 'the time gone is a tick on the bar at two of seven days: ' + weekly.gone);
-    assert.equal(weekly.words.length, 2);
-    assert.match(weekly.words[0], /^resets \S/);
-    assert.equal(weekly.words[1], '28.6 % of the week goneestimated');
-    assert.deepEqual([five.label, five.value, five.state, five.meter, five.said], ['Five hours', null, 'absent', false, 'This plan has no such window.'], 'a window the plan does not have is one sentence, never an empty bar');
-    assert.deepEqual([fable.label, fable.value, fable.gone, fable.words], ['Fable', '17 %', null, ['no reset named']], 'a model’s own window under them');
-    assert.deepEqual([spend.label, spend.value, spend.state, spend.meter, spend.said], ['Beyond the plan', null, 'absent', false, 'Spending beyond the plan is switched off.']);
+    assert.ok(Math.abs(weekly.gone - 100 * 2 / 7) < 0.5 && weekly.tick, 'the elapsed tick extends beyond the bar at two of seven days: ' + weekly.gone);
+    assert.deepEqual(weekly.words.slice(0, -1), ['Fable 8 %', 'Other 16.9 %', '28.6 % of the week gone']);
+    assert.equal(weekly.elapsedKnown, 'estimated');
+    assert.match(weekly.words.at(-1), /^resets \S/);
+    assert.deepEqual([fable.label, fable.value, fable.gone, fable.words], ['Fable', '17 %', null, ['of its own allowance']]);
     const [cxWeekly, cxFive] = limits[1].rows;
-    assert.deepEqual([cxWeekly.value, cxFive.label, cxFive.value, cxFive.meter, cxFive.said], ['1.2 %', 'Five hours', 'unknown', false, 'The agent named no share used.'], 'an unknown window says so and draws no meter');
+    assert.deepEqual([cxWeekly.value, cxFive.label, cxFive.value, cxFive.meter, cxFive.said], ['1.2 %', 'Five hours', null, false, 'The agent named no share used.'], 'an unknown window says so and draws no meter');
     assert.deepEqual([limits[2].facts, limits[2].rows[0].label, limits[2].rows[0].value], [['read at ' + await hm(T - 3 * MIN), 'measured'], 'gemini-pro', '38 %']);
-    assert.equal(await page.locator('.stat-agent-limits .stat-meter:not(:has(> i))').count(), 0, 'no bar stands empty for a window without a figure');
-    step('limits: a surface per agent, meters with reset and the time gone as a tick, absent and unknown windows a sentence');
+    assert.equal(await page.locator('.stat-agent-limits .stat-meter:not(:has(.stat-meter-track > i))').count(), 0, 'no bar stands empty for a window without a figure');
+    step('limits: a surface per agent, aligned meters with reset and elapsed tick, absent windows omitted and unknown windows explained');
 
     // Tokens per day by agent: seven stacks, today's in full, each agent on its own tone.
     const days = await page.locator('.stat-day').evaluateAll((cols) => cols.map((c) => ({ value: +c.dataset.value, today: c.hasAttribute('data-today'),
@@ -414,7 +417,14 @@ async function main() {
     await page.locator('.stat-spent-row[data-session="claude:cc-1"]').click();
     const flame = await page.locator('.stat-flame').evaluate((f) => ({ session: f.dataset.session, main: +f.querySelector('[data-figure=main]').dataset.value, sub: +f.querySelector('[data-figure=sub-agents]').dataset.value,
       words: [...f.querySelectorAll('.stat-flame-row:nth-child(2) .stat-flame-block')].map((b) => b.textContent) }));
-    assert.deepEqual(flame, { session: 'claude:cc-1', main: 52 * M, sub: 20 * M, words: ['Main thread72 %', 'Sub-agents28 %'] });
+    assert.deepEqual(flame, { session: 'claude:cc-1', main: 52 * M, sub: 20 * M, words: ['Main72 %', 'Sub-agents28 %'] });
+    await page.locator('.stat-spent-row[data-session="claude:cc-old"]').click();
+    const block = page.locator('.stat-sub-block').nth(2);
+    const id = await block.getAttribute('data-id');
+    await block.click();
+    await page.getByRole('button', { name: 'Show all 6', exact: true }).click();
+    assert.deepEqual(await page.locator('.stat-sub-item[aria-pressed=true]').evaluateAll((rows) => rows.map((r) => r.dataset.id)), [id],
+      'pinning a block selects its corresponding row in the open list');
     await page.locator('.stat-spent-row[data-session="agy:ag-1"]').click();
     assert.equal(await page.locator('.stat-flame-none').textContent(), 'unknown, sub-agents not reported', 'an agent that reports no sub-agents says so, never a zero');
     await noMoney();
@@ -464,16 +474,16 @@ async function main() {
     // The project whose changed lines lie in no part says so in one statement where its rows would stand.
     page = await openPage('?project=' + Q + '&tab=project');
     await page.locator('.plan-view-switch .plan-view-stats').click();
-    await page.locator('[aria-label="Lines per part"] .stat-statement').waitFor();
-    assert.deepEqual(await text('[aria-label="Lines per part"] .stat-statement'), ['+400 −120 lines, none in a part: no file of this project is mapped to a part.']);
+    await page.locator('[aria-label="Lines per part"] .stat-line-fact').waitFor();
+    assert.deepEqual(await text('[aria-label="Lines per part"] :is(.stat-line-total, .stat-line-fact p)'), ['+400 −120 lines', 'None. No file of this project is mapped to a part.']);
     assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);
     await shot('outside');
     // The same statement for a project that has a code registry: it says what is different, that no changed file is mapped.
     assert.deepEqual([(await ask(Q)).project.registry, (await ask(L)).project.registry, (await ask(P)).project.registry], [false, true, false], 'the service says which project has a code registry');
     page = await openPage('?project=' + L + '&tab=project');
     await page.locator('.plan-view-switch .plan-view-stats').click();
-    await page.locator('[aria-label="Lines per part"] .stat-statement').waitFor();
-    assert.deepEqual(await text('[aria-label="Lines per part"] .stat-statement'), ['+50 −5 lines, none in a part: no changed file is mapped to a part.']);
+    await page.locator('[aria-label="Lines per part"] .stat-line-fact').waitFor();
+    assert.deepEqual(await text('[aria-label="Lines per part"] :is(.stat-line-total, .stat-line-fact p)'), ['+50 −5 lines', 'None. No changed file is mapped to a part.']);
     assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);
     step('lines that lie in no part are one statement, saying whether the project has a code registry');
 

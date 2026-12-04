@@ -7,11 +7,7 @@
 .statistics { flex: 1; min-height: 0; min-width: 0; overflow: auto; container-type: inline-size; background: var(--bg); color: var(--fg); font: var(--f-text);
   /* “Craft”: the measures of the study's Limits, Now and lanes, off the 4 px grid where it has them. */
   --stat-surfaces: 14px;                                                /* between two agents' surfaces */
-  --stat-under-head: calc(var(--craft-pad) * 2 + var(--craft-tile));   /* a meter's left edge under the head's statement */
-  --stat-meters-foot: 14px;                                             /* under the last meter, and between two */
-  --stat-meter-gap: 5px;                                                /* a meter's label over its bar over its words */
-  --stat-hair: 2px;                                                     /* above the first meter, under the head */
-  --stat-tick-over: 3px;                                                /* the time gone's tick past the bar, above and below */
+  --stat-tick-over: 3px;                                                /* inset of a write's tick in a lane */
   --stat-lane: 46px;
   --stat-axis: 22px;
   --stat-block-in: 9px;                                                 /* a stretch inside its lane, above and below */
@@ -54,26 +50,26 @@
 .stat-now { display: grid; padding: var(--sp1); }
 .stat-now-row + .stat-now-row { box-shadow: 0 -1px 0 var(--line); }
 .stat-now .craft-facts .stat-figure, .stat-agent-limits .craft-facts .stat-known, .stat-now .stat-known { font: inherit; color: inherit; text-align: start; }
-.stat-agent-limits .craft-facts .stat-known { color: var(--fg3); }
 
-/* Limits: one surface per agent, its head (mark, name, plan, when read), a meter per window under the statement: the
-   label and its figure, the bar with the time gone as a tick on it, the reset and the time gone in words. A window the
-   plan does not have, or one no figure was named for, is a sentence in the bar's place. */
+/* Limits share the same three columns. The facts wrap beneath the track and its percentage. */
 .stat-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--stat-surfaces); align-items: start; }
 .stat-plan { white-space: nowrap; }
-.stat-meters { display: grid; gap: var(--stat-meters-foot); padding: var(--stat-hair) var(--stat-meters-foot) var(--stat-meters-foot) var(--stat-under-head); }
-.stat-meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--stat-meter-gap) var(--craft-pad); align-items: baseline; }
-.stat-meter-label { font: var(--f-label); min-width: 0; overflow-wrap: anywhere; }
-.stat-meter-row > .stat-figure { font: var(--f-label); color: var(--fg); }
-.stat-meter-row > .stat-figure .stat-known { font: var(--f-small); color: var(--fg3); }
-.stat-meter { grid-column: 1 / -1; position: relative; height: 6px; border-radius: var(--r1); background: color-mix(in srgb, var(--fg) 7%, transparent); }
-.stat-meter > i { position: absolute; inset: 0 auto 0 0; border-radius: var(--r1); background: var(--craft-active); transform-origin: left; }
-.stat-meter > s { position: absolute; top: calc(-1 * var(--stat-tick-over)); bottom: calc(-1 * var(--stat-tick-over)); width: 1.5px; transform: translateX(-50%); border-radius: var(--r1); background: var(--fg2); }
-.stat-meter-words { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--craft-facts-row) var(--craft-pad); margin: 0;
-  font: var(--f-small); color: var(--fg2); font-variant-numeric: tabular-nums; }
-.stat-gone { white-space: nowrap; }
-.stat-gone .stat-known { margin-left: var(--sp2); font: inherit; color: var(--fg3); }
-.stat-meter-said { grid-column: 1 / -1; margin: 0; font: var(--f-small); color: var(--fg3); text-wrap: pretty; }
+.stat-meters { display: grid; gap: calc(var(--sp3) + var(--craft-fact-gap)); padding: var(--optical-inset) var(--sp3) var(--sp3); }
+.stat-meter-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 52px; gap: var(--craft-fact-gap) var(--sp3); align-items: center; }
+.stat-meter-label, .stat-meter-row > .stat-figure { font: var(--f-label); }
+.stat-meter-label { overflow-wrap: anywhere; }
+.stat-meter-row > .stat-figure { font-variant-numeric: tabular-nums; }
+.stat-meter { --track: #28282d; position: relative; height: 6px; }
+.stat-meter-track { display: block; height: 100%; border-radius: var(--r1); overflow: hidden; background: var(--track); }
+.stat-meter-track > i { display: block; position: relative; height: 100%; border-radius: var(--r-tick); overflow: hidden; background: var(--lit-ice); transform-origin: left; }
+.stat-meter-row[data-kind=model] .stat-meter-track > i, .stat-model-fill { background: var(--model-color); }
+.stat-model-fill { display: block; height: 100%; }
+.stat-model-fill[data-divided] { box-shadow: 2px 0 var(--track); }
+.stat-time-tick { position: absolute; inset-block: -3px; width: 1px; margin-left: calc(var(--hairline) / -2); background: var(--fg2); opacity: .8; pointer-events: none; }
+.stat-meter-said, .stat-meter-words { grid-column: 2 / -1; margin: 0; font: var(--f-small); color: var(--fg2); overflow-wrap: anywhere; }
+.stat-meter-words { display: flex; flex-wrap: wrap; gap: var(--craft-hair) var(--sp3); font-variant-numeric: tabular-nums; }
+.stat-model-name { color: var(--model-color); }
+.stat-other-name { color: var(--lit-ice); }
 .stat-limits-none { color: var(--fg3); }
 
 /* Tokens per day: a stack per day, one tone per agent; today in full, the other days a step back. */
@@ -117,14 +113,23 @@
 .stat-kpis b { font: var(--f-thought); letter-spacing: var(--ls-thought); color: var(--fg); }
 .stat-kpis .stat-figure { text-align: start; }
 
-/* Lines per part: added and removed side by side. */
-.stat-line-row { display: grid; grid-template-columns: minmax(0, 10em) minmax(3em, 1fr) 8em minmax(0, 9em); gap: var(--sp3); align-items: center; padding-block: var(--sp2); border-top: 1px solid var(--line); }
-.stat-line-row > .stat-known { text-align: end; overflow: hidden; text-overflow: ellipsis; }
-.stat-diff { display: flex; gap: calc(var(--sp1) / 2); height: var(--sp2); }
-.stat-diff > i { flex: none; height: 100%; border-radius: var(--r1); background: var(--fg3); transform-origin: left; }
+/* Lines per part. Each part's complete bar uses the same scale. */
+.stat-lines { display: grid; gap: var(--craft-pad); max-width: 560px; }
+.stat-line-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--optical-inset) var(--fact-column-gap);
+  font: 500 calc(22px * var(--ts))/calc(28px * var(--ts)) var(--ui); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.stat-line-total small, .stat-line-row small { font: var(--f-small); color: var(--fg3); letter-spacing: normal; }
+.stat-plus { color: var(--patina); }
+.stat-minus { color: var(--fail); }
+.stat-diff { display: flex; gap: var(--optical-inset); height: 8px; }
+.stat-diff > i { flex-basis: 0; min-width: 0; border-radius: var(--r1); background: var(--fail); }
 .stat-diff > i[data-add] { background: var(--patina); }
-.stat-plus { color: var(--fg); }
-.stat-minus { color: var(--fg2); }
+.stat-line-fact, .stat-line-row { display: grid; grid-template-columns: min(120px, 30%) minmax(0, 1fr); gap: var(--sp1) var(--sp4); }
+.stat-line-fact > span, .stat-line-row > span:first-child { font: var(--f-key); color: var(--fg3); overflow-wrap: anywhere; }
+.stat-line-fact p { margin: 0; }
+.stat-line-row { align-items: baseline; grid-template-columns: min(120px, 30%) 1fr auto; padding-block: var(--stat-row-pad); border-bottom: 1px solid var(--line); }
+.stat-line-row .stat-figure { text-align: start; }
+.stat-line-row small { text-align: end; }
+.stat-line-row .stat-diff { grid-column: 2 / -1; }
 
 /* Who did what today, on one surface: a label per lane (the agent's mark, its name, its tokens), the hours over the
    lanes, a stretch per piece of work named by its part, amber where the agent waited on the person, the stretch that
@@ -178,21 +183,38 @@
 .stat-first { font: var(--f-num); color: var(--fg2); white-space: nowrap; overflow: hidden; }
 .stat-split { position: relative; height: var(--sp2); border-radius: var(--r1); background: var(--lit-ice); overflow: hidden; }
 .stat-split > i { position: absolute; inset: 0 auto 0 0; background: var(--patina); box-shadow: 1px 0 0 var(--bg); }
-.stat-flame { display: grid; gap: var(--sp1); margin-top: var(--sp4); }
-.stat-flame-row { position: relative; height: var(--row-h); }
-.stat-flame-block {
-  position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; overflow: hidden; border-right: 2px solid var(--bg);
-  border-radius: var(--r2); background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: var(--ring-surface); font: var(--f-small); color: var(--fg); white-space: nowrap;
-}
-/* A block too narrow for its words shows none. */
-.stat-flame-block { container-type: inline-size; }
-@container (max-width: 72px) { .stat-flame-block > :is(b, span) { display: none; } }
-.stat-flame-block > b { min-width: 0; padding-inline: var(--sp2); overflow: hidden; text-overflow: ellipsis; font: inherit; }
-.stat-flame-block > span { margin-left: auto; padding-inline: var(--sp2); font: var(--f-num); color: var(--fg2); }
-.stat-flame-block[data-main] { background: color-mix(in srgb, var(--patina) 16%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--patina) 45%, transparent); }
-.stat-flame-block[data-sub] { background: color-mix(in srgb, var(--lit-ice) 14%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--lit-ice) 40%, transparent); }
-.stat-flame-block[data-one] { background: color-mix(in srgb, var(--lit-ice) 8%, transparent); }
-.stat-flame-none { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; }
+.stat-flame { display: grid; gap: var(--craft-fact-gap); min-width: 0; margin-top: var(--sp4); }
+.stat-flame-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--craft-fact-gap); min-height: 30px; }
+.stat-flame-block { min-width: 0; display: flex; align-items: center; justify-content: space-between;
+  border-radius: var(--craft-radius-key); background: var(--craft-fill); box-shadow: var(--ring-surface); container-type: inline-size; }
+.stat-flame-block > b { margin-inline-start: var(--craft-pad); font: var(--f-key); }
+.stat-flame-block > span { margin-inline-end: var(--craft-pad); font: var(--f-num); color: var(--fg3); }
+.stat-flame-row[data-split], .stat-sub-track { display: grid; grid-template-columns: var(--branches); gap: var(--craft-fact-gap); }
+@container (max-width: 120px) { .stat-flame-block > b { margin-inline-start: var(--entry-key-gap); } .stat-flame-block > span { margin-inline-end: var(--entry-key-gap); } }
+@container (max-width: 83px) { .stat-flame-block > span { display: none; } }
+@container (max-width: 70px) { .stat-flame-block[data-sub] > b { display: none; } }
+@container (max-width: 40px) { .stat-flame-block > b { display: none; } }
+.stat-flame-none { align-self: center; justify-self: end; }
+.stat-explorer { --sub-color: var(--fg); min-width: 0; }
+.stat-explorer[data-agent=claude] { --sub-color: var(--agent-claude, #d97757); }
+.stat-explorer[data-agent=codex] { --sub-color: var(--agent-codex, #f2f2f3); }
+.stat-block-scroll { grid-column: -2 / -1; min-width: 0; overflow-x: auto; padding: var(--optical-inset); margin: calc(-1 * var(--optical-inset)); }
+.stat-sub-blocks { display: flex; gap: var(--optical-inset); }
+.stat-sub-block { box-sizing: border-box; min-width: 3px; height: 30px; padding: 0; border: 0; border-radius: var(--stat-block-radius);
+  background: color-mix(in srgb, var(--sub-color) 22%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--sub-color) 35%, transparent); }
+.stat-sub-block[data-hot], .stat-sub-block:focus-visible { background: color-mix(in srgb, var(--sub-color) 60%, transparent); }
+.stat-sub-block:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--fg); }
+.stat-sub-block[aria-pressed=true] { background: var(--sub-color); box-shadow: 0 0 0 1px var(--bg), 0 0 0 2px var(--sub-color); }
+.stat-sub-head, .stat-sub-list { margin-top: var(--craft-pad); }
+.stat-sub-head .craft-tile { color: var(--sub-color); }
+.stat-sub-head .craft-facts { overflow-wrap: anywhere; }
+.stat-sub-list { max-height: 236px; overflow: auto; border-radius: var(--r3); }
+.stat-sub-item { display: grid; position: relative; grid-template-columns: minmax(0, 1fr) min(90px, 21%) min(70px, 18%) min(48px, 15%); gap: var(--craft-pad);
+  align-items: center; width: 100%; padding: var(--stat-row-pad) var(--craft-pad); border: 0; border-bottom: 1px solid var(--line); text-align: start;
+  background: linear-gradient(to right, color-mix(in srgb, var(--sub-color) 13%, transparent) var(--width), transparent var(--width));
+  color: var(--fg); font: var(--f-key); font-weight: 400; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat-sub-item > span + span { text-align: end; color: var(--fg2); }
+.stat-sub-item[aria-pressed=true], .stat-sub-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--sub-color); }
 
 /* The place in the sidebar and the key in a project's readings. */
 /* The place is a row like For later's, and a row of its own kind, so that For later stays the one `.row.saved`. */
@@ -209,8 +231,8 @@
   .stat-page { padding-inline: var(--sp3); }
   .project-statistics .stat-page { padding-inline: 0; }
   .stat-share-row { grid-template-columns: minmax(0, 1fr) minmax(3em, 6em) 4em 5em; }
-  .stat-line-row { grid-template-columns: minmax(0, 1fr) minmax(3em, 6em) 8em; }
-  .stat-line-row > .stat-known { display: none; }
+  .stat-line-row { column-gap: var(--sp2); }
+  .stat-sub-head .craft-head > .craft-key { grid-column: 2; justify-self: start; }
   .stat-sub-row { grid-template-columns: var(--sp4) minmax(0, 1fr) auto auto; }
   .stat-sub-row > .stat-bar, .stat-sub-row > .stat-sub-figure:not([data-value=""]) { display: none; }
   .stat-sub-row > .stat-sub-figure[data-value=""] { grid-column: auto; text-align: end; }

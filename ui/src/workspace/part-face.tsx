@@ -1,10 +1,11 @@
+import { listPins, pinnedFile } from './board-scope.ts';
 import { Difference } from './delivery.tsx';
 import { LiveMarks } from './live-work.tsx';
 import type { DrawingView, PlanElement, PlanPage, PlanPicture } from '../../../core/proto/protocol.ts';
 import { cap } from '../capture.tsx';
 import { drawingInstructions } from './drawing-request.ts';
 import { openPad } from './model.ts';
-import { FacePicture } from './picture.tsx';
+import { WholePicture } from './picture.tsx';
 import { scratchPicture } from './picture-data.ts';
 import { onPart, parentOf } from './part-glance.ts';
 
@@ -30,6 +31,10 @@ export function facesFor(part: PlanElement, page: PlanPage, all = false) {
     if(all)gallery.set(picture.file,{picture,view});
   }
   const cover=[faces.get('looks'), faces.get('works')].filter(f => f !== undefined);
+  if (all) for (const pin of listPins(page, part.key)) {
+    const file = pinnedFile(pin);
+    if (file && !gallery.has(file)) gallery.set(file, { picture: { file, sentence: pin.pin!.says }, view: 'looks' });
+  }
   for (const face of cover) gallery.delete(face.picture.file);
   return all ? [...cover,...gallery.values()] : cover;
 }
@@ -44,12 +49,13 @@ export async function askForDrawing(part: PlanElement, page: PlanPage) {
 }
 
 export function PartFace({ part, page }: { part: PlanElement; page: PlanPage }) {
-  const faces = facesFor(part, page);
+  const faces = facesFor(part, page, true);
   if (!faces.length) return null;
-  return <div class="part-faces">{faces.map(({picture, view}) =>
+  const neighbours = faces.map(f => f.picture);
+  return <div class="part-faces picture-strip" data-many={faces.length > 2 || undefined}>{faces.map(({picture, view}) =>
     <div key={picture.file} class="part-face" data-view={view}>
       <LiveMarks at={picture.file}/>
-      <FacePicture project={page.project_id} picture={picture} rev={page.rev}/>
+      <WholePicture project={page.project_id} picture={picture} rev={page.rev} at={part.key} neighbours={neighbours}/>
       <div class="face-caption"><span>{picture.sentence}</span><Difference page={page} file={picture.file}/></div>
     </div>
   )}</div>;

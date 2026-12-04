@@ -205,8 +205,8 @@ async function checkRules(browser, url) {
       .catch(async () => assert.equal(await target.getAttribute('data-pointed'), 'true', 'The record stands on the grounding line'));
     assert.ok(await target.locator('.record-row').evaluate((el) => el === document.activeElement), 'and the keyboard is on it');
     assert.ok(await target.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'in view');
-    await page.locator('.project-record .path-up').click();
-    await nav.getByRole('button', { name: 'Rules', exact: true }).click();
+    await page.getByRole('button', { name: 'Record', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Rules', exact: true }).click();
     await row(RULES.proof).locator('.ground-link').click();
     await page.locator('.project-board').waitFor();
     assert.equal(await page.getByRole('region', { name: 'Rules', exact: true }).count(), 0, 'A proof leaves the rules for the board');

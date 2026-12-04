@@ -1,7 +1,9 @@
 // “Hands on the board”. Read the pasteboard in the event itself. WebKit
 // releases its files and strings as soon as the event returns.
+import type { Ref } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardAction, BoardItem, PlanEdit, PlanPage } from '../../../core/proto/protocol.ts';
+import { duration, motionAllowed } from '../motion/timing.ts';
 import { nextFrame } from '../frame.ts';
 import { Loading } from '../signs/index.tsx';
 import { BoardFailure, boardError } from './board-failure.tsx';
@@ -18,8 +20,26 @@ import {
 } from './board-clipboard.ts';
 import { checkBoardFile, uploadBoardFile } from './board-file.ts';
 import { speaker } from './board-drag.ts';
-import type { XY } from './board-view.ts';
+import { worldPosition } from './part-canvas.ts';
+import type { Box, XY } from './board-view.ts';
 import { write as planWrite } from './plan-reader.ts';
+
+/** The unscaled footprint under the hand, shared by a board item and a node inside its diagram. */
+export function LandingPlace({ item, box, radius, released, element }: { item: string; box: Box; radius: string; released?: boolean; element?: Ref<HTMLDivElement> }) {
+  return <div ref={element} class="board-landing" data-landing-for={item} aria-hidden="true" data-released={released}
+    style={{ ...worldPosition(box), width: box.w + 'px', height: box.h + 'px', borderRadius: radius }} />;
+}
+
+/** Once layout adopts the previewed position, undo just its visual displacement and ease it to zero. */
+export function landAt(el: HTMLElement, at: XY) {
+  if (!motionAllowed()) return;
+  const dx = parseFloat(el.style.left) - at.x, dy = parseFloat(el.style.top) - at.y;
+  const style = getComputedStyle(el);
+  const from = 'translate(' + dx + 'px,' + dy + 'px) ' + (style.transform === 'none' ? '' : style.transform);
+  el.animate([{ transform: from.trim() }, { transform: 'none' }], {
+    duration: duration('--t-settle-short'), easing: style.getPropertyValue('--hand-ease').trim(),
+  });
+}
 
 type Place = { point: XY; part: string | null; pointer?: XY };
 type Save = (put: BoardItem[], remove?: string[], rev?: number, plan?: PlanEdit[], action?: BoardAction) => Promise<unknown>;

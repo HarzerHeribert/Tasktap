@@ -1,12 +1,14 @@
 import { motionAllowed, timing as motionTiming } from '../motion/timing.ts';
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
+import { useHandPaint, type HandMotion } from './board-hand-motion.tsx';
 import { nextFrame } from '../frame.ts';
 import { useId, useLayoutEffect, useRef } from 'preact/hooks';
 import type { BoardItem, ConnectionKind } from '../../../core/proto/protocol.ts';
 import { agentName } from '../page.ts';
 import { Glyph } from '../ui.tsx';
-import { along, normals, routeBounds, routes, sides, type Link, type Route } from './connection-route.ts';
+import { along, normals, rounded, routeBounds, routes, sides, type Link, type Route } from './connection-route.ts';
 import { kinds, type useConnectionEdit } from './connection-edit.ts';
+import { worldPosition } from './part-canvas.ts';
 import type { Box, XY } from './board-view.ts';
 import { touchesBox } from './board-selection.ts';
 import '../draw/draw.css';
@@ -22,6 +24,7 @@ export function Handles({ id, edit, box }: { id: string; edit: Editor; box: Box 
           type="button"
           tabIndex={-1}
           class={'connection-handle ' + side}
+          style={{ left: box.w * (1 + normals[side].x) / 2 + 'px', top: box.h * (1 + normals[side].y) / 2 + 'px' }}
           title={'Connect from ' + side}
           aria-label={'Connect from ' + side}
           onPointerDown={(e) =>
@@ -44,37 +47,79 @@ function Head({ kind }: { kind: ConnectionKind }) {
   return (
     <path
       class={'connection-head ' + kind}
-      d={
-        kind === 'refers-to'
-          ? 'M-8 -3.5 L0 0 L-8 3.5'
-          : kind === 'kind-of'
-            ? 'M0 0 L-10 -5 L-10 5 Z'
-            : 'M0 0 L-8 -3.5 L-8 3.5 Z'
-      }
+      d="M0 0 L-8 -3.5 L-8 3.5 Z"
     />
   );
 }
 /** A port: the small ring where a tie leaves its card (and, for a tie that joins two cards, where it enters). */
-function Port({ at }: { at: XY }) {
+const translate = (at: XY) => 'translate(' + at.x + ' ' + at.y + ')';
+function Port({ at, element }: { at: XY; element?: Ref<SVGGElement> }) {
   return (
-    <g transform={'translate(' + at.x + ' ' + at.y + ')'}>
-      <g class="connection-scale"><circle class="connection-port" r="3.25" /></g>
+    <g transform={translate(at)} ref={element}>
+      <g class="connection-scale"><circle class="connection-port" r="2.75" /></g>
     </g>
   );
 }
-function Shape({ r, kind }: { r: Route; kind: ConnectionKind }) {
-  return (
-    <>
-      <path d={r.d} class="wire" stroke-dasharray={kind === 'refers-to' ? '6 5' : undefined} />
-      <g transform={'translate(' + r.to.x + ' ' + r.to.y + ') rotate(' + r.arrivalAngle + ')'}>
-        <g class="connection-scale">
-          <Head kind={kind} />
-        </g>
-      </g>
-      <Port at={r.from} />
-      {kind === 'joins' && <Port at={r.to} />}
-    </>
-  );
+type HandRoutes = { motion: HandMotion; keys: Set<string>; route: (id: string) => Route | undefined };
+const tip = (r: Route) => translate(r.to) + ' rotate(' + r.arrivalAngle + ')';
+function Shape({ r, kind, hit, id, hand, children }: {
+  r: Route; kind: ConnectionKind; hit?: boolean; id?: string;
+  hand?: HandRoutes; children?: ComponentChildren;
+}) {
+  const wire = useRef<SVGPathElement>(null), area = useRef<SVGPathElement>(null);
+  const head = useRef<SVGGElement>(null), from = useRef<SVGGElement>(null), to = useRef<SVGGElement>(null);
+  const caption = useRef<SVGGElement>(null);
+  const scale = useRef(1);
+  const stroke = (route: Route) => rounded(route.corners, kind === 'joins' ? 0 : 8 * scale.current, 10 * scale.current).d;
+  const path = stroke(r);
+  const middle = children && along(r.points, .5);
+  const moving = id && hand?.keys.has(id) ? hand : undefined;
+  const currentRoute = () => id && moving?.route(id) || r;
+  const drawStroke = (route: Route) => {
+    const d = stroke(route);
+    if (wire.current!.getAttribute('d') !== d) {
+      wire.current!.setAttribute('d', d);
+      area.current?.setAttribute('d', d);
+    }
+  };
+  useLayoutEffect(() => {
+    const plane = wire.current!.closest<HTMLElement>('.board-plane')!;
+    const resize = () => {
+      scale.current = 1 / (Number(plane.dataset.zoom) || 1);
+      drawStroke(currentRoute());
+    };
+    resize();
+    plane.addEventListener('connectionscale', resize);
+    return () => plane.removeEventListener('connectionscale', resize);
+  }, [r, kind, moving, id]);
+  useHandPaint(moving?.motion, frame => {
+    const next = frame ? currentRoute() : r;
+    drawStroke(next);
+    head.current!.setAttribute('transform', tip(next));
+    from.current!.setAttribute('transform', translate(next.from));
+    to.current?.setAttribute('transform', translate(next.to));
+    // Keep the caption's original clearance as the middle of its wire moves.
+    if (!frame) caption.current?.removeAttribute('transform');
+    else if (caption.current && middle) {
+      const centre = along(next.points, .5);
+      caption.current.setAttribute('transform', translate({ x: centre.x - middle.x, y: centre.y - middle.y }));
+    }
+  });
+  return <>
+    <path ref={wire} d={path} class="wire" stroke-dasharray={kind === 'refers-to' ? '4 4' : undefined}/>
+    <g ref={head} transform={tip(r)}><g class="connection-scale"><Head kind={kind}/></g></g>
+    <Port at={r.from} element={from}/>
+    {kind === 'joins' && <Port at={r.to} element={to}/>}
+    {hit && <path ref={area} d={path} class="wire-hit"/>}
+    {children && <g ref={caption}>{children}</g>}
+  </>;
+}
+
+export function HandTie({ id, route, hand }: { id: string; route: Route; hand?: HandRoutes }) {
+  const ref = useRef<SVGPathElement>(null);
+  useHandPaint(hand?.keys.has(id) ? hand.motion : undefined, frame =>
+    ref.current!.setAttribute('d', (frame && hand?.route(id) || route).d));
+  return <path ref={ref} d={route.d} class="wire board-tie"/>;
 }
 export function connectionLayout(
   boxes: Map<string, Box>,
@@ -111,6 +156,7 @@ export function connectionLayout(
         });
     };
     while (walker.nextNode()) {
+      if (getComputedStyle(walker.currentNode.parentElement!).visibility !== 'visible') continue;
       range.selectNodeContents(walker.currentNode);
       for (const r of range.getClientRects()) add(r);
     }
@@ -120,10 +166,11 @@ export function connectionLayout(
     const card = plane?.querySelector('[data-board-key="' + CSS.escape(key) + '"] .board-card');
     if (!card) return [];
     const origin = card.getBoundingClientRect(), zoom = Number(plane!.dataset.zoom) || 1;
-    return [...card.querySelectorAll('button')].map((k) => {
+    const keys = [...card.querySelectorAll('button')].filter(k => getComputedStyle(k).visibility === 'visible').map((k) => {
       const r = k.getBoundingClientRect();
       return { x: box.x + (r.left - origin.left) / zoom, y: box.y + (r.top - origin.top) / zoom, w: r.width / zoom, h: r.height / zoom };
     }).filter((b) => b.w && b.h);
+    return keys;
   });
 }
 export function edgesInBox(paths: Map<string, Route>, a: XY, b: XY) {
@@ -237,7 +284,7 @@ export function Connections({
   selected,
   select,
   edit,
-  moving,
+  moving, hand,
   children,
 }: {
   lines: BoardItem[];
@@ -249,6 +296,7 @@ export function Connections({
   select: (keys: string[]) => void;
   edit: Editor;
   moving: boolean;
+  hand?: HandRoutes;
   children?: ComponentChildren;
 }) {
   const labels = useRef<SVGSVGElement>(null);
@@ -310,6 +358,7 @@ export function Connections({
       };
     });
     const positions = () => {
+      if (layer.closest<HTMLElement>('.project-board')?.dataset.detail !== 'near') return;
       const cards = [...boxes.values()],
         occupied = [...cards],
         // Heads keep their size on screen as the board zooms (board-view.ts), so their room is in screen units.
@@ -416,8 +465,7 @@ export function Connections({
           }
         }}
       >
-        <Shape r={r} kind={relation} />
-        <path d={r.d} class="wire-hit" />
+        <Shape id={i.key} r={r} kind={relation} hand={hand} hit>
         {words.length > 0 && (
           <g data-caption={i.key} visibility={hidden}>
             <g>
@@ -427,6 +475,7 @@ export function Connections({
             </g>
           </g>
         )}
+        </Shape>
       </g>
     );
   };
@@ -461,7 +510,7 @@ export function Ends({ item, r, edit }: { item: BoardItem; r?: Route; edit: Edit
           type="button"
           tabIndex={-1}
           aria-label={'Move ' + (end === 'from' ? 'start' : 'end') + ' of connection'}
-          style={{ left: r[end].x + 'px', top: r[end].y + 'px' }}
+          style={worldPosition(r[end])}
           onPointerDown={(e) =>
             edit.begin(e, { key: item.key, end, source: b[end === 'from' ? 'to' : 'from'], here: r[end] })
           }

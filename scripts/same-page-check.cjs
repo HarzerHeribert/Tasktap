@@ -403,6 +403,7 @@ async function terminalAndBeside(browser, url, ctx) {
     assert.ok(Math.abs(z - 1) < 1e-3 || (z < 1 && (framed.w / z > port.w - 32 || framed.h / z > port.h - 32)), 'the newest entry is framed at reading size, not fitted to everything: ' + z);
     for (const kind of ['mock', 'flow']) assert.ok(await pane.locator(`.canvas-board-frame[data-kind=${kind}]`).count() > 0, 'a ' + kind + ' board shows');
     assert.ok(await pane.locator('.canvas-board-frame[data-kind=mock] img').count() >= 4, 'the mocks show their pictures');
+    // Read every step at the zoom that fits this pane.
     assert.deepEqual(await texts(pane.locator(`.board-plane > [data-board-key^="flow/"] .diagram-node .diagram-lines`)).then((l) => l.map((t) => t.replace(/\s+new$/, ''))),
       ['Agent asks', 'Mark turns amber', 'Menu names it', 'Terminal opens'], 'the flow shows its steps in order');
     step('Open beside pairs Project with the terminal and opens Menu bar icon as a canvas of the service\'s ' + canvas.boards.length + ' boards in ' + canvas.groups.join(', ') + ', at ' + z.toFixed(2) + ' on the newest entry; the keyboard stays in the terminal');
@@ -472,34 +473,46 @@ async function planAlone(browser, url, ctx) {
     await page.locator('.project-board').waitFor();
     await card('part/core').waitFor();
     await settle(page);
-    // 3.5, in the manner of “Craft”: each card is a head with the writer's mark, the name and the facts in words (what is
-    // new first, then who works there, then the counts; a proof without a picture counted beside the pictures), the
-    // part's sentence whole, and the pictures in a well; a part nobody drew for is its name and sentence; the arrows stay.
     const facts = {
-      'part/core': ['Core', '2 diagrams 2 rules 1 open point', '+ 1 proof'],
-      'part/menu-bar-icon': ['Menu bar icon', 'Claude Code is working here 4 mockups 1 flow 1 rule', ''],
-      'part/workspace-window': ['Workspace window', '3 new Codex is working here 1 mockup 1 flow', ''],
-      'part/project-surface': ['Project surface', '3 mockups 1 flow', ''],
-      'part/speech': ['Speech', '1 flow', ''],
+      'part/core': ['Core', '', '2 Diagrams 2 Rules 1 Proof 1 Open point', ''],
+      'part/menu-bar-icon': ['Menu bar icon', 'Claude Code is working here', '4 Mockups 1 Flow 1 Rule', '+2'],
+      'part/workspace-window': ['Workspace window', '3 new Codex is working here', '1 Mockup 1 Flow', ''],
+      'part/project-surface': ['Project surface', '', '3 Mockups 1 Flow', ''],
+      'part/speech': ['Speech', '', '1 Flow', ''],
     };
-    for (const [key, [title, counts, more]] of Object.entries(facts)) {
+    for (const [key, [title, activity, counts, more]] of Object.entries(facts)) {
       assert.equal(await text(card(key).locator('.glance-name')), title);
-      assert.equal(await text(card(key).locator('.craft-facts > .glance-rest')), counts, title + ' facts');
-      assert.equal(await card(key).locator('.glance-more').count() ? await text(card(key).locator('.glance-more')) : '', more, title + ': what has no picture');
-      assert.equal(await card(key).locator('.craft-tile .writer-mark').count(), 1, title + ': the writer\'s mark');
+      if (key === 'part/workspace-window') {
+        const name = card(key).locator('.glance-name');
+        const copied = await name.evaluate(el => {
+          const range = document.createRange(), selection = getSelection();
+          range.selectNodeContents(el);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          const words = selection.toString();
+          selection.removeAllRanges();
+          return words;
+        });
+        assert.equal(copied, title, 'Copy preserves the space in the wrapped part name');
+        assert.equal(await card(key).getByRole('button', { name:title, exact:true }).count(), 1);
+      }
+      if (activity) assert.equal(await text(card(key).locator('.glance-line')), activity, title + ' activity');
+      else assert.equal(await card(key).locator('.card-near .craft-facts').count(), 0, title + ' has a one-line head');
+      assert.equal(await text(card(key).locator('.glance-counts')), counts, title + ' counts');
+      assert.equal(await card(key).locator('.glance-more').count() ? await text(card(key).locator('.glance-more')) : '', more, title + ' remaining boards');
+      assert.equal(await card(key).locator('.card-near .craft-tile .writer-mark').count(), 1, title + ' writer');
       const says = await card(key).locator('.glance-says').evaluate((e) => ({ text: e.textContent, whole: e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1 }));
       assert.ok(says.text.length > 10 && says.whole, title + ': the part\'s sentence stands whole: ' + says.text);
     }
     assert.equal(await card('part/record').locator('.glance[data-bare]').count(), 1, 'a part nobody drew for is its name and its sentence');
     assert.ok(await page.locator('.board-plane [data-edge]').count() >= 5, 'the arrows between parts stay');
-    // The cards draw a small picture per kind, each on its own tile in the well, in the proportion of the study's sketch
-    // (the strip under a terminal shows its agent's mark instead, “Craft”).
-    const thumbs = await page.locator('.part-card .glance-thumb').evaluateAll((els) => els.map((e) => ({
-      kind: e.dataset.kind, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, well: !!e.closest('.craft-well') })));
-    for (const kind of ['flow', 'mock']) assert.ok(thumbs.some((t) => t.kind === kind), 'a card shows a ' + kind + ': ' + JSON.stringify(thumbs));
-    for (const t of thumbs) assert.ok(t.well && Math.abs(t.w / t.h - 50 / 31) < 0.05, 'a card\'s ' + t.kind + ' stands on its tile in the well');
+    const thumbs = await page.locator('.part-card .glance-thumb').evaluateAll(els => els.map(e => ({
+      kind: e.dataset.kind, width: e.offsetWidth, height: e.offsetHeight, foot: e.closest('.glance-foot')?.offsetWidth,
+    })));
+    for (const kind of ['flow', 'mock']) assert.ok(thumbs.some(t => t.kind === kind), 'a card shows a ' + kind);
+    for (const t of thumbs) assert.ok(t.height === 54 && Math.abs(t.width - t.foot / 4) <= 2, t.kind + ' fills a quarter of its foot');
     await noStages(page, 'the project board');
-    step('the cards show the writer\'s mark, what is new, the agent working there and the counts in words, the sentence whole and their small pictures in a well');
+    step('the cards show the writer, activity, counts in columns, whole sentences and flush picture cells');
     await photograph(page, 'target-5');
 
     // 3.3 on the backend part: the architecture with the part as its subject, the lifetime's states with their

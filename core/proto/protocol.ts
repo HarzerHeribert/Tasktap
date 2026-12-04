@@ -3149,7 +3149,15 @@ export type SubAgentSpent = {
 /**
  * The agent's own id of the sub-agent (its file or thread).
  */
-id: string, tokens: number, };
+id: string,
+/**
+ * The recorded task, or the agent's recorded name or kind.
+ */
+name: string | null,
+/**
+ * Models seen in its counted turns during this period.
+ */
+models: Array<string>, tokens: number, };
 
 /**
  * `sub`: a second one replaces the first; an empty list ends it.
@@ -3537,7 +3545,7 @@ main: Tokens,
  */
 sub_agents: Array<SubAgentSpent>,
 /**
- * Sub-agents left out of `sub_agents` to keep the answer small.
+ * Earlier services capped the list. This service always sends zero.
  */
 more_sub_agents: number, };
 

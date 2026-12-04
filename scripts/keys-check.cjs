@@ -340,8 +340,8 @@ async function canvas(browser, url) {
   canvasPlan(scene.plan, scene.records, scene.project.folder);
   const { page, calls } = await start(browser, url, scene);
   await page.locator('.project-board').waitFor();
-  await thing(page, TIMER).locator('.board-card').dblclick();
-  await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 7);
+  await thing(page, TIMER).locator('.board-card').dblclick({position:{x:8,y:8}});
+  await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 10);
   await settle(page);
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
   const entry = page.locator('.canvas-entry');

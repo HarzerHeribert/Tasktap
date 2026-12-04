@@ -26,15 +26,15 @@ const heard = () => {
 };
 
 async function main() {
-  const { chromium } = require('playwright');
+  const engine = require('./check-browser.cjs');
   const server = await serve(path.resolve(__dirname, '../ui/dist'));
-  const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
+  const browser = await engine.launch(engine.name() === 'webkit' ? {} : { headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
   const failures = [];
   const hold = async (page, ok, said) => { if (!(await ok)) failures.push(said); };
   const state = (page) => page.evaluate(() => ({ hears: window.__hears(), live: window.__speech.live(), rows: window.__fake.records.dictations?.length ?? 0, asked: window.__mics.length }));
   try {
     // A thought spoken into the empty Composer, the microphone control held with the pointer.
-    let page = await open(browser, { label: 'workspace', records: flow(scene('normal'), 'off'), url: server.url, dpr: 1, permissions: ['microphone'] });
+    let page = await open(browser, { label: 'workspace', records: flow(scene('normal'), 'off'), url: server.url, dpr: 1 });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
     await page.getByRole('button',{name:'For later',exact:true}).click();
@@ -80,7 +80,7 @@ async function main() {
     }
     await page.context().close();
     // Words spoken into a question's reply, ⌥Space held on the keyboard: they go into the field, and nothing is sent.
-    page = await open(browser, { label: 'workspace', records: Object.assign(flow(scene('busy'), 'off'), { hears: { text: 'retry it three times' } }), url: server.url, dpr: 1, permissions: ['microphone'] });
+    page = await open(browser, { label: 'workspace', records: Object.assign(flow(scene('busy'), 'off'), { hears: { text: 'retry it three times' } }), url: server.url, dpr: 1 });
     await microphone(page, { hz: HZ, gain: 0.5 });
     await page.reload();
     await page.getByRole('button',{name:'For later',exact:true}).click();

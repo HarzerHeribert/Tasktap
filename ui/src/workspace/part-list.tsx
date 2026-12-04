@@ -1,21 +1,15 @@
-// “Same page”, 3.5. The List says what has been drawn for each part (the counts the board's cards give), not a stage.
-// A missing date stays blank until the core has observed an edit on this Mac.
-// “Board order”, D5: the List is the project's outline. A part's row opens in place to its entries in the part view's
-// closed counted rows; “Open points” above the parts opens to the backlog; a selected row leads to its place on the board.
-// “Craft”: the table is one surface, its columns only those that hold something, with what is new in a column of its own;
-// a part an agent works in shows the agent's work sign, its words and the clock under its name; the key to the board
-// stands on the selected row alone; on a narrow pane each row is the part's name over its facts. An open point opened is
-// its sentence over its evidence in the well and what is to do.
+import { PinThumbnail } from './picture.tsx';
+import { listPins, pinListPart } from './board-scope.ts';
 import { Fragment, type ComponentChildren } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { BoardItem, ChallengePoint, PlanAuthor, PlanElement, PlanPage, SeenWrite, StageFacts } from '../../../core/proto/protocol.ts';
-import { Drawing, type ToolName } from '../drawings/index.tsx';
+import type { ToolName } from '../drawings/index.tsx';
 import { Failed, Loading } from '../signs/index.tsx';
 import { records, serves } from '../page.ts';
 import { usePackageActivity } from './package-activity.ts';
 import { changedPackage, packageLabels } from './packages.tsx';
 import { MenuChip } from './form.tsx';
-import { Section } from './part-sections.tsx';
+import { Chevron, Section } from './part-sections.tsx';
 import { TakeBackKey, WhatChanged } from './authored.tsx';
 import { WriterMark } from './writer-mark.tsx';
 import { Foretold } from './outcome.tsx';
@@ -23,9 +17,10 @@ import { DeliveryRings } from './delivery.tsx';
 import { BoardPinView, EntryDetail, detailOf, docks, entryOf, hasDetail, writerOf } from './board-pin.tsx';
 import { Fold } from './fold.tsx';
 import { LivePlaces, doesWords } from './live-work.tsx';
-import { Clock, Cut, Head, Key, Shimmer, Surface, Well, Word, WorkSign } from '../craft/index.tsx';
+import { Clock, Cut, Key, Shimmer, Well, Word, WorkSign } from '../craft/index.tsx';
 import { facesFor, parentOf } from './part-face.tsx';
 import { countWords, glanceOf } from './part-glance.ts';
+import { canvasOf, scopeOfKey } from './part-canvas.ts';
 import { readingOrder } from './part-order.ts';
 import { carriedEntry } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
@@ -43,6 +38,7 @@ const collate = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base
 type Entry =
   | { kind: 'element'; key: string; element: PlanElement }
   | { kind: 'pin'; key: string; item: BoardItem }
+  | { kind: 'mockup'; key: string; name: string; author?: PlanAuthor | null }
   | { kind: 'point'; key: string; point: ChallengePoint };
 type Group = { id: string; tool: ToolName; name: string; entries: Entry[] };
 type Lookup = (key: string) => PlanElement | undefined;
@@ -51,13 +47,12 @@ const planKinds = [
   ['flow', 'step', 'Steps'], ['states', 'state', 'States'], ['look', 'look', 'Screen drawings'],
   ['decision', 'decision', 'Decisions'], ['package', 'package', 'Packages'],
 ] as const;
+const listKinds = new Set<string>(['question', ...planKinds.map(([, kind]) => kind)]);
 const pinKinds = [['note', 'note', 'Notes'], ['picture', 'picture', 'Pictures'], ['pen', 'drawing', 'Drawings'], ['select', 'other', 'Pins']] as const;
 const pinNames: Record<string, string> = { note: 'Note', picture: 'Picture', drawing: 'Drawing', shape: 'Shape', other: 'Pin' };
 
 export const pointKey = (point: ChallengePoint) => 'challenge/' + point.id;
 const openPoints = (page: PlanPage) => (page.challenges ?? []).filter((p) => p.resolution.state === 'open');
-const entryAuthor = (entry: Entry): PlanAuthor | undefined | null =>
-  entry.kind === 'element' ? entry.element.author : entry.kind === 'pin' ? writerOf(entry.item) : { kind: 'agent', agent: entry.point.agent };
 const lookup = (page: PlanPage): Lookup => {
   const elements = new Map(page.items.map(({ element }) => [element.key, element]));
   return (key) => elements.get(key);
@@ -87,10 +82,19 @@ function groupsOf(page: PlanPage, part: string, parts: Set<string>, get: Lookup)
   groups.push({ id: 'challenge', tool: 'challenge', name: 'Open points',
     entries: openPoints(page).filter((p) => p.part === part).map((point) => ({ kind: 'point', key: pointKey(point), point })) });
   groups.push({ id: 'questions', tool: 'note', name: 'Questions', entries: scoped.filter((e) => e.body.kind === 'question').map(element) });
-  const pins = boardOf(page).filter((i) => i.part === part && i.pin && i.pin.body.kind !== 'line');
+  const pins = listPins(page, part);
   for (const [tool, kind, name] of pinKinds) {
     const kept = pins.filter((i) => i.pin!.body.kind === kind || (kind === 'drawing' && i.pin!.body.kind === 'shape'));
     groups.push({ id: kind, tool, name, entries: readingOrder(page, kept).map((item) => ({ kind: 'pin', key: item.key, item })) });
+  }
+  const mockups = canvasOf(page, part)?.boards.filter(b => b.kind === 'mock' && !pins.some(i => i.key === b.key)) ?? [];
+  if (mockups.length) {
+    const inside = boardOf(page, part);
+    groups.push({ id: 'mockups', tool: 'picture', name: 'Mockups', entries: mockups.map(b => {
+      const pin = inside.find(i => i.key === b.key && i.pin);
+      const owner = [get(part), ...scoped].find(e => e?.pictures.some(p => 'picture/' + p.file === b.key));
+      return { kind: 'mockup', key: b.key, name: b.name, author: pin ? writerOf(pin) : owner?.author };
+    }) });
   }
   return groups.filter((g) => g.entries.length);
 }
@@ -144,7 +148,7 @@ export function boardTarget(page: PlanPage, key: string): string | undefined {
   const point = page.challenges?.find((p) => pointKey(p) === key);
   if (point) return placed(point.part);
   const get = lookup(page), element = get(key);
-  if (!element) return undefined;
+  if (!element) return scopeOfKey(page, key) ? key : undefined;
   const parts = new Set(page.items.filter((i) => i.element.body.kind === 'part').map((i) => i.element.key));
   return placed(element.body.kind === 'part' ? key : partOf(element, parts, get));
 }
@@ -155,7 +159,7 @@ type Outline = { parts: Set<string>; kinds: Set<string>; points: boolean; select
 const outlines = new Map<string, Outline>();
 function outlineOf(project: string) {
   let outline = outlines.get(project);
-  if (!outline) outlines.set(project, (outline = { parts: new Set(), kinds: new Set(), points: false, selected: '' }));
+  if (!outline) outlines.set(project, (outline = { parts: new Set(), kinds: new Set(), points: true, selected: '' }));
   return outline;
 }
 /** Where an entry stands in the outline: its part row and its kind row. */
@@ -163,7 +167,7 @@ function placeOf(page: PlanPage, key: string, parts: Set<string>, get: Lookup) {
   if (parts.has(key)) return { part: key };
   const element = get(key);
   const part = boardOf(page).find((i) => i.key === key)?.part ?? page.challenges?.find((p) => pointKey(p) === key)?.part ??
-    (element ? partOf(element, parts, get) : null);
+    (element ? partOf(element, parts, get) : scopeOfKey(page, key));
   if (!part || !parts.has(part)) return;
   const group = groupsOf(page, part, parts, get).find((g) => g.entries.some((e) => e.key === key));
   return group && { part, kind: group.id };
@@ -173,11 +177,8 @@ function placeOf(page: PlanPage, key: string, parts: Set<string>, get: Lookup) {
 const ROW = '[data-outline], .outline-body .section-toggle, .outline-body .plan-line';
 const GROUP = '[data-outline], .section-toggle';
 
-function Chevron() {
-  return <span class="outline-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" class="section-chevron"><path d="m6 3 5 5-5 5"/></svg></span>;
-}
-
 export function PartList({
+  filter, pointPart,
   page,
   facts,
   error,
@@ -190,6 +191,8 @@ export function PartList({
   toBoard,
 }: {
   page: PlanPage;
+  filter?: 'parts' | 'packages' | 'points';
+  pointPart?: string;
   facts?: StageFacts;
   error?: string;
   retry: () => void;
@@ -242,11 +245,15 @@ export function PartList({
   const parts = new Set(elements.filter((e) => e.body.kind === 'part').map((e) => e.key));
   // One pass finds the parts with entries; a part without any has no disclosure.
   const filled = new Set<string>();
-  for (const e of elements) if (e.body.kind !== 'part') { const at = partOf(e, parts, get); if (at) filled.add(at); }
-  for (const i of boardOf(page)) if (i.part && i.pin && i.pin.body.kind !== 'line') filled.add(i.part);
-  const points = openPoints(page).filter((p) => parts.has(p.part));
+  for (const e of elements) if (listKinds.has(e.body.kind)) { const at = partOf(e, parts, get); if (at) filled.add(at); }
+  for (const item of page.board ?? []) {
+    const part = pinListPart(item);
+    if (part) filled.add(part);
+  }
+  const points = openPoints(page).filter(p => parts.has(p.part) && (!pointPart || p.part === pointPart));
   for (const p of points) filled.add(p.part);
-  const known = (key: string) => parts.has(key) || !!get(key) || !!boardOf(page).some((i) => i.key === key) || points.some((p) => pointKey(p) === key);
+  for (const c of page.canvases ?? []) if (c.boards.some(b => b.kind === 'mock')) filled.add(c.part);
+  const known = (key: string) => parts.has(key) || !!get(key) || !!boardOf(page).some((i) => i.key === key) || points.some((p) => pointKey(p) === key) || !!scopeOfKey(page, key);
   // What is new in each part since the person last looked: the writes the service has not seen them read.
   const freshIn = new Map<string, Set<string>>();
   for (const w of page.unseen ?? []) {
@@ -263,7 +270,7 @@ export function PartList({
         glance = glanceOf(page, e.key);
       return {
         key: e.key,
-        drawn: countWords(glance.counts, true),
+        drawn: countWords(glance.counts),
         Part: e.name,
         Drawn: glance.counts.reduce((n, c) => n + c.n, 0),
         Open: stage?.open_challenges ?? 0,
@@ -288,6 +295,8 @@ export function PartList({
   // it was left; a selection let go elsewhere leaves none.
   const [arrival] = useState(() => {
     const one = carriedEntry(project);
+    if (filter === 'points') outline.points = true;
+    if (filter) return '';
     if (one !== outline.shown && one !== outline.left) {
       const place = one ? placeOf(page, one, parts, get) : undefined;
       if (place) {
@@ -301,7 +310,7 @@ export function PartList({
   });
   const arrived = useRef(false);
   const rowFor = (key: string) => root.current?.querySelector<HTMLElement>(
-    '[data-outline][data-key="' + CSS.escape(key) + '"], [data-element="' + CSS.escape(key) + '"] > .plan-line, [data-element="' + CSS.escape(key) + '"] > .craft-head .plan-line');
+    '[data-outline][data-key="' + CSS.escape(key) + '"], [data-element="' + CSS.escape(key) + '"] > .plan-line, [data-element="' + CSS.escape(key) + '"] > .point-subject-row > .plan-line, [data-element="' + CSS.escape(key) + '"] > .craft-head .plan-line');
   useLayoutEffect(() => {
     arrived.current = true;
     if (!arrival) return;
@@ -365,30 +374,45 @@ export function PartList({
     if (group.entries.some((e) => e.key === selected) && !inBacklog(selected)) select('');
   });
 
-  const entryRow = (entry: Entry): ComponentChildren => {
+  const entryRow = (entry: Entry, backlog = false): ComponentChildren => {
     const fresh = newWrite(entry.key);
     if (entry.kind === 'element') {
       const e = entry.element, part = partOf(e, parts, get), holder = part ? get(part) : undefined;
       const faces = new Set(holder ? facesFor(holder, page).map((f) => f.picture.file) : []);
-      return row(e, e.pictures.filter((p) => !faces.has(p.file)), 'outline-entry', showKey(e.key));
+      return row(e, e.pictures.filter((p) => !faces.has(p.file)), filter === 'packages' ? 'package-table' : 'outline-entry', showKey(e.key));
     }
     const current = selected === entry.key;
     const toggle = () => select(current ? '' : entry.key);
+    if (entry.kind === 'mockup') return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row' + (current ? ' selected' : '')}>
+      <button type="button" class="plan-line" aria-expanded={current} onClick={toggle}>
+        <span class="mark-column"><WriterMark author={entry.author} fresh={!!fresh} row uncredited/></span>
+        <span class="sentence">{entry.name}</span>
+      </button>
+      {current && <div class="row-keys"><Key onClick={() => show(entry.key)}>Show mockup on canvas</Key></div>}
+    </div>;
     if (entry.kind === 'point') {
       // “Craft”: the point's sentence whole with its kind, part and day; opened, each piece of evidence in the well as
       // its path over its words, and what is to do under the well.
       const { point } = entry, target = boardTarget(page, entry.key);
       const read = point.detail?.trim() ? evidenceOf(point.detail) : undefined;
       const raised = raisedOn(point.id), part = get(point.part)?.name;
+      const subject = get(point.at)?.name || page.board?.find(i => i.key === point.at)?.pin?.says ||
+        page.canvases?.flatMap(c => c.boards).find(b => b.key === point.at)?.name || part;
+      const subjectKey = get(point.at) || scopeOfKey(page, point.at) || page.board?.some(i => i.key === point.at) ? point.at : point.part;
+      const subjectLink = subject && <button class="thing-link" role="link" onClick={() => show(subjectKey)}>{subject}</button>;
       const takes = fresh && <div class="row-keys point-keys"><TakeBackKey project={project} write={fresh}/></div>;
+      const pointButton = <button type="button" class={'plan-line point-select ' + (backlog ? 'backlog-line' : 'inner-point')} aria-expanded={current} onClick={toggle}>
+          {backlog ? <Chevron/> : <span class="mark-column"><WriterMark author={{ kind: 'agent', agent: point.agent }} fresh={!!fresh} row uncredited/></span>}
+          <span class="sentence"><Foretold project={project} at={entry.key}>{point.words}</Foretold></span>
+        </button>;
       return <div key={entry.key} data-element={entry.key} data-kind={point.kind} class={'plan-row point-entry outline-point' + (current ? ' selected' : '')}>
-        <Head tile={<Drawing name="challenge"/>}
-          statement={<button type="button" class="plan-line point-select" aria-expanded={current} onClick={toggle}><span class="sentence"><Foretold project={project} at={entry.key}>{point.words}</Foretold></span></button>}
-          facts={<><span>{KINDS[point.kind] ?? 'Open point'}</span>{part && <span>{part}</span>}{raised && <span>{raised}</span>}{fresh && <Word tint="active">new</Word>}
-            <span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></>}
-          keys={target ? <Key tabIndex={current ? 0 : -1} aria-hidden={!current || undefined} onClick={(e) => { e.stopPropagation(); if (e.detail < 2) show(target); }}>Show on board</Key> : undefined}/>
+        {backlog ? <div class="point-subject-row">{pointButton}
+          {part && <button class="thing-link point-part" role="link" onClick={() => show(point.part)}>{part}</button>}
+        </div> : pointButton}
+        {current && <div class="point-expanded">{(!backlog || subjectKey !== point.part) && subjectLink}<span class="craft-facts"><span>{KINDS[point.kind] ?? 'Open point'}</span>{raised && <span>{raised}</span>}
+          {fresh && <Word tint="active">new</Word>}<DeliveryRings page={page} at={entry.key}/></span>{target && showKey(entry.key)}</div>}
         {read ? <Fold open={current} still={reveal.current === entry.key}>{(fold) => <div {...fold}><div class="fold-lines">
-          <Well who={<WriterMark author={{ kind: 'agent', agent: point.agent }} fresh={!!fresh} row/>}>
+          <Well who={<WriterMark author={{ kind: 'agent', agent: point.agent }} fresh={!!fresh} row uncredited/>}>
             <div class="point-evidence">{read.evidence.map((e, i) => <div class="point-ev" key={i}>
               {e.path && <Cut code text={e.path}/>}<p><Said text={e.words}/></p></div>)}</div>
           </Well>
@@ -402,9 +426,9 @@ export function PartList({
     const sentence = shown?.sentence || pin.says.trim() || pinNames[pin.body.kind]!;
     return <div key={entry.key} data-element={entry.key} class={'plan-row summary-row outline-pin' + (current ? ' selected' : '')}>
       <button type="button" class="plan-line" title={sentence} aria-expanded={current} onClick={toggle}>
-        <span class="mark-column"><WriterMark author={writerOf(item)} fresh={!!fresh} row/></span>
-        <span class="sentence"><Foretold project={project} at={entry.key}>{sentence}</Foretold></span>
-        <span class="row-trailing"><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
+        <span class="mark-column"><WriterMark author={writerOf(item)} fresh={!!fresh} row uncredited/></span>
+        <span class="sentence"><Foretold project={project} at={entry.key}>{sentence}</Foretold>{shown?.words && !shown.file && !current && <span class="entry-explanation">{shown.words}</span>}</span>
+        <span class="row-trailing"><PinThumbnail page={page} item={item}/><span class="entry-end"><DeliveryRings page={page} at={entry.key}/></span></span>
       </button>
       {(() => {
         const keys = <div class="row-keys">{fresh && <><TakeBackKey project={project} write={fresh}/>
@@ -412,7 +436,7 @@ export function PartList({
         // An entry with a detail opens it and its keys as one fold under its sentence; one without has its keys alone.
         if (shown && !hasDetail(shown)) return current && keys;
         return <Fold open={current} still={reveal.current === entry.key}>{(fold) => <div {...fold}><div class="fold-lines">
-          {shown ? <EntryDetail {...detailOf(shown)} address={shown.address} project={project} rev={page.rev}/>
+          {shown ? <EntryDetail {...detailOf(shown)} inspect={entry.key} address={shown.address} project={project} rev={page.rev}/>
             : <EntryDetail><BoardPinView item={item} page={page} showAuthor={false} caption={false}/></EntryDetail>}
           {keys}</div></div>}</Fold>;
       })()}
@@ -423,22 +447,15 @@ export function PartList({
     {groupsOf(page, part, parts, get).map((group) => {
       const opened = outline.kinds.has(part + '\n' + group.id);
       return <Section key={group.id} tool={group.tool} name={group.name} count={group.entries.length} open={opened}
-        toggle={() => setKind(part, group, !opened)}
-        writers={group.entries.flatMap((e) => { const a = newWrite(e.key) && entryAuthor(e); return a ? [a] : []; })}
-        delivery={<DeliveryRings page={page} at={group.entries.map((e) => e.key)}/>}>
+        toggle={() => setKind(part, group, !opened)}>
         {group.entries.map((e) => entryRow(e))}
       </Section>;
     })}
   </div>;
 
   const pointsContent = () => <div class="outline-body outline-points">
-    {rows.flatMap((r) => {
-      const here = points.filter((p) => p.part === r.key);
-      return here.length ? [<section key={r.key} class="outline-group" aria-label={r.Part}>
-        <h2 class="outline-group-name" data-reveal data-name>{r.Part}</h2>
-        {here.map((point) => entryRow({ kind: 'point', key: pointKey(point), point }))}
-      </section>] : [];
-    })}
+    {rows.flatMap((r) => points.filter((p) => p.part === r.key)
+      .map((point) => entryRow({ kind: 'point', key: pointKey(point), point }, true)))}
   </div>;
 
   /** The arrow keys walk the visible rows; Right and Left open and close; Enter on a part opens its part view;
@@ -454,6 +471,7 @@ export function PartList({
       if (el.matches('[data-outline]')) return null;
       const section = el.closest('.part-section');
       if (section && !el.matches('.section-toggle')) return section.querySelector<HTMLElement>('.section-toggle');
+      if (el.closest('.outline-points')) return rowFor('open-points') ?? null;
       return el.closest('tr')?.previousElementSibling?.querySelector<HTMLElement>('[data-outline]') ?? null;
     };
     const toggle = (el: HTMLElement, opened: boolean) => {
@@ -504,12 +522,6 @@ export function PartList({
   };
   // The columns that hold something; the last holds what is new and, on the selected row, the key to the board.
   const shown = optional.filter((c) => (c === 'Open' && points.length > 0) || rows.some((r) => !!r[c]));
-  const track = (c: Column) => (c === 'Drawn' ? 'minmax(0,1.6fr)' : 'max-content');
-  const template = ['minmax(0,1.15fr)', ...shown.map(track), 'max-content'].join(' ');
-  const span = shown.length + 2;
-  const sortKey = (c: Column) => <button type="button" onClick={() => by(c)}>
-    {c}{sort.by === c && <span aria-hidden="true">{sort.desc ? ' ↓' : ' ↑'}</span>}
-  </button>;
   const anyNew = rows.some((r) => r.New > 0);
   /** An agent at work in a part: its work sign, what it does where, and the clock, under the part's name. */
   const atWork = (part: string, name: string) => {
@@ -537,86 +549,57 @@ export function PartList({
       )}
       {jobError && <Failed>{jobError} <button class="btn" onClick={reload}>Read package activity again</button></Failed>}
       {serves('plan.facts') && !facts && !error && <Loading label="Reading the parts" />}
-      {!!rows.length && (
+      {(rows.length > 0 || filter === 'packages') && (
         <>
-          <div class="compact-sort">
-            <MenuChip
-              name={'Sort parts, ' + sort.by + ', ' + (sort.desc ? 'descending' : 'ascending')}
-              label={sort.by + (sort.desc ? ' ↓' : ' ↑')}
-              value={sort.by}
-              options={columns.filter((c) => c === 'Part' || c === 'New' ? c === 'Part' || anyNew : shown.includes(c as never)).map((c) => ({ value: c, label: c }))}
-              choose={(s) => by(s as Column)}
-            />
-          </div>
-          <Surface class="list-surface">
-          <table aria-label="Parts" style={{ '--list-columns': template }}>
-            <thead>
-              <tr>
-                {(['Part', ...shown] as Column[]).map((c) => (
-                  <th key={c} scope="col" data-column={c} aria-sort={sort.by === c ? (sort.desc ? 'descending' : 'ascending') : undefined}>{sortKey(c)}</th>
-                ))}
-                <th class="row-end" scope="col" data-column="New" aria-sort={sort.by === 'New' ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-                  {anyNew && sortKey('New')}
-                  <span class="row-end-sizer" aria-hidden="true"><span class="craft-key">Show on board</span></span>
-                </th>
-              </tr>
-            </thead>
+          {filter === 'packages' && <section class="list-table" aria-label="Packages"><header class="list-head"><h2>Packages</h2></header>{elements.filter(e => e.body.kind === 'package').map(e => entryRow({ kind: 'element', key: e.key, element: e }))}</section>}
+          {(!filter || filter === 'points') && points.length > 0 && <section class="list-table" aria-label="Open points">
+            <header class="list-head outline-points-row">
+              <h2><button class="outline-button" type="button" data-outline="points" data-key="open-points" data-filled
+                aria-expanded={outline.points} onClick={(e) => { setPoints(!outline.points); e.currentTarget.focus({ preventScroll: true }); }}>Open points</button>
+                <span class="list-count">{points.length}</span></h2><span>Part</span>
+            </header>
+            <Fold open={outline.points}>{(fold) => <div data-outline-content="open-points"><div {...fold}>{pointsContent()}</div></div>}</Fold>
+          </section>}
+          {(!filter || filter === 'parts') && <table class="list-table" aria-label="Parts">
+            <thead><tr class="list-head">
+              <th scope="col"><div class="list-heading"><MenuChip
+                name={'Sort parts, ' + sort.by + ', ' + (sort.desc ? 'descending' : 'ascending')}
+                label="Parts" value={sort.by}
+                options={columns.filter((c) => c === 'Part' || (c === 'New' ? anyNew : shown.includes(c)))
+                  .map((c) => ({ value: c, label: c === 'Drawn' ? 'Holds' : c }))}
+                choose={(c) => by(c as Column)}/>
+                <span class="list-count">{rows.length}</span></div></th><th scope="col">Holds</th>
+            </tr></thead>
             <tbody>
-              {points.length > 0 && <Fragment key="open-points">
-                <tr class="outline-row outline-points-row" onClick={(e) => {
-                  setPoints(!outline.points);
-                  (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-outline]')?.focus({ preventScroll: true });
-                }}>
-                  <td data-column="Part">
-                    <button type="button" class="outline-button" data-outline="points" data-key="open-points" data-filled aria-expanded={outline.points}>
-                      <Chevron/><span class="outline-name">Open points</span>
-                    </button>
-                  </td>
-                  {shown.map((c) => <td key={c} data-column={c}>{c === 'Open' && <span title={points.length + (points.length === 1 ? ' open point' : ' open points')}>{points.length}</span>}
-                    {c === 'Drawn' && <span class="list-mob">{points.length + ' open'}</span>}</td>)}
-                  <td class="row-end" data-column="New"/>
-                </tr>
-                <Fold open={outline.points}>{(fold) => <tr class="outline-open" data-outline-content="open-points">
-                  <td colSpan={span}><div {...fold}>{pointsContent()}</div></td>
-                </tr>}</Fold>
-              </Fragment>}
               {rows.map((r) => {
                 const has = filled.has(r.key), opened = has && outline.parts.has(r.key), current = selected === r.key;
                 const acting = live.has('board:' + r.key) || undefined;
                 const target = current ? boardTarget(page, r.key) : undefined;
-                const cell = (c: Column) => {
-                  switch (c) {
-                    case 'Drawn': return <>{r.drawn}{r.Open > 0 && <span class="list-mob">{(r.drawn ? ', ' : '') + r.Open + ' open'}</span>}</>;
-                    case 'Open': return r.Open > 0 && <span title={r.Open + (r.Open === 1 ? ' open point' : ' open points')}>{r.Open}</span>;
-                    case 'Package': return r.Package;
-                    case 'Changed': return !!r.Changed && <time title={new Date(r.Changed).toLocaleString()} dateTime={new Date(r.Changed).toISOString()}>
-                      {new Date(r.Changed).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</time>;
-                  }
-                };
+                const holds = [r.drawn, r.Open ? r.Open + (r.Open === 1 ? ' open point' : ' open points') : '', r.Package, sort.by === 'Changed' && r.Changed ? day.format(r.Changed) : ''].filter(Boolean).join(', ');
                 return <Fragment key={r.key}>
-                  <tr class={'outline-row' + (current ? ' selected' : '')} data-live={acting} onClick={(e) => press(e, r.key, opened)}
+                  <tr class={'outline-row' + (current ? ' selected' : '')} data-open={opened || undefined} data-live={acting} onClick={(e) => press(e, r.key, opened)}
                     onDblClick={(e) => { if (!(e.target as Element).closest('.outline-chevron, .row-end-key')) open(r.key); }}>
                     <td data-column="Part">
-                      <button type="button" class="outline-button" data-outline="part" data-key={r.key} data-reveal
+                      <button type="button" class="outline-button" data-outline="part" data-key={r.key}
                         data-filled={has || undefined} aria-expanded={has ? opened : undefined}>
-                        {has ? <Chevron/> : <span class="outline-chevron" aria-hidden="true"/>}<span class="outline-name" data-name>{r.Part}</span>
+                        {has ? <Chevron/> : <span class="outline-chevron" aria-hidden="true"/>}<span class="outline-name">{r.Part}</span>
                       </button>
                       {acting && atWork(r.key, r.Part)}
                     </td>
-                    {shown.map((c) => <td key={c} data-column={c} title={c === 'Package' ? r.description : undefined}>{cell(c)}</td>)}
-                    <td class="row-end" data-column="New">
-                      {r.New > 0 && <span class="list-new" data-hidden={target ? '' : undefined}>{r.New} new</span>}
+                    <td class="holds" data-column="Drawn" title={[r.description, r.Changed ? new Date(r.Changed).toLocaleString() : ''].filter(Boolean).join('\n')}>
+                      <div class="holds-words" data-hidden={target ? '' : undefined}>{holds}
+                        {r.New > 0 && <span class="list-new">{r.New} new</span>}
+                      </div>
                       {target && <span class="row-end-key"><Key onClick={(e) => { e.stopPropagation(); if (e.detail < 2) show(target); }}>Show on board</Key></span>}
                     </td>
                   </tr>
                   <Fold open={opened}>{(fold) => <tr class="outline-open" data-outline-content={r.key}>
-                    <td colSpan={span}><div {...fold}>{partContent(r.key)}</div></td>
+                    <td colSpan={2}><div {...fold}>{partContent(r.key)}</div></td>
                   </tr>}</Fold>
                 </Fragment>;
               })}
             </tbody>
-          </table>
-          </Surface>
+          </table>}
         </>
       )}
     </div>

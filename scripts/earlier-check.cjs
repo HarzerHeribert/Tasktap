@@ -1,6 +1,6 @@
 // Check the rebuilt window on both current and earlier cores during an update.
 const path = require('node:path');
-const { chromium } = require('playwright');
+const engine = require('./check-browser.cjs');
 const { serve, open, scene } = require('./motion-pages.cjs');
 
 const failures = [];
@@ -55,7 +55,7 @@ async function run(browser, url, earlier) {
 
 async function main(dist) {
   const server = await serve(dist);
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   try {
     await run(browser, server.url, true);
     await run(browser, server.url, false);

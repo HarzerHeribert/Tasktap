@@ -1,8 +1,8 @@
 // Only the board plane moves during wheel and native WebKit gesture events.
 // Layout and card rendering stay outside the pointer's hot path.
+import { options } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { arriving } from './arrivals.ts';
-import { crossOnce } from '../craft/index.tsx';
 import { nextFrame } from '../frame.ts';
 import { redraw } from '../page.ts';
 import { duration, motionAllowed } from '../motion/timing.ts';
@@ -19,15 +19,6 @@ export const ZOOM = { min: 0.1, max: 5 };
  *  words read comfortably, half again their size, while the room around shows its neighbours. A larger place takes the
  *  zoom that fits it. */
 export const READ_ZOOM = 1.5;
-/** “Same page”, readable at every zoom: a canvas shows three levels of detail. Near, every board shows what it holds;
- *  in the middle, a board is its name at a constant size on the screen over its picture or its diagram's silhouette,
- *  without small text, and ties keep their lines but not their words; far, each group is one block with its name and
- *  count. Names, group labels and the caption hold their size on the screen below 100 %. A board's name stands in a
- *  band of fixed height over the board (NAME_BAND), so a level never moves anything: near, two lines of the name fit
- *  the band down to `near`; in the middle one line fits it down to `far`. */
-export const DETAIL = { near: 0.86, far: 0.43 };
-export type Detail = 'near' | 'middle' | 'far';
-export const detailOf = (z: number): Detail => (z >= DETAIL.near - 1e-9 ? 'near' : z >= DETAIL.far - 1e-9 ? 'middle' : 'far');
 /** The room of the board that nothing lies over, in the port's own coordinates: the tool tray at its left and the task
  *  field at its foot keep what stands under them. */
 export function freeRoom(port: HTMLElement) {
@@ -36,6 +27,8 @@ export function freeRoom(port: HTMLElement) {
   const over = (r?: DOMRect) => !!r && r.width > 0 && r.height > 0 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
   const tray = port.parentElement?.querySelector('.tool-tray')?.getBoundingClientRect();
   if (over(tray) && tray!.left < p.left + p.width / 2) left = Math.max(left, tray!.right - p.left + gap);
+  const path = port.parentElement?.querySelector('.canvas-controls .path-heading')?.getBoundingClientRect();
+  if (over(path)) top = path!.bottom - p.top + gap;
   const task = port.closest('.pane, .project-page')?.querySelector('.project-composer')?.getBoundingClientRect();
   if (over(task)) bottom = Math.min(bottom, task!.top - p.top - gap);
   return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
@@ -76,24 +69,19 @@ export function useBoardView(project: string, scope = '') {
   const kept = project + '\n' + scope;
   const port = useRef<HTMLDivElement>(null),
     plane = useRef<HTMLDivElement>(null);
-  const focusedPlace = useRef<string | undefined>(undefined);
+  const focusedPlace = useRef<string | string[] | undefined>(undefined);
+  const focusedAt = useRef(-Infinity);
   /** Whether the place in focus is framed at reading size, so that a refit keeps that size. */
   const focusedReading = useRef(false);
   const camera = useRef({ x: 0, y: 0, z: 1 });
   const framing = useRef<'opening' | 'all' | 'place' | 'manual'>('opening');
-  const detailZoom = useRef<number | undefined>(undefined);
-  /** The level of detail and the held size follow the zoom in steps while it moves, and exactly once it rests. */
-  const restingDetail = useRef(0);
-  const showDetail = (z: number) => {
-    const el = plane.current, p = port.current;
-    if (!el || !p) return;
-    detailZoom.current = z;
-    el.style.setProperty('--connection-scale', String(1 / z));
-    el.style.setProperty('--hold', String(Math.max(1, 1 / z)));
-    const level = detailOf(z);
-    el.style.setProperty('--name-lines', level === 'near' ? '2' : '1');
-    if (p.dataset.detail !== level) p.dataset.detail = level;
-    el.dispatchEvent(new Event('boardzoom'));
+  const [projectDetail, setProjectDetail] = useState<'near' | 'title'>('near');
+  // The project board switches to title cards around 70%. A part scales its whole drawing.
+  const levelAt = (z: number) => {
+    if (scope) return 'near';
+    const previous = port.current?.dataset.detail;
+    if (previous === 'near') return z <= 0.68 + 1e-9 ? 'far' : 'near';
+    return z >= (previous === 'far' ? 0.72 : 0.7) - 1e-9 ? 'near' : 'far';
   };
   /** The place the camera frames (`fit(key)`) until the person moves the camera: the purpose card shows its lines whole.
    *  `fit` also runs in the port's size observer, so the state follows in the next frame (ui/src/frame.ts). */
@@ -106,31 +94,43 @@ export function useBoardView(project: string, scope = '') {
     showFramed();
   };
   const draw = (fitted = false) => {
-    const { x, y, z } = camera.current;
+    const c = camera.current, z = c.z;
+    // A cached surface translated by half a device pixel is filtered even at the right density.
+    const pixel = window.devicePixelRatio || 1;
+    const x = Math.round(c.x * pixel) / pixel, y = Math.round(c.y * pixel) / pixel;
     const el = plane.current;
     if (!el) return;
+    // A scaled shared layer in WKWebView is resampled when a descendant animates. Above 100% its
+    // backing can paint at viewing density. Below 100%, layout zoom would change the intrinsic sizes
+    // of text and whole boards, so the native window projects the individual items instead.
+    if (el.dataset.zoom !== String(z)) {
+      const density = Math.max(1, z);
+      el.style.zoom = String(density);
+      el.style.scale = String(1 / density);
+      el.toggleAttribute('data-project-items', z < 1 && location.protocol === 'tauri:');
+      el.style.setProperty('--view-scale', String(z));
+    }
+    if (el.hasAttribute('data-project-items')) {
+      el.style.setProperty('--view-x', x + 'px');
+      el.style.setProperty('--view-y', y + 'px');
+    }
     el.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')';
     if (el.dataset.zoom !== String(z) || fitted) {
       el.dataset.zoom = String(z);
-      // Let the plane carry small pinch movements. Repainting every caption
-      // at every wheel tick costs a frame in WKWebView.
-      const ratio = z / (detailZoom.current ?? z);
-      const log = Math.log2(z);
-      clearTimeout(restingDetail.current);
-      if (
-        detailZoom.current !== z &&
-        (fitted ||
-          !detailZoom.current ||
-          ratio < 0.85 ||
-          ratio > 1.18 ||
-          detailOf(z) !== detailOf(detailZoom.current) ||
-          Math.abs(log - Math.round(log)) < 0.0001)
-      )
-        showDetail(z);
-      else if (detailZoom.current !== z) restingDetail.current = window.setTimeout(() => showDetail(camera.current.z), 90);
+      el.style.setProperty('--connection-scale', String(1 / z));
+      el.dispatchEvent(new Event('connectionscale'));
+      const level = levelAt(z);
+      if (port.current!.dataset.detail !== level) {
+        port.current!.dataset.detail = level;
+        if (!scope) setProjectDetail(level === 'near' ? 'near' : 'title');
+      }
+      el.dispatchEvent(new Event('boardzoom'));
     }
     port.current!.dispatchEvent(new Event('boardview'));
-    port.current!.style.setProperty('--grid-origin', x + 'px ' + y + 'px');
+    const origin = x + 'px ' + y + 'px';
+    port.current!.style.backgroundPosition = origin;
+    // The grid and its pointer light move. Its origin need not invalidate every descendant's styles.
+    port.current!.querySelector<HTMLElement>(':scope > .board-lit-dots')?.style.setProperty('--grid-origin', origin);
     const spacing = 24 * z * Math.pow(2, -Math.round(Math.log2(z)));
     port.current!.style.setProperty('--grid-size', spacing + 'px');
   };
@@ -160,14 +160,15 @@ export function useBoardView(project: string, scope = '') {
     const el = port.current;
     if (el) zoom({ x: el.clientWidth / 2, y: el.clientHeight / 2 }, scale);
   };
-  const fit = (key?: string, opening = false, read = false, fill = false) => {
+  const fit = (key?: string | string[], opening = false, read = false, fill = false) => {
     framing.current = key ? 'place' : opening ? 'opening' : 'all';
+    if (key && key !== focusedPlace.current) focusedAt.current = performance.now();
     focusedPlace.current = key;
     focusedReading.current = !!key && read;
-    frameOn(key);
+    frameOn(typeof key === 'string' ? key : undefined);
     if (!port.current || !plane.current) return;
     const nodes = [...plane.current.querySelectorAll<HTMLElement>(':scope > [data-board-key], :scope > [data-fits]')].filter(
-      (el) => !key || el.dataset.boardKey === key,
+      (el) => !key || (Array.isArray(key) ? key.includes(el.dataset.boardKey ?? '') : el.dataset.boardKey === key),
     );
     if (!nodes.length) return;
     const left = Math.min(...nodes.map((n) => n.offsetLeft)),
@@ -207,7 +208,7 @@ export function useBoardView(project: string, scope = '') {
     let cx = left + width / 2, cy = top + height / 2;
     if (opening && w <= 460) {
       const anchor = nodes.find(n => n.dataset.boardKey === 'purpose') ?? nodes[0]!;
-      camera.current = {z:1, x:12-anchor.offsetLeft, y:Math.max(16,(h-anchor.offsetHeight)/2)-anchor.offsetTop};
+      camera.current = {z:1, x:room.x+12-anchor.offsetLeft, y:Math.max(16,(h-anchor.offsetHeight)/2)-anchor.offsetTop};
       draw(true);
       return;
     }
@@ -252,7 +253,7 @@ export function useBoardView(project: string, scope = '') {
     };
     let width = el.clientWidth,
       height = el.clientHeight;
-    const resize = new ResizeObserver(() => {
+    const fitResizedPane = nextFrame(() => {
       if (el.clientWidth !== width || el.clientHeight !== height) {
         width = el.clientWidth;
         height = el.clientHeight;
@@ -264,6 +265,7 @@ export function useBoardView(project: string, scope = '') {
         else if (framing.current !== 'manual') fit(focusedPlace.current, framing.current === 'opening', focusedReading.current);
       }
     });
+    const resize = new ResizeObserver(fitResizedPane);
     resize.observe(el);
     const shortcut = { port: el, scope, zoomBy: (factor: number) => zoomTo(factor ? camera.current.z * factor : 1) };
     boards.add(shortcut);
@@ -277,11 +279,11 @@ export function useBoardView(project: string, scope = '') {
       draw(true);
     } else fit(undefined, true);
     return () => {
-      clearTimeout(restingDetail.current);
       cameras.set(kept, { ...camera.current });
       boards.delete(shortcut);
       showFramed.cancel();
       resize.disconnect();
+      fitResizedPane.cancel();
       el.removeEventListener('wheel', wheel);
       names.forEach((n) => el.removeEventListener(n, gesture));
     };
@@ -290,20 +292,19 @@ export function useBoardView(project: string, scope = '') {
     const key = focusedPlace.current;
     // “Same page”: the camera never moves by itself because an agent wrote something; the opening framing follows
     // the boards only while they first take their sizes.
-    if (arriving()) return;
+    // Following an agent’s pointer is an explicit camera move. Finish measuring the requested place
+    // even while its earlier write is arriving. A later write still leaves the camera alone.
+    if (arriving(key ? focusedAt.current : undefined)) return;
     if (framing.current === 'opening') fit(undefined, true);
-    else if (key && cards.some(card => card.dataset.boardKey === key)) fit(key, false, focusedReading.current);
+    else if (key && (Array.isArray(key) || cards.some(card => card.dataset.boardKey === key))) fit(key, false, focusedReading.current);
   };
-  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured, framed };
+  return { port, plane, camera, draw, local, world, fit, resized, stopFollowing, zoomTo, gestured, framed, projectDetail };
 }
 
 /** “Outline”, Show on board: the List has handed its pane to the board. Once that board stands at its opening framing,
  *  the board's own point (`boardPoint`, framed by `fit`) brings the camera to `key` and selects it; the plane glides
- *  there, and the place is marked as arrived at for a moment (`data-ring`) from the glide's start. On the project board
- *  (“Craft”, form A) a thing is arrived at as it is selected: its name and mark in ice and one crossing of its light as
- *  the camera arrives; a docked entry has no place of its own, so the camera frames its part's card and the entry's row
- *  is crossed. On a part's canvas an entry wears a hairline ring that fades a moment later. With reduced motion the
- *  camera jumps and nothing crosses. A wheel, a press or a pinch ends the glide where the camera is.
+ *  there, and the selected surface glows. A docked row frames its part and keeps the selection itself.
+ *  With reduced motion the camera jumps. A wheel, press or pinch ends the glide.
  *  “Same page”: the camera travels to the canvas `key` lives on (a part's inside, or the project board); an entry
  *  counted on a board brings that board. With `reading`, the place is framed at reading size: 100 % or the largest
  *  zoom at which it fits. */
@@ -328,17 +329,11 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
     redraw();
   };
   // A row folded into its dock's count shows once the board has selected it.
-  // While the camera glides (`data-ring="glide"`), the ring holds until the glide's end before its own time starts.
+  // The arrival marker lasts through the camera movement. Selection itself persists.
   const mark = (port: HTMLElement, glide: boolean, tries = 0) => {
     const el = target(port);
     if (!el) return void (tries < 30 && requestAnimationFrame(() => mark(port, glide, tries + 1)));
     el.dataset.ring = glide ? 'glide' : '';
-    // “Craft”, form A: a thing is arrived at as it is selected: its name and mark ice, its light crossing it once as the
-    // camera arrives (a docked entry's row the same). A shape or a drawing has no surface to cross; on a part's canvas
-    // an entry wears the ring (board.css).
-    const card = el.matches('.shape, .drawing, .canvas-title') ? null : el.querySelector(':scope > :is(.board-card, .dock-entry)');
-    if (glide) setTimeout(() => crossOnce(card), duration('--t-card'));
-    else crossOnce(card);
     setTimeout(() => delete el.dataset.ring, duration('--t-arrived') + (glide ? duration('--t-card') : 0));
   };
   // Another canvas than the one shown (or about to be shown: the List hands its pane to its board) opens at once; the
@@ -356,14 +351,23 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
       return;
     }
     if (!glide || !here) return ringSelected(project, key, port);
+    // Start the transition from the same world pose on the shared travelling plane.
+    if (port.querySelector('.board-plane[data-project-items]')) {
+      port.dataset.prepareTravel = '';
+      void port.offsetWidth;
+    }
     // The first frame shows where the board opens; the glide starts from there.
     requestAnimationFrame(() => {
       const stop = () => {
-        delete port.dataset.travel;
+        if (port.hasAttribute('data-travel')) {
+          delete port.dataset.travel;
+          port.dispatchEvent(new Event('boardview'));
+        }
         for (const name of ['wheel', 'pointerdown', 'gesturestart']) port.removeEventListener(name, stop);
       };
       for (const name of ['wheel', 'pointerdown', 'gesturestart']) port.addEventListener(name, stop);
       port.dataset.travel = '';
+      delete port.dataset.prepareTravel;
       point();
       mark(port, true);
       setTimeout(stop, duration('--t-card'));
@@ -372,4 +376,4 @@ export function showOnBoard(project: string, key: string, opts: { reading?: bool
   requestAnimationFrame(wait);
 }
 // Page checks travel as the List's rows and the terminal's strip do.
-Object.assign(globalThis, { __board: { showOnBoard, selection } });
+Object.assign(globalThis, { __board: { showOnBoard, selection, renderOptions: options } });

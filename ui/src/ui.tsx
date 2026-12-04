@@ -4,6 +4,7 @@ import { Dots, Turning, turnOf } from './craft/sign.tsx';
 // an answer, a diffstat, and the words for times.
 import type { Workdir } from '../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
+import { useId } from 'preact/hooks';
 import { MARKS } from './marks.ts';
 import { spell } from './keys.ts';
 import { ownName, records } from './page.ts';
@@ -131,16 +132,39 @@ const lit = () => (
 function productOf(agent: string) {
   const name = agent.trim().toLowerCase();
   if (!name || name === 'external' || name === 'unknown') return '';
-  return [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
+  const id = [...records.agents.values()].find(row => row.name.toLowerCase() === name)?.id ?? name;
+  if (id === 'cursor-agent') return 'cursor';
+  if (id === 'claude code') return 'claude';
+  if (id === 'gemini cli') return 'gemini';
+  if (id === 'antigravity') return 'agy';
+  return id;
+}
+/** One paint for a product everywhere its mark appears, including registered display names. */
+export function agentColor(agent: string) {
+  const product = productOf(agent);
+  return /^[a-z0-9-]+$/.test(product) ? 'var(--agent-' + product + ', var(--fg))' : 'var(--fg)';
+}
+function GeminiMark() {
+  const id = useId();
+  return <><defs><linearGradient id={id} x1="0%" y1="100%" x2="100%" y2="0%">
+    <stop stop-color="var(--agent-gemini-blue)"/><stop offset=".5" stop-color="var(--agent-gemini)"/>
+    <stop offset="1" stop-color="var(--agent-gemini-red)"/>
+  </linearGradient></defs><path d={MARKS.gemini} transform="translate(5.5 5.5) scale(.542)" style={{ fill: 'url(#' + id + ')' }}/></>;
 }
 function glyph(agent: string, one: boolean) {
   const product = productOf(agent);
   if (!product) return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
   if (product === 'crush' || product === 'aider')
     return <image href={product+'.png'} x="3" y="3" width="18" height="18" />;
+  if (product === 'gemini') return <GeminiMark/>;
+  const color = agentColor(product);
+  // Keep the deep blue of the Qwen artwork legible at sidebar size on a dark tile.
+  const paint = product === 'qwen'
+    ? { fill: color, stroke: 'color-mix(in srgb,' + color + ' 45%,white)', strokeWidth: 0.9, paintOrder: 'stroke' }
+    : { fill: color };
   const word = (id: string) => ownName(id) ?? id;
   const lettered = [...records.agents.keys()].filter((id) => !MARKS[id]).map(word);
-  return MARKS[product] ? <path d={MARKS[product]} transform="translate(5.5 5.5) scale(.542)" /> : <text class={one ? 'one' : undefined} x="12" y={one ? 17 : 15.6} text-anchor="middle">{lettersOf(lettered, one).get(word(agent)) ?? letters(word(agent)).slice(0, one ? 1 : 2)}</text>;
+  return MARKS[product] ? <path style={paint} d={MARKS[product]} transform="translate(5.5 5.5) scale(.542)" /> : <text style={paint} class={one ? 'one' : undefined} x="12" y={one ? 17 : 15.6} text-anchor="middle">{lettersOf(lettered, one).get(word(agent)) ?? letters(word(agent)).slice(0, one ? 1 : 2)}</text>;
 }
 export function Ring({ agent, s, turns = s === 'working', size, tone, one = (size ?? 22) < 20 }: {
   agent: string; s: RingState; turns?: boolean; size?: number; tone?: RingTone; one?: boolean;

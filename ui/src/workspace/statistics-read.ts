@@ -79,8 +79,8 @@ export function nowRows(now: UsageNow[]) {
 // ——— Limits ———
 
 export type Meter = {
-  key: string; label: string; state: 'used' | 'absent' | 'unknown';
-  /** The figure as shown: "24.9 %", "none", "switched off", "unknown". */
+  key: string; label: string; kind: UsageLimit['kind']; state: 'used' | 'unknown';
+  /** The figure as shown: "24.9 %" or "unknown". */
   value: string;
   /** How full, 0 to 1, for a window in use. */
   fraction?: number;
@@ -89,28 +89,34 @@ export type Meter = {
   /** "of the week" or "of the five hours". */
   span?: string;
   resets?: number;
-  /** The sentence that stands in a meter's place for a window that is absent or unknown. */
+  /** Named shares are percentages of the whole week, not of its used portion. */
+  split?: { models: { name: string; percent: number }[]; other: number; fractionOfFill: number };
+  /** The service's words in place of a missing figure. */
   words?: string;
   read: number;
 };
 const SPAN: Partial<Record<UsageLimit['kind'], [number, string]>> = { five_hour: [5 * HOUR, 'of the five hours'], weekly: [7 * DAY, 'of the week'] };
-const KIND_LABEL: Partial<Record<UsageLimit['kind'], string>> = { five_hour: 'Five hours', weekly: 'Weekly', spend: 'Beyond the plan' };
+const KIND_LABEL: Partial<Record<UsageLimit['kind'], string>> = { five_hour: 'Five hours', weekly: 'Weekly', spend: 'Usage credits' };
 
 export function meters(l: AgentLimits, at: number): Meter[] {
   const order = { five_hour: 1, weekly: 0, model: 2, other: 3, spend: 4 } as const;
-  const same = (w: UsageLimit) => l.windows.filter((o) => o.kind === w.kind && KIND_LABEL[w.kind]).length > 1;
-  return [...l.windows].sort((a, b) => order[a.kind] - order[b.kind]).map((w) => {
-    const label = KIND_LABEL[w.kind] ? KIND_LABEL[w.kind] + (same(w) ? ', ' + w.name : '') : w.name;
-    const base = { key: w.kind + ':' + w.name, label, read: w.read };
-    if (w.state.state === 'absent')
-      return { ...base, state: 'absent', value: w.kind === 'spend' ? 'switched off' : 'none',
-        words: w.kind === 'spend' ? 'Spending beyond the plan is switched off.' : 'This plan has no such window.' };
-    if (w.state.state === 'unknown') return { ...base, state: 'unknown', value: 'unknown', words: w.state.why };
+  const models = (l.provider?.models ?? []).flatMap(m => m.used_percent_of_weekly == null ? [] : [{ name: m.name, percent: m.used_percent_of_weekly }]);
+  const modelTotal = models.reduce((sum, m) => sum + m.percent, 0);
+  return [...l.windows].sort((a, b) => order[a.kind] - order[b.kind]).flatMap((w): Meter[] => {
+    if (w.state.state === 'absent') return [];
+    const multiple = l.windows.some(o => o !== w && o.kind === w.kind && o.state.state !== 'absent');
+    const label = KIND_LABEL[w.kind] ? KIND_LABEL[w.kind] + (multiple ? ', ' + w.name : '') : w.name;
+    const base = { key: w.kind + ':' + w.name, label, kind: w.kind, read: w.read };
+    if (w.state.state === 'unknown') return [{ ...base, state: 'unknown', value: 'unknown', words: w.state.why }];
     const { percent: p, resets } = w.state;
     const span = SPAN[w.kind];
     const elapsed = span && resets ? Math.min(1, Math.max(0, 1 - (resets - at) / span[0])) : undefined;
-    return { ...base, state: 'used', value: percent(p), fraction: Math.min(1, Math.max(0, p / 100)), resets: resets ?? undefined,
-      ...(elapsed !== undefined ? { elapsed, span: span![1] } : {}) };
+    const remaining = p - modelTotal;
+    // Decimal shares can sum a rounding unit above the total. A genuinely inconsistent reading stays one tone.
+    const split = w.kind === 'weekly' && !multiple && models.length && remaining >= -Number.EPSILON * Math.max(1, p) * models.length
+      ? { models, other: Math.max(0, remaining), fractionOfFill: p > 0 ? Math.min(1, modelTotal / Math.min(p, 100)) : 0 } : undefined;
+    return [{ ...base, state: 'used', value: percent(p), fraction: Math.min(1, Math.max(0, p / 100)), resets: resets ?? undefined, split,
+      ...(elapsed !== undefined ? { elapsed, span: span![1] } : {}) }];
   });
 }
 /** The plan as the agent names it: "max" reads "Max plan". */
@@ -240,8 +246,8 @@ export function lineRows(p: ProjectUsage) {
   const rows = [...byPart.values()].filter((r) => r.added + r.removed > 0)
     .sort((a, b) => Number(a.part === null) - Number(b.part === null) || b.added + b.removed - (a.added + a.removed));
   // Where every line lies outside the parts: the service says whether the project has a code registry at all.
-  const why = p.registry ? 'no changed file is mapped to a part.' : 'no file of this project is mapped to a part.';
-  return { rows, why, outside: rows.length > 0 && rows.every((r) => r.part === null), most: Math.max(1, ...rows.map((r) => r.added + r.removed)),
+  const why = p.registry ? 'None. No changed file is mapped to a part.' : 'None. No file of this project is mapped to a part.';
+  return { rows, why, outside: rows.length > 0 && rows.every((r) => r.part === null), most: Math.max(1, ...rows.filter((r) => r.part !== null).map((r) => r.added + r.removed)),
     added: rows.reduce((n, r) => n + r.added, 0), removed: rows.reduce((n, r) => n + r.removed, 0) };
 }
 
@@ -357,9 +363,16 @@ function reach(lane: Lane, live: UsageNow | undefined, at: number) {
 
 // ——— Where one session went ———
 
-/** A session's tokens between its own thread and each sub-agent; the ones the answer left out stand as one. */
+/** Precision for inspecting one child, including very small nonzero shares. */
+export function subFigures(n: number, total: number) {
+  const ratio = total ? n / total * 100 : 0;
+  return { tokens: n >= 1e6 ? ONE.format(n / 1e6) + NB + 'M' : tokens(n),
+    share: ratio > 0 && ratio < 0.05 ? 'under 0.1' + NB + '%' : percent(ratio) };
+}
+
+/** The service gives every counted child, in descending token order. */
 export function flame(s: UsageSpent) {
-  const listed = s.sub_agents.reduce((n, a) => n + a.tokens, 0);
-  const sub = Math.max(0, s.tokens.total - s.main.total);
-  return { total: s.tokens.total, main: s.main.total, sub, subs: s.sub_agents, rest: Math.max(0, sub - listed), more: s.more_sub_agents };
+  const subs = s.sub_agents.map((a) => ({ id: a.id, name: a.name ?? a.id,
+    model: a.models?.join(', ') || 'Model unknown', tokens: a.tokens, figures: subFigures(a.tokens, s.tokens.total) }));
+  return { total: s.tokens.total, main: s.main.total, sub: Math.max(0, s.tokens.total - s.main.total), subs };
 }

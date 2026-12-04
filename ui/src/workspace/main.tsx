@@ -1,3 +1,4 @@
+import { historySurface } from './board-keys.tsx';
 // The workspace window: the sidebar, the title bar, saved tasks or a workspace's panes, the rail at its foot, and
 // the sheet that hangs from the title bar. Instrument (design/ui-directions/NOTES.md §6).
 import { timing } from '../motion/timing.ts';
@@ -78,6 +79,22 @@ export function command(id: string) {
     return void saved.then(()=>call('host.window',{do:'close'})).catch(fail);
   }
   switch (id) {
+    case 'undo':
+    case 'redo': {
+      const target = document.activeElement;
+      if (!target || target.closest('.xterm,[inert],[hidden]') || !target.getClientRects().length) return;
+      if (ui.sheet && !target.closest('.sheet')) return;
+      if (target.matches('textarea:not(:read-only),input:not(:read-only)') || target instanceof HTMLElement && target.isContentEditable) {
+        document.execCommand(id);
+        return;
+      }
+      const surface = historySurface(target);
+      surface?.dispatchEvent(new KeyboardEvent('keydown', {
+        key: id === 'redo' ? 'Z' : 'z', code: 'KeyZ', metaKey: mac, ctrlKey: !mac, shiftKey: id === 'redo',
+        bubbles: true, cancelable: true,
+      }));
+      return;
+    }
     case 'new-task':
       // A thought begun in a workspace goes to its folder unless the person, a session it follows or a model say
       // otherwise: in this sheet, until it is put away.
@@ -195,6 +212,21 @@ const KEYS = COMMANDS;
 document.addEventListener('keydown', (e) => {
   if (!ui.ready || e.isComposing || ui.sheet) return;
   const target = e.target instanceof Element ? e.target : null;
+  // WKWebView can deliver Shift-Command-Z directly, even with Redo in the Edit menu.
+  if (mac && hit('⇧⌘Z', e) && target?.closest('input, textarea, [contenteditable=true]') &&
+      !target.closest('.xterm') && document.execCommand('redo')) {
+    e.preventDefault();
+    return;
+  }
+  if (hit('⌘Z', e) || hit('⇧⌘Z', e)) {
+    const surface = historySurface(target);
+    if (surface && target && !surface.contains(target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      command(e.shiftKey ? 'redo' : 'undo');
+    }
+    return;
+  }
   const ending = endingAt(target);
   const stopKey = hit('⌘⌫', e) && !target?.closest('input, textarea:not(.xterm-helper-textarea), [contenteditable=true]');
   const atRow = target?.closest('[data-ending], .side');

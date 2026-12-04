@@ -372,7 +372,9 @@ async function main() {
       });
     });
     // “Readable at every zoom”: 90 ms after the last frame of a zoom the board sets the size names and words hold on the
-    // screen exactly, once (board-view.ts). From then on an idle board writes nothing.
+    // screen exactly, once (board-view.ts). From then on an idle board writes nothing. The zoom's bar, shown while the
+    // board zoomed, leaves on its own first: its leaving is the bar's writing, not an idle board's.
+    await page.waitForFunction(() => !document.querySelector('.project-board > .board-zoom[data-shown]'));
     await page.waitForTimeout(250);
     const idle = await page.locator('.project-board').evaluate(
       (board) =>

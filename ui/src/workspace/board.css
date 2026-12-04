@@ -652,7 +652,6 @@
 
 /* Outline: the momentary mark */
 /* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
-.project-board:is([data-travel], [data-prepare-travel]) { overflow: clip; }
 .project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
 .path-heading > .part-view-switch { margin-left: auto; height: var(--ctl-h); padding: 0; }
 .board-worktable[data-scope] { --name-band: round(48px * var(--ts), 1px); --name-gap: round(6px * var(--ts), 1px); --name-line: round(18px * var(--ts), 1px); }

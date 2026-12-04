@@ -377,8 +377,10 @@ async function main() {
     const idle = await page.locator('.project-board').evaluate(
       (board) =>
         new Promise((resolve) => {
-          let changes = 0;
-          const observer = new MutationObserver((records) => (changes += records.length));
+          const changes = [];
+          // Each write is named with a failure: the attribute, the element it stands on and its new value.
+          const said = (r) => r.attributeName + ' on ' + r.target.tagName.toLowerCase() + '.' + String(r.target.className?.baseVal ?? r.target.className).trim().split(/\s+/).slice(0, 3).join('.') + ' = ' + String(r.target.getAttribute(r.attributeName)).slice(0, 90);
+          const observer = new MutationObserver((records) => changes.push(...records.map(said)));
           observer.observe(board, { attributes: true, subtree: true });
           setTimeout(() => {
             observer.disconnect();
@@ -386,8 +388,8 @@ async function main() {
           }, 300);
         }),
     );
-    assert.equal(idle, 0);
-    console.log('200 things', JSON.stringify({ ...frame, idleBoardMutations: idle }));
+    assert.equal(idle.length, 0, 'an idle board writes nothing: ' + JSON.stringify(idle.slice(0, 6)));
+    console.log('200 things', JSON.stringify({ ...frame, idleBoardMutations: idle.length }));
   } catch (e) {
     console.error((await page.locator('.project-page').allTextContents()).join(' ').slice(0, 1300));
     await page.screenshot({

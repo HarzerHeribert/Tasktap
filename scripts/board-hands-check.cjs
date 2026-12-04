@@ -207,11 +207,20 @@ async function consecutiveDrags(page, project, card, note) {
     assert.ok(target && Math.hypot(target.x - before.x, target.y - before.y) > 3, 'drag ' + index + ' previews a move');
     const cancel = index === 0;
     if (cancel) await page.keyboard.press('Escape');
+    // What the release meets, said with a failure: the board's port and native scroll, the camera, and the element under
+    // the pointer where the button comes up.
+    const release = [x + dx + (sample ? 18 : 0), y + (sample ? 40 : 34)];
+    const met = await item.evaluate((card, [px, py]) => {
+      const port = card.closest('.project-board'), r = port.getBoundingClientRect(), under = document.elementFromPoint(px, py);
+      const name = (el) => el ? el.tagName.toLowerCase() + '.' + String(el.className?.baseVal ?? el.className).trim().split(/\s+/).slice(0, 3).join('.') : 'nothing';
+      return { port: [r.x, r.y, r.width, r.height], scroll: [port.scrollLeft, port.scrollTop], travel: port.hasAttribute('data-travel') || port.hasAttribute('data-prepare-travel'),
+        camera: getComputedStyle(port.querySelector('.board-plane')).transform, under: name(under), within: name(under?.closest('.board-tools, .project-composer, .board-plane, .project-board, .side')) };
+    }, release);
     await page.mouse.up();
     await page.waitForFunction(selector => !document.querySelector(selector), clean);
     const after = await item.boundingBox(), expected = cancel ? before : target;
     assert.ok(['x', 'y', 'width', 'height'].every(k => Math.abs(after[k] - expected[k]) <= 0.5),
-      (cancel ? 'Escape restores the card' : 'drag ' + index + ' lands in its rectangle') + JSON.stringify({after, expected}));
+      (cancel ? 'Escape restores the card' : 'drag ' + index + ' lands in its rectangle') + JSON.stringify({ key, after, expected, before, release, met }));
     const state = await page.evaluate(() => ({
       captured: [...hand.pointers].some(id => [...document.querySelectorAll('*')].some(el => el.hasPointerCapture(id))),
       observed: hand.pointers.size > 0,

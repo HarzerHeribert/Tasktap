@@ -4,14 +4,16 @@
 #   - a core ten seconds slow to start: quitting while it starts leaves nothing running (a launch of its own, first),
 #     and the window does not wait for it (the main launch, whose page has the core once it is there);
 #   - the core starting and the host reaching it over its pipe, the workspace page running and having the core's
-#     records through the bridge, the first start's welcome coming by itself, its three steps walked and Escape leaving
-#     it for Home with Finish setup, a
+#     records through the bridge, the first start's welcome coming by itself, its three steps walked into the empty
+#     window with one folder key, a
 #     folder becoming a workspace, a terminal with the system's shell answering what is typed into it; closing a
-#     terminal: a program running in it named in the sheet that asks, an idle shell closed without a question;
-#   - a thought end to end: typed on Home and sent to the open folder, the fixture agent working in a
-#     terminal of the workspace, its folder-trust prompt and its question in the pane's strip and on Home, the
+#     terminal: a program running in it named in the countdown, an idle shell closed without a question;
+#   - New session (Ctrl+N): choosing a project starts an agent whose tab and sidebar row carry its mark from the start,
+#     waiting at Idle ("Waiting for a prompt") until its first prompt starts a turn;
+#   - a thought end to end: typed in the project Composer and sent to the open folder, the fixture agent working in a
+#     terminal of the workspace, its folder-trust prompt and its question in the pane's strip, the
 #     question answered as the global shortcut answers it, its result marked; then runs in a copy of the project
-#     of their own: changes that wait, Keep bringing them in, Discard asked first and taking them away;
+#     of their own: clean idle changes automatically kept, Review changes in a result pane, and Discard reversing them;
 #   - previews beside a terminal: a page of the project and a local web address in a frame, and what a frame is
 #     held to (host\src\frames.rs), tried by the page the Mac's check uses (frame-probe.html);
 #   - the tray icon and global capture in the workspace.
@@ -201,14 +203,13 @@ try {
     if ($page -eq 'object') {
         if (Has "String(__ws.records.prefs !== undefined && __ws.records.projects !== undefined)" 'true' 6) { Pass 'the page has the core''s records through the bridge' } else { Fail "the page has the core's records (it said: $last)" }
         # First start (ui/src/workspace/welcome.tsx), as smoke.sh tries it: with no agent's history to offer, the welcome
-        # comes by itself in place of Home, one step in view (the projects, the agents and
-        # talking instead of typing), each of which can be skipped; after the last, Home shows with "Finish
-        # setup" under the Composer, which comes back to a step left open; Escape leaves the welcome for Home, the
-        # keyboard in the Composer. (Compared in the page: what the app prints is read here in the console's code page.)
+        # comes by itself before the empty window, one step in view (the projects, the agents and
+        # talking instead of typing), each of which can be skipped; after the last, the empty window shows with
+        # one folder key. (Compared in the page: what the app prints is read here in the console's code page.)
         $stepnow = "(w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + '|' + w.querySelector('h1').childNodes[0].textContent : 'none')(document.querySelector('.welcome .wc'))"
         $firstStep = "(w => w ? w.querySelector('.wc-m').getAttribute('aria-label') + ' ' + /^Open a project/.test(w.querySelector('h1').textContent) + ' ' + !document.querySelector('.home:not(.row)') + ' ' + String(__ws.ui.sheet) + ' ' + __ws.records.prefs.get('setup_hidden')?.value : 'none')(document.querySelector('.welcome .wc'))"
         if (Has $firstStep 'Step 1 of 3 true true null false' 10) {
-            Pass 'with no agent''s history, the first start shows the welcome by itself in place of Home: its first step, the projects, no sheet over it, and that the first start was seen is written down'
+            Pass 'with no agent''s history, the first start shows the welcome by itself before the empty window: its first step, the projects, no sheet over it, and that the first start was seen is written down'
         } else { Fail 'the first start''s welcome' "it said: $last" }
         $walked = $true
         foreach ($want in 'Step 2 of 3|Your agents', 'Step 3 of 3|Talk instead of typing') {
@@ -217,21 +218,10 @@ try {
         }
         if ($walked) {
             $null = Js "(document.querySelector('.welcome .wc-skip')?.click(), 1)"
-            if (Has "String(!document.querySelector('.welcome')) + ' ' + document.querySelector('.home .finish')?.textContent" 'true Finish setup' 5) {
-                Pass 'the welcome''s three steps are walked, projects, agents and voice, and after the last Home shows with Finish setup'
-            } else { Fail 'Home shows Finish setup after the welcome''s last step' "it said: $last" }
+            if ((Has (Text '.empty-window') 'Open a folder' 5) -and "$(Js "document.querySelectorAll('.empty-window button').length" 2)" -eq '1') {
+                Pass 'the welcome finishes in the empty window with one folder key'
+            } else { Fail 'empty window after the welcome''s last step' "it said: $last" }
         }
-        $null = Js "(document.querySelector('.home .finish')?.click(), 1)"
-        $leaves = "(document.querySelector('.welcome .wc')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)"
-        if (Has "String(!!document.querySelector('.welcome .wc')) + ' ' + String(!document.querySelector('.home:not(.row)'))" 'true true' 5) { $null = Js $leaves }
-        if (Has "String(!document.querySelector('.welcome')) + ' ' + document.activeElement?.id + ' ' + document.querySelector('.home .finish')?.textContent" 'true capture-input Finish setup' 5) {
-            Pass 'Finish setup brings the welcome back at a step still open, and Escape leaves it for Home: the keyboard in the Composer, Finish setup still under it'
-        } else { Fail 'Escape leaves the welcome for Home' "it said: $last" }
-        $metal = "(k => /linear-gradient/.test(getComputedStyle(k).backgroundImage) && getComputedStyle(k).color === 'rgb(13, 13, 14)')(document.querySelector('.home .cap-row .key'))"
-        $composed = "String([...document.querySelectorAll('#dest-chip > b, #dest-chip > span')].map(e => e.textContent).join(' ') === 'For later' && $metal && (b => b.textContent === 'Save for later' && b.disabled)(document.querySelector('.home .cap-row .key')) && !document.querySelector('.hx.first > :not(.capture, .finish, .cols)'))"
-        if ((Has "String(!__ws.ui.sheet && !!document.querySelector('.home .finish'))" 'true' 5) -and "$(Js $composed 2)" -eq 'true') {
-            Pass 'after the welcome, Home is the Composer, its place saying For later, its key the metal key that Return starts with, and Finish setup under it with nothing else'
-        } else { Fail 'Home after the first start''s welcome' "no sheet, Finish setup on Home: $last; the rest: $(Js $composed 2); under the Composer: $(Js (Text '.home .hx') 2)" }
         # A core built with its fixtures detects its agents when asked, as a normal one does at start.
         Call 'put' '{"c":"prefs","id":"agent","patch":"fixture"}'
         Call 'agents.detect' '{}'
@@ -285,13 +275,50 @@ try {
     }
 
     if ($project) {
-        # ——— A thought, end to end. Typed on Home and sent: the selected project stays the destination when returning Home.
-        $field = "document.querySelector('.home #capture-input')"
-        $null = Js "(__ws.show('home'), 1)"
-        if (-not (Has "String(!!$field)" 'true' 5)) { Fail 'Home shows its field' }
+        # ——— New session (Ctrl+N): choosing a project starts an agent whose tab and sidebar row carry its mark,
+        # waiting at Idle ("Waiting for a prompt") until its first prompt starts a turn.
+        $null = Js "(window.smokePriorTerminals = new Set(__ws.records.terminals.keys()), __ws.command('new-task'), 1)"
+        if ((Has "String(!!document.activeElement?.closest('#session-menu:popover-open') && !document.querySelector('.sheet'))" 'true' 6) -and (Has (Text '#session-menu') 'Fixture agent' 5)) {
+            Pass 'New session opens the project and agent menu above the workspace'
+        } else { Fail 'New session opens' $last }
+        $null = Js "(document.querySelector('#session-menu .session-project')?.click(), 1)"
+        if ((Has "document.querySelector('#session-menu')?.getAttribute('aria-label') + ' ' + (document.querySelector('#session-menu button[value=`"$project`"]')?.textContent ?? '')" "Choose project project" 5)) {
+            $null = Js "(document.querySelector('#session-menu button[value=`"$project`"]')?.click(), 1)"
+            if (Has "document.querySelector('#session-menu')?.getAttribute('aria-label') + ' ' + !!document.querySelector('#session-menu button[value=fixture]')" 'New session true' 5) {
+                $null = Js "(document.querySelector('#session-menu button[value=fixture]')?.click(), 1)"
+                Pass 'choosing a project in New session starts the chosen agent in a terminal there'
+            } else { Fail 'New session returns to agents' $last }
+        } else { Fail 'New session lists projects' $last }
+        if (Has "String(!!__ws.current()?.id && !smokePriorTerminals.has(__ws.current().id) && __ws.records.terminals.get(__ws.current().id)?.agent === 'fixture')" 'true' 12) {
+            $ns = Js '__ws.current().id' 2
+            if (Has "String(!!document.querySelector('.tab[data-id=`"$ns`"] .st.of svg.amark') && !!document.querySelector('.row.s[data-id=`"$ns`"] .st.of svg.amark'))" 'true' 6) {
+                Pass 'the session''s terminal tab and sidebar row carry the agent''s mark from the start'
+            } else { Fail 'agent mark on tab and sidebar' $last }
+            if ((Has "(s => s ? s.adopted + ' ' + s.state + ' ' + s.turn : 'none')([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))" 'true idle 0' 12) -and (Has "String(!document.querySelector('.tab[data-id=`"$ns`"] svg.amark[data-working]') && !document.querySelector('.row.s[data-id=`"$ns`"] svg.amark[data-working]') && document.querySelector('.row.s[data-id=`"$ns`"]')?.innerText.includes('Waiting for a prompt'))" 'true' 6)) {
+                Pass 'a session started without a task leaves Starting for Idle and says Waiting for a prompt with a still mark'
+            } else { Fail 'waiting session' $last }
+            if (Has '__ws.text()' 'fixture-agent' 12) {
+                Line 'First prompt'
+                if (Has "(s => s ? s.state + ' ' + s.turn + ' ' + (__ws.records.thoughts.get(s.thought_id ?? '')?.text ?? '') : 'none')([...__ws.records.sessions.values()].find(s => s.terminal_id === '$ns'))" 'working 1 First prompt' 12) {
+                    Pass 'the first prompt typed into a waiting session creates its first thought and starts a turn'
+                } else { Fail 'first prompt starts a turn' $last }
+                Line 'event:turn_finished:Ready from terminal.'
+            }
+            $null = Js "(__ws.call('terminal.stop', { id: '$ns' }), 1)"
+            if (Has "__ws.records.terminals.get('$ns')?.state ?? ''" 'exited' 8) {
+                $null = Js "(__ws.focusSession('$ns'), __ws.command('close-tab'), 1)"
+            }
+        } else { Fail 'New session opens a terminal for the agent' $last }
+
+        # ——— A thought, end to end. Typed in the project Composer and sent directly into the project.
+        $null = Js "(() => { const p='$project'; if (__ws.ui.sheet) __ws.dismiss(); __ws.show(p); __ws.setLayout(p, __ws.L.open(__ws.layout(p), __ws.L.PROJECT)); return true; })()"
+        $null = Has "String(!!__ws.planFor('$project').page)" 'true' 8
+        $null = Js "(async () => { const p='$project', r=__ws.planFor(p); if (!r.page?.items.length) await r.ownWrite('plan.write', { project_id: p, edit: { kind: 'write', after: null, element: { key: 'purpose', name: 'Purpose', text: 'Rehearse the show.', pictures: [], body: { kind: 'purpose' } } } }); return true; })()"
+        $field = "document.querySelector('.project-composer #capture-input')"
+        if (-not (Has "String(!!$($field)?.offsetWidth && !document.querySelector('.project-composer #dest-chip'))" 'true' 8)) { Fail 'the project Composer shows its field without a destination chip' $last }
         $null = Js "($field.focus(), document.execCommand('selectAll'), document.execCommand('insertText', false, 'Hello from the smoke'), 1)"
         Send 'key workspace Enter'
-        if (Has (Thought 'Hello from the smoke' 'phase') 'working' 20) { Pass 'a thought typed on Home starts in its selected project' } else { Fail 'a thought typed on Home starts in its project' "its phase: $last; the field: $(Js "$field.value" 2); under it: $(Js (Text '.home .cap-said') 2)" }
+        if (Has (Thought 'Hello from the smoke' 'phase') 'working' 20) { Pass 'a thought typed in the project Composer starts in its project' } else { Fail 'a thought typed in the project Composer starts in its project' "its phase: $last; the field: $(Js "$($field)?.value ?? ''" 2)" }
         $session = Js "[...__ws.records.thoughts.values()].find(t => t.text === 'Hello from the smoke')?.session_id ?? ''" 2
         $null = Has "String(__ws.focusSession('$session'))" 'true' 10
         if (FixtureReady 'Hello from the smoke') { Pass 'the fixture agent runs in a terminal of the workspace, which shows its reply' } else { Fail 'the agent''s terminal shows' (Js '__ws.text()' 2) }
@@ -302,9 +329,6 @@ try {
         Line 'event:turn_started'
         Line 'ask:Deploy to staging?'
         if ((Has (Text '.strip') 'Deploy to staging?' 10) -and $last.Contains('Yes')) { Pass 'the agent''s question shows in its pane''s strip with its answers' } else { Fail 'the question shows in its pane' $last }
-        $null = Js "(__ws.show('home'), 1)"
-        if ((Has (Text '.needs') 'Deploy to staging?' 5) -and $last.Contains('Yes')) { Pass 'Home shows it under Needs you, in full, with its answers' } else { Fail 'Home shows the question' $last }
-        $null = Js "(__ws.show('$project'), 1)"
         Send 'affirm'
         if (Has '__ws.text()' 'answer:yes' 10) { Pass 'affirm, as its global shortcut sends it, answers the agent' } else { Fail 'affirm answers the question' (Js '__ws.text()' 2) }
         Line 'event:turn_finished:All green.'
@@ -312,18 +336,18 @@ try {
     }
 
     if ($project -and $git) {
-        # ——— Runs in a copy of the project of their own. One that writes a file and exits: its changes come back
-        # pending, with nothing still running.
+        # ——— Runs in a copy of the project of their own. A clean idle run's changes are kept automatically,
+        # and Discard reverses them.
         Call 'put' "{`"c`":`"projects`",`"id`":`"$project`",`"patch`":{`"isolate`":`"always`"}}"
         Start-Sleep -Milliseconds 500
-        Run 'write:kept.txt:hello'
-        if (Has (Thought 'write:kept.txt:hello' 'workdir?.changes') 'pending' 40) { Pass 'a run in its own copy of the project ends with its changes pending' } else { Fail 'a run''s changes come back pending' $last }
-        $null = Js "(__ws.show('home'), 1)"
-        if ((Has (Text '.waiting') '1 file' 8) -and $last.Contains('Keep') -and $last.Contains('Discard')) { Pass 'Home lists it under Changes waiting, with its diffstat and Keep, Discard and Review changes' } else { Fail 'Changes waiting on Home' $last }
-        # Keep is the row's first quiet button.
-        $null = Js "(document.querySelector('.waiting .hr-a .btn')?.click(), 1)"
-        if ((Has (Thought 'write:kept.txt:hello' 'workdir?.changes') 'kept' 40) -and (Test-Path "$tmp\project\kept.txt")) { Pass 'Keep brings the changes into the project''s branch' } else { Fail 'Keep' "$last; kept.txt in the project: $(Test-Path "$tmp\project\kept.txt")" }
-        # A run whose agent is still running when its changes come back: Discard stops it first, once confirmed.
+        $null = Js "(__ws.call('thought.capture', { id: __ws.uuid7(), text: 'write:kept.txt:hello', strokes: [], source: 'typed', agent: 'fixture-silent', project_id: '$project' }), 1)"
+        if ((Has (Thought 'write:kept.txt:hello' 'workdir?.changes') 'kept' 40) -and (Test-Path "$tmp\project\kept.txt")) { Pass 'a clean idle run in its own copy of the project has its changes kept automatically' } else { Fail 'automatically kept changes' "$last; kept.txt in the project: $(Test-Path "$tmp\project\kept.txt")" }
+        $keptId = Js "[...__ws.records.thoughts.values()].find(t => t.text === 'write:kept.txt:hello')?.id ?? ''" 2
+        $null = Js "(__ws.open({ kind: 'settle', thought: '$keptId' }), 1)"
+        if ((Has (Text '.sheet') 'Discard the changes' 6) -and $last.Contains('Discard reverses the kept changes')) { Pass 'Discard asks first and says it reverses the kept changes' } else { Fail 'the discard sheet for kept work' $last }
+        Press '.sheet' 'Backspace' 'true'
+        if ((Has (Thought 'write:kept.txt:hello' 'workdir?.changes') 'discarded' 40) -and -not (Test-Path "$tmp\project\kept.txt")) { Pass 'Ctrl+Backspace reverses the kept changes' } else { Fail 'discarding kept changes' "$last; kept.txt in the project: $(Test-Path "$tmp\project\kept.txt")" }
+        # A run whose agent stays open: Review changes opens the result pane and Discard reverses its file.
         Run 'Write a scratch file'
         if (-not (Has (Thought 'Write a scratch file' 'phase') 'working' 20)) { Fail 'the second run starts' $last }
         $session = Js "[...__ws.records.thoughts.values()].find(t => t.text === 'Write a scratch file')?.session_id ?? ''" 2
@@ -333,13 +357,13 @@ try {
         Line 'event:turn_started'
         Line 'write:dropped.txt:bye'
         Line 'event:turn_finished:Wrote it.'
-        if ((Has (Text '.strip') '1 file' 40) -and $last.Contains('Review changes')) { Pass 'the pane shows the result''s diffstat with Keep, Discard and Review changes' } else { Fail 'the result strip' $last }
+        if ((Has (Text '.strip') 'Review changes' 40) -and $last.Contains('Discard')) { Pass 'the pane shows the result strip with Discard and Review changes' } else { Fail 'the result strip' $last }
         Press '.strip' 'r'
-        if ((Has (Text '.sheet .files') 'dropped.txt' 6) -and (Has (Text '.sheet .code') 'bye' 6)) { Pass 'Review changes opens the changed files and the diff in a sheet' } else { Fail 'review' $last }
-        Press '.sheet' 'd'
-        if ((Has (Text '.sheet') 'Discard the changes' 5) -and $last.Contains('Its session is stopped first')) { Pass 'Discard asks first, and says the session is stopped first' } else { Fail 'the discard sheet' $last }
+        if ((Has (Text '.result-pane .files') 'dropped.txt' 6) -and (Has (Text '.result-pane .code') 'bye' 6)) { Pass 'Review changes opens the changed files and the diff in a result pane' } else { Fail 'review' $last }
+        $null = Js "(document.querySelector('.result-pane .plan-actions .danger')?.click(), 1)"
+        if (Has (Text '.sheet') 'Discard the changes' 5) { Pass 'Discard from the result pane opens the confirmation sheet' } else { Fail 'the discard sheet' $last }
         Press '.sheet' 'Backspace' 'true'
-        if ((Has (Thought 'Write a scratch file' 'workdir?.changes') 'discarded' 40) -and -not (Test-Path "$tmp\project\dropped.txt")) { Pass 'Ctrl+Backspace stops the session, then discards its changes' } else { Fail 'discard' "$last; dropped.txt in the project: $(Test-Path "$tmp\project\dropped.txt")" }
+        if ((Has (Thought 'Write a scratch file' 'workdir?.changes') 'discarded' 40) -and -not (Test-Path "$tmp\project\dropped.txt")) { Pass 'Ctrl+Backspace discards its changes' } else { Fail 'discard' "$last; dropped.txt in the project: $(Test-Path "$tmp\project\dropped.txt")" }
         Call 'put' "{`"c`":`"projects`",`"id`":`"$project`",`"patch`":{`"isolate`":`"never`"}}"
     } elseif ($project) { Note 'no git here: the runs in a copy of the project (Keep, Discard) were not run' }
 

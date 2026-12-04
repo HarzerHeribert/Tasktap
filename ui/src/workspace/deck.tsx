@@ -40,7 +40,7 @@ export function startAgent(project: string, agent: string, into?: string, local?
   localStorage.setItem('tasktap.lastSessionTime', String(Date.now()));
   const health = records.agents.get(agent);
   const managed = health?.shell_observer === false || health?.own || pref('agent_commands').some(c => c.agent === agent);
-  if (!local && (!managed || project === LOOSE)) return newTerminal(project, { into, title: agentName(agent), type: health?.program || agent, agent });
+  if (!local && (!managed || project === LOOSE)) return newTerminal(project, { into, title: agentName(agent), type: !managed ? agent : health?.program || agent, agent });
   // The core attaches the adapter when the shell cannot observe this command.
   show(project);
   const id = uuid7();

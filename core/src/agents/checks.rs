@@ -119,7 +119,9 @@ pub fn found(agent: &dyn Agent) -> AgentHealth {
         name: agent.name().into(),
         program: agent.program().into(),
         shell_observer: Some(
-            !agent.own() && super::rules::named(agent.program().as_ref()).is_some(),
+            !agent.own()
+                && (super::rules::named(agent.program().as_ref()).is_some()
+                    || super::rules::named(agent.id().as_ref()).is_some()),
         ),
         supported: agent.supported(),
         own: agent.own(),

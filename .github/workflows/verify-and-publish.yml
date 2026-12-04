@@ -131,7 +131,8 @@ jobs:
     needs: changes
     if: fromJSON(needs.changes.outputs.plan).win_core
     runs-on: windows-latest
-    timeout-minutes: 15
+    # The same tests take about twice a Linux runner's time here, so the guard stands clear of a slow runner.
+    timeout-minutes: 25
     defaults: *core-defaults
     steps: *core-steps
 

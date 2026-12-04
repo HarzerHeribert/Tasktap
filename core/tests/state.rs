@@ -2108,10 +2108,11 @@ enum Step {
     Changes(ThoughtId),
 }
 
-/// Every state reachable in fewer steps than this is fed every event. Seven
-/// steps reach every row: a settle, for one, is capture, pick, start, launch
-/// failed, changes, settle, settled. Depth 9 also passes, in about 16 s.
-const SWEEP_DEPTH: usize = 8;
+/// Every state reachable in fewer steps than this is fed every event. Six
+/// steps reach every row: a settle, for one, is capture, start, launch
+/// failed, changes, settle, settled. A thought is captured into its project,
+/// so one more step than that multiplies the states by four.
+const SWEEP_DEPTH: usize = 7;
 
 /// Each step of a path happens 10 s after the one before, past the 5 s hold.
 fn at_step(i: usize) -> Time {

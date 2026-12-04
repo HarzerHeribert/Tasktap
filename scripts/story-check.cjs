@@ -54,7 +54,7 @@ async function masks(page) {
     }
     return values;
   });
-  assert.equal(results.length, 10);
+  assert.equal(results.length, 9, 'three board layers, four of the part and two of the terminal');
   for (const { name, ground, ink, rgb } of results) {
     assert.equal(ground, 1, 'a second copy remains underneath ' + name);
     assert.ok(Math.max(...rgb) < 45, 'mask sampled a mark instead of the dark ground ' + name);

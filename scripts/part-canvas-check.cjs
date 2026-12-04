@@ -269,7 +269,21 @@ async function timer(browser, url) {
   }
   assert.ok(headings.some((h) => h.key && h.key.hit === true), 'no heading in view carries the key that plays a flow');
   assert.ok(headings.filter((h) => h.words === true).length >= 2, 'fewer than two headings in view were pressed: ' + JSON.stringify(headings));
-  assert.equal(await page.locator('.part-view-switch [aria-pressed=true]').textContent(), 'Canvas');
+  assert.equal(await page.locator('.part-view-switch').count(), 0, 'Part view switch is gone');
+  const partViewStep = page.locator('.project-path .path-picker > button.path-step');
+  assert.equal(await partViewStep.getAttribute('aria-label'), 'View: Canvas');
+  const partRest = await partViewStep.boundingBox();
+  await partViewStep.hover();
+  assert.deepEqual(await partViewStep.boundingBox(), partRest, 'Part view step keeps one footprint on hover');
+  await partViewStep.click();
+  const partMenu = page.locator('.path-menu:popover-open');
+  await partMenu.waitFor();
+  assert.deepEqual(await partViewStep.boundingBox(), partRest, 'Part view step keeps one footprint when open');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'List');
+  await page.keyboard.press('Escape');
+  await partMenu.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'View: Canvas');
   assert.equal(await page.getByRole('toolbar', { name: 'Part tools' }).count(), 1, 'the part canvas has one tool tray');
   const port = await rect(page.locator('.project-board'));
   const z0 = await scale(page);
@@ -644,16 +658,18 @@ async function timer(browser, url) {
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
   step('Show on board opens the entry\'s canvas and frames its board at 100 %');
 
-  // The List: the same groups as rows with a thumbnail and counts; a row travels to its board.
-  await page.locator('.part-view-switch button', { hasText: 'List' }).click();
-  await page.locator('.part-group-row').first().waitFor();
-  assert.deepEqual(await page.locator('.part-group > header').allTextContents(), ['Faces3', 'Flow1', 'Inside3']);
-  assert.deepEqual(await page.locator('.part-group-row .part-group-name').allTextContents(),
-    ['Counting down', 'Over time', 'Hall measurements', 'From the cue to the bell', 'States', 'Architecture', 'Digits keep their width']);
-  assert.deepEqual(await page.locator('.part-group-row[data-board="' + FLOW + '"] .part-group-count').evaluateAll((els) => els.map((e) => e.dataset.kind + e.textContent)), ['decision1', 'point1', 'text1']);
-  await page.locator('.part-group-row .part-group-thumb').first().waitFor();
+  // The List: the same unified groups and rows as the project's List; a selected board row travels to its board.
+  await require('./part-list.cjs').chooseView(page, 'List', { keyboard: true });
+  await page.locator('.part-entries-shell .list-entry-row').first().waitFor();
+  await page.locator('.part-entries-shell .part-section[aria-label="Proofs"] .section-toggle').click();
+  assert.deepEqual(await page.locator('.part-entries-shell .part-section[aria-label="Diagrams"] .sentence').allTextContents(),
+    ['From the cue to the bell', 'States', 'Architecture']);
+  assert.deepEqual(await page.locator('.part-entries-shell .part-section[aria-label="Mockups"] .sentence').allTextContents(),
+    ['Counting down', 'Over time']);
+  await page.locator('.part-entries-shell .entry-cell-media').first().waitFor();
   await shot(page, '8-list');
-  await page.locator('.part-group-row[data-board="proofs/timer/digits"]').click();
+  await page.locator('.part-entries-shell [data-board="proofs/timer/digits"] .list-entry-line').click();
+  await page.locator('.part-entries-shell [data-board="proofs/timer/digits"]').getByRole('button', { name: 'Show on board', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 10);
   await settle(page);
   assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['proofs/timer/digits']);
@@ -812,7 +828,7 @@ async function readable(browser, url) {
   const port = await rect(page.locator('.project-board'));
   const caption = await rect(page.locator('.canvas-caption'));
   const first = await rect(page.locator('.canvas-group-label[data-group="Screens"]'));
-  const tray = await rect(page.locator('.tool-tray')), path = await rect(page.locator('.canvas-controls .path-heading'));
+  const tray = await rect(page.locator('.tool-tray')), path = await rect(page.locator('.project-page > .path-heading'));
   const left = tray.x + tray.w + 8, top = path.y + path.h + 8;
   assert.ok(caption.x >= left && caption.y >= top && caption.x < left + 64 && caption.y < top + 64, 'the caption does not open at the top left of the free canvas: ' + JSON.stringify(caption));
   assert.ok(first.y + first.h < port.y + port.h && first.x >= port.x, 'the first group is out of view');
@@ -1199,7 +1215,7 @@ async function placedCardsAndFiles(browser, url) {
     await waitFor(() => calls.board.length, 'the nudge reaches the service');
     const placed = calls.board.at(-1).put.find(i => i.key === later);
     assert.deepEqual([placed.x, placed.y], [from[0]+1, from[1]], 'the nudge starts from the displayed place');
-    await page.getByRole('navigation', {name:'Plan view'}).getByRole('button', {name:'List',exact:true}).click();
+    await require('./part-list.cjs').chooseView(page, 'List');
     const row = page.locator('[data-outline=part][data-key="'+part+'"]');
     await row.press('ArrowRight');
     assert.deepEqual({at, opened: await row.getAttribute('aria-expanded')}, {at:[290,1200],opened:'true'});

@@ -301,6 +301,8 @@ type FaceProps = {
   sized?: (size: { w: number; h: number }) => void;
   /** A full canvas face reports read failures and offers its own retry. */
   told?: (read: { error: string; reload: () => void; written?: number }) => void;
+  /** Passive observation of the file's write time without taking over error rendering. */
+  onWritten?: (written?: number) => void;
 };
 
 /** A thumbnail without pixels keeps its cell and identifies the original file. */
@@ -328,9 +330,10 @@ export function PinThumbnail({ page, item, class: name }: { page: PlanPage; item
     picture={{ file, sentence: item.pin!.says }}/></span> : null;
 }
 
-function MediaFace({ project, picture, rev, sized, told, inspect, neighbours }: FaceProps) {
+function MediaFace({ project, picture, rev, sized, told, onWritten, inspect, neighbours }: FaceProps) {
   const { asset, error, reload, unreadable, written } = useAsset(project, picture, rev);
   useLayoutEffect(() => told?.({ error, reload, written }), [error, written]);
+  useLayoutEffect(() => { if (written !== undefined) onWritten?.(written); }, [written]);
   useLayoutEffect(() => { if (inspect !== undefined && asset?.kind === 'html') sized?.({ w: 960, h: 600 }); }, [asset]);
   const [decoded, setDecoded] = useState<string>();
   const own = (e: Event) => {
@@ -602,8 +605,8 @@ function PicturePanel({ id, title, header, children, keys }: { id?: string; titl
   </div>;
 }
 
-export function PictureWorkspace({ children }: { children: ComponentChildren }) {
-  const [view, show] = useState<{ visit: Visit; pictures: PlanPicture[]; index: number }>();
+export function PictureWorkspace({ scope, children }: { scope?: string; children: ComponentChildren }) {
+  const [view, show] = useState<{ visit: Visit; pictures: PlanPicture[]; index: number; scope?: string }>();
   const origin = useRef<{ key: HTMLElement; port: HTMLElement | null; top: number; strip: HTMLElement | null; left: number } | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const open: OpenPicture = (visit, key, neighbours) => {
@@ -621,10 +624,16 @@ export function PictureWorkspace({ children }: { children: ComponentChildren }) 
     const port = key.closest<HTMLElement>('.project-page, .result-pane');
     const strip = key.closest<HTMLElement>('.picture-strip');
     origin.current = { key, port, top: port?.scrollTop ?? 0, strip, left: strip?.scrollLeft ?? 0 };
-    show({ visit, pictures: list, index: list.findIndex(p => p.file === visit.picture.file) });
+    show({ visit, pictures: list, index: list.findIndex(p => p.file === visit.picture.file), scope });
   };
+  const active = view && view.scope === scope ? view : undefined;
   useLayoutEffect(() => {
-    if (view) {
+    if (view && view.scope !== scope) {
+      origin.current = undefined;
+      show(undefined);
+      return;
+    }
+    if (active) {
       panel.current?.querySelector<HTMLElement>('.picture-panel > .pv-b')?.focus({ preventScroll: true });
       return;
     }
@@ -639,24 +648,24 @@ export function PictureWorkspace({ children }: { children: ComponentChildren }) 
       if (target !== key && !target.hasAttribute('tabindex')) target.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
-  }, [view?.visit]);
+  }, [active?.visit, scope]);
   const step = (by: number) => show(v => v && ({ ...v, index: Math.max(0, Math.min(v.pictures.length - 1, v.index + by)) }));
-  const picture = view?.pictures[view.index];
-  return <PictureVisits.Provider value={open}><div ref={panel} class="picture-workspace" data-inspecting={view ? '' : undefined}
+  const picture = active?.pictures[active.index];
+  return <PictureVisits.Provider value={open}><div ref={panel} class="picture-workspace" data-inspecting={active ? '' : undefined}
     onKeyDownCapture={e => {
-      if (view && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); show(undefined); }
+      if (active && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); show(undefined); }
     }}>
     {children}
-    {view && picture && <PicturePanel title="Picture" keys={e => {
+    {active && picture && <PicturePanel title="Picture" keys={e => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' || (e.target as Element).matches('input,textarea')) return;
       step(e.key === 'ArrowLeft' ? -1 : 1);
       e.stopPropagation(); e.preventDefault();
     }} header={<header class="picture-navigation"><strong>Picture</strong>
-      {view.pictures.length > 1 && <><button class="ib" aria-label="Previous picture" disabled={!view.index} onClick={() => step(-1)}>←</button>
-        <span>{view.index + 1} / {view.pictures.length}</span>
-        <button class="ib" aria-label="Next picture" disabled={view.index === view.pictures.length - 1} onClick={() => step(1)}>→</button></>}
+      {active.pictures.length > 1 && <><button class="ib" aria-label="Previous picture" disabled={!active.index} onClick={() => step(-1)}>←</button>
+        <span>{active.index + 1} / {active.pictures.length}</span>
+        <button class="ib" aria-label="Next picture" disabled={active.index === active.pictures.length - 1} onClick={() => step(1)}>→</button></>}
       <Key onClick={() => show(undefined)}>Close picture</Key></header>}>
-      <Picture key={picture.file} {...view.visit} picture={picture} rev={planFor(view.visit.project).page?.rev} inspect />
+      <Picture key={picture.file} {...active.visit} picture={picture} rev={planFor(active.visit.project).page?.rev} inspect />
     </PicturePanel>}
   </div></PictureVisits.Provider>;
 }

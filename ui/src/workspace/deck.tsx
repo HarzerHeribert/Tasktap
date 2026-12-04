@@ -375,17 +375,14 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
   const plan = id === L.PROJECT;
   const result = id.startsWith('result:');
   const c = result ? {s:'ready' as const,words:'Result'} : id === L.DRAW ? {s:'shell' as const,words:'Draw'} : plan ? { s: 'shell' as const, words: tip('Switch between Project and terminal', '⌘U') } : shows ? { s: 'shell' as const, words: [shows.kind === 'web' ? shows.target : shownPath(shows.target), openedBy(shows)].filter(Boolean).join('\n') } : cue(id);
-  const reader = plan ? planFor(project) : undefined;
-  const item = reader?.page?.items.find(i => i.element.key === reader.review)?.element;
-  const partKey = item?.body.kind === 'package' ? item.body.part : undefined;
-  const partName = partKey ? reader?.page?.items.find(i => i.element.key === partKey)?.element.name : item?.body.kind === 'part' ? item.name : undefined;
   // “Craft”: an agent's tab names the agent and the part it works in or last wrote to, never a cut sentence; where no
-  // part is known, the first words of its task. A worker's tab keeps the name Tasktap gave its work.
+  // part is known, the first words of its task. A worker's tab keeps the name Tasktap gave its work. The plan tab
+  // always keeps its own name (“Project”); where inside the plan one is belongs to the path inside the tab.
   const agent = !plan && !result && !shows && id !== L.DRAW && c.s !== 'shell' && !records.terminals.get(id)?.worker ? sessionOf(id) : undefined;
   const at = agent ? partOf(project, id) : undefined;
   const where = at && planFor(project).page?.items.find((i) => i.element.key === at.part)?.element.name;
   const task = agent && !where ? label(id) : undefined;
-  const name = reader?.review === 'record' ? 'Record' : partName ?? shows?.title ?? (agent && where ? agentName(agent.agent) + ' ' + where : label(id));
+  const name = plan ? label(id) : shows?.title ?? (agent && where ? agentName(agent.agent) + ' ' + where : label(id));
   const words = agent && where ? <>{agentName(agent.agent)} <span class="where">{where}</span></> : task ? firstWords(task) : name;
   return (
     <div class={`tabw${active ? ' on' : ''}${result ? ' result-tab' : ''}${plan ? ' plan-tab' : c.s === 'shell' && !shows && id !== L.DRAW ? ' shl' : ''}`}>

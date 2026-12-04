@@ -27,10 +27,10 @@ async function openRules(browser, url, width = 1280, scene = rulesScene()) {
   const page = await open(browser, { label: 'workspace', records: scene.records, url, projectFixture: scene.fixtureCall,
     query: '?project=' + scene.id + '&tab=project', fixed: new Date(now), dpr: 1, viewport: { width, height: 800 } });
   page.setDefaultTimeout(8000);
-  const nav = page.getByRole('navigation', { name: 'Plan view' });
-  await nav.getByRole('button', { name: 'Rules', exact: true }).click();
+  assert.equal(await page.getByRole('navigation', { name: 'Plan view' }).count(), 0, 'Plan view row is gone');
+  await require('./part-list.cjs').chooseView(page, 'Rules');
   await page.getByRole('region', { name: 'Rules', exact: true }).waitFor();
-  return { page, scene, nav };
+  return { page, scene };
 }
 
 async function checkRules(browser, url) {
@@ -205,7 +205,7 @@ async function checkRules(browser, url) {
       .catch(async () => assert.equal(await target.getAttribute('data-pointed'), 'true', 'The record stands on the grounding line'));
     assert.ok(await target.locator('.record-row').evaluate((el) => el === document.activeElement), 'and the keyboard is on it');
     assert.ok(await target.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'in view');
-    await page.getByRole('button', { name: 'Record', exact: true }).click();
+    await page.getByRole('button', { name: 'View: Record', exact: true }).click();
     await page.getByRole('menuitemradio', { name: 'Rules', exact: true }).click();
     await row(RULES.proof).locator('.ground-link').click();
     await page.locator('.project-board').waitFor();
@@ -223,7 +223,7 @@ async function checkRecord(browser, url) {
     query: '?project=' + scene.id + '&tab=project', fixed: new Date(now), dpr: 1, viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(8000);
   try {
-    await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: 'Record', exact: true }).click();
+    await require('./part-list.cjs').chooseView(page, 'Record', { keyboard: true });
     const view = page.getByRole('region', { name: 'Project record' });
     await view.locator('.record-run').first().waitFor();
     // “Craft”: a run is one surface; its head says who did what with how many, its day, time and part; its lines stand in

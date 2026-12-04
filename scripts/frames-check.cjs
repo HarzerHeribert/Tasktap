@@ -93,10 +93,12 @@ async function check(browser, url, record) {
     await facts.getByRole('link',{name:/packages?$/}).click();
     await page.getByRole('region',{name:'Packages',exact:true}).getByRole('button',{name:'Open package',exact:true}).first().click();
     const part = plan.items[1].element;
-    await page.getByRole('tab',{name:part.name,exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Project',exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:part.name,exact:true}).count(),0, 'The plan tab keeps its own name inside a part');
     assert.equal(await page.locator('.path-heading h1 button').count(),3);
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.path-heading h1 button').count(),2);
+    assert.equal(await page.locator('.path-heading h1 button').count(),3);
+    assert.equal(await page.locator('.project-path .path-picker > button.path-step').getAttribute('aria-label'), 'View: List');
     await page.keyboard.press('Escape');
     await page.locator('.project-board').waitFor();
     await page.locator('[data-part]').first().dblclick();

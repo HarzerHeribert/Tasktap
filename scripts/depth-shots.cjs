@@ -57,13 +57,11 @@ async function windowOf(browser, service, project, root, shown, dpr) {
   return tab;
 }
 const view = async (tab, name) => {
-  await tab.locator('nav[aria-label="Plan view"] button', { hasText: name }).first().click();
+  await require('./part-list.cjs').chooseView(tab, name);
   await tab.waitForTimeout(700);
 };
 const toBoard = async (tab) => {
-  const back = tab.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
-  if (await back.count()) await back.first().click();
-  else await tab.locator('.path-heading .path-up').first().click();
+  await require('./part-list.cjs').chooseView(tab, 'Board');
   await tab.locator('.board-worktable:not([data-scope])').waitFor();
   await settle(tab);
 };
@@ -177,7 +175,7 @@ async function keys(tab, name, project) {
     await crop('3-quiet', 'chip', tab.locator('.project-composer :is(.about-chip,.board-task-chip):visible'));
     await tab.keyboard.press('Escape');
   }
-  await crop('3-quiet', 'view-switch', tab.locator('nav[aria-label="Plan view"] button:not([aria-pressed=true])'));
+  await crop('3-quiet', 'view-switch', tab.locator('.project-path .path-picker > button.path-step'));
   await view(tab, 'Rules');
   const rule = tab.locator('.rule-row .rule-select').first();
   if (await rule.count()) {

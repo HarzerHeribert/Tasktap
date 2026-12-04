@@ -1,10 +1,10 @@
 # Tasktap
 
-Tasktap gives you and your coding agents a shared picture of what to build. Your agents keep working in their terminals, and the project board shows what they plan and do: the purpose, audience, finish and scope in Vision; the parts, their drawings and a second agent's challenge in Plan; the packages that workers build in terminal panes you can see in Build. What an agent writes through `tasktap project` holds at once with the agent's mark and a new mark until you have seen it. You change anything on the board, and Take back undoes any change in one step, and its key says what it removes or restores. A clean build is kept with its plan changes, and Discard takes the build back. Nothing on the board waits for you: an agent that wants your word asks in its terminal.
+Tasktap gives you and your coding agents a shared picture of what to build, from the first sketch to the result you check together. Each project surface shows the plan agents write through the `tasktap project` command in five views (Board, List, Document, Rules and Record), alongside Statistics showing usage and limits for the agents that report them. Entries an agent writes hold at once with that agent's mark and stay marked as new until you see those entries, and Take back undoes changes on the surface in one step.
 
-Open a part's Screen drawings to see its pictures. The agent that drew a part answers each point of a challenge, and Test assumption sends an assumption to a disposable copy. A package brief records Outcome, Left out, Already settled and Reuse.
+Your agents run in terminal tabs and split panes beside the project surface, with each tab carrying the mark of the agent running inside that terminal. The New session menu (`⌘N`) starts an agent in a project, and Settings holds each agent's start command.
 
-Tasktap opens on the project you used last, with its board and terminals. For later and a find field over finished tasks stand in the sidebar beside Scratch. Settings › Agents assigns the drawing, challenge, build and result-checking roles and shows each agent's usage. Settings › Models configures the helper and compatible local agents.
+Tasktap opens on the project you used last, with that project's surface and terminals ready in the workspace window. Both the Project tab and Draw can open in a window of their own, and the menu bar icon shows terminals waiting for your reply.
 
 - [User guide](site/docs/index.html)
 - [Rebuild plan](docs/rebuild-plan.md)
@@ -16,7 +16,7 @@ Tasktap opens on the project you used last, with its board and terminals. For la
 | --- | --- |
 | [`core/`](core/README.md) | The Rust service `tasktap` manages the project’s plain plan files, device records in SQLite, terminal processes, agent hooks, questions, packages and results. The core serves one data folder on a private local socket (a named pipe on Windows) and keeps running when the windows close. |
 | `ui/` | The workspace uses a Preact client written in TypeScript and built with Vite. The core owns project records. The window remembers local choices and recovers unsaved sketches from browser storage. The protocol types come from `core/proto/protocol.ts`, which the core generates. |
-| [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, waiting-terminal menu, voice capture and global shortcuts. The host bundles the core and the built pages, starts the core on demand and connects both pages to the core. |
+| [`host/`](host/README.md) | The Tauri v2 host provides the workspace window, waiting-terminal menu, voice capture and global shortcuts. The host bundles the core and the built workspace page, starts the core on demand and connects the workspace window to the core. |
 
 The core is tested on Linux, macOS and Windows. The packaged host runs on the Mac and Windows 11. Linux source builds use a StatusNotifierItem. All three show waiting terminals in the menu bar or system tray.
 
@@ -30,17 +30,17 @@ The Mac build needs stable Rust, Node 22 and macOS 13 or later. Windows build in
     # The interface: types and tests
     (cd ui && npm ci && npm run check)
 
-    # The app: builds the pages, the core and the host
+    # The app: builds the workspace page, the core and the host
     host/scripts/build.sh
     open "host/target/bundles.noindex/release/bundle/macos/Tasktap.app"      # or: host/scripts/build.sh --open
 
-    # The host: format, lint and the status menu tests (after building the embedded pages and core)
+    # The host: format, lint and the status menu tests (after building the embedded workspace page and core)
     (cd host && cargo fmt --check && cargo clippy -- -D warnings && cargo test)
 
     # The headless browser the page checks use (once)
     npm ci && npx playwright install chromium
 
-    # The pages on fixture records, with no app: one type scale in every state
+    # The workspace page on fixture records, with no app: one type scale in every state
     node scripts/type-check.cjs
 
     # The real app on a fixture agent, in a temporary data folder: PASS or FAIL per promise

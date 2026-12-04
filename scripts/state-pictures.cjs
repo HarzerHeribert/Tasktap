@@ -139,7 +139,7 @@ async function visit(browser, url, screen, state, prepare, video) {
         await page.locator('.sheet').waitFor();
       }
     } else if (screen === 'list' && state !== 'empty') {
-      await page.getByRole('button',{name:'List',exact:true}).click();
+      await require('./part-list.cjs').chooseView(page, 'List');
       await page.locator('.part-list').waitFor();
     } else if (screen === 'package-edit') {
       if (state === 'empty') {

@@ -21,8 +21,8 @@ import { carriedEntry, carry, enterCanvas, selection, selectBoard } from './boar
 import { choosePartMode, partMode, scopeOfKey } from './part-canvas.ts';
 import { showOnBoard } from './board-view.ts';
 import { DocumentView } from './document.tsx';
-import { ProjectStatistics, StatisticsIcon } from './statistics.tsx';
-import { PartViewSwitch } from './part-canvas.tsx';
+import { ProjectStatistics } from './statistics.tsx';
+import { usePicker } from '../picker.ts';
 import { countTargets, type Fact } from './part-glance.ts';
 import { ProjectFacts } from './project-facts.tsx';
 import { rememberVisionLine, VisionLines } from './vision.tsx';
@@ -46,6 +46,8 @@ import { Foretold, offered } from './outcome.tsx';
 import { nounOf, nounOfElement, wayBackWords } from './change-words.ts';
 import { uuid7 } from '../client.ts';
 import { entryOf } from './board-pin.tsx';
+import { writtenAt } from './beside.ts';
+import { EntryDayCell, EntryMakerCell } from './list-entries.tsx';
 import './project.css';
 
 /** An entry being written in place: an existing one (`key`) or a new one (`key` empty) at the place it will stand.
@@ -82,28 +84,63 @@ function Group({ name, count, children }: { name: string; count?: number; childr
 }
 
 type PathStep = { name: string; press?: () => void; mark?: ComponentChildren; up?: boolean; backKey?: boolean };
-type ViewChoice = { name: string; press: () => void };
+type ViewChoice = { name: string; press: () => void; apart?: boolean; cap?: string };
 
 function PathGlyph({ direction }: { direction: 'back' | 'next' | 'down' }) {
   const d = { back: 'M13 8H3m4-4L3 8l4 4', next: 'm6 3.5 4.5 4.5L6 12.5', down: 'm3.5 6 4.5 4.5L12.5 6' };
   return <svg class={'path-glyph ' + direction} viewBox="0 0 16 16" aria-hidden="true"><path d={d[direction]}/></svg>;
 }
 
-function ProjectPath({ steps, views }: { steps: PathStep[]; views?: ViewChoice[] }) {
-  const [expanded, expand] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLSpanElement>(null);
-  const here = steps[steps.length - 1]!.name;
-  const close = () => { expand(false); trigger.current?.focus({ preventScroll: true }); };
+function PathMenu({ id, anchor, label, views, here, close }: {
+  id: string; anchor: HTMLButtonElement; label: string; views: ViewChoice[]; here: string; close: (restore: boolean) => void;
+}) {
+  const panel = usePicker(() => anchor, close);
   useLayoutEffect(() => {
-    if (!expanded) return;
-    menu.current?.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus({ preventScroll: true });
-    const outside = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) expand(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [expanded]);
+    const menu = panel.current;
+    (menu?.querySelector<HTMLButtonElement>('[aria-checked=true]') ?? menu?.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: true });
+  }, []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const rows = [...panel.current!.querySelectorAll<HTMLButtonElement>('button')];
+    if (!rows.length) return;
+    const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault(); e.stopPropagation();
+      const target = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
+        : (index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+      rows[target]?.focus({ preventScroll: true });
+      return;
+    }
+    if (e.key.length === 1 && e.key !== ' ') {
+      const ch = e.key.toLowerCase();
+      for (let step = 1; step <= rows.length; step++) {
+        const candidate = rows[(Math.max(0, index) + step) % rows.length]!;
+        if ((candidate.dataset.view ?? candidate.textContent)?.trim().toLowerCase().startsWith(ch)) {
+          e.preventDefault(); e.stopPropagation();
+          candidate.focus({ preventScroll: true });
+          return;
+        }
+      }
+    }
+  };
+  return <div id={id} ref={panel} popover="manual" data-picker class="path-menu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    {views.map((v, i) => <Fragment key={v.name}>
+      {v.apart && i > 0 && <span class="path-menu-apart" role="separator" />}
+      <button type="button" role="menuitemradio" aria-checked={v.name === here} data-view={v.name} tabIndex={-1}
+        onMouseDown={e => { if (e.button === 0) { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }); } }}
+        onClick={() => { close(true); if (v.name !== here) v.press(); }}>
+        <span>{v.name}</span>{v.cap && <kbd>{v.cap}</kbd>}
+      </button>
+    </Fragment>)}
+  </div>;
+}
+
+function ProjectPath({ steps, views, menuLabel = 'Project views' }: { steps: PathStep[]; views?: ViewChoice[]; menuLabel?: string }) {
+  const [expanded, expand] = useState(false);
+  const [menuId] = useState(() => 'path-views-' + uuid7());
+  const trigger = useRef<HTMLButtonElement>(null);
+  const here = steps[steps.length - 1]!.name;
+  const close = (restore: boolean) => { expand(false); if (restore) trigger.current?.focus({ preventScroll: true }); };
   return <h1 class="project-path" aria-label={here}>
     {steps.map((step, index) => {
       const current = index === steps.length - 1;
@@ -111,22 +148,13 @@ function ProjectPath({ steps, views }: { steps: PathStep[]; views?: ViewChoice[]
         {step.backKey && <kbd>esc</kbd>}{current && views && <PathGlyph direction="down"/>}</>;
       const cls = 'path-step' + (step.up ? ' path-up' : '') + (step.backKey ? ' craft-key' : '');
       return <Fragment key={index}>{index > 0 && <PathGlyph direction="next"/>}
-        {current && views ? <span class="path-picker" onFocusOut={e => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) expand(false);
-        }}>
-          <button type="button" class={cls} ref={trigger} aria-current="page" aria-haspopup="menu" aria-expanded={expanded}
+        {current && views ? <span class="path-picker">
+          <button type="button" class={cls} ref={trigger} aria-label={'View: ' + step.name} aria-current="page"
+            aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? menuId : undefined}
             onClick={() => expand(!expanded)} onKeyDown={e => {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); expand(true); }
             }}>{label}</button>
-          {expanded && <span class="path-menu" role="menu" aria-label="Project views" ref={menu} onKeyDown={e => {
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
-            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-            e.preventDefault(); e.stopPropagation();
-            const rows = [...e.currentTarget.querySelectorAll('button')];
-            const index = rows.indexOf(e.target as HTMLButtonElement);
-            rows[(index + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
-          }}>{views.map(v => <button key={v.name} type="button" role="menuitemradio" aria-checked={v.name === here} tabIndex={-1}
-            onClick={() => { close(); if (v.name !== here) v.press(); }}>{v.name}</button>)}</span>}
+          {expanded && trigger.current && <PathMenu id={menuId} anchor={trigger.current} label={menuLabel} views={views} here={here} close={close} />}
         </span> : step.press ? <button class={cls} type="button" aria-current={current ? 'page' : undefined}
           onClick={step.press}>{label}</button> : <span class={cls} aria-current="page">{label}</span>}
       </Fragment>;
@@ -157,7 +185,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const pointed = scroller.current?.querySelector('[data-pointed-entry]');
     if (pointed) pointed.scrollIntoView({block:'nearest'});
     else scroller.current?.scrollTo(0,0);
-  }, [reader.review]);
+  }, [reader.review, challenge]);
   const destination = reader.boardPoint;
   useLayoutEffect(() => {
     if (destination) { showList(false); edit(null); }
@@ -478,7 +506,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const stale = form.rev !== page.rev;
     const kind = form.body.kind;
     const note = form.field === 'note';
-    const inFlow = !!part && kind === 'step';
+    const inFlow = false;
     const separateQuestion = kind === 'question' && form.original && form.original.name !== form.original.text;
     const groupDraft = !!part && !form.key && kind !== 'part';
     const named = separateQuestion || !form.pin && !note && !inFlow && !['purpose', 'question', 'vision', 'decision'].includes(kind) && !(part?.key && kind === 'part' && form.field === 'text');
@@ -501,7 +529,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         }
         if (e.key === 'Enter' && !e.shiftKey && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); e.currentTarget.requestSubmit(); }
       }}>
-      {named && <input class="entry-name" aria-label={separateQuestion ? 'Question' : 'Name'} placeholder={nameHint} data-first={form.field !== 'text' || undefined}
+      {named && <input class="entry-name" aria-label={kind === 'step' ? 'Step name' : separateQuestion ? 'Question' : 'Name'} placeholder={nameHint} data-first={form.field !== 'text' || undefined}
         value={form.name} onInput={(e) => edit({ ...form, name: e.currentTarget.value })} />}
       <textarea class="entry-text" rows={1} aria-label={field} placeholder={field}
         data-first={!named || form.field === 'text' || undefined}
@@ -559,7 +587,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     startEditing({ key: e.key, body: e.body, name: e.name, text: e.text, rev: page.rev, field, original: e });
   /** One entry of the plan as a row. Pressing selects it; Return or a double-click edits it in place; Delete removes
    *  it; ⌥⌘Z takes back an agent's new write while its sign stands. */
-  function row(e: PlanElement, pictures = e.pictures, section?: string, more?: ComponentChildren): ComponentChildren {
+  function row(e: PlanElement, pictures = e.pictures, section?: string, more?: ComponentChildren, dateMs?: number): ComponentChildren {
     if (editing?.key === e.key && (e.key || freshPart)) return editing.body.kind === 'package' ? <div key={e.key} class="plan-row package-brief">{editPackage(editing)}</div>
       : <div key={e.key || 'new'} class="plan-row">{editorFor(editing)}</div>;
     if (e.key === reader.review && !get(e.key)) return null;
@@ -570,7 +598,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     const outline = section === 'outline-entry', summary = section === 'part-entry' || outline;
     const readsAsSentence = summary || partHeading || e.body.kind === 'decision' || (!!section && section.toLowerCase() === e.name.trim().toLowerCase());
     const namedRow = summary && e.name.trim() !== e.text.trim() &&
-      (['state','package','look','question'].includes(e.body.kind) || (outline && e.body.kind === 'step'));
+      (['step','state','package','look','question'].includes(e.body.kind));
     const fresh = newWrite(e.key);
     const keys = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) { event.preventDefault(); editExisting(e, partHeading ? 'text' : undefined); }
@@ -578,7 +606,7 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
       else if (isTakeBackKey(event) && fresh) { event.preventDefault(); void takeBackWrite(project, fresh); }
     };
     // “Craft”: in the List, a package in the form of the purpose (packages.tsx).
-    if (e.body.kind === 'package' && (outline || section === 'package-table')) return <PackageEntry grouped={outline} key={e.key} page={page!} element={e} selected={current} fresh={!!fresh}
+    if (e.body.kind === 'package' && (summary || section === 'package-table')) return <PackageEntry grouped={summary} dateMs={dateMs ?? (fresh ? writtenAt(fresh.record) : undefined)} key={e.key} page={page!} element={e} selected={current} fresh={!!fresh}
       select={() => select(current ? '' : e.key)} edit={() => editExisting(e)} open={() => to(e.key)} onKeyDown={keys}
       keys={<><button type="button" class="btn" onClick={() => editExisting(e)}>Change</button>
         {fresh && <><TakeBackKey project={project} write={fresh} name={e.name}/><WhatChanged project={project} write={fresh} now={e.text}/></>}{more}</>}/>;
@@ -588,19 +616,21 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
         delivery={section !== 'package-in-list' && <DeliveryRings page={page} at={e.key}/>} start={field => editExisting(e, field)}/>
       {pictures.length > 0 && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures}/>}
     </div>;
-    return <div key={e.key} data-element={e.key} data-live={live.has(e.key) || undefined} class={'plan-row' + (summary ? ' summary-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
+    const ms = dateMs ?? (fresh ? writtenAt(fresh.record) : undefined);
+    const trailing = <>{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end"><DeliveryRings page={page} at={e.key}/></span></>;
+    return <div key={e.key} data-element={e.key} data-live={live.has(e.key) || undefined} class={'plan-row' + (summary ? ' summary-row list-entry-row' : '') + (current ? ' selected' : '') + (busy === e.key ? ' changing' : '')}>
       <LiveMarks at={e.key}/>
-      <button type="button" class="plan-line" tabIndex={0} title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
+      <button type="button" class={'plan-line' + (summary ? ' list-entry-line list-entry-plain' : '')} tabIndex={0} title={e.name === e.text ? e.name : e.name + ' — ' + e.text} aria-expanded={current}
         aria-keyshortcuts="Enter Delete" onClick={() => select(current ? '' : e.key)} onDblClick={() => editExisting(e, partHeading ? 'text' : undefined)}
         onKeyDown={keys}>
-        <span class="mark-column"><WriterMark author={e.author} fresh={!!fresh} row uncredited={summary}/></span>
+        {!summary && <span class="mark-column"><WriterMark author={e.author} fresh={!!fresh} row/></span>}
         <span class={e.body.kind === 'purpose' ? 'purpose' : 'sentence'}>{namedRow ? <>
           <span><Foretold project={project} at={e.key}>{e.name}</Foretold></span><span class="entry-explanation">{e.text}</span>
         </> : readsAsSentence || e.body.kind === 'purpose' || e.body.kind === 'question' ? <Foretold project={project} at={e.key}>{e.text}</Foretold> : e.name}</span>
-        <span class="row-trailing">{!partHeading && <ChallengeCount count={pointCount}/>}<span class="entry-end">
-          {!(summary && !outline && e.body.kind === 'step') && <DeliveryRings page={page} at={e.key}/>}</span></span>
+        {summary ? <><EntryMakerCell author={e.author} fresh={!!fresh}/><EntryDayCell ms={ms} fresh={!!fresh} extra={trailing}/></>
+          : <span class="row-trailing">{trailing}</span>}
       </button>
-      {(current || !!part || showLook || reader.review === e.key) && <>
+      {(current || showLook || reader.review === e.key) && <>
         {!readsAsSentence && e.body.kind !== 'purpose' && e.body.kind !== 'question' && e.text !== e.name && <p>{e.text}</p>}
         {!showLook && e.body.kind === 'look' && e.body.tokens && <code>{e.body.tokens}</code>}
         {pictures.length > 0 && !(showLook && e.body.kind === 'look') && <Pictures project={project} at={e.key} rev={page!.rev} pictures={pictures} />}
@@ -640,31 +670,32 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     ...(page.document?.length || reader.review === 'document' ? [{ name: 'Document', press: () => to('document') }] : []),
     ...(hasRules || reader.review === 'rules' ? [{ name: 'Rules', press: () => to('rules') }] : []),
     ...(page.record_version || reader.review === 'record' ? [{ name: 'Record', press: () => to('record') }] : []),
-    ...(serves('usage.read') || reader.review === 'statistics' ? [{ name: 'Statistics', press: () => to('statistics') }] : []),
+    ...(serves('usage.read') || reader.review === 'statistics' ? [{ name: 'Statistics', press: () => to('statistics'), apart: true }] : []),
   ];
+  const projectViews = views.length > 1 ? views : undefined;
   const listVisible = list && (!!parts.length || listFilter === 'packages');
   const currentView = views.find(v => v.name.toLowerCase() === reader.review)?.name ?? (listVisible ? 'List' : 'Board');
   const boardStep: PathStep = { name: 'Project board', up: true, backKey: true, press: back };
-  const viewPath = <ProjectPath steps={[countVisit ? boardStep : projectStep, { name: currentView }]} views={views}/>;
-  const stageHead = atRoot && <header class="stage-head">
-    <ProjectPath steps={[listFilter ? boardStep : projectStep, { name: stage === 'build' ? 'Packages' : stage === 'vision' ? 'Vision' : currentView }]}/>
+  const viewPath = <ProjectPath steps={[countVisit ? boardStep : projectStep, { name: currentView }]} views={projectViews} menuLabel="Project views"/>;
+  const stageHead = atRoot && <header class="stage-head path-heading">
+    <ProjectPath steps={[listFilter ? boardStep : projectStep, { name: stage === 'build' ? 'Packages' : stage === 'vision' ? 'Vision' : currentView }]}
+      views={stage === 'plan' ? projectViews : undefined} menuLabel="Project views"/>
     <ProjectFacts page={page} building={stage === 'build'} openBuild={() => to('build')} filter={onBoard && !list ? filteredList : undefined}/>
-    {views.length > 1 && <nav class="plan-view-switch" aria-label="Plan view">
-      {views.map(v => <Fragment key={v.name}>{v.name === 'Statistics' && <span class="plan-view-apart" aria-hidden="true"/>}
-        <button type="button" aria-pressed={stage === 'plan' && currentView === v.name}
-          class={v.name === 'Statistics' ? 'plan-view-stats' : undefined} onClick={v.press}>
-          {v.name === 'Statistics' && <StatisticsIcon/>}{v.name}</button></Fragment>)}
-    </nav>}
   </header>;
   const partName = part?.name || 'New part';
   const partMark = part && <span class="path-part-mark" data-agent={part.author?.kind === 'agent' ? part.author.agent : undefined}>
     <WriterMark author={part.author} label={false}/></span>;
   const inside = !!part && (pointed?.body.kind === 'package' || !!challenge);
-  const partPath = part && <header class="part-heading path-heading"><ProjectPath steps={canvasView
-    ? [{ name: 'Project board', up: true, backKey: true, press: back }, { name: partName, mark: partMark }]
-    : [{ ...projectStep, up: !inside, press: back }, { name: partName, mark: partMark, press: part.key ? () => to(part.key) : undefined, up: inside },
-       ...(inside ? [{ name: pointed?.body.kind === 'package' ? pointed.name : 'Challenge', press: pointed?.body.kind === 'package' ? () => to(pointed.key) : undefined }] : [])]}/>
-    {!!part.key && !inside && <PartViewSwitch mode={canvasView ? 'canvas' : 'list'} choose={chooseView(part.key)}/>}</header>;
+  const partViews: ViewChoice[] | undefined = part?.key && !inside ? [
+    { name: 'Canvas', press: () => chooseView(part.key)('canvas') },
+    { name: 'List', press: () => chooseView(part.key)('list') },
+  ] : undefined;
+  const partPath = part && <header class="stage-head part-heading path-heading"><ProjectPath steps={[
+    countVisit && !inside ? boardStep : { ...projectStep, up: !inside, press: back },
+    { name: partName, mark: partMark, press: part.key ? () => to(part.key) : undefined, up: inside },
+    ...(inside ? [{ name: pointed?.body.kind === 'package' ? pointed.name : 'Challenge', press: pointed?.body.kind === 'package' ? () => to(pointed.key) : undefined }]
+      : partViews ? [{ name: canvasView ? 'Canvas' : 'List' }] : []),
+  ]} views={partViews} menuLabel="Part views"/></header>;
   const openRecord = (line: ProjectRecord) => {
     if (historical) { setHistorical(undefined); return; }
     // The line's entry becomes the selection the other readings open on.
@@ -688,11 +719,12 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
   };
   const details = reader.review === 'details';
   const single = reader.review && !details ? get(reader.review) : undefined;
-  return <LivePlaces.Provider value={live}><PictureWorkspace key={project}><div ref={scroller} class={'project-page'+((onBoard&&!list)||canvasView?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
+  const pictureScope = [stage, reader.review ?? '', listVisible ? 'list' : '', part?.key ?? '', canvasView ? 'canvas' : '', challenge ? 'challenge' : ''].join('\n');
+  return <LivePlaces.Provider value={live}><PictureWorkspace key={project} scope={pictureScope}><div ref={scroller} class={'project-page'+((onBoard&&!list)||canvasView?' board-page':'')} role="tabpanel" aria-label="Project" onMouseDown={(e) => {
     // A pointer can review the plan beside a shell without ending typing there.
     // Tab still reaches every control, and starting an edit focuses its field.
     if (document.activeElement?.closest('.xterm') && (e.target as Element).closest('button')) e.preventDefault();
-  }}>{stageHead}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
+  }}>{stageHead || partPath}{atRoot && !reader.review && <UnplacedFiles activity={page.activity}/>}<article>
     {stages.error && !(onBoard && list) && <Failed>{stages.error} <button class="btn" onClick={stages.reload}>Read the parts again</button></Failed>}
     {!editing && issue && <Failed>{issue} {reader.error && <button class="btn" onClick={() => void reader.read()}>Read plan again</button>}</Failed>}
     {issue === reader.error && reader.errorDetails && <details><summary>Details</summary>{reader.errorDetails}</details>}
@@ -714,9 +746,9 @@ export function ProjectPage({ project, visible = true }: { project: string; visi
     </> : single && !['part','package'].includes(single.body.kind) ? <>
       {path(single.name)}
       {row(single)}
-    </> : canvasView ? <ProjectBoard key={project + '\n' + part!.key} scope={part!.key} countKeys={countVisit?.part === part!.key ? countVisit.keys : undefined} caption={part} path={partPath} page={page} openPart={to}
+    </> : canvasView ? <ProjectBoard key={project + '\n' + part!.key} scope={part!.key} countKeys={countVisit?.part === part!.key ? countVisit.keys : undefined} caption={part} page={page} openPart={to}
         addPart={then=>add({kind:'part'},then)} usePlanTool={usePlanTool} status={() => undefined} fresh={key => !!newWrite(key)} leave={back}/>
-    : part ? <Part key={part.key || 'new'} heading={partPath}
+    : part ? <Part key={part.key || 'new'} heading={null}
       editing={editing} change={editExisting}
       changePin={pin => {
         const entry = entryOf(pin);

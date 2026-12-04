@@ -654,7 +654,6 @@
 /* The plane glides to the card; the dot ground takes its new place with the board's arrival. */
 .project-board:is([data-travel], [data-prepare-travel]) { overflow: clip; }
 .project-board[data-travel] .board-plane { transition: transform var(--t-card) var(--ease); }
-.path-heading > .part-view-switch { margin-left: auto; height: var(--ctl-h); padding: 0; }
 .board-worktable[data-scope] { --name-band: round(48px * var(--ts), 1px); --name-gap: round(6px * var(--ts), 1px); --name-line: round(18px * var(--ts), 1px); }
 /* “Craft”: the part's sentence large and whole, its entries under it as columns (part-canvas.tsx, Counts): a quiet word
    with its glyph over its count, what is new beside the count in the accent. */

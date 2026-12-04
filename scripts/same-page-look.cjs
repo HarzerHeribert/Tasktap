@@ -109,8 +109,7 @@ async function pictureVisit(page, name, project) {
     await capture(prefix + '-escape');
     console.log(name, prefix, before, await key.evaluate(e => ({ scroll: e.closest('.project-page').scrollTop, focused: document.activeElement === e })));
   };
-  const nav = page.getByRole('navigation', { name: 'Plan view' });
-  await nav.getByRole('button', { name: 'Document', exact: true }).click();
+  await require('./part-list.cjs').chooseView(page, 'Document');
   const chapter = page.locator('.doc-chapter[data-chapter="' + part + '"]');
   await chapter.locator('.open-plan-picture').first().waitFor({ state: 'attached' });
   await page.locator('.doc-outline-row[data-chapter="' + part + '"]').click();
@@ -131,7 +130,7 @@ async function listGroups(tab, name, phase) {
     await tab.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
     await tab.screenshot({path: path.join(out, phase + '-' + label + '-' + name + '.png'), caret:'initial'});
   };
-  await tab.locator('nav[aria-label="Plan view"] button', {hasText:'List'}).click();
+  await require('./part-list.cjs').chooseView(tab, 'List');
   const core = tab.locator('[data-outline=part][data-key="part/core"]');
   await core.press('ArrowRight');
   const outline = tab.locator('[data-outline-content="part/core"]');
@@ -252,12 +251,10 @@ async function photograph(runEngines) {
           if (process.argv.includes('--board-only')) continue;
           // The project's other views: the List, the Rules and the Record.
           for (const view of ['List', 'Rules', 'Record']) {
-            await tab.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
+            await require('./part-list.cjs').chooseView(tab, view);
             await tab.waitForTimeout(700);
             await shot('top-' + view.toLowerCase());
-            const back = tab.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
-            if (await back.count()) await back.first().click();
-            else await tab.locator('.path-heading .path-up').first().click();
+            await require('./part-list.cjs').chooseView(tab, 'Board');
             await tab.locator('.board-worktable:not([data-scope])').waitFor();
           }
           await tab.locator('.board-worktable:not([data-scope])').waitFor();

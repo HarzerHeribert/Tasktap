@@ -2,9 +2,7 @@
    did what, when and where, with the key that shows every line; its lines stand in the well, each its kind's glyph, what
    it wrote whole and its kind at the right. A line's key that takes it back stands over its kind while the pointer or
    the keyboard is on it, and moves nothing. A proof's run reads as the proof on the canvas. */
-.project-record .path-heading{display:flex;align-items:center;justify-content:space-between}
-.project-record .path-heading h1{margin:0}
-.project-record .plan-view-switch{padding:0;flex:none}
+.project-record .plan-view-switch{padding:0;flex:none;height:auto}
 .project-record{
   --record-lines-pad:2px;    /* the lines inside their well */
   --record-line-pad:7px;     /* a line's padding above and below */
@@ -13,9 +11,9 @@
   --record-hair:color-mix(in srgb,var(--fg) 5%,transparent);
   --record-lit:var(--field-fill);
 }
-.record-runs{display:grid;gap:var(--sp2);max-width:720px;margin-top:var(--sp5)}
+.record-runs{display:grid;gap:var(--sp2);max-width:720px}
 .record-day{display:contents}
-.record-entry,.record-older{margin-top:var(--sp5)}
+.record-older{margin-top:var(--sp5)}
 .record-runs>.record-older{justify-self:start;margin-top:var(--sp2)}
 /* “Earlier entries” is a key of the house: borderless and tinted. */
 .project-page .btn.record-older{min-height:24px;height:auto;padding:var(--sp1) var(--sp2);border:0;border-radius:var(--r2);background:var(--entry-key);box-shadow:var(--depth-key);font:var(--f-small)}

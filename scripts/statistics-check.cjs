@@ -345,10 +345,13 @@ async function main() {
     // ——— Inside the project ———
     const overview = page;
     page = await openPage('?project=' + P + '&tab=project');
-    const plan = page.locator('.plan-view-switch .plan-view-stats');
-    await plan.waitFor();
-    assert.equal(await plan.evaluate((b) => b.previousElementSibling.classList.contains('plan-view-apart')), true, 'Statistics stands after the readings, behind a divider');
-    await plan.click();
+    const viewStep = page.locator('.project-path .path-picker > button.path-step');
+    await viewStep.waitFor();
+    await viewStep.click();
+    const statsItem = page.locator('.path-menu:popover-open').getByRole('menuitemradio', { name: 'Statistics', exact: true });
+    await statsItem.waitFor();
+    assert.equal(await statsItem.evaluate((b) => b.previousElementSibling?.classList.contains('path-menu-apart') && b.previousElementSibling.getAttribute('role') === 'separator'), true, 'Statistics stands after the readings, behind a hairline');
+    await statsItem.click();
     await page.locator('.project-statistics .stat-kpis').waitFor();
     await page.locator('.project-statistics .stat-track').first().waitFor();
     await page.waitForTimeout(1400);
@@ -476,7 +479,7 @@ async function main() {
 
     // The project whose changed lines lie in no part says so in one statement where its rows would stand.
     page = await openPage('?project=' + Q + '&tab=project');
-    await page.locator('.plan-view-switch .plan-view-stats').click();
+    await require('./part-list.cjs').chooseView(page, 'Statistics');
     await page.locator('[aria-label="Lines per part"] .stat-line-fact').waitFor();
     assert.deepEqual(await text('[aria-label="Lines per part"] :is(.stat-line-total, .stat-line-fact p)'), ['+400 −120 lines', 'None. No file of this project is mapped to a part.']);
     assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);
@@ -484,7 +487,7 @@ async function main() {
     // The same statement for a project that has a code registry: it says what is different, that no changed file is mapped.
     assert.deepEqual([(await ask(Q)).project.registry, (await ask(L)).project.registry, (await ask(P)).project.registry], [false, true, false], 'the service says which project has a code registry');
     page = await openPage('?project=' + L + '&tab=project');
-    await page.locator('.plan-view-switch .plan-view-stats').click();
+    await require('./part-list.cjs').chooseView(page, 'Statistics', { keyboard: true });
     await page.locator('[aria-label="Lines per part"] .stat-line-fact').waitFor();
     assert.deepEqual(await text('[aria-label="Lines per part"] :is(.stat-line-total, .stat-line-fact p)'), ['+50 −5 lines', 'None. No changed file is mapped to a part.']);
     assert.equal(await page.locator('[aria-label="Lines per part"] .stat-line-row').count(), 0);

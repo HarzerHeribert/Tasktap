@@ -126,8 +126,8 @@ test('About names the update key for each platform', () => {
 });
 
 test('the repository overview describes the running interface and the verification workflow', () => {
-  for (const name of ['Vision', 'Plan', 'Build', 'Prism', 'terminal', 'Take back', 'Discard']) assert.ok(readme.includes(name), name);
-  assert.doesNotMatch(readme, /holds no durable data|every push except|only Python left/);
+  for (const name of ['Board', 'List', 'Document', 'Rules', 'Record', 'Statistics', 'Prism', 'terminal', 'Take back', 'New session']) assert.ok(readme.includes(name), name);
+  assert.doesNotMatch(readme, /holds no durable data|every push except|only Python left|For later|Settings › Models|Test assumption|Screen drawings/);
   const workflow = read('.github/workflows/verify-and-publish.yml');
   for (const branch of ['main', 'rebuild*']) {
     assert.ok(workflow.includes(branch) && readme.includes('`' + branch + '`'), branch);
@@ -152,7 +152,6 @@ test('the guide follows the rehearsal task from its terminal to the changed file
 test('the window, guide and overview use the same names for plan work', () => {
   for (const name of ['Test assumption', 'Screen drawings', 'Already settled', 'Left out', 'Reuse']) {
     assert.ok(words(guide).includes(name), name);
-    assert.ok(readme.includes(name), name);
   }
   // “Same page”: the window draws no stage ladder; a part opens as a canvas of boards, Open the plan beside brings the
   // plan next to the terminal, and the Rules view lists the rules with their grounds. “Keys that say their outcome”: the

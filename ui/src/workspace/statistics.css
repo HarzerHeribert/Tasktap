@@ -14,14 +14,11 @@
   --stat-surface-pad: 12px;                                             /* the lanes inside their surface */
   --stat-lane-label: 132px;
 }
-.project-page article:has(> .project-statistics) { max-width: 1240px; }
 .project-statistics { overflow: visible; flex: none; }
-.project-statistics .path-heading { display: flex; align-items: center; justify-content: space-between; }
-.project-statistics .path-heading h1 { margin: 0; }
 /* The way back keeps its hover wash inside the page's edge, so the page never scrolls sideways for it. */
 .project-statistics .path-up { margin-inline-end: 0; }
 .stat-page { max-width: 1240px; margin-inline: auto; padding: var(--sp2) var(--sp5) var(--sp6); box-sizing: border-box; }
-.project-statistics .stat-page { padding-inline: 0; }
+.project-statistics .stat-page { padding: var(--sp5) clamp(var(--sp4), 4cqw, var(--sp7)) max(var(--sp6), calc(var(--ctl-h) + 2 * var(--sp5))); }
 .statistics > [data-sign=failed], .statistics > [role=status] { margin: var(--sp5); }
 
 .stat-band { padding-block: var(--sp4) var(--sp5); border-top: 1px solid var(--line); }
@@ -220,8 +217,6 @@
 /* The place is a row like For later's, and a row of its own kind, so that For later stays the one `.row.saved`. */
 .row.stat-place { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sp2); margin-bottom: var(--sp1); font: var(--f-label); color: var(--fg); }
 .row.stat-place .i { color: var(--fg2); }
-.plan-view-apart { align-self: center; width: 1px; height: var(--sp4); margin-inline: var(--sp1); background: var(--line2); }
-.plan-view-switch .plan-view-stats { display: inline-flex; align-items: center; gap: var(--sp1); }
 
 @container (max-width: 760px) {
   .stat-two { grid-template-columns: minmax(0, 1fr); }
@@ -229,7 +224,6 @@
 }
 @container (max-width: 560px) {
   .stat-page { padding-inline: var(--sp3); }
-  .project-statistics .stat-page { padding-inline: 0; }
   .stat-share-row { grid-template-columns: minmax(0, 1fr) minmax(3em, 6em) 4em 5em; }
   .stat-line-row { column-gap: var(--sp2); }
   .stat-sub-head .craft-head > .craft-key { grid-column: 2; justify-self: start; }

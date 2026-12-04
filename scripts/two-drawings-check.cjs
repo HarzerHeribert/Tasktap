@@ -464,11 +464,11 @@ async function main() {
     assert.ok(glyphs.lanes?.lit === 1 && glyphs.choice?.lit === 1, 'a small picture without its one lit mark: ' + JSON.stringify(glyphs));
     await shot('6-cards');
     await openPart('part/build');
-    await page.locator('.part-view-switch button', { hasText: 'List' }).click();
-    await page.locator('.part-group-row[data-board="' + LANES + '"]').waitFor();
-    assert.ok(await page.locator('.part-group-row[data-board="' + LANES + '"] .canvas-diagram[data-kind=lanes]').count(), 'the part\'s List shows no picture of who does what');
-    await shot('7-list', page.locator('.part-group-row[data-board="' + LANES + '"]'));
-    await page.locator('.part-view-switch button', { hasText: 'Canvas' }).click();
+    await require('./part-list.cjs').chooseView(page, 'List');
+    await page.locator('.list-entry-row[data-board="' + LANES + '"]').waitFor();
+    assert.ok(await page.locator('.list-entry-row[data-board="' + LANES + '"] .canvas-diagram[data-kind=lanes]').count(), 'the part\'s List shows no picture of who does what');
+    await shot('7-list', page.locator('.list-entry-row[data-board="' + LANES + '"]'));
+    await require('./part-list.cjs').chooseView(page, 'Canvas', { keyboard: true });
     step('the small picture of who does what and of a choice stands on the parts\' cards, each with one lit mark, and who does what in the part\'s List');
 
     assert.deepEqual(errors, [], 'the page reported an error');

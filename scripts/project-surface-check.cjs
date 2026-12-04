@@ -225,18 +225,20 @@ async function main() {
     // core that this device has seen the entry (lead's decision 1).
     await page.locator('[data-part="part/project-surface"]').dblclick();
     await require('./part-list.cjs')(page);
-    await page.locator('.part-flow [data-step="' + legacy.edit.element.key + '"]').click();
-    const written = page.locator('[data-element="' + legacy.edit.element.key + '"]');
+    const steps = page.getByRole('region', {name:'Steps', exact:true});
+    await steps.locator('.section-toggle').click();
+    const written = steps.locator('[data-element="' + legacy.edit.element.key + '"]');
+    await written.locator('.plan-line').click();
     await written.getByText(legacy.edit.element.text).waitFor();
     assert.ok(await written.evaluate((el) => /Codex/.test(el.innerText + ' ' + [...el.querySelectorAll('[aria-label],[title]')].map((n) => n.getAttribute('aria-label') ?? n.title).join(' '))), 'the entry names its agent');
     assert.equal(await page.locator('.plan-proposal, [data-proposal]').count(), 0, 'nothing on the page is a proposal');
     for (const word of ['Take', 'Leave', 'Change proposal', 'Agree', 'Point', 'Decide', 'Try']) assert.equal(await page.locator('.row-keys,.part-heading').getByRole('button',{name:word,exact:true}).count(), 0, word + ' stands on the part');
-    await page.getByRole('region', {name:'Flow', exact:true}).waitFor();
+    await steps.waitFor();
     await picture('flow');
     await require('./surface-inventory.cjs')(page, 'full-written');
     await until(async () => !(await core.rpc('plan.read', { project_id: id })).unseen.some((u) => u.at === legacy.edit.element.key), 'the opened part to be seen');
-    await page.locator('.flow-node[aria-pressed=true]').press('Escape');
-    await written.waitFor({state:'detached'});
+    await written.locator('.plan-line').press('Escape');
+    await written.locator('.row-keys').waitFor({state:'detached'});
     await page.locator('.path-up').click();
     await page.locator('[data-element="purpose"] .board-card').click();
     await button('Edit Purpose').click();
@@ -271,8 +273,10 @@ async function main() {
     assert.match(said, /^Wrote .+ \(decided\/[^)]+\)\.\n$/);
     const decided = said.match(/\((decided\/[^)]+)\)/)[1];
     assert.match(fs.readFileSync(path.join(folder, 'decided.md'), 'utf8'), /By: codex/);
-    await button('Record').click();
-    await page.getByRole('tab', {name:'Record', exact:true}).waitFor();
+    await require('./part-list.cjs').chooseView(page, 'Record');
+    await page.getByRole('region', {name:'Project record'}).waitFor();
+    assert.equal(await page.getByRole('tab', {name:'Project', exact:true}).count(), 1, 'The plan tab stays Project in Record');
+    assert.equal(await page.getByRole('tab', {name:'Record', exact:true}).count(), 0, 'No view name appears as a tab');
     await button('Rules').click();
     const recorded = page.locator('.record-row').filter({hasText:'Decide from an agent.'});
     await recorded.waitFor();

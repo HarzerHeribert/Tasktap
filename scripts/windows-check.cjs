@@ -134,6 +134,47 @@ async function main() {
   check(!page.errors.length, `its page said nothing wrong (${page.errors.join('; ')})`);
   await page.context().close();
 
+  // Project tab opened in a window of its own (?project=<id>&tab=project): shows the path with the view menu and switches all views.
+  const { documentScene } = require('./document-fixture.cjs');
+  const { chooseView } = require('./part-list.cjs');
+  const planScene = documentScene();
+  const mainPlan = await open(browser, { label: 'workspace', records: structuredClone(planScene.records), url: server.url, dpr: 2, projectFixture: planScene.fixtureCall,
+    init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(planScene.id) + ')' });
+  await mainPlan.evaluate(() => { window.__ws.menu.dry = true; });
+  await mainPlan.locator('.tabw.plan-tab .tab').click({ button: 'right' });
+  const chose = await mainPlan.evaluate(() => window.__ws.choose('Open Project tab in new window'));
+  check(chose, 'right-clicking the Project tab offers "Open Project tab in new window"');
+  await mainPlan.waitForTimeout(100);
+  const popPlanCalls = await asked(mainPlan);
+  check(popPlanCalls.some((c) => c.do === 'pop' && c.project === planScene.id && c.tab === 'project'),
+    `right-clicking Project tab › "Open Project tab in new window" asks host to pop the Project tab (${JSON.stringify(popPlanCalls)})`);
+  await mainPlan.context().close();
+
+  const planFixture = (name, args) => name === 'usage.read'
+    ? { read: '2026-12-04T11:00:00Z', reading: false, sources: [], limits: [], days: [], sessions: [], period: { from: '2026-11-28', to: '2026-12-04' }, now: [], projects: [], project: { project: planScene.id, parts: [], writes: { attributed: 0, outside_parts: 0, without_part: 0 }, lines: [], lines_known: 'known', lines_note: null, lines_read: null, runs: [], sessions: [], more_sessions: 0 } }
+    : planScene.fixtureCall(name, args);
+  planFixture.calls = ['project.live','project.view','challenge.read','package.activity','package.read_result','package.review','picture.review','picture.draw','picture.pad','plan.record','plan.read','plan.start','settings.project','registry.read','registry.map','registry.watch','registry.show','settings.models','models.agents','helper.draft','helper.part','helper.review','helper.picture','helper.result','sub','put','capture','thought.stop','question.answer','terminal.open','thought.changes','thought.settle','history','route.guess','route.preview','placings.count','placings.clear','chatgpt.sign_in','chatgpt.sign_out','own_model.set','own_model.remove','own_model.list','plan.write','plan.board_write','plan.seen','plan.take_back','plan.mark','plan.write_draft','plan.facts','picture.write','picture.present','registry.write_review','challenge.change','package.launch','package.revert_turn','agents.usage','project.startup','settings.sentences','usage.read'];
+  const planPage = await open(browser, { label: 'workspace', records: structuredClone(planScene.records), url: server.url, dpr: 2,
+    query: `?project=${planScene.id}&tab=project`, projectFixture: planFixture });
+  check((await planPage.locator('.side').count()) === 0, 'the detached Project tab window has no sidebar');
+  check((await planPage.locator('.deck').count()) === 0, 'the detached Project tab window shows no terminal deck');
+  check((await planPage.locator('.project-path .path-picker > button.path-step').count()) === 1, 'the detached Project tab window shows the path with its view menu');
+  for (const [viewName, selector] of [
+    ['List', '.part-list'],
+    ['Document', '.project-document'],
+    ['Rules', '.project-rules'],
+    ['Record', '.project-record'],
+    ['Statistics', '.project-statistics'],
+    ['Board', '.project-board'],
+  ]) {
+    await chooseView(planPage, viewName);
+    await planPage.locator(selector).waitFor();
+    const label = await planPage.locator('.project-path .path-picker > button.path-step').getAttribute('aria-label');
+    check(label === 'View: ' + viewName, `detached Project tab window switches to ${viewName} (${label})`);
+  }
+  check(!planPage.errors.length, `the detached Project tab window said nothing wrong (${planPage.errors.join('; ')})`);
+  await planPage.context().close();
+
   await browser.close();
   server.close();
   console.log(failures.length ? `\n${failures.length} FAILED` : '\nall passed');

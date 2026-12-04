@@ -3,12 +3,17 @@
 .plan-view-switch{display:flex;gap:var(--sp1);justify-content:flex-end;align-items:center;padding:var(--sp1) var(--sp3);height:var(--ctl-l)}
 .plan-view-switch button{min-height:var(--ctl-h);padding-inline:var(--sp2);font:var(--f-small);color:var(--fg2);border-radius:var(--r1)}
 .plan-view-switch [aria-pressed=true]{background:var(--sel);color:var(--fg)}
-.project-page article:has(.part-list){max-width:var(--cap-w)}
-.part-list,.part-body{--list-open:#111114}
-.part-list{
-  --list-side:200px;
+.project-page article:has(.part-list),
+.project-page article:has(.part-worktable){
+  max-width:calc(1600px + 2 * var(--sp7));
+}
+.part-list,.part-body{
+  --list-open:#111114;
   --list-selected:rgb(169 192 223/.13);
   --list-selection-edge:inset 0 0 0 1px rgb(169 192 223/.45);
+}
+.part-list{
+  --list-side:clamp(200px,24%,280px);
   container-type:inline-size;
 }
 .part-list .list-table{width:100%;border-spacing:0;font:var(--f-text)}
@@ -44,7 +49,9 @@
 .list-at-work{margin-top:var(--craft-facts-row);padding-left:var(--sp5)}
 .list-table tr[data-live]{align-items:start}
 .part-list table,.part-list thead,.part-list tbody,.part-list .outline-open,.part-list .outline-open>td{display:block}
-.part-list .outline-body:not(.outline-points){padding:var(--sp1) var(--sp2) var(--sp2) var(--sp6);background:var(--list-open);border-bottom:1px solid var(--line)}
+.part-list .outline-body:not(.outline-points),.part-body .part-entries-shell{padding:var(--sp1) var(--sp2) var(--sp2) var(--sp6);background:var(--list-open);border-bottom:1px solid var(--line)}
+.part-body .part-entries-shell{border-top:1px solid var(--line)}
+.part-worktable .part-entries-shell section.part-section{margin-top:0}
 /* The disclosure, kind, and label keep their own columns. Rows start under the kind. */
 .project-page .part-section>.part-tool-heading{
   margin:0;min-height:0;background:var(--list-open);border-bottom:1px solid #2a2b31;
@@ -58,15 +65,13 @@
 .project-page .part-section .plan-row>.entry-editor:not([data-group-draft]){padding-inline-start:var(--outline-indent)}
 .section-label{overflow-wrap:anywhere}
 .part-tool-heading .section-count{font:var(--f-small);font-variant-numeric:tabular-nums;color:var(--fg3)}
-.project-page .outline-body .section-toggle{
+.project-page :is(.outline-body,.part-entries-shell) .section-toggle{
   margin-inline-start:calc(-1 * var(--sp5));width:calc(100% + 24px);padding-inline:0;
 }
-.project-page :is(.outline-body,.part-body) .part-section :is(.plan-row>.plan-line,.pin-line){
+.project-page :is(.outline-body,.part-body) .part-section :is(.plan-row>.plan-line,.pin-line):not(.list-entry-line){
   display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:var(--entry-key-gap);
   min-height:0;padding:var(--sp2) var(--sp2) var(--sp2) var(--sp6);font:var(--f-text);
 }
-.project-page .outline-body .part-section .plan-row>.plan-line{padding-inline:0}
-.project-page .outline-body .part-section .plan-row>.inner-point{padding-inline:0}
 .project-page .part-section .mark-column{justify-items:start}
 .part-section .entry-explanation{
   display:block;font:var(--f-small);color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere
@@ -111,7 +116,7 @@
 }
 /* A selected point opens to its evidence and actions. */
 .project-page .point-entry{position:relative;border-radius:var(--craft-radius-in)}
-.project-page .part-list .inner-point{display:grid;grid-template-columns:22px minmax(0,1fr)}
+.project-page .part-list .inner-point:not(.list-entry-line){display:grid;grid-template-columns:22px minmax(0,1fr)}
 .project-page :is(.point-select,.package-select)>.sentence{font:inherit;white-space:normal}
 .point-entry .craft-well{margin-inline-start:var(--craft-well-inset)}
 .point-evidence{flex:1;display:grid;gap:var(--craft-pad);min-width:0}

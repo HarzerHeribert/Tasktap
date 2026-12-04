@@ -294,7 +294,7 @@ export function ProjectStatistics({ project, name, path }: { project: string; na
   const u = useUsageView(project);
   const p = u.view?.project;
   return <section class="project-statistics statistics" aria-label="Statistics">
-    <header class="part-heading path-heading">
+    <header class="stage-head path-heading">
       {path}
     </header>
     {u.view && p && u.view.read !== null ? <div class="stat-page">

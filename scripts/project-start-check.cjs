@@ -283,7 +283,10 @@ async function main() {
     await page.getByLabel('Step name',{exact:true}).fill('Read the tide');
     await page.getByLabel('Description').fill('Read the next tide from the clock.');
     await click('Keep');
-    await page.locator('.flow-node').waitFor();
+    const steps = page.locator('.part-entries-shell .part-section[aria-label="Steps"]');
+    await steps.locator('.list-entry-row').getByText('Read the tide', { exact: true }).waitFor();
+    await steps.locator('.list-entry-row').getByText('Read the next tide from the clock.', { exact: true }).waitFor();
+    await page.locator('.part-entries-shell .part-section[aria-label="Diagrams"] .list-entry-line > .sentence').getByText('Flow', { exact: true }).waitFor();
     await shot('part-first-flow-after');
 
     const helper = codeFolder('Tide atlas'),

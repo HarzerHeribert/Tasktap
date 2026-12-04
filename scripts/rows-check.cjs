@@ -54,7 +54,7 @@ async function check(browser, url) {
     await page.waitForFunction(
       () => document.querySelectorAll('.part-card .glance-name').length === 5,
     );
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await require('./part-list.cjs').chooseView(page, 'List');
     // The parts' rows of the outline; the open points row above them and opened rows are not parts.
     const rows = page.locator('.part-list tbody tr:has([data-outline=part])');
     assert.equal(await rows.count(), 5);

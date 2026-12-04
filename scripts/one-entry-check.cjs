@@ -37,7 +37,7 @@ async function waitFor(fn, what, tries = 150) {
     page = await open(browser, { label: 'workspace', records: scene.records, url: server.url, query: '?project=' + project + '&tab=project', projectFixture: scene.fixtureCall,
       dpr: 2, viewport: { width: 1440, height: 900 }, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(project) + ')' });
     page.setDefaultTimeout(15000);
-    const view = (label) => page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: label, exact: true }).click();
+    const view = (label) => require('./part-list.cjs').chooseView(page, label);
     const toBoard = async () => {
       await page.locator('.path-heading .path-up').first().click();
       await page.locator('.board-worktable:not([data-scope])').waitFor();

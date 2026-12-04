@@ -438,7 +438,7 @@ cases.load = async (browser,url) => {
     for (let n=f.plan.items.filter(i=>i.element.body.kind==='part').length;n<1000;n++)
       f.plan.items.push({agreement:'unagreed', element:{key:'part/musician-'+n,name:'奏者 🎵 '+n,text:'Keep the cue in view.',pictures:[],body:{kind:'part'}}});
   });
-  await list.getByRole('button',{name:'List',exact:true}).click();
+  await require('./part-list.cjs').chooseView(list, 'List');
   const parts = list.locator('.part-list tbody tr:has([data-outline=part])');
   await parts.last().scrollIntoViewIfNeeded();
   assert.equal(await parts.count(),1000);

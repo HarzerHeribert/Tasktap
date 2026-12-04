@@ -101,6 +101,8 @@ export function DocumentView({ project, path, page, open, openList }: {
   const keepNow = useRef(() => keep.current()).current;
   const [current, setCurrent] = useState('');
   const scrollFrame = useRef(0);
+  const lastNewKey = useRef('');
+  const markTimer = useRef<{ el: HTMLElement; id: number } | undefined>(undefined);
   useLayoutEffect(() => {
     const doc = root.current, port = doc?.closest<HTMLElement>('.project-page');
     if (!doc || !port) return;
@@ -150,6 +152,7 @@ export function DocumentView({ project, path, page, open, openList }: {
     for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) port.addEventListener(event, cancel, { passive: true });
     return () => {
       cancel();
+      if (markTimer.current) { clearTimeout(markTimer.current.id); delete markTimer.current.el.dataset.arrived; markTimer.current = undefined; }
       for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) port.removeEventListener(event, cancel);
       port.removeEventListener('scroll', scrolled);
       sizes.disconnect();
@@ -369,14 +372,23 @@ export function DocumentView({ project, path, page, open, openList }: {
   const fresh = (c: Chapter) => c.keys.filter(isNew).length;
   const total = chapters.reduce((n, c) => n + fresh(c), 0);
   const label = (c: Chapter) => c.part?.name ?? (elements.has('purpose') ? 'Purpose' : 'Whole project');
-  const go = (key: string) => {
-    const head = root.current?.querySelector<HTMLElement>('.doc-chapter[data-chapter="' + CSS.escape(key) + '"]');
-    const pane = head?.closest<HTMLElement>('.project-page');
-    if (!pane || !head) return;
+  const scrollToEl = (target: HTMLElement, align: 'top' | 'center') => {
+    const pane = target.closest<HTMLElement>('.project-page');
+    if (!pane) return;
     cancelAnimationFrame(scrollFrame.current);
+    const bar = root.current?.querySelector<HTMLElement>(':scope > .path-heading')?.getBoundingClientRect().height ?? 0;
     const from = pane.scrollTop;
-    const distance = head.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-    if (!motionAllowed()) { pane.scrollTop = from + distance; return; }
+    const tr = target.getBoundingClientRect();
+    const pr = pane.getBoundingClientRect();
+    const visibleTop = pr.top + bar;
+    const visibleHeight = Math.max(0, pr.height - bar);
+    const raw = align === 'center'
+      ? tr.top - visibleTop - Math.max(0, (visibleHeight - tr.height) / 2)
+      : tr.top - visibleTop;
+    const maxScroll = Math.max(0, pane.scrollHeight - pane.clientHeight);
+    const to = Math.max(0, Math.min(maxScroll, from + raw));
+    const distance = to - from;
+    if (!motionAllowed() || Math.abs(distance) < 0.5) { pane.scrollTop = to; return; }
     const start = performance.now();
     const travelTime = duration('--t-view-change');
     const timing = new KeyframeEffect(null, [], { duration: travelTime, easing: token('--draw-ease'), fill: 'both' });
@@ -388,10 +400,30 @@ export function DocumentView({ project, path, page, open, openList }: {
     };
     scrollFrame.current = requestAnimationFrame(frame);
   };
+  const go = (key: string) => {
+    const head = root.current?.querySelector<HTMLElement>('.doc-chapter[data-chapter="' + CSS.escape(key) + '"]');
+    if (head) scrollToEl(head, 'top');
+  };
+  const goNextNew = () => {
+    const items = [...(root.current?.querySelectorAll<HTMLElement>('.doc-entry[data-new]') ?? [])];
+    if (!items.length) return;
+    const at = lastNewKey.current ? items.findIndex((el) => el.dataset.entry === lastNewKey.current) : -1;
+    const target = items[(at + 1) % items.length]!;
+    lastNewKey.current = target.dataset.entry ?? '';
+    const box = target.parentElement?.classList.contains('doc-figure') ? target.parentElement : target;
+    scrollToEl(box, 'center');
+    if (markTimer.current) { clearTimeout(markTimer.current.id); delete markTimer.current.el.dataset.arrived; }
+    target.dataset.arrived = '';
+    const id = window.setTimeout(() => { delete target.dataset.arrived; if (markTimer.current?.id === id) markTimer.current = undefined; }, duration('--draw-still'));
+    markTimer.current = { el: target, id };
+    target.querySelector<HTMLElement>('.doc-words')?.focus({ preventScroll: true });
+  };
   return <section class="project-document" aria-label="Document" ref={root}>
-    <header class="part-heading path-heading">
+    <header class="stage-head path-heading">
       {path}
-      {total > 0 && <span class="doc-new-total">{total} new since you last read</span>}
+      {total > 0 && <button type="button" class="doc-new-total"
+        aria-label={'Go to the next new entry, ' + total + ' new since you last read'}
+        onClick={goNextNew}>{total} new since you last read</button>}
     </header>
     <div class="doc">
       <nav class="doc-outline" aria-label="Parts">

@@ -14,7 +14,7 @@ async function scene(browser, url, width, height, view) {
   const page = await open(browser, { label: 'workspace', records: s.records, url, projectFixture: s.fixtureCall,
     query: '?project=' + s.id + '&tab=project', fixed: new Date(now), dpr: 2, viewport: { width, height } });
   page.setDefaultTimeout(10000);
-  await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: view, exact: true }).click();
+  await require('./part-list.cjs').chooseView(page, view);
   await page.getByRole('region', { name: view === 'Rules' ? 'Rules' : 'Project record', exact: true }).waitFor();
   return { page, s };
 }

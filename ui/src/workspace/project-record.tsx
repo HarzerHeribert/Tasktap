@@ -364,28 +364,30 @@ export function ProjectRecordView({ project, path, version, visit, historical }:
     </Surface>;
   };
   return <section class="project-record" aria-label="Project record" ref={scroller}>
-    <header class="part-heading path-heading">
+    <header class="stage-head path-heading">
       {path}
       {!historical && (usedFilter || !!page?.lines.length) && <nav class="plan-view-switch" aria-label="Record filter">
         {['All', 'Rules'].map((label, i) => <button key={label} type="button" aria-pressed={decisions === !!i}
           onClick={() => { if (decisions !== !!i) { setUsedFilter(true); setPage(undefined); filter(!!i); } }}>{label}</button>)}
       </nav>}
     </header>
-    {historical ? <div class="record-entry">
-      <h2>{statement(historical, recordWords(historical, planFor(project).page))}</h2>
-      <p class="record-tool"><RecordTool name={historical.tool}/>{thumbnail(historical)}{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
-      {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
-      <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>
-    </div> : <div class="record-runs">
-      {error && <Failed>{error} <button type="button" class="btn" onClick={() => retry(n => n + 1)}>Read record again</button></Failed>}
-      {reading && !page && <Loading label="Reading project record"/>}
-      {coming.map(mark => <Surface key={'coming\n' + mark.agent + '\n' + (mark.terminal ?? '')} class="record-run record-coming" style={tileStyle(mark.agent)} live data-live="">{workHead(mark)}</Surface>)}
-      {[...days].map(([day, lines]) => <section key={day} class="record-day" aria-label={day}>
-        <h2 class="sr">{day}</h2>
-        {runsOf(lines).map(group)}
-      </section>)}
-      {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries{reading && <Loading local label="Reading project record"/>}</button>}
-    </div>}
-    <div class="view-foot"><OfferKey project={project}/></div>
+    <div class="view-body">
+      {historical ? <div class="record-entry">
+        <h2>{statement(historical, recordWords(historical, planFor(project).page))}</h2>
+        <p class="record-tool"><RecordTool name={historical.tool}/>{thumbnail(historical)}{historical.tool} <time dateTime={new Date(historical.when).toISOString()}>{date.format(historical.when)} {clock.format(historical.when)}</time></p>
+        {historical.replaces && <p>Replaces “{historical.replaces}”</p>}
+        <button type="button" class="btn" onClick={() => visit(historical)}>Back to record</button>
+      </div> : <div class="record-runs">
+        {error && <Failed>{error} <button type="button" class="btn" onClick={() => retry(n => n + 1)}>Read record again</button></Failed>}
+        {reading && !page && <Loading label="Reading project record"/>}
+        {coming.map(mark => <Surface key={'coming\n' + mark.agent + '\n' + (mark.terminal ?? '')} class="record-run record-coming" style={tileStyle(mark.agent)} live data-live="">{workHead(mark)}</Surface>)}
+        {[...days].map(([day, lines]) => <section key={day} class="record-day" aria-label={day}>
+          <h2 class="sr">{day}</h2>
+          {runsOf(lines).map(group)}
+        </section>)}
+        {page?.next && <button class="btn record-older" disabled={reading} onClick={() => void read(page.next!)}>Earlier entries{reading && <Loading local label="Reading project record"/>}</button>}
+      </div>}
+      <div class="view-foot"><OfferKey project={project}/></div>
+    </div>
   </section>;
 }

@@ -482,13 +482,11 @@ async function main() {
     })));
     let restingRows;
     for (const view of ['List', 'Rules', 'Record']) {
-      await page.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
+      await require('./part-list.cjs').chooseView(page, view);
       await page.waitForTimeout(900);
       if (view === 'List') restingRows = await readListRows();
       assert.deepEqual(await atRest(), [], 'something moves in the ' + view + ' while nobody acts');
-      const back = page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
-      if (await back.count()) await back.first().click();
-      else await page.locator('.path-heading .path-up').first().click();
+      await require('./part-list.cjs').chooseView(page, 'Board');
       await page.locator('.board-worktable:not([data-scope])').waitFor();
     }
     step('with the agent working but not touching the plan, the project board, List, Rules and Record are still');
@@ -519,7 +517,7 @@ async function main() {
     await zoomTo(1);
     const views = {};
     for (const view of ['List', 'Rules']) {
-      await page.locator('nav[aria-label="Plan view"] button', { hasText: view }).first().click();
+      await require('./part-list.cjs').chooseView(page, view);
       await page.waitForTimeout(1200);
       // “Craft”: in the List the agent's work sign, its words and the clock stand under the part's name; in the Rules
       // the sign and its verb after the group's count.
@@ -549,9 +547,7 @@ async function main() {
         assert.ok(active.height >= resting.height && geometry.work <= geometry.bottom);
         assert.ok(Math.abs(geometry.name - geometry.facts) <= 1, 'The live row facts left the name line');
       }
-      const back = page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' });
-      if (await back.count()) await back.first().click();
-      else await page.locator('.path-heading .path-up').first().click();
+      await require('./part-list.cjs').chooseView(page, 'Board');
       await page.locator('.board-worktable:not([data-scope])').waitFor();
     }
     await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -258,8 +258,9 @@ async function check(core, temp, browser, engine, width, url, out) {
     }
   };
   const button = name => page.getByRole('button',{name,exact:true});
-  // The flow section's steps; a part with a canvas also shows its flow board's thumbnail in its List.
-  const nodes = page.locator('.part-flow .flow-node');
+  // Unified Part List: steps live in the Steps section (section[data-tool=flow]) as plain rows.
+  const stepsSection = page.locator('section.part-section[aria-label="Steps"]');
+  const nodes = stepsSection.locator('.plan-line');
   const section = page.locator('section[data-tool=decision]');
   const draft = page.locator('.entry-editor');
   const readOrder = async kind => (await read()).items.map(i=>i.element).filter(e=>e.body.kind===kind).map(e=>e.name);
@@ -329,7 +330,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     await ground.waitFor({state:'hidden'});
     await page.locator('[data-part="'+part+'"]').dblclick();
     // “Same page”: a part with steps opens as its canvas; its List holds the part view this check edits in.
-    await page.locator('.part-view-switch button',{hasText:'List'}).click();
+    await require('./part-list.cjs')(page);
+    await stepsSection.locator('.section-toggle').click();
     await nodes.nth(3).waitFor();
     assert.equal(await nodes.count(),4);
     assert.equal(await nodes.locator('.author-mark').count(),4);
@@ -337,18 +339,20 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal(await section.locator('.section-toggle .author-mark').count(),0);
     await shot('closed');
     await nodes.nth(1).click();
-    const detail=page.locator('.part-flow .plan-row');
-    assert.equal(await detail.locator('.sentence').innerText(),'Count down from the time on the selected tea card.');
-    assert.ok(!(await detail.innerText()).includes('Start timer'));
+    const detail=stepsSection.locator('.plan-row.selected');
+    assert.ok((await detail.locator('.sentence').innerText()).includes('Count down from the time on the selected tea card.'));
     await shot('detail');
-    await nodes.nth(1).press('ArrowRight');
-    assert.equal(await nodes.nth(2).getAttribute('aria-pressed'),'true');
+    await nodes.nth(1).press('ArrowDown');
+    assert.ok(await nodes.nth(2).evaluate(el => el === document.activeElement));
+    await nodes.nth(2).press('ArrowUp');
+    assert.ok(await nodes.nth(1).evaluate(el => el === document.activeElement));
     await page.keyboard.press('Escape');
     assert.equal(await detail.count(),0);
     await nodes.nth(1).click();await button('Change').click();await shot('change-step');
     await page.keyboard.press('Escape');
     await checkSelectedFocus(detail);
-    const join=button('Add a step between Start timer and Pour water');
+    await page.keyboard.press('Escape');
+    const join=button('Add a step after Start timer');
     await join.hover(); await shot('arrow'); await join.click(); await shot('insert-step');
     await keepStep('Warm cup','Warm the cup with a little water.');
     assert.deepEqual(await readOrder('step'),['Choose tea','Start timer','Warm cup','Pour water','Ring once']);
@@ -356,7 +360,7 @@ async function check(core, temp, browser, engine, width, url, out) {
       await page.getByRole('textbox',{name:'Step name'}).press('Escape');
       await button('Add a step after Ring once').click();await page.getByRole('textbox',{name:'Step name'}).press('Escape');
     await nodes.last().focus();await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(()=>document.activeElement.className),'flow-arrow');
+    assert.equal(await page.evaluate(()=>document.activeElement.className),'row-insert');
     await page.keyboard.press('Enter');
     await keepStep('Serve','Pour the tea into the cup.');
     assert.equal((await readOrder('step')).at(-1),'Serve');
@@ -374,8 +378,8 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal(await added.locator('.plan-line .sentence').evaluate(e=>getComputedStyle(e).textDecorationLine),'line-through');
     await page.mouse.move(0,0);
     await shot('selected-row');
-    const starts=await page.locator('.part-body .part-section .plan-line .sentence').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().left));
-    assert.ok(Math.max(...starts)-Math.min(...starts)<1, 'The mark gutter aligns every sentence');
+    const starts=await page.locator('.part-body .part-section .plan-line.list-entry-plain .sentence').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().left));
+    assert.ok(Math.max(...starts)-Math.min(...starts)<1, 'Plain groups align every sentence');
     if (out) {
       const guide=await page.addStyleTag({content:'.part-body{position:relative}.part-body::after{content:"";position:absolute;top:0;bottom:0;left:30px;border-left:1px dashed var(--tool-flow);pointer-events:none}'});
       await shot('guide');await guide.evaluate(e=>e.remove());
@@ -413,11 +417,14 @@ async function check(core, temp, browser, engine, width, url, out) {
     assert.equal((await readOrder('step')).at(-1),'Read dial');
     await page.locator('.path-up').click();await page.locator('[data-part="'+part+'"]').dblclick();
     await require('./part-list.cjs')(page);
+    await stepsSection.locator('.section-toggle').click();
     await nodes.nth(1).waitFor();
-    const mark=nodes.nth(1).getByRole('img',{name:'Written by Codex, seen',exact:true});
+    assert.equal(await nodes.nth(1).locator('.entry-maker').getAttribute('title'),'Codex');
+    if (width >= 720) assert.match(await nodes.nth(1).locator('.entry-maker').innerText(),/Codex/);
+    const mark=nodes.nth(1).locator('.entry-maker .author-mark');
     await mark.waitFor();assert.equal(await mark.getAttribute('data-new'),null);
     await nodes.nth(1).click();assert.equal(await button('Show what changed').count(),0);
-    await nodes.nth(1).press('Enter');assert.equal(await detail.count(),0);
+    await nodes.nth(1).press('Escape');assert.equal(await detail.count(),0);
     await boardFields(page,engine,width,out);
     assert.deepEqual(page.errors,[]);
     console.log(engine,width,'flow, persisted positions, selection, fields, gutters and board grid passed');

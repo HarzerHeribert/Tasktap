@@ -358,7 +358,7 @@ function ProofFace({ proof, run }: { proof?: PlanPage['items'][number]; run?: (p
 }
 
 /** The glyph of what a group holds, quiet, before its name. */
-const KIND_GLYPH: Record<CanvasKind, JSX.Element> = {
+export const KIND_GLYPH: Record<CanvasKind, JSX.Element> = {
   states: <><circle cx="4.4" cy="8" r="2.2" /><circle cx="11.6" cy="8" r="2.2" /><path d="M6.6 8h2.8" /></>,
   flow: <><rect x="1.8" y="2.6" width="5.2" height="4" rx="1.2" /><rect x="9" y="9.4" width="5.2" height="4" rx="1.2" /><path d="M4.4 6.6v3.2c0 .8.4 1.6 1.4 1.6H9" /></>,
   architecture: <><rect x="1.8" y="2.4" width="5" height="4" rx="1.2" /><rect x="1.8" y="9.6" width="5" height="4" rx="1.2" /><rect x="10" y="6" width="4.2" height="4" rx="1.2" /><path d="M6.8 4.4h1.4V8H10M6.8 11.6h1.4V8" /></>,
@@ -546,20 +546,9 @@ export function TitleFace({ entry, fresh, selected, back }: { entry: CanvasEntry
   );
 }
 
-/** Canvas or List, for the inside of a part. */
-export function PartViewSwitch({ mode, choose }: { mode: 'canvas' | 'list'; choose: (mode: 'canvas' | 'list') => void }) {
-  return (
-    <nav class="plan-view-switch part-view-switch" aria-label="Part view">
-      {(['canvas', 'list'] as const).map((m) => (
-        <button type="button" key={m} aria-pressed={mode === m} onClick={() => choose(m)}>{m === 'canvas' ? 'Canvas' : 'List'}</button>
-      ))}
-    </nav>
-  );
-}
-
 /** A board's face shrunk to fit a row's thumbnail; a face that grows (a diagram once fonts load) shrinks again in the
  *  next frame. */
-function Thumb({ children }: { children: ComponentChildren }) {
+export function Thumb({ children }: { children: ComponentChildren }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const face = ref.current!, box = face.parentElement!;

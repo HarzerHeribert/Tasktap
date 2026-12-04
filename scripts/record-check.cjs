@@ -23,9 +23,9 @@ async function check(browser, url) {
   };
   const page = await open(browser, { label:'workspace',url,records,projectFixture:fake,
     query:'?project='+id+'&tab=project', fixed:new Date(now), dpr:1 });
-  const record = page.getByRole('button',{name:'Record',exact:true});
+  const openRecord = () => require('./part-list.cjs').chooseView(page, 'Record');
   try {
-    await record.click();
+    await openRecord();
     await page.getByRole('region',{name:'Project record'}).waitFor();
     const lines = page.locator('.record-row');
     await lines.nth(2).waitFor();
@@ -64,7 +64,7 @@ async function check(browser, url) {
     await page.locator('.board-worktable[data-scope="part/timer"] .canvas-entry').waitFor();
     await page.keyboard.press('Escape');
     await page.locator('.path-up').click();
-    await record.click();
+    await openRecord();
     await page.locator('.record-row').first().click();
     await page.locator('.package-brief').waitFor();
     assert.deepEqual(page.errors,[]);

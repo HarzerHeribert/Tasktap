@@ -254,19 +254,21 @@ export function RulesView({ project, path, page, marked }: { project: string; pa
     </li>;
   };
   return <section class="project-rules" aria-label="Rules" ref={list}>
-    <header class="part-heading path-heading">
+    <header class="stage-head path-heading">
       {path}
       <nav class="plan-view-switch" aria-label="Rules filter">
         {FILTERS.map(label => <button key={label} type="button" aria-pressed={filter === label}
           onClick={() => { setFilter(label); select(''); refuse(undefined); }}>{label}{' '}<span class="filter-count">{total[label]}</span></button>)}
       </nav>
     </header>
-    <div class="rule-groups">
-      {groups.map(group => <Surface key={group.key} class="rule-group" role="region" aria-label={group.name} data-group={group.key || 'whole'}>
-        <header data-live={(!!group.key && live.has('board:' + group.key)) || undefined}><h2>{group.name}</h2><span class="rule-count">{group.rows.length}</span>{!!group.key && <LiveSign at={'board:' + group.key}/>}</header>
-        <ul>{group.rows.map(item)}</ul>
-      </Surface>)}
+    <div class="view-body">
+      <div class="rule-groups">
+        {groups.map(group => <Surface key={group.key} class="rule-group" role="region" aria-label={group.name} data-group={group.key || 'whole'}>
+          <header data-live={(!!group.key && live.has('board:' + group.key)) || undefined}><h2>{group.name}</h2><span class="rule-count">{group.rows.length}</span>{!!group.key && <LiveSign at={'board:' + group.key}/>}</header>
+          <ul>{group.rows.map(item)}</ul>
+        </Surface>)}
+      </div>
+      <div class="view-foot"><OfferKey project={project}/></div>
     </div>
-    <div class="view-foot"><OfferKey project={project}/></div>
   </section>;
 }

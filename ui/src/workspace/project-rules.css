@@ -1,9 +1,7 @@
 /* “Same page”, 3.4, in the manner of “Craft”: the Rules view. One surface per part (craft/craft.css), its name and count
    over its rules; a rule's sentence whole, its ground under it as a state word and its place, the writer's mark before
    it. Rows stand between hairlines; the selected row is lit a step and offers its two keys under its ground. */
-.project-rules .path-heading{display:flex;align-items:center;justify-content:space-between}
-.project-rules .path-heading h1{margin:0}
-.project-rules .plan-view-switch{padding:0;flex:none}
+.project-rules .plan-view-switch{padding:0;flex:none;height:auto}
 .project-rules .plan-view-switch .filter-count{font:var(--f-small);font-variant-numeric:tabular-nums;color:var(--fg2)}
 .project-rules .plan-view-switch [aria-pressed=true] .filter-count{color:var(--fg)}
 .project-rules{
@@ -16,7 +14,7 @@
   --rule-hair:color-mix(in srgb,var(--fg) 7%,transparent);
   --rule-lit:var(--field-fill);
 }
-.rule-groups{display:grid;gap:var(--sp3);max-width:720px;margin-top:var(--sp5)}
+.rule-groups{display:grid;gap:var(--sp3);max-width:720px}
 .project-rules .rule-group{padding:var(--rule-inset)}
 .project-rules .rule-group>header{display:flex;align-items:baseline;gap:var(--sp2);min-width:0;padding:var(--rule-head-top) var(--sp2) var(--rule-head-foot)}
 .project-rules .rule-group>header h2{margin:0;font:var(--f-title);color:var(--fg)}

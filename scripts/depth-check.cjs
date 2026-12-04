@@ -247,8 +247,8 @@ async function board(browser, url) {
   assert.match((await style(send)).background, /linear-gradient/, 'the main key has its sheen');
   await pressable(page, send, 'main', 'the send key');
   await page.locator('.project-composer textarea').fill('');
-  await flat(page, page.locator('nav[aria-label="Plan view"] button:not([aria-pressed=true])').first(), 'a quiet key of the view switch');
-  step('the task field is a light field, its send key the main key, the view switch quiet');
+  await flat(page, page.locator('.project-path .path-picker > button.path-step'), 'the path view step');
+  step('the task field is a light field, its send key the main key, the view step quiet');
 
   // A selected note an agent added: the floating ground at it is a surface, and every key inside it is a word with its
   // chord (the owner: “flat words as before”); its chip in the task field is flat.
@@ -345,7 +345,7 @@ async function board(browser, url) {
   // The Rules: a rule and an assumption with no known writer have no dot and no name; a selected rule's keys are
   // ordinary keys; its rows are flat.
   await page.keyboard.press('Escape');
-  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Rules' }).click();
+  await require('./part-list.cjs').chooseView(page, 'Rules');
   const old = page.locator('.rule-row[data-key="decided/old-rule"]');
   await old.waitFor();
   assert.equal(await old.locator('.author-mark, svg circle').count(), 0, 'a rule with no writer carries a mark');
@@ -362,8 +362,7 @@ async function board(browser, url) {
 
   // The Record (“Craft”): a run shows its newest three lines in its well; its key opens the rest in place, the fold
   // growing by its own row while the lines arrive one after another; the key closes it again.
-  await page.locator('.path-heading .path-up').first().click();
-  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
+  await require('./part-list.cjs').chooseView(page, 'Record');
   const head = page.locator('.record-run[data-run="run-1"] > .craft-head .craft-key');
   await head.waitFor();
   const runFold = '.record-run[data-run="run-1"] .record-more-lines';
@@ -393,8 +392,7 @@ async function board(browser, url) {
   step('under reduced motion the run opens and closes at once');
 
   // The List: a part, the open points and an open point's detail open by their row with their lines in turn.
-  await page.locator('.path-heading .path-up').first().click();
-  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'List' }).click();
+  await require('./part-list.cjs').chooseView(page, 'List');
   const partFold = 'tr.outline-open:not([data-outline-content="open-points"]) .fold-row';
   folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'opens', 'a part in the List');
   const fold = page.locator(partFold).first();
@@ -411,7 +409,7 @@ async function board(browser, url) {
   step('a part, the open points and a point\'s detail open in the List by their row, rest with nothing running, and close by their row');
 
   // A part keeps its resting surface when its content changes to the title.
-  await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Board' }).click();
+  await require('./part-list.cjs').chooseView(page, 'Board');
   await page.locator('.board-worktable:not([data-scope])').waitFor();
   const shadows = () => page.locator('.part-card').evaluateAll(cards => cards.map(c => [c.dataset.part, getComputedStyle(c).boxShadow]));
   const near = await shadows();

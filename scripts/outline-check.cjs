@@ -10,7 +10,7 @@ const { outlinePlan, outlinePoint } = require('./outline-fixture.cjs');
 
 const out = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const name = engine.name();
-const KINDS = ['Steps 4', 'States 2', 'Screen drawings 1', 'Decisions 3', 'Packages 1', 'Open points 3', 'Questions 2', 'Notes 2', 'Pictures 1'];
+const KINDS = ['Steps 4', 'States 2', 'Screen drawings 1', 'Decisions 3', 'Packages 1', 'Open points 3', 'Questions 2', 'Notes 2', 'Pictures 2'];
 const gap = 'challenge/' + outlinePoint(1), cueNote = 'pin/0193a4b2-7c00-7000-8000-000000000104';
 const breathing = (s) => { s.records.prefs = [...(s.records.prefs ?? []).filter((p) => p.id !== 'motion_ambient'), { id: 'motion_ambient', value: 'breathing', rev: 1 }]; };
 
@@ -86,7 +86,7 @@ async function framedAtMiddle(page, key) {
   const f = await page.evaluate((key) => {
     const box = (e) => e && e.getBoundingClientRect().toJSON();
     const port = document.querySelector('.project-board');
-    return { port: box(port), tray: box(port.parentElement.querySelector('.tool-tray')), path: box(port.parentElement.querySelector('.canvas-controls .path-heading')), task: box(document.querySelector('.project-composer')),
+    return { port: box(port), tray: box(port.parentElement.querySelector('.tool-tray')), path: box(document.querySelector('.project-page > .path-heading')), task: box(document.querySelector('.project-composer')),
       card: box(document.querySelector('.board-plane > [data-board-key="' + key + '"]')), zoom: Number(document.querySelector('.board-plane').dataset.zoom) };
   }, key);
   const meets = (a, b) => b && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -159,7 +159,11 @@ function restsWhileWayBackGoes(frames, view) {
 }
 
 async function check(browser, url, width) {
-  const page = await visit(browser, url, 'list', 'normal', (s) => outlinePlan(s.plan));
+  const page = await visit(browser, url, 'list', 'normal', (s) => {
+    outlinePlan(s.plan);
+    s.plan.board.push({ key: 'pin/0193a4b2-7c00-7000-8000-000000000105', x: 260, y: 760, part: 'part/timer',
+      pin: { agent: 'codex', author: { kind: 'agent', agent: 'codex' }, says: 'Timer face at one minute left', body: { kind: 'picture', file: 'timer.svg' } } });
+  });
   const shot = async (state) => {
     if (!out) return;
     const base = path.join(out, name + '-' + width + '-' + state);
@@ -169,9 +173,10 @@ async function check(browser, url, width) {
     page.setDefaultTimeout(5000);
     await page.setViewportSize({ width, height: 820 });
     const part = (key) => page.locator('[data-outline=part][data-key="' + key + '"]');
+    const chooseView = (name) => require('./part-list.cjs').chooseView(page, name);
     const backToList = async () => {
       await page.locator('.path-up').click();
-      await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: 'List', exact: true }).click();
+      await chooseView('List');
     };
     const content = (key) => page.locator('[data-outline-content="' + key + '"]');
     const kind = (key, label) => content(key).locator('.part-section[aria-label="' + label + '"]');
@@ -230,13 +235,97 @@ async function check(browser, url, width) {
     assert.equal(await content('part/timer').count(), 0, 'Left closes an open part');
     await press('ArrowRight', 'part/timer');
 
-    // Opened kinds read as the part view's rows: the writers' marks in one column under the name, the sentences in one.
+    // Between two parts stands one hairline: the part's own bottom hairline, never doubled by the last group row.
+    const closedLines = await content('part/timer').evaluate((wrap) => {
+      const body = wrap.querySelector('.outline-body');
+      const heads = [...wrap.querySelectorAll('.list-entries > .part-section > .part-tool-heading')];
+      return {
+        body: getComputedStyle(body).borderBottomWidth,
+        earlier: heads.slice(0, -1).map((h) => getComputedStyle(h).borderBottomWidth),
+        last: getComputedStyle(heads.at(-1)).borderBottomWidth,
+      };
+    });
+    assert.equal(closedLines.body, '1px', 'Opened part keeps its bottom hairline');
+    assert.ok(closedLines.earlier.every((w) => w === '1px'), 'Earlier group rows keep their hairlines');
+    assert.equal(closedLines.last, '0px', 'Last closed group row drops its hairline so two lines never stand between parts');
+
+    // Opened kinds use the unified row and tile form: plain groups omit the leading sign cell and align under the group heading;
+    // media groups keep their leading 76 px cell in the narrow form and lay out as tiles when wide; maker and day columns stay fixed.
     for (const label of ['Decisions', 'Open points', 'Notes', 'Pictures']) await kind('part/timer', label).locator('.section-toggle').click();
     assert.equal(await focused(page), 'Pictures', 'A pressed kind row keeps the keyboard');
     const lines = content('part/timer').locator('.plan-line');
-    assert.equal(await lines.count(), 3 + 3 + 2 + 1);
-    assert.ok(Math.abs(await aligned(lines.locator('> .mark-column'), 'Writer marks') - nameX) < 1, 'Marks stand under the part name');
-    const sentenceX = await aligned(content('part/timer').locator(':not(.craft-statement) > .plan-line .sentence, .section-toggle > .section-label'), 'Sentences and kind names');
+    assert.equal(await lines.count(), 3 + 3 + 2 + 2);
+    const openLastLines = await content('part/timer').evaluate((wrap) => {
+      const lastSection = wrap.querySelector('.list-entries > .part-section:last-child');
+      const head = lastSection.querySelector(':scope > .part-tool-heading');
+      const lastRow = lastSection.querySelector('.entry-list > :last-child');
+      return {
+        head: getComputedStyle(head).borderBottomWidth,
+        lastRow: getComputedStyle(lastRow).borderBottomWidth,
+      };
+    });
+    assert.equal(openLastLines.head, '1px', 'An opened last group keeps the hairline below its heading');
+    assert.equal(openLastLines.lastRow, '0px', 'The last entry of an opened group drops its hairline so it does not double the part line');
+    const picEntries = kind('part/timer', 'Pictures').locator('.list-entry-line');
+    await page.waitForFunction(() => {
+      const imgs = [...document.querySelectorAll('[data-outline-content="part/timer"] .entry-cell-media img')];
+      return imgs.length === 2 && imgs.every((i) => i.complete && i.naturalWidth > 0);
+    });
+    assert.equal(await picEntries.locator('.entry-cell-media').count(), 2, 'Picture cells exist');
+    assert.deepEqual(await picEntries.locator('.sentence').allTextContents(), ['Timer face at full size', 'Timer face at one minute left']);
+    const picBoxes = await picEntries.evaluateAll((es) => es.map((e) => e.getBoundingClientRect().toJSON()));
+    const wide = await content('part/timer').locator('.list-entries').evaluate((el) => el.clientWidth >= 700);
+    if (wide) {
+      assert.ok(Math.abs(picBoxes[0].y - picBoxes[1].y) < 1, 'Wide picture tiles share one top edge: ' + JSON.stringify(picBoxes));
+      assert.ok(Math.abs(picBoxes[0].width - picBoxes[1].width) < 1, 'Wide picture tiles share one width: ' + JSON.stringify(picBoxes));
+      assert.ok(picBoxes[1].x > picBoxes[0].x + picBoxes[0].width, 'Wide picture tiles stand side by side');
+      await picEntries.first().focus();
+      await press('ArrowRight', 'pin/0193a4b2-7c00-7000-8000-000000000105');
+      await press('ArrowLeft', 'pin/0193a4b2-7c00-7000-8000-000000000103');
+    } else {
+      assert.ok(picBoxes[1].y >= picBoxes[0].y + picBoxes[0].height - 1, 'Narrow picture entries stack as rows: ' + JSON.stringify(picBoxes));
+      assert.ok(Math.abs(picBoxes[0].x - picBoxes[1].x) < 1, 'Narrow picture rows share one left edge');
+      await aligned(picEntries.locator('> .entry-cell'), 'Picture leading cells');
+      await aligned(picEntries.locator('> .sentence'), 'Picture row sentences');
+    }
+    const plainRows = content('part/timer').locator('.entry-list-plain .list-entry-line');
+    assert.equal(await plainRows.count(), 3 + 3 + 2);
+    assert.equal(await plainRows.locator('> .entry-cell').count(), 0, 'Plain groups carry no leading sign cell');
+    const headingX = await aligned(content('part/timer').locator('.section-toggle > .section-label'), 'Group headings');
+    const sentenceX = await aligned(plainRows.locator('> .sentence'), 'Plain entry sentences');
+    assert.ok(Math.abs(sentenceX - headingX) < 1, 'Plain row sentences start under the group name: ' + sentenceX + ' vs ' + headingX);
+    assert.equal(await plainRows.first().locator('> .sentence').evaluate((e) => getComputedStyle(e).maxWidth !== 'none'), true, 'Plain row sentences cap their measure');
+    if (wide) {
+      await aligned(plainRows.locator('> .entry-maker'), 'Maker columns');
+      if (await plainRows.locator('> .entry-day:visible').count()) await aligned(plainRows.locator('> .entry-day:visible'), 'Day columns');
+    } else {
+      // Narrow container (< 700 px): sentence gets full width beside its picture (or plain inset), maker and day sit
+      // together on one quiet line under the sentence, and a selected entry's key lines up with the sentence's left edge.
+      const narrowCheck = await lines.evaluateAll((els) => els.map((line) => {
+        const lr = line.getBoundingClientRect();
+        const s = line.querySelector(':scope > .sentence').getBoundingClientRect();
+        const m = line.querySelector(':scope > .entry-maker').getBoundingClientRect();
+        const d = line.querySelector(':scope > .entry-day').getBoundingClientRect();
+        const cell = line.querySelector(':scope > .entry-cell')?.getBoundingClientRect();
+        return {
+          sentenceFull: Math.abs((s.left + s.width) - (lr.left + lr.width)) < 2,
+          besideCell: !cell || s.left >= cell.right + 8,
+          makerUnderSentence: m.top >= s.bottom - 1 && Math.abs(m.left - s.left) < 1.5,
+          dayWithMaker: d.width === 0 || (Math.abs(d.top - m.top) < 6 && d.left >= m.right - 1),
+        };
+      }));
+      assert.ok(narrowCheck.every((r) => r.sentenceFull && r.besideCell && r.makerUnderSentence && r.dayWithMaker),
+        'Narrow rows stack maker and day under full-width sentence: ' + JSON.stringify(narrowCheck));
+      await picEntries.first().click();
+      const selPic = kind('part/timer', 'Pictures').locator('.list-entry-row.selected');
+      const [sBox, kBox] = await Promise.all([
+        selPic.locator('.sentence').boundingBox(),
+        selPic.locator('.row-keys button').first().boundingBox(),
+      ]);
+      assert.ok(Math.abs(kBox.x - sBox.x) < 1.5, 'Selected picture key lines up with sentence left edge: ' + kBox.x + ' vs ' + sBox.x);
+      assert.ok(kBox.y >= sBox.y + sBox.height, 'Selected picture key stands below the sentence');
+      await picEntries.first().click();
+    }
     const nestedPoints = content('part/timer').locator('.point-select');
     assert.equal(await nestedPoints.count(), 3);
     assert.ok(Math.abs(await aligned(nestedPoints.locator('.sentence'), 'Point sentences') - sentenceX) < 1);
@@ -330,7 +419,7 @@ async function check(browser, url, width) {
     await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
 
     // Back to the List: the rows that were open stand open and the point is still selected, its row has the keyboard.
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await chooseView('List');
     await point.locator('.craft-well').waitFor();
     assert.equal(await page.locator('[data-outline=points]').getAttribute('aria-expanded'), 'true');
     assert.equal(await part('part/timer').getAttribute('aria-expanded'), 'true');
@@ -340,14 +429,14 @@ async function check(browser, url, width) {
     await shot('back');
 
     // From the board to the outline: a pin selected on the board opens its part and kind and is the selection.
-    await page.getByRole('button', { name: 'Board', exact: true }).click();
+    await chooseView('Board');
     // F frames the whole board, so the note is in view to be pressed at every width.
     await page.locator('.project-board').focus();
     await page.keyboard.press('f');
     await page.evaluate(key => __board.showOnBoard(new URLSearchParams(location.search).get('project'), key), cueNote);
     await page.locator('.selected[data-board-key="' + cueNote + '"]').waitFor();
     await page.locator('.path-up').click();
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await chooseView('List');
     const note = entry(cueNote);
     await note.locator('.row-keys').waitFor();
     assert.equal(await part('part/cues').getAttribute('aria-expanded'), 'true');
@@ -358,8 +447,8 @@ async function check(browser, url, width) {
     await whole(note.locator('.entry-detail'), 'https://example.com/lighting-desk/manual/cue-import-format-version-4');
     // A board selection left untouched since the List does not take the selection over again.
     await page.locator('tr.outline-row').filter({ has: part('part/export') }).locator('td[data-column=Part]').click();
-    await page.getByRole('button', { name: 'Board', exact: true }).click();
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await chooseView('Board');
+    await chooseView('List');
     assert.equal(await focused(page), 'part/export');
     assert.match(await page.locator('tr.outline-row').filter({ has: part('part/export') }).getAttribute('class'), /\bselected\b/);
 
@@ -380,7 +469,7 @@ async function check(browser, url, width) {
       .filter((c) => c !== 'none')), [], 'A ring marks the docked row');
     await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
     await page.locator('.path-up').click();
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await chooseView('List');
     assert.equal(await focused(page), cueNote);
 
     // A part's row: a press selects it and its key stands over the row's end without moving the row.
@@ -398,7 +487,7 @@ async function check(browser, url, width) {
     assert.equal(await focused(page), 'part/clock');
     await key.click();
     await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await chooseView('List');
     assert.equal(await focused(page), 'part/clock');
     // A double press on a part's row opens its part view, also where the second press lands on the key.
     await clock.locator('td[data-column=Part]').click();
@@ -427,11 +516,26 @@ async function check(browser, url, width) {
     await clock.locator('.row-end-key .craft-key').waitFor();
     await page.mouse.move(2, 2);
     restsWhileWayBackGoes(await wayBackGoes(page, '.view-foot', 'tr.outline-row.selected', '.row-end-key .craft-key'), 'List');
-    // The same in the timer's long part view, read at its last section's heading.
+    // The same in the timer's part List view, read at its last section's heading.
     await part('part/timer').focus();
     await page.keyboard.press('Enter');
-    // Timer's attached entries give it a canvas. Its Challenges section lives in the part's List.
-    await page.locator('.part-view-switch').getByRole('button', { name: 'List', exact: true }).click();
+    // Timer's attached entries give it a canvas. Its Open points section lives in the part's List.
+    await require('./part-list.cjs')(page);
+    // Part's own List view uses the same unified entries component (wide tiles vs narrow rows).
+    const partPics = page.locator('.part-entries-shell .part-section[aria-label="Pictures"] .list-entry-line');
+    await partPics.first().waitFor();
+    const partPicBoxes = await partPics.evaluateAll((es) => es.map((e) => e.getBoundingClientRect().toJSON()));
+    const partWide = await page.locator('.part-entries-shell .list-entries').evaluate((el) => el.clientWidth >= 700);
+    if (partWide) {
+      assert.ok(Math.abs(partPicBoxes[0].y - partPicBoxes[1].y) < 1 && Math.abs(partPicBoxes[0].width - partPicBoxes[1].width) < 1, 'Part List wide tiles share top edge and width');
+    } else {
+      assert.ok(partPicBoxes[1].y >= partPicBoxes[0].y + partPicBoxes[0].height - 1, 'Part List narrow picture entries stack as rows');
+    }
+    const partDecisions = page.locator('.part-entries-shell .part-section[aria-label="Decisions"]');
+    if (await partDecisions.locator('.section-toggle').getAttribute('aria-expanded') !== 'true') await partDecisions.locator('.section-toggle').click();
+    assert.equal(await partDecisions.locator('.list-entry-line > .entry-cell').count(), 0, 'Part List plain groups carry no leading sign cell');
+    const partLabelX = (await partDecisions.locator('.section-toggle > .section-label').boundingBox()).x;
+    assert.ok(Math.abs(await aligned(partDecisions.locator('.list-entry-line > .sentence'), 'Part List plain sentences') - partLabelX) < 1, 'Part List plain sentences start under the group name');
     const questions = page.getByRole('region', {name:'Questions', exact:true});
     await questions.locator('.section-toggle').click();
     await questions.locator('.plan-line').first().click();
@@ -442,14 +546,29 @@ async function check(browser, url, width) {
       'The ordinary shortcut appends its typing row even with an earlier question selected');
     await questionField.press('Escape');
     await questions.locator('.section-toggle').click();
-    const challenges = page.locator('.part-section[aria-label=Challenges]');
+    const challenges = page.locator('.part-section[aria-label="Open points"]');
     await challenges.locator('.section-toggle').click();
-    await challenges.locator('.challenge-words').first().click();
+    await challenges.locator('.point-select').first().click();
     await page.getByRole('button', { name: 'Close this point unanswered', exact: true }).click();
     await page.locator('.part-foot .way-back').waitFor();
     // The pointer on the way back keeps it; away, it goes --t-linger later.
     await page.mouse.move(2, 2);
     restsWhileWayBackGoes(await wayBackGoes(page, '.part-foot', '.part-worktable .part-tool-heading'), 'part view');
+    if (width === 1180) {
+      await page.setViewportSize({ width: 1440, height: 820 });
+      const partWidth = (await page.locator('.part-worktable').boundingBox()).width;
+      assert.ok(partWidth > 1040, 'Part List uses the wide pane: ' + partWidth);
+      await backToList();
+      const listWidth1440 = (await page.locator('.part-list').boundingBox()).width;
+      assert.ok(listWidth1440 > 980, 'Project List uses the wide pane: ' + listWidth1440);
+      await page.setViewportSize({ width: 2100, height: 820 });
+      const listWidth2100 = (await page.locator('.part-list').boundingBox()).width;
+      assert.ok(listWidth2100 >= 1598 && listWidth2100 <= 1601, 'Project List caps content at 1600 px: ' + listWidth2100);
+      await chooseView('Rules');
+      await page.locator('.project-rules').waitFor();
+      const rulesWidth = (await page.locator('.project-rules .view-body').boundingBox()).width;
+      assert.ok(rulesWidth <= 981, 'Rules keeps its narrower reading column: ' + rulesWidth);
+    }
     assert.deepEqual(page.errors, []);
     console.log(name, width, 'outline rows, keyboard, backlog, detail, Show on board and the way back passed');
   } finally {
@@ -502,7 +621,7 @@ async function main() {
   let browser;
   try {
     browser = await engine.launch();
-    for (const width of [360, 720, 1180]) await check(browser, server.url, width);
+    for (const width of [360, 420, 720, 1180]) await check(browser, server.url, width);
     await glide(browser, server.url, false);
     await glide(browser, server.url, true);
   } finally {

@@ -53,7 +53,7 @@ async function start(browser, url, { width = 1440, height = 900, reduced = false
     dpr: 2, viewport: { width, height }, init: 'localStorage.setItem("tasktap.lastProject",' + JSON.stringify(scene.id) + ')' });
   page.setDefaultTimeout(15000);
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByRole('navigation', { name: 'Plan view' }).getByRole('button', { name: 'Document', exact: true }).click();
+  await require('./part-list.cjs').chooseView(page, 'Document');
   await page.locator('.project-document').waitFor();
   await settle(page);
   return { page, scene };
@@ -197,6 +197,9 @@ async function reading(browser, url) {
     // The outline counts what is new per part and marks the agent working in the Core.
     const unseen = new Set(plan.unseen.map((w) => w.at));
     const expected = plan.document.map((c) => { const n = new Set(c.entries.map((e) => e.key).filter((k) => unseen.has(k))).size; return n ? n + ' new' : ''; });
+    const rules = await page.$$eval('.doc-part-head', (els) => els.map((e) => getComputedStyle(e).borderTopWidth));
+    assert.equal(rules[0], '0px', 'The first section of the Document begins without a rule above it');
+    assert.ok(rules.slice(1).every((w) => w === '1px'), 'Later sections of the Document keep their top rule: ' + rules.join(', '));
     const counts = await page.$$eval('.doc-part-head', (els) => els.map((e) => e.querySelector('.doc-new-count')?.textContent ?? ''));
     assert.deepEqual(counts, expected);
     assert.equal(await words(page.locator('.doc-new-total')), expected.reduce((n, c) => n + (parseInt(c) || 0), 0) + ' new since you last read');
@@ -216,6 +219,70 @@ async function reading(browser, url) {
     await page.locator('.doc-outline-row').first().click();
     await page.waitForFunction(() => document.querySelector('.doc-outline-row[aria-current=true]')?.dataset.chapter === '');
     step('the outline counts ' + counts.filter(Boolean).join(', ') + ' and marks Claude Code working in the Core');
+
+    // The new-entries count in the path bar is a plain text key that steps through every new entry and wraps around.
+    const newTotal = page.locator('.doc-new-total');
+    const totalCount = expected.reduce((n, c) => n + (parseInt(c) || 0), 0);
+    const keyMeta = await newTotal.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        tag: el.tagName,
+        label: el.getAttribute('aria-label'),
+        cursor: cs.cursor,
+        bg: cs.backgroundColor,
+        border: cs.borderTopWidth,
+        pad: cs.paddingTop + ' ' + cs.paddingLeft,
+      };
+    });
+    assert.equal(keyMeta.tag, 'BUTTON');
+    assert.equal(keyMeta.label, 'Go to the next new entry, ' + totalCount + ' new since you last read');
+    assert.equal(keyMeta.cursor, 'pointer');
+    assert.equal(keyMeta.bg, 'rgba(0, 0, 0, 0)');
+    assert.equal(keyMeta.border, '0px');
+    assert.equal(keyMeta.pad, '0px 0px');
+    const newKeys = await page.$$eval('.doc-entry[data-new]', (els) => els.map((e) => e.dataset.entry));
+    assert.ok(newKeys.length >= 2, 'Fixture must have multiple new entries to verify stepping and wrap');
+    const focusedEntry = () => page.evaluate(() => document.activeElement?.closest('.doc-entry')?.dataset.entry ?? '');
+    const inView = (key) => page.evaluate((k) => {
+      const el = document.querySelector('.doc-entry[data-entry="' + CSS.escape(k) + '"]');
+      const port = document.querySelector('.project-page');
+      const bar = document.querySelector('.project-document > .path-heading');
+      const r = el.getBoundingClientRect(), p = port.getBoundingClientRect(), b = bar.getBoundingClientRect();
+      return r.top >= b.bottom - 1 && r.bottom <= p.bottom + 1;
+    }, key);
+    for (let i = 0; i <= newKeys.length; i++) {
+      const want = newKeys[i % newKeys.length];
+      if (i === 1) { await newTotal.focus(); await page.keyboard.press('Enter'); }
+      else if (i === 2) { await newTotal.focus(); await page.keyboard.press('Space'); }
+      else await newTotal.click();
+      await settle(page);
+      assert.equal(await focusedEntry(), want, 'Press ' + (i + 1) + ' focuses new entry ' + want);
+      assert.equal(await inView(want), true, 'Press ' + (i + 1) + ' brings ' + want + ' into view');
+      const ring = await page.evaluate((k) => {
+        const entry = document.querySelector('.doc-entry[data-entry="' + CSS.escape(k) + '"]');
+        const fig = entry.parentElement?.classList.contains('doc-figure') ? entry.parentElement : null;
+        const box = fig ?? entry;
+        const br = box.getBoundingClientRect();
+        const pic = fig?.querySelector('.doc-picture')?.getBoundingClientRect();
+        const cap = entry.getBoundingClientRect();
+        return {
+          isFig: !!fig,
+          boxShadow: getComputedStyle(box).boxShadow,
+          innerShadow: fig ? getComputedStyle(entry).boxShadow : null,
+          outline: getComputedStyle(entry).outlineStyle,
+          enclosesPic: !pic || (br.top <= pic.top && br.bottom >= cap.bottom - 1 && br.left <= cap.left + 1 && Math.abs((br.right - pic.right) - 8) <= 2 || br.right >= cap.right - 1),
+          enclosesCaption: br.top <= cap.top + 1 && br.bottom >= cap.bottom - 1 && br.left <= cap.left + 1 && br.right >= cap.right - 1,
+          hugsPic: !pic || (br.right - Math.max(pic.right, cap.right)) <= 12,
+        };
+      }, want);
+      assert.notEqual(ring.boxShadow, 'none', 'Jump ring stands on whole entry for ' + want);
+      if (ring.isFig) assert.equal(ring.innerShadow, 'none', 'Figure caption does not draw a second inner ring for ' + want);
+      assert.equal(ring.outline, 'none', 'No duplicate outline on ' + want);
+      assert.ok(ring.enclosesPic && ring.enclosesCaption && ring.hugsPic, 'Jump ring encloses and hugs ' + want + ': ' + JSON.stringify(ring));
+    }
+    await page.locator('.doc-outline-row').first().click();
+    await page.waitForFunction(() => document.querySelector('.doc-outline-row[aria-current=true]')?.dataset.chapter === '');
+    step('the new-entries key steps through all ' + newKeys.length + ' new entries (click, Enter, Space) and wraps to the first');
     assert.equal(await running(page), 0, 'something runs in the Document at rest');
     await shot(page, '1-document-top');
 
@@ -242,6 +309,32 @@ async function reading(browser, url) {
     await page.waitForFunction(() => document.querySelector('.canvas-entry')?.dataset.entry === 'decided/timer/warn-tone');
     assert.deepEqual(await page.evaluate((p) => __board.selection(p), project), ['decided/timer/warn-tone']);
     step('a selected entry offers one way named by where it goes; Show on Rehearsal timer’s canvas opens the rule beside its board');
+
+    // A picture open in Document must not carry over and squeeze List after switching through the path menu.
+    await page.locator('.path-up').click();
+    await require('./part-list.cjs').chooseView(page, 'Document');
+    await page.locator('.project-document').waitFor();
+    await settle(page);
+    const wsWidth = (await rect(page.locator('.picture-workspace'))).w;
+    const openKey = page.locator('.doc-picture .open-plan-picture').first();
+    await openKey.scrollIntoViewIfNeeded();
+    await openKey.click();
+    await page.locator('.picture-panel').waitFor();
+    assert.ok((await rect(page.locator('.project-page'))).w < wsWidth * 0.6, 'Open picture splits the Document pane while inspecting');
+    await require('./part-list.cjs').chooseView(page, 'List');
+    await page.locator('.part-list').waitFor();
+    assert.equal(await page.locator('.picture-panel').count(), 0, 'Switching from Document to List closes the Document picture panel');
+    assert.equal(await page.locator('.picture-workspace').getAttribute('data-inspecting'), null, 'Picture inspecting state clears when switching views');
+    const pageAfter = await rect(page.locator('.project-page'));
+    assert.ok(Math.abs(pageAfter.w - wsWidth) < 1, 'List receives the pane full width (' + pageAfter.w + ' vs ' + wsWidth + ')');
+    const timerRow = page.locator('[data-outline=part][data-key="' + TIMER + '"]');
+    if ((await timerRow.getAttribute('aria-expanded')) !== 'true') await timerRow.locator('.outline-chevron').click();
+    const firstGroup = page.locator('[data-outline-content="' + TIMER + '"] .section-toggle').first();
+    if ((await firstGroup.getAttribute('aria-expanded')) !== 'true') await firstGroup.click();
+    await page.locator('[data-outline-content="' + TIMER + '"] .list-entry-line').first().click();
+    const listBox = await rect(page.locator('.part-list'));
+    assert.ok(listBox.w > wsWidth * 0.85, 'Opened List part and entry keep the full width: ' + listBox.w + ' vs ' + wsWidth);
+    step('switching from Document with an open picture to List closes the picture panel and gives List the full pane width');
     assert.deepEqual(page.errors, []);
   } finally {
     await page.context().close();
@@ -316,6 +409,12 @@ async function arrival(browser, url, reduced) {
     assert.equal(await running(page), 0, 'something runs in the Document at rest');
     step((reduced ? 'with reduced motion: ' : '') + 'an agent\'s write above and in view arrives' + (reduced ? ' still, marked for a moment,' : ' (settling in, the changed sentence struck then new)')
       + ' while the reading place stood still in all ' + s.frames + ' frames, and nothing runs at rest');
+    if (reduced) {
+      const firstNew = await page.locator('.doc-entry[data-new]').first().getAttribute('data-entry');
+      await page.locator('.doc-new-total').click();
+      assert.equal(await page.evaluate(() => document.activeElement?.closest('.doc-entry')?.dataset.entry ?? ''), firstNew, 'With reduced motion the new-entries key focuses the first new entry at once');
+      assert.equal(await running(page), 0, 'With reduced motion jumping to a new entry runs no animation');
+    }
     if (!reduced) {
       await shot(page, '3-document-arrived');
       // What stood in view counts as read when the person leaves; what never came into view stays new.

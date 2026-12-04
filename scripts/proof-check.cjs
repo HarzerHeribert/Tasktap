@@ -275,7 +275,7 @@ async function main() {
     // The Record: each run is a line with its outcome, which opens to its facts.
     await page.locator('.path-heading .path-up').first().click();
     await page.locator('.board-worktable:not([data-scope])').waitFor();
-    await page.locator('nav[aria-label="Plan view"] button', { hasText: 'Record' }).click();
+    await require('./part-list.cjs').chooseView(page, 'Record');
     // “Craft”: each run of a proof is a surface of its own, as the proof on the canvas: who ran what in its head, how it
     // ended with its day, time and how long it took, the verdict in its tile, the command in the well with the mark of
     // who ran it, and the one key, which runs it again.

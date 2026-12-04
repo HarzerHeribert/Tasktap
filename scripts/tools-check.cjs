@@ -325,7 +325,7 @@ async function main() {
       // Decision 9: the entry is written where it will stand, so its section stands while the entry is written.
       // Wait for the saved entry itself.
       await page
-        .locator('.part-section[aria-label="' + ({look:'Screen drawings',flow:'Flow',states:'States',decision:'Decisions',package:'Packages'}[tool]) + '"]')
+        .locator('.part-section[aria-label="' + ({look:'Screen drawings',flow:'Steps',states:'States',decision:'Decisions',package:'Packages'}[tool]) + '"]')
         .getByText(tool === 'decision' ? 'Keep the decision with the picker.' : 'Tea ' + tool, { exact: true })
         .waitFor();
       await back();
@@ -355,9 +355,7 @@ async function main() {
     await back();
     await card(timer).dblclick();
     // “Same page”: a part with boards opens as its canvas; the tools of the part view stand in its List.
-    await page.locator('.part-view-switch').waitFor();
-    if (await page.locator('.part-view-switch [aria-pressed=true]', { hasText: 'Canvas' }).count())
-      await page.locator('.part-view-switch button', { hasText: 'List' }).click();
+    await require('./part-list.cjs')(page);
     assert.deepEqual(
       await page
         .locator('.part-tool-heading [data-drawing]')
@@ -464,7 +462,7 @@ async function main() {
     // Decision 9: the step opens where it will stand, in the part's Flow section, not in a form elsewhere.
     await fresh.getByRole('form', { name: 'New step', exact: true }).waitFor({ timeout: 6000 });
     await saveForm('Return tin', 'Put the tin back on the shelf.');
-    await fresh.locator('.part-section[aria-label="Flow"]').getByText('Return tin').waitFor();
+    await fresh.locator('.part-section[aria-label="Steps"]').getByText('Return tin').waitFor();
     const partTray = fresh.getByRole('toolbar', { name: 'Part tools' });
     await partTray.locator('[data-tool=flow]').focus();
     await fresh.keyboard.press('2');

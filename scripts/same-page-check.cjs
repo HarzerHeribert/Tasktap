@@ -557,7 +557,7 @@ async function planAlone(browser, url, ctx) {
     // board.
     await page.keyboard.press('Escape');
     await page.locator('.project-board').waitFor();
-    await page.locator('nav.plan-view-switch').getByRole('button', { name: 'Rules', exact: true }).click();
+    await require('./part-list.cjs').chooseView(page, 'Rules');
     const view = page.getByRole('region', { name: 'Rules', exact: true });
     await view.waitFor();
     const row = (key) => view.locator('.rule-row[data-key="' + key + '"]');
@@ -608,7 +608,7 @@ async function planAlone(browser, url, ctx) {
     step('the Rules view groups the rules with each ground, Add to my message puts a rule in the task field, and a proof travels to its board on Core\'s canvas');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await page.locator('nav.plan-view-switch').getByRole('button', { name: 'List', exact: true }).click();
+    await require('./part-list.cjs').chooseView(page, 'List');
     await page.locator('.part-list table').waitFor();
     await noStages(page, 'the project\'s List');
     assert.deepEqual(page.errors, []);

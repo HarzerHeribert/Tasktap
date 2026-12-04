@@ -20,7 +20,7 @@ import { TakeBackKey, WhatChanged } from './authored.tsx';
 import { writtenAt } from './beside.ts';
 import { BoardPinView, EntryDetail, detailOf, docks, entryOf, hasDetail, writerOf } from './board-pin.tsx';
 import { boardOf, listPins, pinnedFile } from './board-scope.ts';
-import { DeliveryRings } from './delivery.tsx';
+import { DeliveryRings, Difference } from './delivery.tsx';
 import { Fold } from './fold.tsx';
 import { LiveMarks } from './live-work.tsx';
 import { Foretold } from './outcome.tsx';
@@ -251,18 +251,39 @@ export function partGroupsOf(page: PlanPage, part: string, parts: Set<string>, g
   const canvas = canvasOf(page, part);
   const inside = boardOf(page, part);
   const mockups = canvas?.boards.filter((b) => b.kind === 'mock' && !pins.some((i) => i.key === b.key)) ?? [];
-  if (mockups.length) {
+  const mockEntries: Extract<PartEntry, { kind: 'mockup' }>[] = mockups.map((b) => {
+    const pin = inside.find((i) => i.key === b.key && i.pin);
+    const owner = [get(part), ...scoped].find((e) => e?.pictures.some((p) => 'picture/' + p.file === b.key));
+    const file = b.key.startsWith('picture/') ? b.key.slice('picture/'.length) : pinnedFile(pin) ?? '';
+    return { kind: 'mockup', key: b.key, name: b.name, file, ownerKey: owner?.key ?? part, author: pin ? writerOf(pin) : owner?.author };
+  });
+  const seenFiles = new Set([
+    ...mockEntries.map((m) => m.file),
+    ...pins.map((i) => pinnedFile(i)).filter((f): f is string => !!f),
+  ]);
+  const holder = get(part);
+  if (holder) {
+    for (const { picture } of facesFor(holder, page)) {
+      if (seenFiles.has(picture.file)) continue;
+      seenFiles.add(picture.file);
+      const owner = [holder, ...scoped].find((e) => e.pictures.some((p) => p.file === picture.file));
+      mockEntries.push({
+        kind: 'mockup',
+        key: 'picture/' + picture.file,
+        name: picture.sentence || picture.file,
+        file: picture.file,
+        ownerKey: owner?.key ?? part,
+        author: owner?.author,
+      });
+    }
+  }
+  if (mockEntries.length) {
     groups.push({
       id: 'mockups',
       tool: 'picture',
       name: 'Mockups',
       pictures: true,
-      entries: mockups.map((b) => {
-        const pin = inside.find((i) => i.key === b.key && i.pin);
-        const owner = [get(part), ...scoped].find((e) => e?.pictures.some((p) => 'picture/' + p.file === b.key));
-        const file = b.key.startsWith('picture/') ? b.key.slice('picture/'.length) : pinnedFile(pin) ?? '';
-        return { kind: 'mockup', key: b.key, name: b.name, file, ownerKey: owner?.key ?? part, author: pin ? writerOf(pin) : owner?.author };
-      }),
+      entries: mockEntries,
     });
   }
   const diagrams = canvas?.boards.filter((b) => DIAGRAM_KINDS.has(b.kind)) ?? [];
@@ -382,7 +403,7 @@ function MockupEntryRow({ page, entry, current, fresh, recordInfo, toggle, show 
     <div key={entry.key} data-element={entry.key} class={'plan-row summary-row list-entry-row list-picture-entry' + (current ? ' selected' : '')}>
       <button type="button" class="plan-line list-entry-line" aria-expanded={current} onClick={toggle}>
         {entry.file ? <EntryMediaCell page={page} file={entry.file} sentence={entry.name} onWritten={setWritten} /> : <EntrySignCell kind="picture" />}
-        <span class="sentence">{entry.name}</span>
+        <span class="sentence">{entry.name}{entry.file && <Difference page={page} file={entry.file} />}</span>
         <EntryMakerCell author={author} fresh={!!fresh} />
         <EntryDayCell ms={ms} fresh={!!fresh} />
       </button>
@@ -447,6 +468,7 @@ function PinEntryRow({ page, entry, current, fresh, recordInfo, reveal, toggle, 
         <span class="sentence">
           <Foretold project={page.project_id} at={entry.key}>{sentence}</Foretold>
           {shown?.words && !shown.file && !current && <span class="entry-explanation">{shown.words}</span>}
+          {file && <Difference page={page} file={file} />}
         </span>
         <EntryMakerCell author={writerOf(item)} fresh={!!fresh} />
         <EntryDayCell ms={ms} fresh={!!fresh} extra={<span class="entry-end"><DeliveryRings page={page} at={entry.key} /></span>} />

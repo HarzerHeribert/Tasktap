@@ -97,55 +97,54 @@ async function photograph(browser, server, width, screen, out) {
       await capture('placed',page.locator('.stage-head'));
     } else if (screen === 'part') {
       await require('./part-list.cjs')(page);
-      const flow = section('Flow'), nodes = flow.locator('.flow-node');
-      const face = page.locator('.part-face').first();
+      // In the unified List rows form, wide non-picture rows centre sentence, maker and delivery ring on the row;
+      // narrow rows (< 700 px container) and wide picture tiles put maker and ring on the quiet metadata line below.
+      const rowAligned = async (row, words) => {
+        const check = await row.evaluate((el, selector) => {
+          const box = el.getBoundingClientRect();
+          const text = el.querySelector(selector).getBoundingClientRect();
+          const maker = el.querySelector('.entry-maker').getBoundingClientRect();
+          const meta = el.querySelector('.entry-day').getBoundingClientRect();
+          const circle = el.querySelector('.delivery-ring').getBoundingClientRect();
+          const makerMid = maker.top + maker.height / 2, circleMid = circle.top + circle.height / 2;
+          const textMid = text.top + text.height / 2;
+          const stacked = meta.top >= text.bottom - 1;
+          return {
+            stacked,
+            ok: stacked
+              ? circle.top >= text.bottom - 1 && Math.abs(circleMid - makerMid) <= 2 && circle.right <= box.right + 1
+              : circle.left >= text.right - 1 && Math.abs(circleMid - makerMid) <= 2 && Math.abs(circleMid - textMid) <= 2 && circle.right <= box.right + 1,
+          };
+        }, words);
+        assert.ok(check.ok, words + (check.stacked ? ' stacked' : '') + ' delivery ring aligns with maker and row');
+      };
+      const face = page.locator('[data-board-key="pin/clock"]');
       await face.locator('.picture-difference').waitFor();
       await capture('different',face);
       await aligned(page.locator('.part-purpose .plan-line'),'.sentence');
-      await nodes.last().waitFor();
-      const offsets = await nodes.evaluateAll(es=>es.map(e=>e.querySelector('strong').getBoundingClientRect().left-e.getBoundingClientRect().left));
-      assert.ok(Math.max(...offsets)-Math.min(...offsets)<1,'Every step reserves the same mark column');
-      assert.equal(await nodes.locator('.author-mark').count(),4);
-      assert.equal(await nodes.locator('[data-writer=you]').count(),2);
+      const flow = section('Steps');
+      await count(flow.locator('.section-toggle'),0);
+      await flow.locator('.section-toggle').click();
+      const nodes = flow.locator('.list-entry-row');
+      await nodes.nth(3).waitFor();
+      assert.deepEqual(await nodes.locator('.sentence > span:first-child').allTextContents(),steps);
+      const offsets = await nodes.evaluateAll(es=>es.map(e=>e.querySelector('.sentence').getBoundingClientRect().left-e.getBoundingClientRect().left));
+      assert.ok(Math.max(...offsets)-Math.min(...offsets)<1,'Every step starts on the same sentence column');
+      assert.equal(await nodes.locator('.entry-maker .author-mark').count(),4);
+      assert.equal(await nodes.locator('.entry-maker [data-writer=you]').count(),2);
       await page.mouse.move(0,0);
-      // “Same page”, the drawings: the steps stand in one row at every width, equal cards, each joined to the next by
-      // a straight 1.5 px line from a ring port into a filled head; a long flow scrolls sideways, never turns down.
-      const geometry = await nodes.evaluateAll(es => es.map((node,i) => {
-        const box=node.getBoundingClientRect(), next=es[i+1]?.getBoundingClientRect();
-        const join=node.nextElementSibling, head=join.querySelector('.arrow-head');
-        const arrow=head.getBoundingClientRect(), style=getComputedStyle(head);
-        const shaft=join.querySelector('.insert-line'), line=shaft.getBoundingClientRect();
-        const port=getComputedStyle(join,'::before');
-        return {top:box.top, width:box.width, height:box.height, row:!next || Math.abs(next.top-box.top)<1,
-          straight:Math.abs(line.top+line.height/2-(box.top+box.height/2))<1.5 && Math.abs(line.height-1.5)<0.01 && line.left>=box.right-4,
-          head:style.fill!=='none' && Math.round(arrow.width)===8 && Math.round(arrow.height)===7 && (!next || arrow.right<=next.left+0.5),
-          port:port.width==='6.5px' && port.boxShadow.includes('1.5px'),
-          hidden:Number(style.opacity)===0 || Number(getComputedStyle(join).opacity)===0 || Number(getComputedStyle(head.parentElement).opacity)===0};
-      }));
-      assert.ok(geometry.every(g=>g.row),'The steps stand in one row at '+width+' px');
-      assert.ok(geometry.every(g=>Math.abs(g.width-geometry[0].width)<0.5 && Math.abs(g.height-geometry[0].height)<0.5),'The steps are equal cards');
-      for(const [i,g] of geometry.entries()) {
-        if (i===steps.length-1) assert.ok(g.hidden,'The last arrow is quiet at rest');
-        else assert.ok(!g.hidden && g.straight && g.head && g.port,'Step '+i+' joins the next with a ring port, a straight line and a filled head: '+JSON.stringify(g));
-      }
-      const lastJoin = flow.locator('button.flow-arrow').last();
-      await lastJoin.focus();
-      assert.equal(await lastJoin.locator('.insert-plus').evaluate(e => getComputedStyle(e).opacity),'1');
-      assert.equal(await lastJoin.locator('.arrow-head').evaluate(e => getComputedStyle(e).opacity),'0');
-      await lastJoin.evaluate(e=>e.blur());
       await capture('flow',flow);
-      await nodes.nth(1).click();
-      const ring = nodes.nth(1).locator(':scope > .entry-end .delivery-ring');
+      await nodes.nth(1).locator('.plan-line').click();
+      const ring = nodes.nth(1).locator('.row-trailing > .entry-end .delivery-ring');
       assert.equal(await ring.getAttribute('aria-label'),'Claude Code has not read this change yet');
       assert.equal(await ring.getAttribute('title'),await ring.getAttribute('aria-label'));
       await count(flow,1);
       assert.doesNotMatch(await flow.innerText(),/has not read/);
-      const nameBox = await nodes.nth(1).locator('strong').boundingBox(), mark = await ring.boundingBox();
+      const mark = await ring.boundingBox();
       assert.equal(mark.width,20);
       const outline = await ring.locator('circle').evaluate(el=>getComputedStyle(el).strokeDasharray);
       assert.notEqual(outline,'none','The queued agent has a dashed outline');
-      assert.ok(mark.x >= nameBox.x+nameBox.width-1);
-      await aligned(nodes.nth(1),'strong');
+      await rowAligned(nodes.nth(1),'.sentence');
       await capture('selected',flow);
       const look = section('Screen drawings');
       // Delivery belongs to the entry that has been sent.
@@ -155,38 +154,39 @@ async function photograph(browser, server, width, screen, out) {
       const row = look.locator('[data-element="look/timer"]');
       await row.locator('.plan-line').click();
       await count(row.locator('.row-trailing > .entry-end'),2);
-      await aligned(row,'.sentence');
+      await rowAligned(row,'.sentence');
       assert.doesNotMatch(await row.innerText(),/has not read/);
       const decisions = page.locator('.part-section[data-tool=decision]');
       await decisions.locator('.section-toggle').click();
       assert.deepEqual(await decisions.locator('.sentence').allTextContents(),sentences);
-      assert.equal(await decisions.locator('.plan-line .author-mark').count(),3);
+      assert.equal(await decisions.locator('.plan-line .entry-maker .author-mark').count(),3);
       await count(decisions.locator('.plan-line .row-trailing > .entry-end'),1);
-      await aligned(decisions.locator('.plan-line:has(.delivery-ring)'),'.sentence');
+      await rowAligned(decisions.locator('.plan-line:has(.delivery-ring)'),'.sentence');
       await capture('decisions',decisions);
-      for (const [label,target] of [['Notes','.pin-line'],['Challenges','.challenge-says']]) {
+      for (const label of ['Notes','Open points']) {
         const group=section(label);
         await count(group.locator('.section-toggle'),0);
         await group.locator('.section-toggle').click();
-        await count(group.locator(target+' > .entry-end'),1);
-        const marked = group.locator(target+':has(.delivery-ring)');
-        const words = label==='Notes' ? '.entry-sentence' :
-          await marked.locator('.challenge-kind').isVisible() ? '.challenge-kind' : '.challenge-words';
-        await aligned(marked,words);
+        await count(group.locator('.list-entry-line .row-trailing > .entry-end'),1);
+        const marked = group.locator('.list-entry-line:has(.delivery-ring)');
+        await rowAligned(marked,'.sentence');
       }
-      const picturePin = page.locator('[data-board-key="pin/clock"] .pin-line');
+      const picturePin = page.locator('[data-board-key="pin/clock"] .list-entry-line');
       await picturePin.waitFor();
-      await aligned(picturePin,'.entry-sentence');
+      await rowAligned(picturePin,'.sentence');
       await section('Questions').locator('.section-toggle').click();
       const question = page.locator('[data-element="open/cue"]');
       assert.equal(await question.locator('input,textarea,kbd,.row-keys').count(),0);
       assert.deepEqual(await question.locator('.sentence').allTextContents(),['Who starts the next cue?']);
-      assert.equal(await question.locator('.mark-column .author-mark').count(),1);
+      assert.equal(await question.locator('.entry-maker .author-mark').count(),1);
       await capture('question',question);
-      await nodes.nth(1).click();
+      await nodes.nth(1).locator('.plan-line').click();
+      if ((await nodes.nth(1).locator('.plan-line').getAttribute('aria-expanded')) !== 'true') {
+        await nodes.nth(1).locator('.plan-line').click();
+      }
       update({unread:{}});
       await ring.waitFor({state:'detached'});
-      assert.equal(await nodes.nth(1).getAttribute('aria-pressed'),'true');
+      assert.equal(await nodes.nth(1).locator('.plan-line').getAttribute('aria-expanded'),'true');
       assert.equal(await page.locator('.delivery-ring').count(),0);
       await capture('received',flow);
       // A restored picture and a delivered entry are separate observations.
@@ -199,23 +199,19 @@ async function photograph(browser, server, width, screen, out) {
       snapshot = {...snapshot,rev:snapshot.rev+1,items:snapshot.items.map(item => item.element.key === step
         ? {...item,element:{...item.element,name:longName}} : item)};
       update({unread:{[step]:[claude]}});
-      const longStep = flow.locator('.flow-node:has(strong[data-full="' + longName + '"])');
-      await longStep.waitFor();
-      // A long step's name stays on one line in a card at its most width, cut after its last whole word that fits the
-      // room its ring leaves, then “…” (scripts/name-reveal-check.cjs shows it whole); every step keeps the same card
-      // and its height, and the ring keeps its room.
-      await page.waitForFunction(n => document.querySelector('strong[data-full="'+n+'"]')?.textContent.endsWith('\u2026'), longName);
-      const fits = await flow.evaluate((picture,full)=>{
-        const nodes = [...picture.querySelectorAll('.flow-node')], el = nodes.find(n => n.querySelector('strong')?.dataset.full === full);
-        const name = el.querySelector('strong'), mark = el.querySelector('.delivery-ring').getBoundingClientRect();
-        const box = el.getBoundingClientRect(), most = parseFloat(getComputedStyle(el).maxWidth);
-        const lines = Math.round(name.getBoundingClientRect().height/parseFloat(getComputedStyle(name).lineHeight));
-        const kept = name.textContent.slice(0, -1);
-        return lines === 1 && full.startsWith(kept) && /^[,;:.]?\s/.test(full.slice(kept.length)) && name.scrollWidth <= name.clientWidth
-          && box.width <= most + 0.5 && nodes.every(n => Math.abs(n.getBoundingClientRect().width - box.width) < 0.5 && Math.abs(n.getBoundingClientRect().height - box.height) < 0.5)
-          && name.getBoundingClientRect().right <= mark.left && mark.right <= box.right;
+      const longStep = flow.locator('[data-element="' + step + '"]');
+      await longStep.locator('.sentence > span:first-child').filter({hasText:longName}).waitFor();
+      const fits = await longStep.evaluate((el,full)=>{
+        const name = el.querySelector('.sentence > span:first-child'), sentence = el.querySelector('.sentence');
+        const mark = el.querySelector('.delivery-ring').getBoundingClientRect();
+        const box = el.querySelector('.list-entry-line').getBoundingClientRect();
+        const sentenceBox = sentence.getBoundingClientRect();
+        const beside = mark.top < sentenceBox.bottom - 1;
+        return name.textContent === full && sentence.scrollWidth <= sentence.clientWidth + 1
+          && Math.round(mark.width) === 20 && mark.right <= box.right + 1
+          && (!beside || sentenceBox.right <= mark.left + 1);
       },longName);
-      assert.ok(fits,'A long step stays on one line cut after a whole word in a card at its most width, equal to the others, and makes room for its ring');
+      assert.ok(fits,'A long step reads whole inside its List row and leaves room for its ring');
     } else {
       // “Craft”: a single line of the Record is a surface whose head is the line; its ring stands at the head's end.
       const target = {vision:'[data-vision="vision/done-when"] .vision-value',package:'.brief-name','package-list':'nav .plan-line .row-trailing','package-return':'.package-result-title',record:'.record-single .record-end'}[screen];

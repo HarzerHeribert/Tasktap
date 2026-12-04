@@ -41,6 +41,90 @@ const shot = async (page, name) => {
 const { arrange, samples } = require('./surface-fixtures.cjs');
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+/** Parse one HTTP byte range (matching host/src/picture.rs). Returns [start, end] or null when unsatisfiable. */
+function parseRange(header, size) {
+  if (!size || typeof header !== 'string' || !header.startsWith('bytes=')) return null;
+  const spec = header.slice('bytes='.length).trim();
+  if (spec.includes(',')) return null;
+  const dash = spec.indexOf('-');
+  if (dash < 0) return null;
+  const a = spec.slice(0, dash), b = spec.slice(dash + 1);
+  if (!a) {
+    if (!/^\d+$/.test(b)) return null;
+    const suffix = Number(b);
+    return suffix > 0 ? [Math.max(0, size - suffix), size - 1] : null;
+  }
+  if (!/^\d+$/.test(a) || (b && !/^\d+$/.test(b))) return null;
+  const start = Number(a);
+  const end = b ? Math.min(Number(b), size - 1) : size - 1;
+  return start <= end && start < size ? [start, end] : null;
+}
+
+/** Serve a media file with byte-range, 416, HEAD and abort cleanup matching host/src/picture.rs. */
+function serveMedia(req, res, file, onLog) {
+  const started = Date.now();
+  const contentType = file.endsWith('.wav') ? 'audio/wav' : 'video/mp4';
+  const size = fs.statSync(file).size;
+  const rangeHeader = req.headers.range;
+  const entry = {
+    method: req.method,
+    file: path.basename(file),
+    range: rangeHeader ?? null,
+    status: 200,
+    headers: {},
+    bytesSent: 0,
+    ended: false,
+    ms: 0,
+  };
+  const finish = () => {
+    entry.ended = res.writableEnded;
+    entry.ms = Date.now() - started;
+    onLog?.(entry);
+  };
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Connection', 'close');
+  let start = 0, end = size - 1;
+  if (rangeHeader !== undefined) {
+    const parsed = parseRange(rangeHeader, size);
+    if (!parsed) {
+      entry.status = 416;
+      res.statusCode = 416;
+      res.setHeader('Content-Range', 'bytes */' + size);
+      res.setHeader('Content-Length', 0);
+      entry.headers = { 'content-range': 'bytes */' + size, 'content-length': '0', 'accept-ranges': 'bytes' };
+      res.once('close', finish);
+      return res.end();
+    }
+    [start, end] = parsed;
+    entry.status = 206;
+    res.statusCode = 206;
+    res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+  }
+  const length = size ? end - start + 1 : 0;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Length', length);
+  entry.headers = {
+    'content-type': contentType,
+    'content-length': String(length),
+    'accept-ranges': 'bytes',
+    ...(entry.status === 206 ? { 'content-range': 'bytes ' + start + '-' + end + '/' + size } : {}),
+  };
+  if (req.method === 'HEAD' || length === 0) {
+    res.once('close', finish);
+    return res.end();
+  }
+  const stream = fs.createReadStream(file, { start, end });
+  stream.on('data', (chunk) => { entry.bytesSent += chunk.length; });
+  stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+  res.once('close', () => {
+    if (!res.writableEnded) stream.destroy();
+    finish();
+  });
+  return stream.pipe(res);
+}
+
 function assets(dir, address) {
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect x="10" y="10" width="140" height="80" fill="#927"/></svg>';
@@ -182,7 +266,9 @@ async function main() {
   }
   fs.writeFileSync(path.join(dir, 'agent.cjs'), '(' + agent.toString() + ')()');
   const blocked = [],
-    checked = [];
+    checked = [],
+    mediaLog = [],
+    consoleLog = [];
   const local = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://fixture');
     if (u.pathname === '/outside') {
@@ -224,19 +310,7 @@ async function main() {
     if (u.searchParams.has('media')) {
       const file = fs.realpathSync(decodeURIComponent(u.pathname));
       assert.ok(file.startsWith(dir + path.sep));
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Content-Type', file.endsWith('.wav') ? 'audio/wav' : 'video/mp4');
-      const size = fs.statSync(file).size;
-      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
-      const start = range ? Number(range[1]) : 0;
-      const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Content-Length', end - start + 1);
-      if (range) {
-        res.statusCode = 206;
-        res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
-      }
-      return fs.createReadStream(file, { start, end }).pipe(res);
+      return serveMedia(req, res, file, (entry) => mediaLog.push(entry));
     }
     return res.writeHead(404).end();
   });
@@ -290,9 +364,10 @@ async function main() {
       assert.ok(file.startsWith(dir + path.sep));
       const ext = path.extname(file).slice(1),
         bytes = fs.readFileSync(file);
+      const kind = { pdf:'pdf', rtf:'other', mp4:'other', wav:'other', html: 'html', svg: 'svg', gif: 'gif', jpg: 'jpeg', webp: 'webp', png: 'png' }[ext] ?? 'text';
       return {
-        kind: { pdf:'pdf', rtf:'other', html: 'html', svg: 'svg', gif: 'gif', jpg: 'jpeg', webp: 'webp', png: 'png' }[ext] ?? 'text',
-        b64: bytes.toString('base64'),
+        kind,
+        ...(kind === 'other' ? { size: bytes.length } : { b64: bytes.toString('base64') }),
         stamp: require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
       };
     };
@@ -305,6 +380,10 @@ async function main() {
       viewport: { width: 1200, height: 760 },
     });
     page.setDefaultTimeout(9000);
+    page.on('console', (m) => {
+      consoleLog.push(m.type() + ': ' + m.text());
+      if (consoleLog.length > 30) consoleLog.shift();
+    });
     await page.locator(`[data-workspace="${id}"] .name`).click();
     const secondWindow = await open(browser, { label: 'workspace', records, url: server.url, inContext: page.context() });
     const key = 'tasktap.draw.delayed';
@@ -398,13 +477,22 @@ async function main() {
         // A loaded runner took longer than the page's usual wait to hand WebKit the film's first frames (still loading,
         // no error, twice on GitHub), so this wait is given the time a slow machine takes.
         await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: 45000 }).catch(async (error) => {
-          // Say what the video was doing when the wait runs out.
+          // Say what the video was doing, what the server sent, and what WebKit logged when the wait runs out.
           const state = await page.evaluate(() => {
             const v = document.querySelector('.picture-panel video');
-            return v && { readyState: v.readyState, networkState: v.networkState, error: v.error?.code ?? null, src: v.currentSrc.replace(/^.*\//, ''),
-              buffered: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]), page: document.visibilityState };
+            return v && {
+              readyState: v.readyState,
+              networkState: v.networkState,
+              error: v.error ? { code: v.error.code, message: v.error.message } : null,
+              src: v.currentSrc.replace(/^.*\//, ''),
+              buffered: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]),
+              page: document.visibilityState,
+            };
           }).catch(() => 'the page did not answer');
-          throw new Error(`The panel's video never became playable: ${JSON.stringify(state)}. ${error.message}`);
+          const filmReqs = mediaLog.filter((r) => r.file === 'motion.mp4');
+          throw new Error(
+            `The panel's video never became playable: ${JSON.stringify({ video: state, requests: filmReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
+          );
         });
         await movie.evaluate(async (el) => {
           el.muted = true;
@@ -912,7 +1000,10 @@ async function native() {
     await app.quit();
   }
 }
-(process.argv.includes('--native') ? native() : main()).catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+module.exports = { parseRange, serveMedia };
+if (require.main === module) {
+  (process.argv.includes('--native') ? native() : main()).catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}

@@ -395,8 +395,10 @@ async function main() {
       }
       if (kind === 'video') {
         const movie = panel.locator('video');
-        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2).catch(async (error) => {
-          // Once on GitHub this wait ran out in WebKit with no word on what the video was doing; say it.
+        // A loaded runner took longer than the page's usual wait to hand WebKit the film's first frames (still loading,
+        // no error, twice on GitHub), so this wait is given the time a slow machine takes.
+        await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: 45000 }).catch(async (error) => {
+          // Say what the video was doing when the wait runs out.
           const state = await page.evaluate(() => {
             const v = document.querySelector('.picture-panel video');
             return v && { readyState: v.readyState, networkState: v.networkState, error: v.error?.code ?? null, src: v.currentSrc.replace(/^.*\//, ''),

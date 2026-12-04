@@ -173,6 +173,17 @@ async function consecutiveDrags(page, project, card, note) {
       framed = key;
     }
     const words = item.locator(key === note ? '.entry-card-words .entry-text' : '.glance-says').first();
+    // A browser brings what is hovered into view by scrolling, and the board's port, whose overflow is hidden, can be
+    // scrolled that way. A port left scrolled by an earlier step stands beside where the camera framed it, and a card
+    // then lies next to the sidebar, where a release is no drop (twice on GitHub, in WebKit). Each drag starts from the
+    // port's origin with the words the camera framed inside the port, so that the hover has nothing to bring into view.
+    const framedInside = await words.evaluate((el) => {
+      const port = el.closest('.project-board');
+      port.scrollTo(0, 0);
+      const w = el.getBoundingClientRect(), p = port.getBoundingClientRect();
+      return { inside: w.left >= p.left && w.left + 16 <= p.right && w.top >= p.top && w.top + 16 <= p.bottom, words: [w.x, w.y], port: [p.x, p.y, p.width, p.height] };
+    });
+    assert.ok(framedInside.inside, 'drag ' + index + ': the camera framed the card inside the board ' + JSON.stringify(framedInside));
     await words.hover({ position: { x: 8, y: 8 } });
     const text = await words.boundingBox(), before = await item.boundingBox();
     const x = text.x + 8, y = text.y + 8, dx = index % 2 ? -46 : 46;
@@ -216,6 +227,7 @@ async function consecutiveDrags(page, project, card, note) {
       return { port: [r.x, r.y, r.width, r.height], scroll: [port.scrollLeft, port.scrollTop], travel: port.hasAttribute('data-travel') || port.hasAttribute('data-prepare-travel'),
         camera: getComputedStyle(port.querySelector('.board-plane')).transform, under: name(under), within: name(under?.closest('.board-tools, .project-composer, .board-plane, .project-board, .side')) };
     }, release);
+    assert.deepEqual(met.scroll, [0, 0], 'drag ' + index + ': the board\'s port was scrolled during the drag ' + JSON.stringify({ key, release, met }));
     await page.mouse.up();
     await page.waitForFunction(selector => !document.querySelector(selector), clean);
     const after = await item.boundingBox(), expected = cancel ? before : target;

@@ -262,12 +262,13 @@ fn serve(mut stream: TcpStream, token: &str, host: &str, mut roots: Vec<PathBuf>
                 return;
             }
         }
-        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return;
     }
     let (status, kind, body) = answer(&request, token, host, &roots);
     if mode == Some("pdf") && !body.starts_with(b"%PDF-") {
-        let _ = stream.write_all(b"HTTP/1.1 415 Unsupported Media Type\r\nContent-Length: 0\r\n\r\n");
+        let _ =
+            stream.write_all(b"HTTP/1.1 415 Unsupported Media Type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         return;
     }
     let head = format!(
@@ -523,6 +524,106 @@ mod tests {
         assert!(reply.starts_with("HTTP/1.1 404 "), "{reply}");
         // The token is this run's own, and long enough not to be guessed.
         assert_eq!(token.len(), 32);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_media_route_serves_byte_ranges_and_closes_cleanly() {
+        let dir = align52_test_folder::root().join(format!("align52-media-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (project, outside, snapshots) = (dir.join("Tea card"), dir.join("outside"), dir.join("snaps"));
+        fs::create_dir_all(&project).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::create_dir_all(&snapshots).unwrap();
+        let payload: Vec<u8> = (0u8..=31u8).collect();
+        fs::write(project.join("motion.mp4"), &payload).unwrap();
+        fs::write(outside.join("secret.mp4"), b"hidden").unwrap();
+        let project = project.canonicalize().unwrap();
+        let outside = outside.canonicalize().unwrap();
+        let snapshots = snapshots.canonicalize().unwrap();
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let host = format!("127.0.0.1:{}", addr.port());
+        let token = "0123456789abcdef0123456789abcdef".to_string();
+        let roots = vec![project.clone()];
+        let (t_tok, t_host, t_roots, t_snaps) = (token.clone(), host.clone(), roots.clone(), snapshots.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                serve(stream, &t_tok, &t_host, t_roots.clone(), t_snaps.clone());
+            }
+        });
+
+        let ask = |path: &str, range: Option<&str>, req_host: Option<&str>| -> (String, Vec<u8>) {
+            let mut s = TcpStream::connect(addr).unwrap();
+            let h = req_host.unwrap_or(&host);
+            let r = range.map(|v| format!("Range: {v}\r\n")).unwrap_or_default();
+            write!(s, "GET {path} HTTP/1.1\r\nHost: {h}\r\nConnection: Keep-Alive\r\n{r}\r\n").unwrap();
+            let mut raw = Vec::new();
+            s.read_to_end(&mut raw).unwrap();
+            let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("HTTP headers");
+            (String::from_utf8_lossy(&raw[..split]).into_owned(), raw[split + 4..].to_vec())
+        };
+        let encoded = format!("/{token}{}/motion.mp4?media&v=test123", project.display()).replace(' ', "%20");
+
+        // 1. WebKit's initial 2-byte probe: 206 Partial Content, exact headers, exact 2 bytes, clean EOF.
+        let (head, body) = ask(&encoded, Some("bytes=0-1"), None);
+        assert!(head.starts_with("HTTP/1.1 206 Partial Content\r\n"), "{head}");
+        for expected in [
+            "Content-Range: bytes 0-1/32",
+            "Content-Type: video/mp4",
+            "Content-Length: 2",
+            "Accept-Ranges: bytes",
+            "Access-Control-Allow-Origin: *",
+            "X-Content-Type-Options: nosniff",
+            "Content-Security-Policy: sandbox; default-src 'none'",
+            "Connection: close",
+        ] {
+            assert!(head.contains(expected), "missing {expected} in:\n{head}");
+        }
+        assert_eq!(body, &payload[0..2]);
+
+        // 2. Full GET (200 OK), open-ended range (206), and suffix range (206).
+        let (head, body) = ask(&encoded, None, None);
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n") && head.contains("Content-Length: 32"), "{head}");
+        assert_eq!(body, payload);
+
+        let (head, body) = ask(&encoded, Some("bytes=4-"), None);
+        assert!(
+            head.starts_with("HTTP/1.1 206 Partial Content\r\n") && head.contains("Content-Range: bytes 4-31/32"),
+            "{head}"
+        );
+        assert_eq!(body, &payload[4..]);
+
+        let (head, body) = ask(&encoded, Some("bytes=-4"), None);
+        assert!(
+            head.starts_with("HTTP/1.1 206 Partial Content\r\n") && head.contains("Content-Range: bytes 28-31/32"),
+            "{head}"
+        );
+        assert_eq!(body, &payload[28..]);
+
+        // 3. Invalid / out-of-bounds ranges return 416 with Connection: close.
+        for bad in ["bytes=32-", "bytes=10-5", "bytes=-0"] {
+            let (head, body) = ask(&encoded, Some(bad), None);
+            assert!(
+                head.starts_with("HTTP/1.1 416 Range Not Satisfiable\r\n")
+                    && head.contains("Content-Range: bytes */32")
+                    && head.contains("Connection: close"),
+                "{bad}: {head}"
+            );
+            assert!(body.is_empty());
+        }
+
+        // 4. Outside root and wrong Host are refused with 404 and Connection: close.
+        let escaped = format!("/{token}{}/secret.mp4?media", outside.display());
+        let (head, body) = ask(&escaped, Some("bytes=0-1"), None);
+        assert!(head.starts_with("HTTP/1.1 404 Not Found\r\n") && head.contains("Connection: close"), "{head}");
+        assert!(body.is_empty());
+        let (head, body) = ask(&encoded, Some("bytes=0-1"), Some("example.com"));
+        assert!(head.starts_with("HTTP/1.1 404 Not Found\r\n") && head.contains("Connection: close"), "{head}");
+        assert!(body.is_empty());
+
         let _ = fs::remove_dir_all(dir);
     }
 }

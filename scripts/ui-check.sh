@@ -7,14 +7,23 @@ case "${1:-}" in
   ""|--rules) sizes="default small large" ;;
   *) echo "usage: ui-check.sh [--rules | --pictures default|small|large]" >&2; exit 2 ;;
 esac
+run_check() {
+  if [ -n "${ALIGN52_CHECK_RUNNER:-}" ]; then
+    "$ALIGN52_CHECK_RUNNER" --check "$@"
+  else
+    name=$1
+    shift
+    node "scripts/$name.cjs" "$@"
+  fi
+}
 if [ "${1:-}" != --pictures ]; then
-  node scripts/test-folder-check.cjs
-  node scripts/value-check.cjs
-  node scripts/motion-check.cjs
-  node scripts/frames-check.cjs
-  node scripts/record-check.cjs
-  node scripts/window-join-check.cjs
-  node scripts/window-join-check.cjs --webkit
+  run_check test-folder-check
+  run_check value-check
+  run_check motion-check
+  run_check frames-check
+  run_check record-check
+  run_check window-join-check
+  run_check window-join-check --webkit
 fi
 if [ "${1:-}" = --rules ]; then exit 0; fi
 # A picture alone cannot prove the current route still opens. Keep regeneration

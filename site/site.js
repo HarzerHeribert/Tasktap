@@ -116,13 +116,14 @@
   /* ---------- the mark in the top bar plays the morph in place: flat A, tilt, strands, dither, back to the flat A ---------- */
   (function () {
     var brand = $('brand'), holder = brand.querySelector('.brandmark'), fx = $('markfx'), small = null, playing = false;
-    function play() { if (playing || reduce.matches || !window.A52Engine) return;
+    function play() { if (playing || reduce.matches || root.classList.contains('nogl') || !window.A52Engine) return;
       if (!small) { small = window.A52Engine(fx, { density: 0.3, noFine: true, float0: 0, size0: 0.3966, sizeHero: 0.3966 }); if (!small) return; small.setPalette(PALETTE, true); }
       var side = Math.max(36, Math.round((fx.clientWidth || 50) * DPR)); small.resize(side, side);
-      playing = true; small.render(0, { still: true }); holder.classList.add('play'); var t0 = performance.now();
-      (function step(now) { var u = Math.min(1, (now - t0) / 1900), up = sm(0, 0.42, u), down = sm(0.6, 1, u), p = 0.47 * up * (1 - down), bell = sm(0.3, 0.5, u) * (1 - sm(0.62, 0.84, u));
+      playing = true; small.render(0, { still: true }); holder.classList.add('play'); var t0 = 0;
+      requestAnimationFrame(function step(now) { if (!t0) t0 = now;
+        var u = Math.min(1, Math.max(0, (now - t0) / 1900)), up = sm(0, 0.42, u), down = sm(0.6, 1, u), p = 0.47 * up * (1 - down), bell = sm(0.3, 0.5, u) * (1 - sm(0.62, 0.84, u));
         small.render(p, { t: now / 1000, pix: 1.3 * bell, dith: bell, lv: 2 });
-        if (u < 1) requestAnimationFrame(step); else { small.render(0, { still: true }); holder.classList.remove('play'); playing = false; } })(t0); }
+        if (u < 1) requestAnimationFrame(step); else { small.render(0, { still: true }); holder.classList.remove('play'); playing = false; } }); }
     brand.addEventListener('pointerenter', play); brand.addEventListener('focus', play);
   })();
 

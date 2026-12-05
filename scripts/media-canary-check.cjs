@@ -1,6 +1,6 @@
 // Unit-style self-test for project-picture-check's WebKit media canary decision (runs without a browser).
 const assert = require('node:assert/strict');
-const { MEDIA_SKIP_MESSAGE, formatCanaryLine, decideMediaCheck } = require('./project-picture-check.cjs');
+const { MEDIA_SKIP_MESSAGE, formatCanaryLine, decideMediaCheck, buildMimicSteps } = require('./project-picture-check.cjs');
 
 async function main() {
   // 1. Both canary and app media succeed -> passes without any skip notice.
@@ -112,6 +112,40 @@ async function main() {
     }),
     'canary [webkit] motion.mp4: stalled after 20000ms; events=[loadstart@0ms(rs=0,ns=2)]; requests=[GET bytes=0-1 @+0ms 206 2B (12ms)]',
   );
+
+
+  // 7. Step-by-step canary mimic ladder progresses from bare same-origin to cross-origin app attributes to inside the app page.
+  {
+    const videoSteps = buildMimicSteps({
+      file: 'motion.mp4',
+      tag: 'video',
+      address: 'http://127.0.0.1:40001',
+      appOrigin: 'http://127.0.0.1:40002',
+      encodedPath: '/Tea%20card/motion.mp4',
+      stamp: 'abc123',
+    });
+    assert.deepEqual(videoSteps.map((s) => s.step), ['same-origin-bare', 'cross-origin-app-attrs', 'in-app-page']);
+    assert.equal(videoSteps[0].muted, true);
+    assert.equal(videoSteps[0].waitFor, 'loadedmetadata');
+    assert.equal(videoSteps[1].pageUrl, 'http://127.0.0.1:40002/canary-blank.html');
+    assert.equal(videoSteps[1].muted, false);
+    assert.equal(videoSteps[1].srcBeforeAppend, true);
+    assert.equal(videoSteps[1].waitFor, 'loadeddata');
+    assert.match(videoSteps[1].src, /\?media&canary=1&v=abc123$/);
+    assert.equal(videoSteps[2].inAppPage, true);
+
+    const audioSteps = buildMimicSteps({
+      file: 'note.wav',
+      tag: 'audio',
+      address: 'http://127.0.0.1:40001',
+      appOrigin: 'http://127.0.0.1:40002',
+      encodedPath: '/Tea%20card/note.wav',
+      stamp: 'def456',
+    });
+    assert.equal(audioSteps[0].crossOrigin, null);
+    assert.equal(audioSteps[1].crossOrigin, 'anonymous');
+    assert.equal(audioSteps[1].preload, 'metadata');
+  }
 
   console.log('Media canary check passed: both ok, canary ok/app fail, canary stalled (local + GitHub Actions), Chromium never skips, and log format.');
 }

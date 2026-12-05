@@ -27,7 +27,7 @@ const mac = ['Mac', release + 'Align52_aarch64.dmg', 'curl -fsSL https://align52
 const win = ['Windows', release + 'Align52_x64-setup.exe', 'irm https://align52.com/install.ps1 | iex'];
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.txt': 'text/plain', '.woff2': 'font/woff2' };
 
-async function exercise(check) {
+async function exercise(check, { launchOptions } = {}) {
   const server = createServer(async (req, res) => {
     const name = new URL(req.url, 'http://localhost').pathname;
     if (!name.startsWith(prefix)) return res.writeHead(404).end();
@@ -44,7 +44,8 @@ async function exercise(check) {
     const shots = process.env.ALIGN52_SCREENSHOTS;
     if (shots) await fs.mkdir(shots, { recursive: true });
     for (const engine of checkEngines()) {
-      const browser = await engine.launch();
+      const opts = typeof launchOptions === 'function' ? launchOptions(engine) : (launchOptions || {});
+      const browser = await engine.launch(opts);
       try {
         const save = async (page, name, options = {}) => {
           if (shots) await page.screenshot({ ...options, path: path.join(shots, engine.name() + '-' + name + '.png') });
@@ -63,6 +64,123 @@ function attachGuards(page, url) {
   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
   page.on('request', r => { if (!r.url().startsWith(url)) errors.push('external request: ' + r.url()); });
   return errors;
+}
+
+function assertBoxStable(label, before, after) {
+  for (const k of ['x', 'y', 'width', 'height']) {
+    assert.ok(Math.abs(after[k] - before[k]) < 1, `${label} ${k} shifted: ${before[k]} -> ${after[k]}`);
+  }
+}
+
+async function checkBrandMorph(page, { expectNoGl = null, expectPlay = null } = {}) {
+  const nogl = await page.locator('html').evaluate(el => el.classList.contains('nogl'));
+  if (expectNoGl !== null) assert.equal(nogl, expectNoGl, `expected html.nogl=${expectNoGl}`);
+  const shouldPlay = expectPlay !== null ? expectPlay : !nogl;
+  const heroBefore = await page.locator('#hero').boundingBox();
+  const brandBefore = await page.locator('#brand').boundingBox();
+  const rest = await page.evaluate(() => {
+    const hm = document.querySelector('#brand .brandmark');
+    const a = hm?.querySelector('.wm-a');
+    const fx = document.getElementById('markfx');
+    return {
+      play: !!hm?.classList.contains('play'),
+      aOp: a ? parseFloat(getComputedStyle(a).opacity) : -1,
+      fxOp: fx ? parseFloat(getComputedStyle(fx).opacity) : -1,
+    };
+  });
+  assert.equal(rest.play, false, 'wordmark starts at rest');
+  assert.ok(rest.aOp > 0.9 && rest.fxOp < 0.1, `wordmark starts with static A visible: ${JSON.stringify(rest)}`);
+
+  async function observe(label, trigger) {
+    // Observe #brand .brandmark, .wm-a, and #markfx from BEFORE the hover/focus so nothing is missed or sampled late.
+    await page.evaluate(() => {
+      const hm = document.querySelector('#brand .brandmark');
+      const a = hm?.querySelector('.wm-a');
+      const fx = document.getElementById('markfx');
+      const t0 = performance.now();
+      const samples = [];
+      const record = (why) => {
+        samples.push({
+          t: Math.round(performance.now() - t0),
+          why,
+          play: !!hm?.classList.contains('play'),
+          aOp: a ? parseFloat(getComputedStyle(a).opacity) : -1,
+          fxOp: fx ? parseFloat(getComputedStyle(fx).opacity) : -1,
+        });
+      };
+      let active = true;
+      let raf = 0;
+      const mo = new MutationObserver(() => record('attr'));
+      if (hm) mo.observe(hm, { attributes: true, attributeFilter: ['class'] });
+      const tick = () => {
+        if (!active) return;
+        record('raf');
+        raf = requestAnimationFrame(tick);
+      };
+      record('before');
+      raf = requestAnimationFrame(tick);
+      window.__brandMorphObs = {
+        read: () => { record('read'); return samples.slice(); },
+        stop: () => {
+          active = false;
+          cancelAnimationFrame(raf);
+          mo.disconnect();
+          record('stop');
+          return samples.slice();
+        },
+      };
+    });
+
+    await trigger();
+
+    if (shouldPlay) {
+      await page.waitForFunction(
+        () => window.__brandMorphObs.read().some(s => s.play && s.aOp < 0.2 && s.fxOp > 0.8),
+        null,
+        { timeout: 6000, polling: 50 },
+      ).catch(async () => {
+        const trace = await page.evaluate(() => window.__brandMorphObs.stop());
+        assert.fail(`static A hides while #markfx plays on ${label}; trace=${JSON.stringify(trace.slice(-12))}`);
+      });
+      assertBoxStable(`hero on ${label} morph`, heroBefore, await page.locator('#hero').boundingBox());
+      assertBoxStable(`brand on ${label} morph`, brandBefore, await page.locator('#brand').boundingBox());
+      await page.waitForFunction(
+        () => {
+          const list = window.__brandMorphObs.read();
+          const last = list[list.length - 1];
+          return list.some(s => s.play) && last && !last.play && last.aOp > 0.8 && last.fxOp < 0.2;
+        },
+        null,
+        { timeout: 8000, polling: 50 },
+      ).catch(async () => {
+        const trace = await page.evaluate(() => window.__brandMorphObs.stop());
+        assert.fail(`morph returns to static wordmark after ${label}; trace=${JSON.stringify(trace.slice(-12))}`);
+      });
+      const samples = await page.evaluate(() => window.__brandMorphObs.stop());
+      assert.ok(samples.some(s => s.play), `${label} plays wordmark A morph`);
+      assert.ok(samples.some(s => s.play && s.aOp < 0.2 && s.fxOp > 0.8), `static A hides while #markfx plays on ${label}`);
+      const last = samples[samples.length - 1];
+      assert.ok(!last.play && last.aOp > 0.8 && last.fxOp < 0.2, `morph returns to static wordmark after ${label}: ${JSON.stringify(last)}`);
+      assertBoxStable(`hero after ${label} morph`, heroBefore, await page.locator('#hero').boundingBox());
+      assertBoxStable(`brand after ${label} morph`, brandBefore, await page.locator('#brand').boundingBox());
+    } else {
+      await page.waitForTimeout(400);
+      assertBoxStable(`hero on static ${label}`, heroBefore, await page.locator('#hero').boundingBox());
+      assertBoxStable(`brand on static ${label}`, brandBefore, await page.locator('#brand').boundingBox());
+      const samples = await page.evaluate(() => window.__brandMorphObs.stop());
+      assert.ok(samples.every(s => !s.play), `static mode (${label}) does not play wordmark A morph: ${JSON.stringify(samples.filter(s => s.play).slice(0, 5))}`);
+      assert.ok(samples.every(s => s.aOp > 0.9 && s.fxOp < 0.1), `static mode (${label}) keeps static A visible and #markfx hidden: ${JSON.stringify(samples.slice(-5))}`);
+      assertBoxStable(`hero after static ${label}`, heroBefore, await page.locator('#hero').boundingBox());
+      assertBoxStable(`brand after static ${label}`, brandBefore, await page.locator('#brand').boundingBox());
+    }
+  }
+
+  await observe('hover', () => page.locator('#brand').hover());
+  await page.mouse.move(10, 10);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  await observe('focus', () => page.locator('#brand').focus());
+  await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
+  return { nogl, shouldPlay };
 }
 
 async function pages(browser, url, save) {
@@ -215,30 +333,8 @@ async function pages(browser, url, save) {
   for (const k of ['x', 'y', 'width', 'height']) {
     assert.ok(Math.abs(heroAfter[k] - heroBefore[k]) < 1, `hero ${k} shifted: ${heroBefore[k]} -> ${heroAfter[k]}`);
   }
-  const brandBefore = await page.locator('#brand').boundingBox();
-  await page.locator('#brand').hover();
-  await page.waitForTimeout(350);
-  const morphState = await page.evaluate(() => {
-    const hm = document.querySelector('#brand .brandmark');
-    const a = hm?.querySelector('.wm-a');
-    const fx = document.getElementById('markfx');
-    return { play: hm?.classList.contains('play'), aOp: a ? parseFloat(getComputedStyle(a).opacity) : -1,
-      fxOp: fx ? parseFloat(getComputedStyle(fx).opacity) : -1 };
-  });
-  assert.equal(morphState.play, true, 'hover plays wordmark A morph');
-  assert.ok(morphState.aOp < 0.2 && morphState.fxOp > 0.8, 'static A hides while #markfx plays');
-  const heroHover = await page.locator('#hero').boundingBox();
-  const brandHover = await page.locator('#brand').boundingBox();
-  for (const k of ['x', 'y', 'width', 'height']) {
-    assert.ok(Math.abs(heroHover[k] - heroAfter[k]) < 1, `hero ${k} shifted on mark morph: ${heroAfter[k]} -> ${heroHover[k]}`);
-    assert.ok(Math.abs(brandHover[k] - brandBefore[k]) < 1, `brand ${k} shifted on mark morph: ${brandBefore[k]} -> ${brandHover[k]}`);
-  }
-  await page.waitForTimeout(1800);
-  assert.equal(await page.locator('#brand .brandmark').evaluate(el => el.classList.contains('play')), false, 'morph returns to static wordmark');
-  // Keyboard focus triggers the morph too without moving the bar.
-  await page.locator('#brand').focus();
-  await page.waitForTimeout(300);
-  assert.equal(await page.locator('#brand .brandmark').evaluate(el => el.classList.contains('play')), true, 'focus plays wordmark A morph');
+  const brandMode = await checkBrandMorph(page);
+  if (brandMode.nogl) console.log('NOTE ' + browser.browserType().name() + ' ran in .nogl fallback (no WebGL2)');
   for (const sel of ['#plan', '#holds', '#yours', '#stats', '#agents', '#more', '#install', 'footer']) {
     await page.evaluate(s => {
       const r = document.querySelector(s).getBoundingClientRect();
@@ -302,6 +398,7 @@ async function pages(browser, url, save) {
   assert.ok(await pRm.locator('.scene .rise, .scene .resolve').evaluateAll(list => list.every(el => parseFloat(getComputedStyle(el).opacity) > 0.9)));
   assert.equal(await pRm.locator('.track').first().evaluate(el => getComputedStyle(el).animationName), 'none');
   assert.ok(await pRm.locator('#wm .fc').evaluateAll(list => list.every(el => parseFloat(getComputedStyle(el).opacity) > 0.9)));
+  await checkBrandMorph(pRm, { expectPlay: false });
   assert.deepEqual(rmErrors, []);
   await rm.close();
 
@@ -343,6 +440,7 @@ async function pages(browser, url, save) {
   assert.match(await pNogl.locator('#stage').evaluate(el => getComputedStyle(el).backgroundImage), /hero-still\.webp/);
   assert.ok(await pNogl.locator('#hero .copy').isVisible(), 'copy button still works without WebGL');
   assert.equal(await pNogl.locator('h1').textContent(), heroTitle);
+  await checkBrandMorph(pNogl, { expectNoGl: true });
   assert.deepEqual(noglErrors, []);
   await nogl.close();
 }
@@ -355,4 +453,4 @@ if (require.main === module) (async () => {
   } else console.log('PASS tokens and guide pictures match the stamp');
   if (!process.argv.includes('--stamp')) await exercise(pages);
 })().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { exercise };
+module.exports = { exercise, pages, checkBrandMorph };

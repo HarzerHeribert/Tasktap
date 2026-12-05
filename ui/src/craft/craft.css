@@ -111,6 +111,9 @@
 
 /* The work sign. Its parts carry data-work="sign" and light in turn; the sign's svg holds them as direct children. */
 .craft-sign { color: var(--craft-active); overflow: visible; }
+span.craft-sign { position: relative; display: inline-block; flex: none; }
+span.craft-sign > [data-work=sign] { position: absolute; inset: 0; will-change: opacity; }
+span.craft-sign > [data-work=sign] > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .craft-dots { display: block; flex: none; width: var(--craft-glyph); height: var(--craft-glyph); }
 .craft-dots circle { fill: currentColor; }
 [data-work=sign] { opacity: var(--craft-still); }
@@ -131,7 +134,7 @@
 @keyframes craft-cross { 0% { transform: translateX(-100%); } 55%, 100% { transform: translateX(240%); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-effects=still], [data-effects=off]) svg:not([data-away]) > [data-work=sign] {
+  :root:not([data-effects=still], [data-effects=off]) :is(svg, .craft-sign):not([data-away]) > [data-work=sign] {
     animation: craft-turn var(--craft-turn) var(--ease-linear) infinite;
     animation-delay: calc((var(--i) + 1 - var(--n)) * var(--craft-turn) / var(--n)); }
   :root:not([data-effects=still], [data-effects=off]) svg:not([data-away]) > circle[data-work=sign] {

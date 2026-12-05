@@ -34,7 +34,7 @@ fn range(header: &str, size: u64) -> Option<(u64, u64)> {
 
 pub fn media(out: &mut impl Write, head: &str, path: &Path) -> io::Result<()> {
     let Some(kind) = mime(path) else {
-        return out.write_all(b"HTTP/1.1 415 Unsupported Media Type\r\nContent-Length: 0\r\n\r\n");
+        return out.write_all(b"HTTP/1.1 415 Unsupported Media Type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     };
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
@@ -43,7 +43,7 @@ pub fn media(out: &mut impl Write, head: &str, path: &Path) -> io::Result<()> {
         let Some((first, last)) = range(value.trim(), size) else {
             return write!(
                 out,
-                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{size}\r\nContent-Length: 0\r\n\r\n"
+                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{size}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             );
         };
         file.seek(SeekFrom::Start(first))?;
@@ -79,14 +79,14 @@ pub fn thumbnail(out: &mut impl Write, path: &Path) -> io::Result<()> {
                 if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
                     write!(
                         out,
-                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n\r\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         bytes.len()
                     )?;
                     return out.write_all(&bytes);
                 }
             }
         }
-        out.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+        out.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
     })();
     let _ = std::fs::remove_dir_all(dir);
     result

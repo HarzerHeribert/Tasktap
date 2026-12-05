@@ -9,7 +9,7 @@
 // at the document timeline's origin, so any number of places stand at the same phase; and a sign, word or light that
 // is off screen holds still (`data-away` on its host) until it comes back, when it starts again in step.
 const NAMES = new Set(['craft-turn', 'craft-dot', 'craft-glint', 'craft-glint-text', 'craft-cross']);
-const HOSTS = 'svg, .craft-shimmer, .craft-light';
+const HOSTS = 'svg, .craft-sign, .craft-shimmer, .craft-light';
 
 const QUARTER = 250;
 export type ClockForm = 'clock' | 'words';

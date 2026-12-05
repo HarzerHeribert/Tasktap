@@ -326,4 +326,77 @@ class WorkflowTest < Minitest::Test
       refute status.success?, 'A failed countdown passed the group'
     end
   end
+
+  def test_ci_pages_stops_a_hanging_check_and_names_it
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p(File.join(dir, 'scripts'))
+      FileUtils.mkdir_p(File.join(dir, 'ui/dist'))
+      %w[ci-pages.sh ui-check.sh test-folder.sh].each { |name| FileUtils.cp(File.join(__dir__, name), File.join(dir, 'scripts')) }
+      File.write(File.join(dir, 'node'), <<~'SH')
+        #!/bin/sh
+        name="$(basename "$1" .cjs)"
+        echo "working on $name"
+        if [ "$name" = "${HANG_CHECK:-}" ]; then
+          sleep 60 &
+          echo "$!" > "$CHILD_PID_FILE"
+          wait
+        fi
+      SH
+      File.chmod(0755, File.join(dir, 'node'))
+
+      # 1. Direct lane: a hanging check with args (--webkit) is stopped, named, and its child is cleaned up.
+      child_pid_file = File.join(dir, 'child1.pid')
+      env = {
+        'PATH' => "#{dir}:#{ENV.fetch('PATH')}",
+        'RUNNER_TEMP' => dir,
+        'ALIGN52_CHECK_TIMEOUT' => '1',
+        'HANG_CHECK' => 'countdown-check',
+        'CHILD_PID_FILE' => child_pid_file,
+      }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      output, status = Open3.capture2e(env, 'bash', 'scripts/ci-pages.sh', 'countdown', chdir: dir)
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      refute status.success?, "Hanging check should fail:
+#{output}"
+      assert_operator elapsed, :<, 10, "Hanging check was not stopped promptly (#{elapsed.round(1)}s):
+#{output}"
+      assert_includes output, 'START countdown-check --webkit'
+      assert_includes output, 'working on countdown-check'
+      assert_match(/TIMEOUT: countdown-check --webkit exceeded 1s limit/, output)
+      child_pid = File.read(child_pid_file).strip.to_i
+      assert_operator child_pid, :>, 0
+      assert_raises(Errno::ESRCH, "Spawned child #{child_pid} survived timeout") { Process.kill(0, child_pid) }
+
+      # 2. Paired group (rules inside ui-check.sh --rules beside workspace): streams live BEFORE the timeout and stops/names hung check.
+      child_pid_file2 = File.join(dir, 'child2.pid')
+      env2 = env.merge('ALIGN52_CHECK_TIMEOUT' => '2', 'HANG_CHECK' => 'value-check', 'CHILD_PID_FILE' => child_pid_file2)
+      started2 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      saw_live_at = nil
+      output2 = +''
+      status2 = nil
+      Open3.popen2e(env2, 'bash', 'scripts/ci-pages.sh', 'workspace-pages', chdir: dir) do |stdin, out_err, wait_thr|
+        stdin.close
+        out_err.each_line do |line|
+          output2 << line
+          if saw_live_at.nil? && line.include?('[rules] working on value-check')
+            saw_live_at = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started2
+          end
+        end
+        status2 = wait_thr.value
+      end
+      elapsed2 = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started2
+      assert saw_live_at, "Never received live output from hanging check:\n#{output2}"
+      assert_operator saw_live_at, :<, 1.5, "Output was buffered until timeout (#{saw_live_at.round(2)}s vs 2s limit):\n#{output2}"
+      refute status2.success?, "Hanging rule check should fail the group:
+#{output2}"
+      assert_operator elapsed2, :<, 10, "Hanging rule check was not stopped promptly (#{elapsed2.round(1)}s):
+#{output2}"
+      assert_includes output2, '[rules] START value-check'
+      assert_includes output2, '[rules] working on value-check'
+      assert_match(/\[rules\] TIMEOUT: value-check exceeded 2s limit/, output2)
+      child_pid2 = File.read(child_pid_file2).strip.to_i
+      assert_operator child_pid2, :>, 0
+      assert_raises(Errno::ESRCH, "Spawned child #{child_pid2} survived timeout") { Process.kill(0, child_pid2) }
+    end
+  end
 end

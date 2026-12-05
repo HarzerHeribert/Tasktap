@@ -12,42 +12,39 @@ import type { VNode } from 'preact';
 import { useId } from 'preact/hooks';
 import '../draw/draw.css';
 import './craft.css';
+import { turnOf, wedgePath, wedgePolygon } from './wedge.ts';
 
-const EVEN = [22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5];
-const TURNS: Record<string, number[]> = {
-  claude: [27, 62, 90, 115, 135, 160, 192, 220, 247, 277, 310, 348],
-  codex: [15, 75, 135, 195, 255, 315],
-  chatgpt: [15, 75, 135, 195, 255, 315],
-  cursor: [30, 90, 150, 210, 270, 330],
-  droid: [35, 80, 125, 170, 215, 260, 305, 350],
-  qwen: [15, 70, 130, 185, 250, 310],
-  own: [0, 45, 90, 135, 180, 225, 270, 315],
-};
-/** The angles a product's mark parts at; eight even wedges for any other. */
-export const turnOf = (product: string) => TURNS[product] ?? EVEN;
+export { turnOf };
 
-/** The wedge between two angles, from the centre of a 24 unit box out past its corners. */
-function wedge(from: number, to: number) {
-  const r = 17, at = (deg: number) => {
-    const a = (deg * Math.PI) / 180;
-    return (12 + r * Math.sin(a)).toFixed(2) + ' ' + (12 - r * Math.cos(a)).toFixed(2);
-  };
-  const span = (to - from + 360) % 360 || 360;
-  return 'M12 12L' + at(from) + 'A' + r + ' ' + r + ' 0 ' + (span > 180 ? 1 : 0) + ' 1 ' + at(to) + 'Z';
-}
-
-/** A mark at work: `draw` draws the mark in a 24 unit box centred on 12, 12 (once per part); its parts light in turn.
- *  It stands inside the mark's own svg, as that svg's direct children. */
+/** A mark at work inside an existing SVG: `draw` draws the mark in a 24 unit box centred on 12, 12 (once per part);
+ *  its parts light in turn. */
 export function Turning({ bounds, draw }: { bounds: number[]; draw: () => VNode }) {
   const id = useId();
   const n = bounds.length;
   return (
     <>
       <defs>
-        {bounds.map((from, k) => <clipPath key={k} id={id + 'w' + k}><path d={wedge(from, bounds[(k + 1) % n]!)} /></clipPath>)}
+        {bounds.map((from, k) => <clipPath key={k} id={id + 'w' + k}><path d={wedgePath(from, bounds[(k + 1) % n]!)} /></clipPath>)}
       </defs>
       {bounds.map((_, k) => <g key={k} data-work="sign" clip-path={'url(#' + id + 'w' + k + ')'} style={{ '--i': k, '--n': n }}>{draw()}</g>)}
     </>
+  );
+}
+
+/** A standalone mark at work as HTML layers: each wedge is a CSS-clipped span whose opacity animation WebKit
+ *  composites off the main thread instead of repainting SVG clip-paths at 60 Hz. */
+export function TurningSign({ bounds, draw, size, class: cls = 'amark craft-sign' }: {
+  bounds: number[]; draw: () => VNode; size?: number; class?: string;
+}) {
+  const n = bounds.length;
+  return (
+    <span class={cls} data-sign="working" aria-hidden="true" data-working style={size ? { '--g': size } : undefined}>
+      {bounds.map((from, k) => (
+        <span key={k} data-work="sign" style={{ '--i': k, '--n': n, clipPath: wedgePolygon(from, bounds[(k + 1) % n]!) }}>
+          <svg viewBox="4 4 16 16" aria-hidden="true">{draw()}</svg>
+        </span>
+      ))}
+    </span>
   );
 }
 

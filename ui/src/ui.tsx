@@ -1,5 +1,5 @@
 import { NeedsYou } from './signs/index.tsx';
-import { Dots, Turning, turnOf } from './craft/sign.tsx';
+import { Dots, Turning, TurningSign, turnOf } from './craft/sign.tsx';
 // The small parts both pages draw (parts.css): the icon set, the state mark with its words, Align52's mark, key caps,
 // an answer, a diffstat, and the words for times.
 import type { Workdir } from '../../core/proto/protocol.ts';
@@ -168,8 +168,7 @@ export type GlyphTone = 'asks' | 'fail' | 'quiet';
  *  agent's remaining usage; everywhere else an agent is this. */
 export function Glyph({ agent, size = 18, tone, working = false }: { agent: string; size?: number; tone?: GlyphTone; working?: boolean }) {
   if (working && !tone)
-    return <svg class="amark craft-sign" data-sign="working" viewBox="4 4 16 16" aria-hidden="true" data-working style={{ '--g': size }}>
-      <Turning bounds={turnOf(productOf(agent))} draw={() => glyph(agent, size < 16)} /></svg>;
+    return <TurningSign class="amark craft-sign" size={size} bounds={turnOf(productOf(agent))} draw={() => glyph(agent, size < 16)} />;
   return <svg class="amark" viewBox="4 4 16 16" aria-hidden="true" data-tone={tone} style={{ '--g': size }}>{glyph(agent, size < 16)}</svg>;
 }
 

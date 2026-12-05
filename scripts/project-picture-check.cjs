@@ -83,6 +83,125 @@ async function decideMediaCheck({
   return { status: 'passed' };
 }
 
+/** Build step-by-step canary configurations from bare same-origin to the app's exact element & document. */
+function buildMimicSteps({ file, tag, address, appOrigin, encodedPath, stamp }) {
+  const base = address + encodedPath;
+  const appAttrs =
+    tag === 'video'
+      ? { preload: 'auto', muted: false, playsInline: true, crossOrigin: null, srcBeforeAppend: true, waitFor: 'loadeddata' }
+      : { preload: 'metadata', muted: false, playsInline: false, crossOrigin: 'anonymous', srcBeforeAppend: true, waitFor: 'loadedmetadata' };
+  return [
+    {
+      step: 'same-origin-bare',
+      pageUrl: address + '/canary',
+      inAppPage: false,
+      src: base + '?media&canary=1',
+      preload: 'auto',
+      muted: tag === 'video',
+      playsInline: tag === 'video',
+      crossOrigin: null,
+      srcBeforeAppend: false,
+      waitFor: 'loadedmetadata',
+    },
+    {
+      step: 'cross-origin-app-attrs',
+      pageUrl: (appOrigin || address) + '/canary-blank.html',
+      inAppPage: false,
+      src: base + '?media&canary=1&v=' + encodeURIComponent(stamp || 'app'),
+      ...appAttrs,
+    },
+    {
+      step: 'in-app-page',
+      pageUrl: null,
+      inAppPage: true,
+      src: base + '?media&canary=1&v=' + encodeURIComponent(stamp || 'app'),
+      ...appAttrs,
+    },
+  ];
+}
+
+async function probeMediaElement(targetPage, { file, tag, src, preload = 'auto', muted = false, playsInline = false, crossOrigin = null, srcBeforeAppend = false, waitFor = 'loadedmetadata', timeoutMs = 20000, logList }) {
+  const startIdx = logList ? logList.length : 0;
+  const outcome = await targetPage.evaluate(
+    ({ tag, src, preload, muted, playsInline, crossOrigin, srcBeforeAppend, waitFor, timeoutMs }) =>
+      new Promise((resolve) => {
+        const EVENTS = [
+          'loadstart', 'loadedmetadata', 'loadeddata', 'canplay',
+          'progress', 'suspend', 'stalled', 'waiting', 'error', 'abort', 'emptied',
+        ];
+        const el = document.createElement(tag);
+        el.preload = preload;
+        if (muted) el.muted = true;
+        if (playsInline && tag === 'video') el.playsInline = true;
+        if (crossOrigin) el.crossOrigin = crossOrigin;
+        el.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none';
+        const started = performance.now();
+        const events = [];
+        let done = false;
+        const finish = (ok, msOverride) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          const err = el.error ? { code: el.error.code, message: el.error.message } : null;
+          el.removeAttribute('src');
+          el.load();
+          el.remove();
+          resolve({ ok, ms: msOverride ?? Math.round(performance.now() - started), events, error: err });
+        };
+        const readyNow = () => (waitFor === 'loadeddata' ? el.readyState >= 2 : el.readyState >= 1);
+        const timer = setTimeout(() => finish(false, timeoutMs), timeoutMs);
+        for (const type of EVENTS) {
+          el.addEventListener(type, () => {
+            const ms = Math.round(performance.now() - started);
+            if (events.length < 24) events.push({ e: type, ms, rs: el.readyState, ns: el.networkState });
+            if (readyNow()) finish(true, ms);
+            else if (type === 'error') finish(false, ms);
+          });
+        }
+        if (srcBeforeAppend) {
+          el.src = src;
+          document.body.append(el);
+        } else {
+          document.body.append(el);
+          el.src = src;
+        }
+        if (readyNow()) finish(true, Math.round(performance.now() - started));
+      }),
+    { tag, src, preload, muted, playsInline, crossOrigin, srcBeforeAppend, waitFor, timeoutMs },
+  );
+  const rawReqs = logList ? logList.slice(startIdx) : [];
+  const firstAt = rawReqs[0]?.at ?? 0;
+  const requests = rawReqs.map(({ at, ...rest }) => ({ ...rest, atMs: at - firstAt }));
+  return { file, tag, ...outcome, requests };
+}
+
+/** Run the mimic ladder (same-origin bare -> cross-origin app attrs -> inside app page) to pin any difference to one factor. */
+async function runCanaryMimicLadder(browser, appPage, { file, tag, address, appOrigin, dir, stamp, canaryLog, timeoutMs = 15000 }) {
+  const encodedPath = path.join(dir, file).split(path.sep).map(encodeURIComponent).join('/');
+  const steps = buildMimicSteps({ file, tag, address, appOrigin, encodedPath, stamp });
+  const results = [];
+  for (const cfg of steps) {
+    if (cfg.inAppPage) {
+      if (!appPage || appPage.isClosed()) continue;
+      const r = await probeMediaElement(appPage, { ...cfg, file, tag, timeoutMs, logList: canaryLog });
+      results.push({ step: cfg.step, ok: r.ok, ms: r.ms, error: r.error, events: r.events, requests: formatRequests(r.requests) });
+    } else {
+      const p = await browser.newPage();
+      try {
+        if (cfg.pageUrl.endsWith('/canary-blank.html')) {
+          await p.route('**/canary-blank.html', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><html><body></body></html>' }));
+        }
+        await p.goto(cfg.pageUrl, { waitUntil: 'domcontentloaded' });
+        const r = await probeMediaElement(p, { ...cfg, file, tag, timeoutMs, logList: canaryLog });
+        results.push({ step: cfg.step, ok: r.ok, ms: r.ms, error: r.error, events: r.events, requests: formatRequests(r.requests) });
+      } finally {
+        await p.close();
+      }
+    }
+  }
+  return results;
+}
+
 /** Load note.wav and motion.mp4 in a blank page with only a bare <audio>/<video> element (no app code). */
 async function runWebKitMediaCanary(browser, address, dir, canaryLog, timeoutMs = 20000) {
   const canaryPage = await browser.newPage();
@@ -93,53 +212,17 @@ async function runWebKitMediaCanary(browser, address, dir, canaryLog, timeoutMs 
       ['note.wav', 'audio'],
       ['motion.mp4', 'video'],
     ]) {
-      const startIdx = canaryLog.length;
       const src = address + path.join(dir, file).split(path.sep).map(encodeURIComponent).join('/') + '?media&canary=1';
-      const outcome = await canaryPage.evaluate(
-        ({ tag, src, timeoutMs }) =>
-          new Promise((resolve) => {
-            const EVENTS = [
-              'loadstart', 'loadedmetadata', 'loadeddata', 'canplay',
-              'progress', 'suspend', 'stalled', 'waiting', 'error', 'abort', 'emptied',
-            ];
-            const el = document.createElement(tag);
-            el.preload = 'auto';
-            if (tag === 'video') {
-              el.muted = true;
-              el.playsInline = true;
-            }
-            const started = performance.now();
-            const events = [];
-            let done = false;
-            const finish = (ok, msOverride) => {
-              if (done) return;
-              done = true;
-              clearTimeout(timer);
-              const err = el.error ? { code: el.error.code, message: el.error.message } : null;
-              el.removeAttribute('src');
-              el.load();
-              el.remove();
-              resolve({ ok, ms: msOverride ?? Math.round(performance.now() - started), events, error: err });
-            };
-            const timer = setTimeout(() => finish(false, timeoutMs), timeoutMs);
-            for (const type of EVENTS) {
-              el.addEventListener(type, () => {
-                const ms = Math.round(performance.now() - started);
-                if (events.length < 24) events.push({ e: type, ms, rs: el.readyState, ns: el.networkState });
-                if (type === 'loadedmetadata') finish(true, ms);
-                else if (type === 'error') finish(false, ms);
-              });
-            }
-            document.body.append(el);
-            el.src = src;
-            if (el.readyState >= 1) finish(true, Math.round(performance.now() - started));
-          }),
-        { tag, src, timeoutMs },
-      );
-      const rawReqs = canaryLog.slice(startIdx);
-      const firstAt = rawReqs[0]?.at ?? 0;
-      const requests = rawReqs.map(({ at, ...rest }) => ({ ...rest, atMs: at - firstAt }));
-      const result = { file, tag, ...outcome, requests };
+      const result = await probeMediaElement(canaryPage, {
+        file,
+        tag,
+        src,
+        preload: 'auto',
+        muted: tag === 'video',
+        playsInline: tag === 'video',
+        timeoutMs,
+        logList: canaryLog,
+      });
       console.log(formatCanaryLine(result));
       results.push(result);
     }
@@ -231,6 +314,24 @@ function serveMedia(req, res, file, onLog) {
   if (req.method === 'HEAD' || length === 0) {
     res.once('close', finish);
     return res.end();
+  }
+  if (length <= 4096) {
+    const buf = Buffer.allocUnsafe(length);
+    const fd = fs.openSync(file, 'r');
+    let read = 0;
+    try {
+      while (read < length) {
+        const n = fs.readSync(fd, buf, read, length - read, start + read);
+        if (n <= 0) break;
+        read += n;
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    const slice = read === length ? buf : buf.subarray(0, read);
+    entry.bytesSent = slice.length;
+    res.once('close', finish);
+    return res.end(slice);
   }
   const stream = fs.createReadStream(file, { start, end });
   stream.on('data', (chunk) => { entry.bytesSent += chunk.length; });
@@ -425,9 +526,15 @@ async function main() {
     if (u.searchParams.has('pdf') || u.searchParams.has('thumbnail')) {
       const file = fs.realpathSync(decodeURIComponent(u.pathname));
       assert.ok(file.startsWith(dir + path.sep));
-      const pdf=u.searchParams.has('pdf');
-      res.setHeader('Content-Type',pdf ? 'application/pdf' : 'image/png');
-      return fs.createReadStream(pdf ? file : path.join(dir,path.basename(file)+'.png')).pipe(res);
+      const pdf = u.searchParams.has('pdf');
+      const target = pdf ? file : path.join(dir, path.basename(file) + '.png');
+      res.setHeader('Content-Type', pdf ? 'application/pdf' : 'image/png');
+      res.setHeader('Content-Length', fs.statSync(target).size);
+      res.setHeader('Connection', 'close');
+      const stream = fs.createReadStream(target);
+      stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+      res.once('close', () => { if (!res.writableEnded) stream.destroy(); });
+      return stream.pipe(res);
     }
     if (u.searchParams.has('media')) {
       const file = fs.realpathSync(decodeURIComponent(u.pathname));
@@ -623,6 +730,12 @@ async function main() {
       console.log(`media [${engine}] ${name}: metadata ${meta}ms${ready}; requests=[${formatRequests(reqs)}]`);
     };
     const canary = isWebKit ? await runWebKitMediaCanary(browser, address, dir, canaryLog) : { ok: true, results: [] };
+    if (isWebKit && process.argv.includes('--canary-mimic')) {
+      for (const [file, tag] of [['note.wav', 'audio'], ['motion.mp4', 'video']]) {
+        const ladder = await runCanaryMimicLadder(browser, page, { file, tag, address, appOrigin: server.url, dir, canaryLog });
+        console.log(`canary-mimic [webkit] ${file}:`, JSON.stringify(ladder));
+      }
+    }
     const mediaWarnState = { warned: false };
     for (const [file, kind, caption] of [
       ['diagram.svg', 'svg', 'The dial and the time share one face.'],
@@ -665,11 +778,12 @@ async function main() {
           canaryOk: canary.ok,
           warnOnceState: mediaWarnState,
           runAppCheck: async () => {
-            await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0, null, { timeout: mediaTimeout }).catch(async (error) => {
+            await page.waitForFunction(() => document.querySelector('.picture-panel audio')?.duration > 0, null, { timeout: mediaTimeout, polling: 100 }).catch(async (error) => {
               const state = await mediaState('audio');
               const audioReqs = requestsFor('note.wav');
+              const mimic = isWebKit ? await runCanaryMimicLadder(browser, page, { file: 'note.wav', tag: 'audio', address, appOrigin: server.url, dir, canaryLog }).catch((e) => String(e)) : undefined;
               throw new Error(
-                `The panel's audio never loaded metadata: ${JSON.stringify({ audio: state, requests: audioReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
+                `The panel's audio never loaded metadata: ${JSON.stringify({ audio: state, requests: audioReqs, mimic, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
               );
             });
             logMediaTiming('note.wav', 'audio', await mediaState('audio'), requestsFor('note.wav'));
@@ -693,11 +807,12 @@ async function main() {
             const movie = panel.locator('video');
             // A loaded runner took longer than the page's usual wait to hand WebKit the film's first frames (still loading,
             // no error, twice on GitHub), so WebKit gets a bounded wait of up to 60 s and always logs its timing.
-            await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: mediaTimeout }).catch(async (error) => {
+            await page.waitForFunction(() => document.querySelector('.picture-panel video')?.readyState >= 2, null, { timeout: mediaTimeout, polling: 100 }).catch(async (error) => {
               const state = await mediaState('video');
               const filmReqs = requestsFor('motion.mp4');
+              const mimic = isWebKit ? await runCanaryMimicLadder(browser, page, { file: 'motion.mp4', tag: 'video', address, appOrigin: server.url, dir, canaryLog }).catch((e) => String(e)) : undefined;
               throw new Error(
-                `The panel's video never became playable: ${JSON.stringify({ video: state, requests: filmReqs, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
+                `The panel's video never became playable: ${JSON.stringify({ video: state, requests: filmReqs, mimic, console: consoleLog, pageErrors: page.errors })}. ${error.message}`,
               );
             });
             logMediaTiming('motion.mp4', 'video', await mediaState('video'), requestsFor('motion.mp4'));
@@ -1209,7 +1324,7 @@ async function native() {
     await app.quit();
   }
 }
-module.exports = { parseRange, serveMedia, MEDIA_SKIP_MESSAGE, formatCanaryLine, decideMediaCheck };
+module.exports = { parseRange, serveMedia, MEDIA_SKIP_MESSAGE, formatCanaryLine, decideMediaCheck, buildMimicSteps };
 if (require.main === module) {
   (process.argv.includes('--native') ? native() : main()).catch((e) => {
     console.error(e);

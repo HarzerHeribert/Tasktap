@@ -280,13 +280,26 @@ function suite() {
         ['project-surface-check', '--pictures', out],
         ['surface-matrix'],
       ];
+      const driverLimitSec = Number(process.env.ALIGN52_FLAT_DRIVER_TIMEOUT || 420);
       for (const [file, ...args] of drivers) {
         if (engine === 'chromium' && webkitOnly.has(file)) continue;
-        execFileSync(
-          process.execPath,
-          [path.join(__dirname, file + '.cjs'), ...args, ...(engine === 'webkit' ? ['--webkit'] : [])],
-          { env, stdio: 'inherit' },
-        );
+        const driverLabel = `flat-check/${file}${engine === 'webkit' ? ' --webkit' : ''}`;
+        console.log(`START ${driverLabel} (limit ${driverLimitSec}s)`);
+        const t0 = Date.now();
+        try {
+          execFileSync(
+            process.execPath,
+            [path.join(__dirname, file + '.cjs'), ...args, ...(engine === 'webkit' ? ['--webkit'] : [])],
+            { env, stdio: 'inherit', timeout: driverLimitSec * 1000 },
+          );
+        } catch (err) {
+          const secs = Math.round((Date.now() - t0) / 1000);
+          if (err && err.code === 'ETIMEDOUT') {
+            throw new Error(`TIMEOUT: ${driverLabel} exceeded ${driverLimitSec}s limit (stopped after ${secs}s)`);
+          }
+          throw err;
+        }
+        console.log(`PASS ${driverLabel} (${Math.round((Date.now() - t0) / 1000)}s)`);
       }
     }
     const rows = fs.readFileSync(log).subarray(offset).toString('utf8').trim().split('\n').map(JSON.parse);

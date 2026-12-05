@@ -288,7 +288,7 @@
 .board-thing.canvas-board:is(.selected, :has(> .board-card:focus-visible)) .canvas-name-row .author-mark { color: var(--craft-active); }
 /* Work rests on the project board’s distant title face. */
 .project-board[data-detail=far] .craft-light[data-work=light]::before,
-.project-board[data-detail=far] svg > [data-work=sign] { animation: none !important; }
+.project-board[data-detail=far] :is(svg, .craft-sign) > [data-work=sign] { animation: none !important; }
 .project-board[data-detail=far] [data-work=shimmer] { display: none !important; }
 /* The light of a board on a part's canvas crosses its drawn surface, under the band of its name. */
 .board-thing.canvas-board > .board-card > .craft-light { top: var(--name-band, 0); border-radius: var(--draw-radius-board); }

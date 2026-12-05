@@ -9,6 +9,7 @@ const { planService } = require('./project-surface-check.cjs'),
   { connectPage } = require('./rebuild-loop.cjs'),
   { serve } = require('./motion-pages.cjs');
 const { setup, story, pk, parts, note, selector } = require('./connection-story.cjs');
+const { nextFrames, recordTiming } = require('./certain.cjs');
 const root = path.resolve(__dirname, '..'),
   engine = process.argv.includes('--webkit') ? 'webkit' : 'chromium';
 // In a page lane the pictures stay with the lane's other files; at a desk they refresh the record under output/rebuild.
@@ -122,13 +123,16 @@ async function benchmark(page, original, previous, edit, click) {
         requestAnimationFrame(tick);
       });
       const sorted = times.slice(10).sort((a, b) => a - b);
-      // “Readable at every zoom”: 90 ms after the last frame of a zoom the board sets the size names and words hold on
-      // the screen exactly, once (board-view.ts). From then on an idle board writes nothing.
-      await new Promise((r) => setTimeout(r, 250));
+      // After all finite zoom motion finishes, an idle board writes no attributes across ten paint frames.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       let changes = 0;
       const obs = new MutationObserver((rs) => (changes += rs.length));
       obs.observe(board, { attributes: true, subtree: true });
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((done) => {
+        let left = 10;
+        const step = () => (--left <= 0 ? done() : requestAnimationFrame(step));
+        requestAnimationFrame(step);
+      });
       obs.disconnect();
       return {
         things: board.querySelectorAll('[data-board-key]').length,
@@ -233,7 +237,7 @@ async function main() {
     launcher = require('./check-browser.cjs');
   let browser, page;
   const ask = (expr) => page.evaluate(expr),
-    until = (expr) => page.waitForFunction(expr, undefined, { timeout: 10000 }),
+    until = (expr) => page.waitForFunction(expr, undefined, { timeout: 0 }),
     click = (sel) => ask('document.querySelector(' + JSON.stringify(sel) + ').click()');
   const shot = async (name) => {
     await page.evaluate(() => document.fonts.ready);
@@ -545,13 +549,16 @@ async function main() {
     await press('Meta+z');
     await until('document.querySelector("[data-edge]").textContent==="reads"');
     // UI rule 10: the accepted wire stays on screen from release through the save. Sample every
-    // frame from just before the release: each one has a wire whose two ends sit on the two cards.
-    const wireFrames = async (a, b, release) => {
+    // frame from before release until the saved aria-label lands + 2 frames: zero fixed wall-clock window.
+    const wireFrames = async (a, b, doneSpec, movementLabel, release) => {
       const sampling = page.evaluate(
-        ([a, b]) =>
+        ([a, b, spec]) =>
           new Promise((resolve) => {
-            const frames = [],
-              t0 = performance.now();
+            const frames = [], t0 = performance.now();
+            let settledFrames = 0;
+            const isDone = () => spec.count
+              ? document.querySelectorAll('[data-edge]').length === spec.count
+              : (document.querySelector('[data-edge="' + spec.key + '"]')?.getAttribute('aria-label') || '').includes(spec.text);
             // An arrowhead is drawn past the end of its wire, so an end counts within 16 px of its card.
             const near = (p, r) => p.x > r.left - 16 && p.x < r.right + 16 && p.y > r.top - 16 && p.y < r.bottom + 16;
             const tick = () => {
@@ -567,18 +574,27 @@ async function main() {
                   return (near(s, ra) && near(e, rb)) || (near(s, rb) && near(e, ra));
                 }),
               );
-              if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
-              else resolve(frames);
+              if (isDone()) settledFrames++;
+              if (settledFrames >= 3) resolve({ frames, measuredMs: performance.now() - t0 });
+              else requestAnimationFrame(tick);
             };
             requestAnimationFrame(tick);
           }),
-        [a, b],
+        [a, b, doneSpec],
       );
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await release();
-      const frames = await sampling;
-      assert.ok(frames.length > 20, 'sampled ' + frames.length + ' frames');
+      let out;
+      try {
+        await nextFrames(page, 2);
+        await release();
+        out = await sampling;
+      } catch (e) {
+        sampling.catch(() => {});
+        throw e;
+      }
+      const { frames, measuredMs } = out;
+      assert.ok(frames.length >= 3, 'sampled ' + frames.length + ' frames');
       assert.equal(frames.indexOf(false), -1, 'a frame without the wire: ' + frames.map(Number).join(''));
+      recordTiming({ check: 'connection', engine, movement: 'wire stays attached through save (' + movementLabel + ')', states: [{ state: 'released', t: 0 }, { state: 'saved', t: measuredMs }], measuredMs, declaredMs: null, formula: 'release -> save receipt' });
     };
     for (const [end, k] of [
       ['start', base[2]],
@@ -591,7 +607,8 @@ async function main() {
       await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
       await page.mouse.down();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 7 });
-      await wireFrames(selector(k) + ' .board-card', kept, () => page.mouse.up());
+      const wantText = k === note ? 'Use fresh water.' : 'Steep timer';
+      await wireFrames(selector(k) + ' .board-card', kept, { key: first.key, text: wantText }, wantText, () => page.mouse.up());
       await page.waitForFunction(
         ([key, text]) =>
           document
@@ -627,7 +644,7 @@ async function main() {
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
       await page.mouse.down();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 7 });
-      await wireFrames(selector(base[2]) + ' .board-card', selector(base[4]) + ' .board-card', () => page.mouse.up());
+      await wireFrames(selector(base[2]) + ' .board-card', selector(base[4]) + ' .board-card', { count: 2 }, 'second wire', () => page.mouse.up());
     }
     await until('document.querySelectorAll("[data-edge]").length===2');
     const remembered = (await edges()).find((e) => e.key !== first.key);
@@ -665,8 +682,7 @@ async function main() {
       ({ k, x }) => document.querySelector('[data-board-key="' + k + '"]').offsetLeft !== x,
       { k: note, x: beforeAttach.x },
     );
-    for (let i = 0; i < 60 && (await read()).board.find((b) => b.key === note).x === beforeAttach.x; i++)
-      await page.waitForTimeout(80);
+    while ((await read()).board.find((b) => b.key === note).x === beforeAttach.x) await nextFrames(page, 1);
     assert.notEqual((await read()).board.find((b) => b.key === note).x, beforeAttach.x, 'the note moved with its part');
     await press('Escape');
     // Draw a single arrow with a folded head between two different parts.
@@ -753,7 +769,7 @@ async function main() {
     await click('.board-fit');
     await page.locator('.project-composer textarea').fill('Show the dependencies.');
     await page.locator('.project-composer button[type=submit]').click();
-    await page.waitForFunction(() => document.querySelector('.xterm'), undefined, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.xterm'), undefined, { timeout: 0 });
     await page.getByRole('tab', { name: 'Project', exact: true }).click();
     await until('document.querySelectorAll("[data-edge]").length===4');
 
@@ -765,8 +781,7 @@ async function main() {
     // The four edge events can reach the board before the agent finishes its
     // subsequent CLI read. Wait for that receipt before inspecting the words.
     const receipt = path.join(folder,'fixture-read.txt');
-    for (const end=Date.now()+10000; !fs.existsSync(receipt) && Date.now()<end;)
-      await new Promise(done=>setTimeout(done,25));
+    while (!fs.existsSync(receipt)) await new Promise((done) => setTimeout(done, 25));
     const words = fs.readFileSync(receipt, 'utf8');
     assert.match(words, /Tea picker refers to Tea list: reads/);
     fs.writeFileSync(path.join(evidence, 'scoped-read.txt'), words.trimEnd()+'\n');

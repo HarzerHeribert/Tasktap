@@ -22,6 +22,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
+const { finishMotion, waitPlaneSettled } = require('./certain.cjs');
 
 const name = engine.name();
 const at = process.argv.indexOf('--pictures');
@@ -145,25 +146,16 @@ const scale = (page) => page.evaluate(() => new DOMMatrix(getComputedStyle(docum
 const rect = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const text = (l) => l.evaluate((e) => e.innerText.replace(/\s+/g, ' ').trim());
 const texts = (l) => l.evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
-/** The plane stands still for six frames, every picture has loaded and every diagram is drawn. */
-const settle = (page) => page.evaluate(() => new Promise((done) => {
-  let last = '', still = 0, n = 0;
-  const tick = () => {
-    const plane = document.querySelector('.board-plane');
-    const now = plane ? getComputedStyle(plane).transform + '|' + [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.style.left + e.style.top).join() : '';
-    const ready = [...document.querySelectorAll('.board-plane img, .put-strip img, .part-card img')].every((i) => i.complete) && !document.querySelector('.canvas-diagram-wait');
-    still = now === last && ready ? still + 1 : 0;
-    last = now;
-    if (still >= 6 || ++n > 400) done();
-    else requestAnimationFrame(tick);
-  };
-  tick();
-}));
+/** Every picture has loaded, every diagram is drawn, and the plane has no active travel, arrivals, or finite motion. */
+const settle = async (page) => {
+  await page.waitForFunction(() => [...document.querySelectorAll('.board-plane img, .put-strip img, .part-card img')].every((i) => i.complete), null, { timeout: 0 });
+  await waitPlaneSettled(page);
+};
 async function photograph(page, label) {
   if (!pictures) return;
   fs.mkdirSync(pictures, { recursive: true });
   await settle(page);
-  await page.waitForTimeout(300);
+  await finishMotion(page);
   const file = path.join(pictures, label + '-' + name + '.png');
   await page.screenshot({ path: file });
   console.log(file);
@@ -448,10 +440,10 @@ async function terminalAndBeside(browser, url, ctx) {
     const sent = await page.evaluate(() => window.__fake.sent);
     assert.deepEqual([sent.session_id, sent.about, sent.board_context], [claude.session, [ctx.waits], undefined]);
     let delivered;
-    for (let i = 0; i < 100 && !delivered; i++) {
+    while (!delivered) {
       const log = await ctx.device('fixture.script', { route: { confidence: 'clear', to: { project }, brief: 'Draw the waiting state', said: null }, refuse: null, unrecordable: false, pause: false, agent: null });
       if (log.delivered.includes(sent.id) && thoughts.get(sent.id)?.brief) delivered = thoughts.get(sent.id);
-      else await new Promise((ok) => setTimeout(ok, 100));
+      else await new Promise((ok) => setTimeout(ok, 50));
     }
     assert.ok(delivered, 'the follow-up reached the session');
     assert.equal(delivered.brief, 'show the level and keep the amber point beside it\n\nAbout "A terminal waits" in Menu bar icon (align52 project read --at "' + ctx.waits + '").',

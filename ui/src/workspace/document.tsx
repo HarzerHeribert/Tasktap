@@ -21,7 +21,7 @@ import { WriterMark, authorName } from './writer-mark.tsx';
 import { carriedEntry, carry } from './board-selection.ts';
 import { showOnBoard } from './board-view.ts';
 import { entryOf } from './board-pin.tsx';
-import { agentWrote, BURST, STAGGER } from './arrivals.ts';
+import { agentWrote } from './arrivals.ts';
 import { canvasOf, choosePartMode, scopeOfKey } from './part-canvas.ts';
 import { packageLabels } from './packages.tsx';
 import { WholePicture } from './picture.tsx';
@@ -36,11 +36,7 @@ const HEADINGS: Record<string, string> = { built: 'To be built', looks: 'What it
 const VISION: Record<string, string> = { 'vision/for-whom': 'For whom', 'vision/done-when': 'Done when', 'vision/left-out': 'Left out' };
 const POINT: Record<string, string> = { gap: 'Gap', contradiction: 'Contradiction', assumption: 'Assumption', unclear: 'Unclear' };
 const FIELDS = [['not_handling', 'Left out'], ['cleared_first', 'Already settled'], ['pieces_to_reuse', 'Reuse'], ['depends_on', 'Depends on']] as const;
-/** How long an entry stands in view before leaving the Document counts it as read. */
-const DWELL = 800;
-/** How long an agent's write arrives: a changed sentence shows its old words for a second, then the new ones (the
- *  canvas's own times, part-canvas.tsx ChangeText). */
-const WAS = 1000, NOW = 700;
+// Timing tokens in draw.css: --draw-dwell (read dwell), --draw-title-strike (old words struck), --draw-title-now (new words).
 
 /** A sentence an agent changed: its old words struck for a moment, then the new ones arriving, and rest. `keep` holds
  *  the reading place in the same frame as each step. */
@@ -52,14 +48,15 @@ function Words({ text, arriving, keep }: { text: string; arriving: boolean; keep
     const was = last.current;
     last.current = text;
     if (!arriving || !motionAllowed()) return setPhase(undefined);
+    const strike = duration('--draw-title-strike');
     setPhase({ was, now: false });
-    const next = window.setTimeout(() => setPhase({ was, now: true }), WAS);
-    const rest = window.setTimeout(() => setPhase(undefined), WAS + NOW);
+    const next = window.setTimeout(() => setPhase({ was, now: true }), strike);
+    const rest = window.setTimeout(() => setPhase(undefined), strike + duration('--draw-title-now'));
     return () => (clearTimeout(next), clearTimeout(rest));
   }, [text]);
   useLayoutEffect(() => keep(), [phase]);
-  if (phase && !phase.now) return <s class="arrival-was">{phase.was}</s>;
-  if (phase?.now) return <span class="arrival-now">{text}</span>;
+  if (phase && !phase.now) return <s class="arrival-was" data-title-state="was">{phase.was}</s>;
+  if (phase?.now) return <span class="arrival-now" data-title-state="now">{text}</span>;
   return <>{text}</>;
 }
 
@@ -88,7 +85,7 @@ export function DocumentView({ project, path, page, open, openList }: {
     if (agentWrote(shown.current, page)) {
       const was = new Set((shown.current.document ?? []).flatMap((p) => p.entries.map((e) => e.key)));
       const added = new Set((page.document ?? []).flatMap((p) => p.entries.map((e) => e.key)).filter((k) => !was.has(k)));
-      arrival.current = { added, until: performance.now() + WAS + NOW };
+      arrival.current = { added, until: performance.now() + duration('--draw-title-strike') + duration('--draw-title-now') };
     }
     shown.current = page;
   }
@@ -167,12 +164,20 @@ export function DocumentView({ project, path, page, open, openList }: {
     const doc = root.current, port = doc?.closest('.project-page')?.getBoundingClientRect();
     if (!doc || !port || !arriving) return;
     const fresh = [...doc.querySelectorAll<HTMLElement>('[data-arriving]')].filter((el) => { const r = el.getBoundingClientRect(); return r.bottom > port.top && r.top < port.bottom; });
-    const moves = motionAllowed();
+    const moves = motionAllowed(), stagger = duration('--draw-stagger'), burst = duration('--draw-burst'), settle = duration('--draw-settle');
     const timers = fresh.map((el, n) => {
-      if (moves) return void el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
-        { duration: duration('--draw-settle'), delay: Math.min(n * STAGGER, BURST - duration('--draw-settle')), easing: token('--draw-ease'), fill: 'backwards' });
+      el.dataset.arrivalState = 'arriving';
+      if (moves) {
+        const anim = el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+          { duration: settle, delay: Math.min(n * stagger, burst - settle), easing: token('--draw-ease'), fill: 'backwards' });
+        void anim.finished.catch(() => {}).finally(() => { if (el.dataset.arrivalState === 'arriving') el.dataset.arrivalState = 'settled'; });
+        return undefined;
+      }
       el.dataset.arrived = '';
-      return window.setTimeout(() => delete el.dataset.arrived, duration('--draw-still'));
+      return window.setTimeout(() => {
+        delete el.dataset.arrived;
+        if (el.dataset.arrivalState === 'arriving') el.dataset.arrivalState = 'settled';
+      }, duration('--draw-still'));
     });
     return () => { for (const t of timers) if (t) clearTimeout(t); };
   }, [page]);
@@ -185,7 +190,7 @@ export function DocumentView({ project, path, page, open, openList }: {
     const since = new Map<Element, number>(), read = new Set<string>();
     const count = (el: Element, now: number) => {
       const t = since.get(el);
-      if (t !== undefined && now - t >= DWELL) for (const k of (el as HTMLElement).dataset.read!.split(' ')) read.add(k);
+      if (t !== undefined && now - t >= duration('--draw-dwell')) for (const k of (el as HTMLElement).dataset.read!.split(' ')) read.add(k);
     };
     const watch = new IntersectionObserver((list) => {
       const now = performance.now();

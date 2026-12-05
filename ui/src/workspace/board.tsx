@@ -18,6 +18,7 @@ import { putBack, sentenceCase, wayBack } from './outcome.tsx';
 import { ToolPlace, ToolTray } from './tool-tray.tsx';
 import { useToolArrival } from './tool-arrivals.ts';
 import { useArrivals } from './arrivals.ts';
+import { duration } from '../motion/timing.ts';
 import { Lamp, travel } from '../prism/effects.tsx';
 import { shortcut, toolName, type PlanTool } from './plan-tools.ts';
 import { BoardFailure, boardError } from './board-failure.tsx';
@@ -54,8 +55,7 @@ import { DrawingBar, type Swatch } from './drawing-bar.tsx';
 import { ShapeOutline, shapeColor, WeightGlyph, bounds, clickShape, dragShape, dragged, holdsWords, isLine as lineShape, penShortcut, shapeName, strokeWidth, weights, type Geometry, type PenTool } from './shapes.tsx';
 import { Light } from '../craft/index.tsx';
 import './board.css';
-/** How long a played flow's step stays in play: the comet along the arrow into it, then the light passing it (draw.css). */
-const PLAY_STEP = 1500;
+
 
 /** A shape resized by one of its grips: a box kind keeps the opposite corner where it is, a line keeps its other end.
  *  Shift keeps the box square and the line straight. */
@@ -277,7 +277,7 @@ export function ProjectBoard(props: Props) {
   const landed = preview?.until !== undefined && page.rev >= preview.until;
   useLayoutEffect(() => {
     if (!landed) return;
-    const id = window.setTimeout(() => move(now => now?.drag === preview?.drag ? undefined : now), 160);
+    const id = window.setTimeout(() => move(now => now?.drag === preview?.drag ? undefined : now), duration('--t-settle-short'));
     return () => clearTimeout(id);
   }, [landed, preview?.drag]);
   const file = useRef<HTMLInputElement>(null),
@@ -1111,7 +1111,7 @@ export function ProjectBoard(props: Props) {
       const now = steps[n];
       if (!now) return setPlaying({ group, boards: { ...boards }, on: false });
       setPlaying({ group, boards: { ...boards, [now.board]: { visited: boards[now.board]?.visited ?? [], at: now.step } }, on: true });
-      playTimer.current = window.setTimeout(() => at(n + 1), PLAY_STEP);
+      playTimer.current = window.setTimeout(() => at(n + 1), duration('--draw-play-step'));
     };
     at(0);
   };

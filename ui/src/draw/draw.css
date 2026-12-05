@@ -27,7 +27,9 @@
      through a step and the one band across a card or a place going live. */
   --draw-settle: 320ms; --draw-appear: 260ms; --draw-stroke-in: 380ms; --draw-tick: 300ms; --draw-leave: 300ms;
   --draw-still: 700ms; --draw-comet: 360ms; --draw-sweep: 1150ms; --draw-sweep-once: 900ms;
-  --draw-word-in: 220ms;
+  --draw-word-in: 220ms; --draw-word-step: 30ms; --draw-word-cap: 600ms;
+  --draw-arriving: 1500ms; --draw-stagger: 70ms; --draw-burst: 1200ms;
+  --draw-title-strike: 1000ms; --draw-title-now: 700ms; --draw-dwell: 800ms; --draw-play-step: 1500ms;
   --draw-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --draw-port: 6.5px;               /* a ring port's width: radius 3.25 */
   --draw-lane: rgb(255 255 255/.085); /* “Two drawings”: the hairline between two lanes of who does what */

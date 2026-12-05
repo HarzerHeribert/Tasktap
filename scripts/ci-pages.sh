@@ -135,7 +135,16 @@ check() {
 both() { check "$@"; check "$@" --webkit; }
 webkit() { check "$@" --webkit; }
 
+print_timings_summary() {
+  if [ -s "${ALIGN52_TIMINGS_LOG:-}" ]; then
+    node scripts/certain.cjs --summary "$ALIGN52_TIMINGS_LOG" || true
+  fi
+}
+
 lane() {
+  local lane_name="$1"
+  export ALIGN52_TIMINGS_LOG="${ALIGN52_TIMINGS_LOG:-$out/timings-${lane_name}.jsonl}"
+  trap print_timings_summary EXIT
   case "$1" in
     flat)
       check media-range-check

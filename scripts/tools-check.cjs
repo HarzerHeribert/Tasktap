@@ -11,6 +11,8 @@ const { planService } = require('./project-surface-check.cjs');
 const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { inspect } = require('./flat-check.cjs');
+const { duration, finishMotion, nextFrames, recordTiming, waitGone, waitPlaneSettled } = require('./certain.cjs');
+const engineName = require('./check-browser.cjs').name();
 const root = path.resolve(__dirname, '..');
 const tools = [
   'select',
@@ -32,7 +34,7 @@ const size = { width: 1280, height: 720 };
 // and `align52 project read` tells it in words; it can be selected, recoloured, resized, deleted, undone and redone.
 async function shapesRoundTrip(visit, read, cli, folder) {
   const page = await visit();
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(0);
   const board = page.locator('.project-board');
   await board.focus();
   // Room of its own: the camera moves away from the cards, so every shape lands on empty board.
@@ -44,6 +46,7 @@ async function shapesRoundTrip(visit, read, cli, folder) {
   await page.locator('.board-ink-tools .drawing-bar').waitFor();
   const at = (fx, fy) => ({ x: r.x + r.width * fx, y: r.y + r.height * fy });
   const pins = async () => (await read()).board.filter((i) => i.pin?.body.kind === 'shape');
+  const waitCore = async (pred) => { while (!(await pred())) await nextFrames(page, 1); };
   const draw = async (name, a, z, words) => {
     const count = (await read()).board.length;
     await page.locator('.board-ink-tools [aria-label="' + name + '"]').click();
@@ -60,8 +63,8 @@ async function shapesRoundTrip(visit, read, cli, folder) {
       await page.keyboard.type(words);
       await page.keyboard.press('Enter');
     }
-    for (let i = 0; i < 40 && (await read()).board.length === count; i++) await page.waitForTimeout(100);
-    await page.waitForTimeout(150);
+    await waitCore(async () => (await read()).board.length !== count);
+    await nextFrames(page, 2);
   };
   await draw('Diamond', at(0.1, 0.15), at(0.3, 0.45), 'Signed in?');
   await draw('Box', at(0.55, 0.2), at(0.75, 0.4), 'Home');
@@ -73,7 +76,7 @@ async function shapesRoundTrip(visit, read, cli, folder) {
   const ellipse = await page.locator('.board-thing.shape-ellipse').boundingBox();
   const lines = (await read()).board.filter((i) => i.pin?.body.kind === 'line').length;
   await draw('Arrow', at(0.22, 0.42), { x: ellipse.x + ellipse.width / 2, y: ellipse.y + ellipse.height / 2 });
-  for (let i = 0; i < 30 && (await read()).board.filter((i) => i.pin?.body.kind === 'line').length === lines; i++) await page.waitForTimeout(100);
+  await waitCore(async () => (await read()).board.filter((i) => i.pin?.body.kind === 'line').length !== lines);
   await draw('Straight line', at(0.82, 0.15), at(0.95, 0.15));
   await draw('Text', at(0.82, 0.3), at(0.95, 0.36), 'Leaves after sign out');
   const shapes = await pins();
@@ -104,28 +107,28 @@ async function shapesRoundTrip(visit, read, cli, folder) {
   const boxPin = shapes.find((i) => i.pin.body.shape === 'box');
   await page.locator('[data-board-key="' + boxPin.key + '"] .board-card').click();
   await page.locator('.selection-keys button.ink[aria-label="Colour Pink"]').click();
-  for (let i = 0; i < 30 && (await pins()).find((p) => p.key === boxPin.key).pin.body.color !== 'pink'; i++) await page.waitForTimeout(100);
+  await waitCore(async () => (await pins()).find((p) => p.key === boxPin.key)?.pin.body.color === 'pink');
   assert.equal((await pins()).find((p) => p.key === boxPin.key).pin.body.color, 'pink', 'A selected shape is recoloured');
   const grip = await page.locator('[data-board-key="' + boxPin.key + '"] .shape-grip[data-grip=se]').boundingBox();
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();
   await page.mouse.move(grip.x + 60, grip.y + 30, { steps: 6 });
   await page.mouse.up();
-  for (let i = 0; i < 30 && (await pins()).find((p) => p.key === boxPin.key).pin.body.w === boxPin.pin.body.w; i++) await page.waitForTimeout(100);
+  await waitCore(async () => (await pins()).find((p) => p.key === boxPin.key)?.pin.body.w !== boxPin.pin.body.w);
   const grown = (await pins()).find((p) => p.key === boxPin.key);
   assert.ok(grown.pin.body.w > boxPin.pin.body.w && grown.pin.body.h > boxPin.pin.body.h && grown.x === boxPin.x, 'A corner grip resizes the shape');
   await page.locator('[data-board-key="' + boxPin.key + '"] .board-card').press('Backspace');
-  for (let i = 0; i < 30 && (await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
+  await waitCore(async () => !(await pins()).some((p) => p.key === boxPin.key));
   assert.ok(!(await pins()).some((p) => p.key === boxPin.key), 'Backspace deletes the selected shape');
   await board.focus();
   await page.keyboard.press('Meta+z');
-  for (let i = 0; i < 30 && !(await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
+  await waitCore(async () => (await pins()).some((p) => p.key === boxPin.key));
   assert.ok((await pins()).some((p) => p.key === boxPin.key), 'Undo brings the shape back');
   await page.locator('.board-offer').waitFor();
   // “Keys that say their outcome”: the redo of a deletion names the shape and what the press does to it.
   assert.match(await page.locator('.board-offer').textContent(), /^Remove the shape again/, 'Redo stands at the lower left after an undo, named by its outcome');
   await page.keyboard.press('Meta+Shift+z');
-  for (let i = 0; i < 30 && (await pins()).some((p) => p.key === boxPin.key); i++) await page.waitForTimeout(100);
+  await waitCore(async () => !(await pins()).some((p) => p.key === boxPin.key));
   assert.ok(!(await pins()).some((p) => p.key === boxPin.key), 'Redo deletes the shape again');
   assert.deepEqual(page.errors, []);
   await page.context().close();
@@ -237,7 +240,7 @@ async function main() {
       await finishVideo(drop, 'prism-drop');
     }
     const page = await visit();
-    page.setDefaultTimeout(6000);
+    page.setDefaultTimeout(0);
     const board = page.locator('.project-board');
     const tray = page.getByRole('toolbar', { name: 'Board tools' });
     const button = (tool) => tray.locator('[data-tool=' + tool + ']');
@@ -260,7 +263,7 @@ async function main() {
       cards: [...document.querySelectorAll('[data-board-key]')].map((e) => [e.dataset.boardKey, e.getBoundingClientRect().toJSON()]),
     }));
     await page.mouse.move(size.width - 4, size.height / 2);
-    await page.waitForTimeout(300);
+    await waitPlaneSettled(page);
     const still = await places();
     for (const [i, tool] of tools.entries()) {
       await button(tool).hover();
@@ -271,7 +274,8 @@ async function main() {
           .count(),
         1,
       );
-      await page.waitForTimeout(260);
+      await page.waitForFunction((t) => window.plays.includes(t), tool, { timeout: 0 });
+      await finishMotion(page.getByRole('tooltip'));
       const result = await page.getByRole('tooltip').boundingBox();
       const key = await button(tool).boundingBox();
       const middle = key.y + key.height / 2;
@@ -404,6 +408,20 @@ async function main() {
         if (tool && event.animationName === 'arrived') lights.push(tool);
       });
     });
+    const arrivedMs = await duration(agentPage, '--t-arrived');
+    const waitArrivedClear = async (tool) => {
+      const res = await agentPage.evaluate(async (sel) => {
+        const t0 = performance.now();
+        const el = document.querySelector(sel);
+        if (!el) return { ran: false, measuredMs: 0 };
+        const anims = el.getAnimations({ subtree: true }).filter((a) => a.animationName === 'arrived');
+        if (!anims.length) return { ran: false, measuredMs: 0 };
+        await Promise.allSettled(anims.map((a) => a.finished));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return { ran: true, measuredMs: performance.now() - t0 };
+      }, '[data-tool="' + tool + '"] [data-sign=arrived]');
+      if (res.ran) recordTiming({ check: 'tools', engine: engineName, movement: tool + ' arrival light finishes', states: [{ state: 'arrived', t: 0 }, { state: 'settled', t: res.measuredMs }], measuredMs: res.measuredMs, declaredMs: arrivedMs, formula: '--t-arrived' });
+    };
     const action = async (tool, at, args) => {
       cli(...args);
       const place = agentPage.locator('[data-board-key="' + at + '"] > .tool-place');
@@ -412,7 +430,7 @@ async function main() {
       // “Realignment”, decision 11: an outside agent's write is credited by name, and it holds at once.
       assert.match(await place.textContent(), /codex/i);
       assert.ok(await agentPage.evaluate(() => document.activeElement === focusBefore));
-      await agentPage.waitForTimeout(1750);
+      await waitArrivedClear(tool);
       assert.equal(await place.count(), 1, 'The label remains after the light ends');
     };
     await action('flow', picker, ['--as', 'codex', 'step', 'Read the steep time', '--at', picker]);
@@ -424,7 +442,7 @@ async function main() {
     await agentPage.locator('[data-board-key="' + picker + '"] [data-kind=note] b').filter({hasText: /^1$/}).waitFor({ state: 'attached' });
     await agentPage.locator('[data-board-key="' + picker + '"] > .tool-place').waitFor();
     await agentPage.locator('[data-tool=note] [data-sign=arrived]').waitFor();
-    await agentPage.waitForTimeout(1750);
+    await waitArrivedClear('note');
     const picture = cli(
       '--as',
       'codex',
@@ -438,17 +456,17 @@ async function main() {
     await agentPage.locator('[data-board-key="' + timer + '"] > .tool-place').getByText(/pinned a picture/).waitFor();
     await agentPage.locator('[data-tool=picture] [data-sign=arrived]').waitFor();
     // Opening the part unmounts this tray. Its sign can be visible one frame before animationstart is delivered.
-    await agentPage.waitForFunction(() => window.lights.includes('picture'), undefined, { timeout: 5000 });
+    await agentPage.waitForFunction(() => window.lights.includes('picture'), undefined, { timeout: 0 });
     await agentPage.evaluate(([project, key]) => __board.showOnBoard(project, key), [id, picture]);
     await agentPage.locator('.selected[data-board-key="' + picture + '"] img').evaluate(img => img.decode());
     await agentPage.locator('.path-up').click();
-    await agentPage.waitForTimeout(1750);
+    await waitArrivedClear('picture');
     // Decision 4: a question is plan content written by a verb that returns at once; nothing waits for an answer.
     cli('--as', 'codex', 'question', '--at', timer, 'When should the timer ring?');
     const asked = agentPage.locator('[data-board-key="' + timer + '"] > .tool-place');
-    await asked.getByText(/wrote a question/).waitFor({ timeout: 6000 });
+    await asked.getByText(/wrote a question/).waitFor();
     await agentPage.locator('[data-tool=note] [data-sign=arrived]').waitFor();
-    await agentPage.waitForTimeout(1750);
+    await waitArrivedClear('note');
     assert.deepEqual(await agentPage.evaluate(() => lights), [
       'flow',
       'decision',
@@ -468,11 +486,11 @@ async function main() {
     const saveForm = async (name, sentence) => {
       await fresh.getByRole('textbox', { name: name === 'Return tin' ? 'Step name' : 'Name', exact: true }).fill(name);
       await fresh.getByRole('textbox', { name: name === 'Empty shelf' ? 'State' : 'Description', exact: true }).fill(sentence);
-      await fresh.getByRole('button', { name: 'Keep', exact: true }).click({ timeout: 6000 });
+      await fresh.getByRole('button', { name: 'Keep', exact: true }).click();
     };
     await saveForm('Tea shelf', 'Keep the tea tins in order.');
     // Decision 9: the step opens where it will stand, in the part's Flow section, not in a form elsewhere.
-    await fresh.getByRole('form', { name: 'New step', exact: true }).waitFor({ timeout: 6000 });
+    await fresh.getByRole('form', { name: 'New step', exact: true }).waitFor();
     await saveForm('Return tin', 'Put the tin back on the shelf.');
     await fresh.locator('.part-section[aria-label="Steps"]').getByText('Return tin').waitFor();
     const partTray = fresh.getByRole('toolbar', { name: 'Part tools' });

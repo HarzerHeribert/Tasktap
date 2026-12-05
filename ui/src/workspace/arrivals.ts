@@ -15,11 +15,6 @@ import type { PlanPage } from '../../../core/proto/protocol.ts';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
 import './arrivals.css';
 
-/** How long after an agent's write its arrivals may start. */
-const ARRIVING = 1500;
-/** Between two arrivals of one burst, and the most a whole burst takes. */
-export const STAGGER = 70;
-export const BURST = 1200;
 /** The most arrivals one burst moves. */
 const MOST = 24;
 // The times and the curve, read from draw.css when an arrival starts.
@@ -30,7 +25,7 @@ let lastWrite = -Infinity;
 /** The keys an agent's write removed, which leave visibly. */
 const removed = new Set<string>();
 /** Whether an agent's write is arriving: a text that changes now shows its change. */
-export const arriving = (since = -Infinity) => lastWrite >= since && performance.now() < lastWrite + ARRIVING;
+export const arriving = (since = -Infinity) => lastWrite >= since && performance.now() < lastWrite + t('arriving');
 
 type Seen = { el: Element; kind: Kind; x: number; y: number; text: string; order: number };
 type Kind = 'board' | 'title' | 'node' | 'line' | 'tie' | 'badge' | 'dock' | 'thumb' | 'count';
@@ -87,10 +82,10 @@ function inView(el: Element, port: DOMRect) {
 
 /** A line draws itself from its start to its end: its path, sampled, is laid over it in short straight pieces, each
  *  growing from its start in turn (a scale about its first point), and the line shows whole when they are done. */
-function draw(path: SVGGeometryElement, delay: number, duration: number) {
+function draw(path: SVGGeometryElement, delay: number, duration: number): Animation[] {
   const svg = path.ownerSVGElement;
-  if (!svg) return;
-  if (!path.getTotalLength()) return;
+  if (!svg) return [];
+  if (!path.getTotalLength()) return [];
   // Its straight runs whole, its elbows and arcs in a few short pieces each, so a line is a dozen pieces or so.
   const pts: { x: number; y: number }[] = [];
   let at = { x: 0, y: 0 };
@@ -110,7 +105,7 @@ function draw(path: SVGGeometryElement, delay: number, duration: number) {
     }
     at = end;
   }
-  if (pts.length < 2) return;
+  if (pts.length < 2) return [];
   const ns = 'http://www.w3.org/2000/svg';
   const layer = document.createElementNS(ns, 'g');
   layer.setAttribute('class', 'arrival-draw');
@@ -146,22 +141,54 @@ function draw(path: SVGGeometryElement, delay: number, duration: number) {
     el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: delay + duration, fill: 'none' });
   }
   void Promise.all(runs.map((r) => r.finished)).catch(() => {}).finally(() => layer.remove());
+  return runs;
 }
 
-/** The arrivals of one render, run as a burst: on screen only, in order, 70 ms apart, done within 1.2 s. */
-function play(list: { el: Element; run: (delay: number) => void; length: number }[]) {
+const activeArrivals = new WeakMap<HTMLElement, number>();
+function trackPlane(plane: HTMLElement | null, done: Promise<unknown>) {
+  if (!plane) return;
+  const n = (activeArrivals.get(plane) ?? 0) + 1;
+  activeArrivals.set(plane, n);
+  plane.dataset.arrivalsState = 'arriving';
+  void done.finally(() => {
+    const left = Math.max(0, (activeArrivals.get(plane) ?? 1) - 1);
+    activeArrivals.set(plane, left);
+    if (left === 0) plane.dataset.arrivalsState = 'settled';
+  });
+}
+
+function trackElement(el: Element, plane: HTMLElement | null, anims: Animation[]) {
+  if (!anims.length) return;
+  el.setAttribute('data-arrival-state', 'arriving');
+  const done = Promise.all(anims.map((a) => a.finished)).catch(() => {}).finally(() => {
+    if (el.getAttribute('data-arrival-state') === 'arriving') el.setAttribute('data-arrival-state', 'settled');
+  });
+  trackPlane(plane, done);
+}
+
+/** The arrivals of one render, run as a burst: on screen only, in order, --draw-stagger apart, done within --draw-burst. */
+function play(list: { el: Element; run: (delay: number) => Animation[]; length: number }[], plane: HTMLElement | null) {
   if (!list.length) return;
   // A burst of more than this reads as one change: the first ones arrive in order, the rest stand at once, marked new.
   list = list.slice(0, MOST);
   const longest = Math.max(...list.map((a) => a.length));
-  const step = list.length > 1 ? Math.min(STAGGER, Math.max(0, BURST - longest) / (list.length - 1)) : 0;
-  list.forEach((a, i) => a.run(i * step));
+  const step = list.length > 1 ? Math.min(t('stagger'), Math.max(0, t('burst') - longest) / (list.length - 1)) : 0;
+  list.forEach((a, i) => trackElement(a.el, plane, a.run(i * step)));
 }
 
 /** Marks an element as arrived for a moment without moving it: the end state with one still emphasis. */
-function still(el: Element) {
+function still(el: Element, plane: HTMLElement | null): Animation[] {
   el.setAttribute('data-arrived', '');
-  window.setTimeout(() => el.removeAttribute('data-arrived'), t('still'));
+  el.setAttribute('data-arrival-state', 'arriving');
+  const done = new Promise<void>((resolve) => {
+    window.setTimeout(() => {
+      el.removeAttribute('data-arrived');
+      if (el.getAttribute('data-arrival-state') === 'arriving') el.setAttribute('data-arrival-state', 'settled');
+      resolve();
+    }, t('still'));
+  });
+  trackPlane(plane, done);
+  return [];
 }
 
 /** The arrivals of agents' writes on the board whose plane is `plane`. `scope` resets the comparison when the person
@@ -192,8 +219,9 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
         gone.inert = true;
         el.appendChild(gone);
         if (!inView(gone, view)) { gone.remove(); continue; }
+        gone.setAttribute('data-arrival-state', 'leaving');
         const leave = gone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: t('leave'), easing: token('--ease-fold'), fill: 'forwards' });
-        void leave.finished.catch(() => {}).finally(() => gone.remove());
+        trackPlane(el, leave.finished.catch(() => {}).finally(() => gone.remove()));
       }
     });
     watch.observe(el, { childList: true });
@@ -208,25 +236,26 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
     where.current = scope;
     if (!was || !arriving()) return;
     const moving = motionAllowed();
-    const list: { el: Element; run: (delay: number) => void; length: number; rank: number; order: number }[] = [];
-    const add = (s: Seen, rank: number, length: number, run: (delay: number) => void) => {
+    const list: { el: Element; run: (delay: number) => Animation[]; length: number; rank: number; order: number }[] = [];
+    const add = (s: Seen, rank: number, length: number, run: (delay: number) => Animation[]) => {
       if (!inView(s.el, view)) return;
-      list.push({ el: s.el, rank, order: s.order, length, run: moving ? run : () => still(s.el) });
+      list.push({ el: s.el, rank, order: s.order, length, run: moving ? run : () => still(s.el, el) });
     };
+    const wordStep = t('word-step'), wordCap = t('word-cap');
     for (const [key, s] of now) {
       const old = was.get(key);
       if (!old) {
         if (s.kind === 'board') {
-          add(s, 0, t('settle'), (delay) => s.el.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('settle'), easing: ease(), fill: 'backwards' }));
+          add(s, 0, t('settle'), (delay) => [s.el.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('settle'), easing: ease(), fill: 'backwards' })]);
         } else if (s.kind === 'title') {
           const words = [...s.el.querySelectorAll('.canvas-title-sentence > span')];
-          add(s, 0, t('settle') + words.length * 30, (delay) => words.forEach((w, i) => w.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { delay: delay + Math.min(i * 30, 600), duration: t('word-in'), easing: ease(), fill: 'backwards' })));
+          add(s, 0, t('settle') + words.length * wordStep, (delay) => words.map((w, i) => w.animate([{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { delay: delay + Math.min(i * wordStep, wordCap), duration: t('word-in'), easing: ease(), fill: 'backwards' })));
         } else if (s.kind === 'node' || s.kind === 'dock' || s.kind === 'thumb') {
-          add(s, s.kind === 'node' ? 1 : 3, t('appear'), (delay) => s.el.animate([{ opacity: 0, transform: s.kind === 'dock' ? 'translateY(-4px)' : 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('appear'), easing: ease(), fill: 'backwards' }));
+          add(s, s.kind === 'node' ? 1 : 3, t('appear'), (delay) => [s.el.animate([{ opacity: 0, transform: s.kind === 'dock' ? 'translateY(-4px)' : 'scale(0.92)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('appear'), easing: ease(), fill: 'backwards' })]);
         } else if (s.kind === 'line' || s.kind === 'tie') {
           add(s, 2, t('stroke-in'), (delay) => draw(s.el as SVGGeometryElement, delay, t('stroke-in')));
         } else if (s.kind === 'badge') {
-          add(s, 3, t('tick'), (delay) => s.el.animate([{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { delay, duration: t('tick'), easing: ease(), fill: 'backwards' }));
+          add(s, 3, t('tick'), (delay) => [s.el.animate([{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1.12)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { delay, duration: t('tick'), easing: ease(), fill: 'backwards' })]);
         }
         continue;
       }
@@ -234,17 +263,18 @@ export function useArrivals(page: PlanPage, plane: { current: HTMLElement | null
         // A count ticks: the new number arrives from below, the badge takes one short emphasis.
         const number = s.el.querySelector('.canvas-badge-count') ?? s.el;
         add(s, 3, t('tick'), (delay) => {
-          number.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('tick'), easing: ease(), fill: 'backwards' });
-          if (s.kind === 'badge') s.el.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { delay, duration: t('tick'), easing: ease() });
+          const anims = [number.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { delay, duration: t('tick'), easing: ease(), fill: 'backwards' })];
+          if (s.kind === 'badge') anims.push(s.el.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { delay, duration: t('tick'), easing: ease() }));
+          return anims;
         });
       }
       // A neighbour makes room: it slides from where it stood to its new place.
       if ((s.kind === 'board' || s.kind === 'title') && (old.x !== s.x || old.y !== s.y) && old.el === s.el) {
         const dx = old.x - s.x, dy = old.y - s.y;
-        if (moving && inView(s.el, view)) s.el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: t('settle'), easing: ease() });
+        if (moving && inView(s.el, view)) trackElement(s.el, el, [s.el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: t('settle'), easing: ease() })]);
       }
     }
     list.sort((a, b) => a.rank - b.rank || a.order - b.order);
-    play(list);
+    play(list, el);
   });
 }

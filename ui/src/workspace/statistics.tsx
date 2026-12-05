@@ -83,7 +83,9 @@ function useRise<T extends HTMLElement>(value: number, axis: 'X' | 'Y', order = 
     if (!el || from === value || value <= 0 || !motionAllowed() || !onScreen(el)) return;
     const r = Math.min(room, from / value);
     if (r === 1) return;
-    el.animate([{ transform: `scale${axis}(${r})` }, { transform: 'none' }], { ...timing('--t-rise'), delay: from ? 0 : order * duration('--t-step') });
+    el.dataset.riseState = 'rising';
+    const anim = el.animate([{ transform: `scale${axis}(${r})` }, { transform: 'none' }], { ...timing('--t-rise'), delay: from ? 0 : order * duration('--t-step') });
+    void anim.finished.catch(() => {}).finally(() => { if (el.dataset.riseState === 'rising') el.dataset.riseState = 'settled'; });
   }, [value]);
   return ref;
 }
@@ -97,7 +99,9 @@ function useArrive<T extends HTMLElement>(key: string) {
     const el = ref.current, first = !was.current;
     was.current = key;
     if (!el || first || !motionAllowed() || !onScreen(el)) return;
-    el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], timing('--t-row'));
+    el.dataset.riseState = 'rising';
+    const anim = el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], timing('--t-row'));
+    void anim.finished.catch(() => {}).finally(() => { if (el.dataset.riseState === 'rising') el.dataset.riseState = 'settled'; });
   }, [key]);
   return ref;
 }

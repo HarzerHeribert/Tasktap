@@ -7,6 +7,7 @@ const engine = require('./check-browser.cjs');
 const { serve } = require('./motion-pages.cjs');
 const { visit } = require('./state-pictures.cjs');
 const { outlinePlan, outlinePoint } = require('./outline-fixture.cjs');
+const { duration, nextFrames, recordTiming, waitPlaneSettled } = require('./certain.cjs');
 
 const out = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const name = engine.name();
@@ -72,17 +73,7 @@ async function whole(locator, token) {
  *  The camera ends with the target's card (and its docked rows) at the reading zoom, or the zoom that fits it, in the
  *  middle of the board's free room: clear of the tool tray at its left and the task field at its foot. */
 async function framedAtMiddle(page, key) {
-  // The camera has come to rest: a card that changed its size on selection is framed again in the frame after.
-  await page.evaluate(() => new Promise((done) => {
-    let last = '', still = 0;
-    const tick = () => {
-      const now = getComputedStyle(document.querySelector('.board-plane')).transform;
-      still = now === last && !document.querySelector('.project-board[data-travel]') ? still + 1 : 0;
-      last = now;
-      if (still >= 4) done(); else requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }));
+  await waitPlaneSettled(page);
   const f = await page.evaluate((key) => {
     const box = (e) => e && e.getBoundingClientRect().toJSON();
     const port = document.querySelector('.project-board');
@@ -102,9 +93,10 @@ async function framedAtMiddle(page, key) {
   assert.ok(f.card.left >= room.left - 0.5 && f.card.right <= room.right + 0.5 && f.card.top >= room.top - 0.5 && f.card.bottom <= room.bottom + 0.5 &&
     !meets(f.card, f.tray) && !meets(f.card, f.task), key + ' stands clear of the tool tray and the task field');
 }
-/** Sample the selected name and surface as the camera reaches it. */
+/** Observe the selected name and surface by event as the camera reaches it (no fixed wall window). */
 const arrivalWatch = (page, selector) => page.evaluate((selector) => new Promise((done) => {
-  const seen = { start: null, arrival: null }, t0 = performance.now();
+  const seen = { start: null, arrival: null, measuredMs: 0 };
+  let startAt = 0;
   const probe = document.createElement('i');
   probe.style.color = 'var(--craft-active)';
   document.body.append(probe);
@@ -119,36 +111,62 @@ const arrivalWatch = (page, selector) => page.evaluate((selector) => new Promise
     return [name && getComputedStyle(name).color === ice ? 'ice' : 'plain', glow ? 'glow' : 'bare',
       light && getComputedStyle(light, '::before').animationName !== 'none' ? 'moving' : 'still'].join(' ');
   };
-  let after = 0;
-  const tick = () => {
-    const port = document.querySelector('.project-board');
-    if (seen.start === null && port?.hasAttribute('data-travel')) seen.start = state();
-    if (seen.start === null && port && document.querySelector(selector)?.matches('.selected')) seen.start = 'jump';
-    if (seen.start !== null && !port?.hasAttribute('data-travel')) {
-      seen.arrival = state();
-      if (seen.arrival === 'ice glow still' || ++after > 20) return done(seen);
+  let finished = false;
+  const finish = async () => {
+    if (finished) return;
+    finished = true;
+    obs.disconnect();
+    const el = document.querySelector(selector);
+    if (el) {
+      const anims = el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity);
+      if (anims.length) await Promise.allSettled(anims.map((a) => a.finished));
     }
-    if (performance.now() - t0 < 4000) requestAnimationFrame(tick);
-    else done(seen);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    seen.arrival = state();
+    seen.measuredMs = startAt ? performance.now() - startAt : 0;
+    done(seen);
   };
-  requestAnimationFrame(tick);
+  const check = () => {
+    const port = document.querySelector('.project-board');
+    if (seen.start === null && port?.hasAttribute('data-travel')) { seen.start = state(); startAt = performance.now(); }
+    if (seen.start === null && port && document.querySelector(selector)?.matches('.selected')) { seen.start = 'jump'; startAt = performance.now(); }
+    if (seen.start !== null && !port?.hasAttribute('data-travel')) void finish();
+  };
+  const obs = new MutationObserver(check);
+  obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-travel', 'class', 'data-ring'] });
+  check();
 }), selector);
 
-/** With the view scrolled to its end, `row` (the last that matches) and `key` every frame, from while a way back stands
- *  in `foot` until it has gone. */
-const wayBackGoes = (page, foot, row, key) => page.evaluate(([foot, row, key]) => new Promise((done) => {
-  const pane = document.querySelector('.project-page');
-  pane.scrollTop = pane.scrollHeight;
-  const box = (e) => e && (({ x, y, width, height }) => ({ x, y, width, height }))(e.getBoundingClientRect());
-  const frames = [], t0 = performance.now();
-  const tick = () => {
-    const at = [...document.querySelectorAll(row)].at(-1);
-    frames.push({ row: box(at), key: key ? box(at?.querySelector(key)) : null, top: pane.scrollTop, stands: !!document.querySelector(foot + ' .way-back') });
-    if (frames.filter((f) => !f.stands).length > 2 || performance.now() - t0 > 8000) done(frames);
-    else requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}), [foot, row, key]);
+/** Observe `row` and `key` via MutationObserver + ResizeObserver from while `.way-back` stands until it goes (no 8 s timeout). */
+const wayBackGoes = async (page, foot, row, key) => {
+  const offerMs = await duration(page, '--t-offer');
+  const res = await page.evaluate(([foot, row, key]) => new Promise((done) => {
+    const pane = document.querySelector('.project-page');
+    pane.scrollTop = pane.scrollHeight;
+    const box = (e) => e && (({ x, y, width, height }) => ({ x, y, width, height }))(e.getBoundingClientRect());
+    const frames = [], t0 = performance.now();
+    const sample = () => {
+      const at = [...document.querySelectorAll(row)].at(-1);
+      frames.push({ row: box(at), key: key ? box(at?.querySelector(key)) : null, top: pane.scrollTop, stands: !!document.querySelector(foot + ' .way-back') });
+      return frames[frames.length - 1];
+    };
+    sample();
+    const check = () => {
+      const f = sample();
+      if (!f.stands) {
+        obs.disconnect(); ro.disconnect();
+        const endAt = performance.now();
+        requestAnimationFrame(() => requestAnimationFrame(() => { sample(); done({ frames, measuredMs: endAt - t0 }); }));
+      }
+    };
+    const obs = new MutationObserver(check);
+    obs.observe(pane, { childList: true, subtree: true });
+    const ro = new ResizeObserver(sample);
+    ro.observe(pane);
+  }), [foot, row, key]);
+  recordTiming({ check: 'outline', engine: name, movement: 'way-back clears (' + foot + ')', states: [{ state: 'stands', t: 0 }, { state: 'gone', t: res.measuredMs }], measuredMs: res.measuredMs, declaredMs: offerMs, formula: '--t-offer' });
+  return res.frames;
+};
 /** While the way back goes no row moves, and a row's key stays inside the row as it stood. */
 function restsWhileWayBackGoes(frames, view) {
   assert.ok(frames[0].stands && frames[0].top > 0 && !frames.at(-1).stands, 'The way back stands while the ' + view + ' rests at its end, and goes');
@@ -420,7 +438,7 @@ async function check(browser, url, width) {
       return [getComputedStyle(e, '::after').content, getComputedStyle(e.querySelector(':scope > .board-card')).boxShadow === getComputedStyle(other).boxShadow];
     }), ['none', false], 'The arrived card needs a glow on its own surface');
     await shot('board');
-    await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
+    await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 0 });
 
     // Back to the List: the rows that were open stand open and the point is still selected, its row has the keyboard.
     await chooseView('List');
@@ -471,7 +489,7 @@ async function check(browser, url, width) {
     // “Craft”, form A: no ring is set off from the row or its opened face.
     assert.deepEqual(await docked.evaluate((e) => [e, ...e.querySelectorAll(':scope > .entry-open')].map((x) => getComputedStyle(x, '::after').content)
       .filter((c) => c !== 'none')), [], 'A ring marks the docked row');
-    await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 4000 });
+    await page.waitForFunction(() => !document.querySelector('[data-ring]'), null, { timeout: 0 });
     await page.locator('.path-up').click();
     await chooseView('List');
     assert.equal(await focused(page), cueNote);
@@ -585,33 +603,65 @@ async function check(browser, url, width) {
 async function glide(browser, url, reduced) {
   const page = await visit(browser, url, 'list', 'normal', (s) => { outlinePlan(s.plan); breathing(s); });
   try {
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(0);
+    const cardMs = await duration(page, '--t-card');
     if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1180, height: 820 });
     await page.locator('[data-outline=part][data-key="part/clock"]').click();
-    await page.evaluate(() => {
-      window.__camera = [];
-      const t0 = performance.now();
-      const tick = () => {
+    const camPromise = page.evaluate((red) => new Promise((resolve) => {
+      const round = (m) => m.replace(/-?\d+\.\d+/g, (n) => String(Math.round(Number(n) * 100) / 100));
+      let captured = null;
+      const samples = [];
+      let playAt = 0;
+      const onRun = (e) => {
+        if (e.propertyName !== 'transform') return;
         const plane = document.querySelector('.board-plane');
-        if (plane) window.__camera.push(getComputedStyle(plane).transform);
-        if (performance.now() - t0 < 1400) requestAnimationFrame(tick);
+        if (!plane || e.target !== plane || captured) return;
+        const tr = plane.getAnimations().find((a) => a.transitionProperty === 'transform');
+        if (!tr) return;
+        document.removeEventListener('transitionrun', onRun, true);
+        tr.pause();
+        const dur = Number(tr.effect.getTiming().duration);
+        for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+          tr.currentTime = dur * f;
+          samples.push(round(getComputedStyle(plane).transform));
+        }
+        captured = { dur, samples };
+        tr.currentTime = 0;
+        playAt = performance.now();
+        tr.play();
       };
-      requestAnimationFrame(tick);
-    });
+      if (!red) document.addEventListener('transitionrun', onRun, true);
+      const checkDone = () => {
+        const port = document.querySelector('.project-board'), plane = document.querySelector('.board-plane');
+        const ringed = !!document.querySelector('.board-plane > [data-ring][data-board-key="part/clock"]');
+        if (!port || !plane || !ringed) return;
+        if (red) {
+          obs.disconnect();
+          const cur = round(getComputedStyle(plane).transform);
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ dur: 0, frames: [cur, round(getComputedStyle(plane).transform)], measuredMs: 0 })));
+        } else if (captured && !port.hasAttribute('data-travel')) {
+          obs.disconnect();
+          const endAt = performance.now();
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ dur: captured.dur, frames: [...captured.samples, round(getComputedStyle(plane).transform)], measuredMs: endAt - playAt })));
+        }
+      };
+      const obs = new MutationObserver(checkDone);
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-travel', 'data-ring'] });
+    }), reduced);
     const watched = arrivalWatch(page, '.board-plane > [data-board-key="part/clock"]');
     await page.locator('.row-end-key .craft-key').click();
-    const marked = await watched;
-    if (reduced) assert.deepEqual(marked, { start: 'jump', arrival: 'ice glow still' }, 'With reduced motion the name stands ice at once and no light crosses');
+    const [marked, cam] = await Promise.all([watched, camPromise]);
+    if (reduced) assert.deepEqual({ start: marked.start, arrival: marked.arrival }, { start: 'jump', arrival: 'ice glow still' }, 'With reduced motion the name stands ice at once and no light crosses');
     else assert.equal(marked.arrival, 'ice glow still', 'The name turns ice and the card glows as the camera arrives: ' + JSON.stringify(marked));
-    await page.locator('.board-plane > [data-ring][data-board-key="part/clock"]').waitFor();
-    await page.waitForTimeout(800);
-    // A frame is its place to a hundredth of a pixel: an engine reports the same place with float noise far below anything drawn.
-    const frames = (await page.evaluate(() => window.__camera)).map((m) => m.replace(/-?\d+\.\d+/g, (n) => String(Math.round(Number(n) * 100) / 100)));
-    const distinct = [...new Set(frames)];
+    const distinct = [...new Set(cam.frames)];
     if (reduced) assert.equal(distinct.length, 1, 'With reduced motion the camera jumps: ' + distinct.join(' | '));
-    else assert.ok(distinct.length >= 4, 'The camera glides through the frames: ' + distinct.join(' | '));
-    assert.equal(frames.at(-1), distinct.at(-1));
+    else {
+      assert.equal(cam.dur, cardMs, 'The camera glide duration matches --t-card: ' + cam.dur);
+      assert.ok(distinct.length >= 4, 'The camera glides through intermediate positions: ' + distinct.join(' | '));
+      recordTiming({ check: 'outline', engine: name, movement: 'Show on board camera glide', states: [{ state: 'travelling', t: 0 }, { state: 'arrived', t: cam.measuredMs }], measuredMs: cam.measuredMs, declaredMs: cardMs, formula: '--t-card' });
+    }
+    assert.equal(cam.frames.at(-1), distinct.at(-1));
     assert.deepEqual(page.errors, []);
     console.log(name, reduced ? 'reduced motion: the camera jumps and the name stands ice' : 'the camera glides to the part, whose name turns ice and whose surface glows as the camera arrives');
   } finally {

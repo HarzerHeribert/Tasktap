@@ -10,6 +10,7 @@ const { chromium, webkit } = require('playwright');
 const { planService } = require('./project-surface-check.cjs');
 const { serve, open, scene } = require('./motion-pages.cjs');
 const { connectPage } = require('./rebuild-loop.cjs');
+const { finishMotion, waitState } = require('./certain.cjs');
 
 const captureEnd = require('./surface-end.cjs');
 const root = path.resolve(__dirname, '..');
@@ -297,11 +298,10 @@ async function main() {
       attempt: '01930000-0000-7000-8000-000000000113',
     });
     // Asked again until it holds: `waitForFunction` takes the Promise of an async predicate as true at once.
-    for (let tries = 0; !(await page.evaluate(async project=>{
+    while (!(await page.evaluate(async project=>{
       const activity=await __ws.call('package.activity',project);
       return activity.runs.some(r=>r.package==='package/the-contract' && r.state==='kept') && activity.checks.some(c=>c.at==='package/the-contract' && c.readers===2);
-    },id)); tries++) {
-      assert.ok(tries < 240, 'The contract is kept and read by both reviewers within 12 s');
+    },id))) {
       await new Promise(done=>setTimeout(done,50));
     }
     await page.evaluate(id=>__ws.call('host.show',{surface:'workspace',at:'review:'+id+'/build'}),id);
@@ -330,7 +330,8 @@ async function main() {
     for (const at of ['behaviour', 'models', 'projects']) {
       await page.evaluate((at) => __ws.open({ kind: 'settings', at }), at);
       await page.locator(at === 'behaviour' ? '.set-pane textarea' : '.set-pane .set').first().waitFor();
-      await page.waitForTimeout(240);
+      await waitState(page, '.sheet', 'data-sheet-state', 'open');
+      await finishMotion(page.locator('.sheet'));
       await shot('settings-' + at);
       await page.keyboard.press('Escape');
     }

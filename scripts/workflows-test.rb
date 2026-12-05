@@ -324,6 +324,10 @@ class WorkflowTest < Minitest::Test
       refute status.success?, 'A failed background lane passed the group'
       _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'countdown-check'), 'bash', 'scripts/ci-pages.sh', 'integration', chdir: dir)
       refute status.success?, 'A failed countdown passed the group'
+      File.write(inventory, '')
+      _, status = Open3.capture2e(env.merge('BREAK_CHECK' => 'arrivals-check'), 'bash', 'scripts/ci-pages.sh', 'board', chdir: dir)
+      refute status.success?, 'A mid-lane failing check passed its lane'
+      refute_includes File.readlines(inventory, chomp: true), 'proof-check.cjs', 'A lane kept running after a failing check'
     end
   end
 

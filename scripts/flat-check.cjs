@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
+const { finishMotion, waitState } = require('./certain.cjs');
 
 function inspect() {
   // Exemptions: keys and chips (a pressable card is still a card), pictures
@@ -183,7 +184,7 @@ async function sheets() {
     await page.getByRole('button', { name: 'Show again' }).click();
     for (const step of ['projects', 'agents', 'voice']) {
       await page.locator('.wc').waitFor();
-      await page.waitForTimeout(250);
+      await finishMotion(page.locator('.wc'));
       await checkpoint(page, 'welcome-' + step);
       await page.locator('.wc-skip').click();
     }
@@ -201,7 +202,8 @@ async function sheets() {
       }
       await page.evaluate(s => __ws.open(s.kind === 'session' ? { ...s, id: s.session } : s),sheet);
       await page.locator('.sheet').waitFor();
-      await page.waitForTimeout(250);
+      await waitState(page, '.sheet', 'data-sheet-state', 'open');
+      await finishMotion(page.locator('.sheet'));
       await checkpoint(
         page,
         sheet.at

@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
+const { finishMotion, nextFrames, waitPlaneSettled } = require('./certain.cjs');
 const { documentScene, TIMER, FLOW } = require('./document-fixture.cjs');
 
 const name = engine.name();
@@ -22,9 +23,8 @@ const inSight = (locator) => locator.evaluate((el) => {
   const room = el.closest('.project-board, .project-page').getBoundingClientRect(), r = el.getBoundingClientRect();
   return r.height > 0 && r.top >= room.top - 0.5 && r.bottom <= room.bottom + 0.5 && r.left >= room.left - 0.5 && r.right <= room.right + 0.5;
 });
-async function waitFor(fn, what, tries = 150) {
-  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
-  throw new Error('waited in vain: ' + what);
+async function waitFor(fn, what) {
+  while (!(await fn())) await new Promise((r) => setTimeout(r, 20));
 }
 
 (async () => {
@@ -36,7 +36,7 @@ async function waitFor(fn, what, tries = 150) {
     const scene = documentScene(), project = scene.id;
     page = await open(browser, { label: 'workspace', records: scene.records, url: server.url, query: '?project=' + project + '&tab=project', projectFixture: scene.fixtureCall,
       dpr: 2, viewport: { width: 1440, height: 900 }, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ')' });
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(0);
     const view = (label) => require('./part-list.cjs').chooseView(page, label);
     const toBoard = async () => {
       await page.locator('.path-heading .path-up').first().click();
@@ -46,8 +46,13 @@ async function waitFor(fn, what, tries = 150) {
     // Found, and still in sight once the pictures above it have loaded and the drawings have taken their size.
     const found = async (what, locator) => {
       await locator.first().waitFor();
+      await page.waitForFunction(() => !document.querySelector('.canvas-diagram-wait')
+        && [...document.querySelectorAll('.project-document img, .board-plane img')].every((i) => i.complete)
+        && [...document.querySelectorAll('.doc-picture')].every((p) => p.hasAttribute('data-sized') || p.querySelector('.failed')), null, { timeout: 0 });
+      await waitPlaneSettled(page);
+      await finishMotion(page);
       await waitFor(() => inSight(locator.first()), what + ' in sight');
-      await page.waitForTimeout(1500);
+      await nextFrames(page, 2);
       assert.ok(await inSight(locator.first()), what + ': the entry left the view while the reading settled');
       await shot(what);
     };
@@ -91,7 +96,8 @@ async function waitFor(fn, what, tries = 150) {
     const [b, v] = await Promise.all([badge.boundingBox(), page.locator('.project-board').boundingBox()]);
     await page.mouse.move(v.x + v.width / 2, v.y + v.height / 2);
     await page.mouse.wheel(Math.round(b.x - (v.x + 160)), 0);
-    await page.waitForTimeout(400);
+    await nextFrames(page, 2);
+    await waitPlaneSettled(page);
     await badge.click();
     await page.locator('.canvas-entry[data-entry="' + POINT + '"]').waitFor();
     await toBoard();

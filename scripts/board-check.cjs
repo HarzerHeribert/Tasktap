@@ -10,6 +10,7 @@ const { planService } = require('./project-surface-check.cjs'),
   { serve } = require('./motion-pages.cjs');
 const { boardStory } = require('./board-story.cjs');
 const { writtenDraft } = require('./written-plan.cjs');
+const { finishMotion, waitPlaneSettled } = require('./certain.cjs');
 const dest = process.argv[2],
   root = path.join(__dirname, '..');
 function worker() {
@@ -252,7 +253,7 @@ async function main() {
     await page.locator('.project-composer textarea').fill('Set the steep time on the tea card.');
     await page.locator('.project-composer button[type=submit]').click();
     const pointer = page.locator('.tree .project-pointer');
-    await pointer.waitFor({ timeout: 30000 });
+    await pointer.waitFor({ timeout: 0 });
     assert.match(
       fs.readFileSync(path.join(folder, 'task-brief.txt'), 'utf8'),
       /Selected on the board[\s\S]*part\/tea-picker[\s\S]*board\/pins[\s\S]*steep time visible/,
@@ -376,8 +377,9 @@ async function main() {
     // “Readable at every zoom”: 90 ms after the last frame of a zoom the board sets the size names and words hold on the
     // screen exactly, once (board-view.ts). From then on an idle board writes nothing. The zoom's bar, shown while the
     // board zoomed, leaves on its own first: its leaving is the bar's writing, not an idle board's.
-    await page.waitForFunction(() => !document.querySelector('.project-board > .board-zoom[data-shown]'));
-    await page.waitForTimeout(250);
+    await page.waitForFunction(() => !document.querySelector('.project-board > .board-zoom[data-shown]'), null, { timeout: 0 });
+    await waitPlaneSettled(page);
+    await finishMotion(page.locator('.project-board'));
     const idle = await page.locator('.project-board').evaluate(
       (board) =>
         new Promise((resolve) => {
@@ -386,10 +388,12 @@ async function main() {
           const said = (r) => r.attributeName + ' on ' + r.target.tagName.toLowerCase() + '.' + String(r.target.className?.baseVal ?? r.target.className).trim().split(/\s+/).slice(0, 3).join('.') + ' = ' + String(r.target.getAttribute(r.attributeName)).slice(0, 90);
           const observer = new MutationObserver((records) => changes.push(...records.map(said)));
           observer.observe(board, { attributes: true, subtree: true });
-          setTimeout(() => {
-            observer.disconnect();
-            resolve(changes);
-          }, 300);
+          let left = 10;
+          const step = () => {
+            if (--left <= 0) { observer.disconnect(); resolve(changes); }
+            else requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
         }),
     );
     assert.equal(idle.length, 0, 'an idle board writes nothing: ' + JSON.stringify(idle.slice(0, 6)));

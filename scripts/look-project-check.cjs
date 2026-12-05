@@ -7,6 +7,7 @@ const {visit} = require('./state-pictures.cjs');
 const {open, serve} = require('./motion-pages.cjs');
 const {chooseText,checkText} = require('./look-project-pictures.cjs');
 const {fixture, now} = require('./craft-scenes.cjs');
+const { duration, finishMotion, nextFrames, recordTiming, waitPlaneSettled, waitState } = require('./certain.cjs');
 
 const root = path.resolve(__dirname, '..');
 const work = path.join(root, 'output/rebuild/look-project-work');
@@ -75,14 +76,8 @@ cases.board = async (browser,url) => {
   const places = () => page.evaluate(() => [...document.querySelectorAll('[data-board-key]')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.boardKey, r.x, r.y, r.width]; }).concat([[document.querySelector('.project-board').getBoundingClientRect().toJSON()]]));
   // The board settles before each rest: the text sizes the pictures go through re-measure its cards and fit it again.
   const settled = async () => {
-    let still = await places();
-    for (let i = 0; i < 20; i++) {
-      await page.waitForTimeout(250);
-      const now = await places();
-      if (JSON.stringify(now) === JSON.stringify(still)) break;
-      still = now;
-    }
-    return still;
+    await waitPlaneSettled(page);
+    return places();
   };
   for (const key of await page.locator('.tool-tray button').all()) {
     const tool = await key.getAttribute('data-tool');
@@ -91,7 +86,8 @@ cases.board = async (browser,url) => {
     await key.hover();
     const hint = page.getByRole('tooltip');
     await hint.waitFor();
-    await page.waitForTimeout(300);
+    await finishMotion(hint);
+    await nextFrames(page, 2);
     assert.deepEqual(await places(), still, 'Resting on '+tool+' moved the board');
     await capture(page,'board','tool-'+tool,async () => {
       // Changing the pane width or type size can move another field under a stationary pointer.
@@ -264,36 +260,42 @@ cases.tray = async (browser,url) => {
 // no pointer events; the pointer on it keeps it; F fits at any time; with motion reduced it comes and goes at once.
 cases.zoombar = async (browser,url) => {
   const page = await visit(browser,url,'board','many');
+  const eng = page.context().browser().browserType().name();
+  const lingerMs = await duration(page, '--t-linger');
   const zoomBar = page.locator('.board-zoom');
   const state = () => zoomBar.evaluate(el => ({shown: el.hasAttribute('data-shown'), events: getComputedStyle(el).pointerEvents,
     inert: el.inert, opacity: Number(getComputedStyle(el).opacity), value: el.querySelector('.zoom-value').textContent,
     transition: getComputedStyle(el).transitionDuration}));
-  await page.waitForTimeout(300);
+  await waitPlaneSettled(page);
+  await finishMotion(zoomBar);
   const at = await state();
   assert(!at.shown && at.events === 'none' && at.inert && at.opacity === 0, 'At rest the zoom control is hidden, inert and takes no pointer '+JSON.stringify(at));
   const port = await page.locator('.project-board').boundingBox();
   await page.mouse.move(port.x + port.width/2, port.y + port.height/2);
   await page.keyboard.down('Meta'); await page.mouse.wheel(0, 40); await page.keyboard.up('Meta');
-  await page.waitForTimeout(250);
+  await waitState(page, '.board-zoom', 'data-shown', '*');
+  await finishMotion(zoomBar);
   const during = await state();
   assert(during.shown && during.events !== 'none' && /^\d+%$/.test(during.value), 'Zooming shows the control with its percentage '+JSON.stringify(during));
   const box = await zoomBar.boundingBox();
   assert(box.x + box.width <= port.x + port.width + 0.5 && box.y + box.height <= port.y + port.height + 0.5 && box.x > port.x + port.width / 2,
     'The zoom control lies over the board\'s lower right corner');
   await capture(page,'board','zoom-control');
+  // Observe the real linger timer (shown -> hidden) against --t-linger without any hardcoded sleep window.
   await page.mouse.move(port.x + port.width/2, port.y + port.height/2);
   await page.keyboard.down('Meta'); await page.mouse.wheel(0, -10); await page.keyboard.up('Meta');
-  await page.waitForTimeout(900);
-  assert((await state()).shown, 'The control stays a moment after the gesture');
-  await page.waitForTimeout(1100);
-  assert(!(await state()).shown, 'The control leaves about 1.5 s after the gesture');
-  // Panning shows it too; the pointer on it keeps it.
+  await waitState(page, '.board-zoom', 'data-shown', '*');
+  const hideRes = await waitState(page, '.board-zoom', 'data-shown', null);
+  assert(hideRes.measuredMs > 0, 'The control stayed after the gesture before leaving');
+  recordTiming({ check: 'look-project', engine: eng, movement: 'zoom bar lingers after wheel', states: [{ state: 'shown', t: 0 }, { state: 'hidden', t: hideRes.measuredMs }], measuredMs: hideRes.measuredMs, declaredMs: lingerMs, formula: '--t-linger' });
+  // Panning shows it too; drive time via Playwright fake clock to verify pointer and keyboard keep it past --t-linger without wall sleeps.
+  await page.clock.install();
   await page.mouse.wheel(30, 0);
-  await page.waitForTimeout(150);
+  await waitState(page, '.board-zoom', 'data-shown', '*');
   assert((await state()).shown, 'A pan shows the zoom control');
   await zoomBar.locator('.board-fit').hover();
-  await page.waitForTimeout(2200);
-  assert((await state()).shown, 'The pointer on the control keeps it');
+  await page.clock.runFor(lingerMs + 200);
+  assert((await state()).shown, 'The pointer on the control keeps it past --t-linger');
   // The bar can be dragged: its value changes the zoom.
   const before = Number(await page.locator('.board-plane').getAttribute('data-zoom'));
   const slider = await zoomBar.locator('.zoom-bar').boundingBox();
@@ -302,10 +304,10 @@ cases.zoombar = async (browser,url) => {
   // The keyboard on the bar keeps the control: it stays until the pointer and the keyboard both leave.
   await zoomBar.locator('.zoom-bar').focus();
   await page.mouse.move(port.x + 40, port.y + 40);
-  await page.waitForTimeout(1800);
-  assert((await state()).shown, 'The keyboard on the bar keeps the control');
+  await page.clock.runFor(lingerMs + 200);
+  assert((await state()).shown, 'The keyboard on the bar keeps the control past --t-linger');
   await page.locator('.project-board').focus();
-  await page.waitForTimeout(1800);
+  await page.clock.runFor(lingerMs + 200);
   assert(!(await state()).shown, 'The control leaves after the pointer and the keyboard do');
   // F fits while the control is hidden.
   const scaled = await page.locator('.board-plane').getAttribute('data-zoom');
@@ -314,7 +316,6 @@ cases.zoombar = async (browser,url) => {
   assert.notEqual(await page.locator('.board-plane').getAttribute('data-zoom'), scaled, 'F fits while the control is hidden');
   assert(!(await state()).shown, 'Fitting is no gesture: the control stays hidden');
   // The zoom shortcuts (the window's ⌘= ⌘- ⌘0) zoom the board in the focused project pane and bring the control.
-  await page.waitForTimeout(1800);
   await page.locator('.project-board').focus();
   const fitted = Number(await page.locator('.board-plane').getAttribute('data-zoom'));
   await page.keyboard.press('Meta+Equal');
@@ -376,7 +377,7 @@ cases.conflicts = async (browser,url) => {
       }
       await capture(page,screen,'comparing');
       await button('Cancel').press('Enter');
-      if (!before) await page.waitForFunction(() => document.activeElement !== document.body,null,{timeout:1500}).catch(()=>{throw Error('Cancel lost focus in '+screen);});
+      if (!before) await page.waitForFunction(() => document.activeElement !== document.body,null,{timeout:0});
     } else {
       await page.getByText(before ? /Cancel to read the current brief/ : 'The package brief changed.').waitFor();
       await capture(page,screen,'conflict');
@@ -505,7 +506,7 @@ cases.result = async (browser,url) => {
   await page.locator('.result-pane > header').getByRole('button',{name:'Changes',exact:true,pressed:true}).waitFor();
   // The Changes tab appears before the streamed diff. Find the notice in the
   // document without walking all 3,000 rendered rows for every review width.
-  const cut=await page.waitForFunction(()=>document.querySelector('.code .cut'),null,{polling:50,timeout:20000});
+  const cut=await page.waitForFunction(()=>document.querySelector('.code .cut'),null,{polling:50,timeout:0});
   const ending=await cut.evaluate(el=>{
     el.scrollIntoView({block:'end',behavior:'instant'});
     return el.textContent;

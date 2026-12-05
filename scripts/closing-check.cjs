@@ -23,6 +23,7 @@
 // and 2x, and the half a dragged tab would take, lit, in each engine.
 // usage: node scripts/closing-check.cjs [--dist folder] [--pictures folder]   (ui/dist must be built)
 const path = require('node:path');
+const { finishMotion, nextFrames } = require('./certain.cjs');
 const fs = require('node:fs');
 const { serve, open } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
@@ -70,7 +71,8 @@ async function dragging(browser, url, engine, failures) {
     const { r, ids } = records(true);
     const page = await open(browser, { label: 'workspace', records: r, url, dpr: 1 });
     await page.locator(`section.ws[data-workspace="${ids.quiet}"] .row.w .name`).click();
-    await page.waitForTimeout(300);
+    await page.locator(`.tab[data-id="${ids.b}"]`).waitFor();
+    await finishMotion(page);
     // A pane's content, and its halves, by a tab in it.
     const content = (id) => page.evaluate((i) => {
       const p = document.querySelector(`.tab[data-id="${i}"]`).closest('.pane'), r = p.getBoundingClientRect();
@@ -93,7 +95,7 @@ async function dragging(browser, url, engine, failures) {
     await page.mouse.move(t.x + t.width / 2 + 8, t.y + t.height / 2 + 8, { steps: 2 });
     const point = at(c);
     await page.mouse.move(point.x, point.y, { steps: 10 });
-    await page.waitForTimeout(60);
+    await nextFrames(page, 2);
     const lit = await page.evaluate(() => {
       const m = document.querySelector('.drop');
       if (!m || m.hidden) return null;
@@ -102,7 +104,8 @@ async function dragging(browser, url, engine, failures) {
     });
     if (picture && pictures) await page.screenshot({ path: path.join(pictures, `drag-${picture}-${engine}.png`) });
     await page.mouse.up();
-    await page.waitForTimeout(350);
+    await finishMotion(page);
+    await nextFrames(page, 2);
     const after = await state();
     const pane = (id) => after.panes.find((p) => p.tabs.includes(ids[id]));
     judge({ name, c, lit, before, after, pane, ids, check, near, say });
@@ -188,7 +191,7 @@ async function main() {
     const calls = (name) => page.evaluate((n) => window.__fake.calls.filter((c) => c === n).length, name);
     const tab = (id) => page.locator(`.tab[data-id="${id}"]`);
     const row = (id) => page.locator(`.srow[data-id="${id}"]`);
-    const settle = () => page.waitForTimeout(250);
+    const settle = async () => { await finishMotion(page); await nextFrames(page, 2); };
     // The first workspace, by a click on its name in the sidebar.
     await page.locator(`section.ws[data-workspace="${ids.cuegrid}"] .row.w .name`).click();
     await settle();
@@ -227,7 +230,7 @@ async function main() {
       const before = await place(id);
       const b = before.row;
       await page.mouse.move(b.l + b.w / 3, b.t + b.h / 2);
-      await page.waitForTimeout(120);
+      await finishMotion(row(id));
       const after = await place(id);
       expect(after.opacity === '0.75', `${at}: the cross of ${id} is not shown under the pointer (${after.opacity})`);
       expect(JSON.stringify(after.mark) === JSON.stringify(before.mark), `${at}: the mark of ${id} moved: ${JSON.stringify(before.mark)} to ${JSON.stringify(after.mark)}`);
@@ -293,7 +296,7 @@ async function main() {
     const cross = async (id) => {
       const b = (await place(id)).row;
       await page.mouse.move(b.l + b.w / 2, b.t + b.h / 2);
-      await page.waitForTimeout(100);
+      await finishMotion(row(id));
       await row(id).locator(':scope > .x').click();
       await settle();
     };
@@ -309,8 +312,8 @@ async function main() {
     const runsBefore = await calls('terminal.runs');
     await page.locator(`section.ws[data-workspace="${ids.cuegrid}"] .row.w`).click({ button: 'right' });
     await page.evaluate(() => window.__ws.choose('Close project'));
-    await page.waitForTimeout(400);
     const projectEnding = page.locator('[data-ending="'+ids.cuegrid+'"]');
+    await projectEnding.waitFor();
     expect(await projectEnding.count() === 1 && (await projectEnding.innerText()).includes('npm run dev'),at+': project countdown names running programs');
     expect((await calls('terminal.runs')) > runsBefore, at+': queried running processes');
     await projectEnding.getByText('Undo').click();
@@ -318,7 +321,7 @@ async function main() {
     // One with only idle shells closes with no question, its shells stopped with it.
     await page.locator(`section.ws[data-workspace="${ids.quiet}"] .row.w`).click({ button: 'right' });
     await page.evaluate(() => window.__ws.choose('Close project'));
-    await page.waitForTimeout(400);
+    await page.waitForFunction((id) => (window.__fake.closed || []).some((c) => c.id === id), ids.quiet, { timeout: 0 });
     const closed = await page.evaluate(() => window.__fake.closed || []);
     expect(!(await sheet()) && closed.some((c) => c.id === ids.quiet && c.stop === true), `${at}: a workspace of idle shells asked, or was not closed with them: ${JSON.stringify(closed)}`);
 

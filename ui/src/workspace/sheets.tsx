@@ -289,6 +289,7 @@ export function Sheets() {
     if (!sheet || !veil) return;
     const opening = !!d;
     if ((!prior || !opening || interrupted) && motionAllowed()) {
+      sheet.dataset.sheetState = opening ? 'opening' : 'closing';
       const timing = motionTiming(opening ? '--t-pane-in' : '--t-pane-out', opening ? '--spring-drop' : '--ease-fold');
       const frames = {
         transform:[opening ? 'translateY(14px) scale(.9)' : sheet.style.transform, opening ? 'translateY(0px) scale(1)' : 'scale(.96)'],
@@ -297,12 +298,15 @@ export function Sheets() {
       const motion = sheet.animate(frames, {...timing, fill:'both'});
       animations.current = [motion, veil.animate({opacity:frames.opacity}, {...timing, fill:'both'})];
       motion.onfinish = () => {
+        if (opening) sheet.dataset.sheetState = 'open';
         if (!opening && !ui.sheet) {
           copy?.remove();
           exit.current = null;
           finish(n => n + 1);
         }
       };
+    } else if (opening) {
+      sheet.dataset.sheetState = 'open';
     }
     if (!opening) return;
     // The sheet takes the keyboard at once, without the ring a key press would show: the first thing a person would

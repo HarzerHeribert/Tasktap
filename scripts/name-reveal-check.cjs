@@ -10,6 +10,7 @@ const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { serve } = require('./motion-pages.cjs');
 const { visit } = require('./state-pictures.cjs');
+const { finishMotion, nextFrames } = require('./certain.cjs');
 const { outlinePlan } = require('./outline-fixture.cjs');
 
 const name = engine.name();
@@ -33,29 +34,25 @@ async function waitSettled(page, scope = '.win') {
     if (!panes.length) return true;
     const engines = window.__ws?.engines;
     if (!engines || !engines.size) return false;
-    return [...engines.values()].every((e) => !e.opening && !e.replaying);
-  }, null, { timeout: 10000, polling: 50 }).catch(() => {});
+    return [...engines.values()].every((e) => !e.opening);
+  }, null, { timeout: 0 });
+  await page.evaluate(() => document.fonts.ready);
+  await finishMotion(page);
   await page.evaluate((root) => new Promise((resolve) => {
     const snap = () => [...document.querySelectorAll(root + ' *')].filter((e) => !e.closest('.name-reveal'))
       .map((e) => { const r = e.getBoundingClientRect(); return r.x + ',' + r.y + ',' + r.width + ',' + r.height; }).join(';');
-    let prev = snap(), stableSince = performance.now(), frames = 0;
-    const deadline = stableSince + 2000;
-    const step = () => {
-      const cur = snap(), now = performance.now();
-      if (cur === prev) {
-        frames++;
-        if (frames >= 3 && now - stableSince >= 180) return resolve();
-      } else {
-        prev = cur; stableSince = now; frames = 0;
-      }
-      if (now >= deadline) return resolve();
-      requestAnimationFrame(step);
+    let prev = snap();
+    const check = () => {
+      const cur = snap();
+      if (cur === prev) return resolve();
+      prev = cur;
+      requestAnimationFrame(check);
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(check);
   }), scope);
 }
 
-/** The boxes of everything the view lays out, frame by frame while `act` runs: none may change. */
+/** The boxes of everything the view lays out across `act`, observed via ResizeObserver + MutationObserver + before/after snapshots: none may change. */
 async function nothingMoves(page, act, what, scope = '.project-page') {
   await page.evaluate((root) => {
     const snap = () => [...document.querySelectorAll(root + ' *')].filter((e) => !e.closest('.name-reveal'))
@@ -65,36 +62,37 @@ async function nothingMoves(page, act, what, scope = '.project-page') {
       });
     const first = snap();
     const firstKey = first.map((e) => e.box).join(';');
-    window.__moved = [];
-    window.__firstDiff = null;
-    window.__watching = true;
-    const frame = () => {
-      if (!window.__watching) return;
+    let moved = 0, firstDiff = null;
+    const check = () => {
       const cur = snap();
       if (cur.map((e) => e.box).join(';') !== firstKey) {
-        window.__moved.push(performance.now());
-        if (!window.__firstDiff) {
-          if (cur.length !== first.length) window.__firstDiff = { kind: 'count', was: first.length, now: cur.length };
+        moved++;
+        if (!firstDiff) {
+          if (cur.length !== first.length) firstDiff = { kind: 'count', was: first.length, now: cur.length };
           else {
             const diff = [];
             for (let i = 0; i < cur.length && diff.length < 3; i++) {
               if (cur[i].box !== first[i].box) diff.push({ tag: cur[i].tag, cls: cur[i].cls, was: first[i].box, now: cur[i].box });
             }
-            window.__firstDiff = { kind: 'box', diff };
+            firstDiff = { kind: 'box', diff };
           }
         }
       }
-      requestAnimationFrame(frame);
     };
-    requestAnimationFrame(frame);
+    const host = document.querySelector(root) || document.body;
+    const ro = new ResizeObserver(check);
+    ro.observe(host);
+    for (const el of host.querySelectorAll('*')) if (!el.closest('.name-reveal')) ro.observe(el);
+    const mo = new MutationObserver(check);
+    mo.observe(host, { childList: true, subtree: true, attributes: true });
+    window.__nrWatch = { stop: () => { check(); ro.disconnect(); mo.disconnect(); return { moved, firstDiff }; } };
   }, scope);
   await act();
-  await page.waitForTimeout(400);
-  const { moved, firstDiff } = await page.evaluate(() => {
-    window.__watching = false;
-    return { moved: window.__moved.length, firstDiff: window.__firstDiff };
-  });
-  assert.equal(moved, 0, what + ': something in the view moved or changed its box in ' + moved + ' frames' + (firstDiff ? ' ' + JSON.stringify(firstDiff) : ''));
+  await page.evaluate(() => document.fonts.ready);
+  await finishMotion(page);
+  await nextFrames(page, 2);
+  const { moved, firstDiff } = await page.evaluate(() => window.__nrWatch.stop());
+  assert.equal(moved, 0, what + ': something in the view moved or changed its box in ' + moved + ' observations' + (firstDiff ? ' ' + JSON.stringify(firstDiff) : ''));
 }
 
 /** The shown whole name: its words, its look, where its text starts and its box, and the pane's box. */
@@ -199,7 +197,7 @@ async function flow(browser, url, width) {
     const el = longRow.locator('.sentence > span:first-child');
     const btn = longRow.locator('.plan-line');
     await longRow.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(200);
+    await waitSettled(page, '.project-page');
     const whole = async () => {
       assert.equal(await el.textContent(), LONG);
       assert.equal(await el.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1), true);
@@ -226,7 +224,7 @@ async function column(browser, url, width) {
     await page.setViewportSize({ width, height: 820 });
     await page.locator('.outline-points-row').waitFor();
     const names = Object.keys(PARTS).map((k) => page.locator('[data-outline=part][data-key="' + k + '"] .outline-name'));
-    await page.waitForTimeout(200);
+    await waitSettled(page, '.project-page');
     for (const [i, el] of names.entries()) {
       const row = el.locator('..');
       await row.scrollIntoViewIfNeeded();

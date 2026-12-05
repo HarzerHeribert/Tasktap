@@ -35,8 +35,11 @@ async function main() {
       const result = { ...returned, picture: given, open: returned.open, ...(format === 'none' ? {picture:null,matches_picture:null}:{}), thought_id: thought.id, project_id: project };
       const runs = state === 'ready' ? [] : [{ package: result.package, thought: thought.id, result: result.id, picture_path: format === 'none' ? null : picture, state }];
       const calls = [];
+      let onLaunch;
+      const launched = new Promise((r) => { onLaunch = r; });
       const page = await open(browser, { label: 'workspace', viewport: { width: 1560, height: 920 }, url: server.url, records, projectFixture: (name, args) => {
         calls.push({ name, args });
+        if (name === 'package.launch') onLaunch(args);
         if (name === 'plan.read') return args.since == null ? pagePlan : new Promise(() => {});
         if (name === 'package.activity') return { runs, messages: [], checks: [], choose_reviewer: false };
         if (name === 'package.read_result') return result;
@@ -68,8 +71,7 @@ async function main() {
           await detail.getByText(field, { exact: true }).waitFor();
         await shot('package-ready');
         await detail.getByRole('button', { name: 'Build', exact: true }).click();
-        await page.waitForTimeout(80);
-        const build = calls.find(c => c.name === 'package.launch')?.args;
+        const build = await launched;
         assert.equal(build?.package, returned.package);
         assert.equal(build.project_id, project);
         assert.ok(build.attempt);

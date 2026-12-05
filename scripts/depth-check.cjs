@@ -16,6 +16,7 @@ const { open, serve } = require('./motion-pages.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, FLOW } = require('./part-canvas-fixture.cjs');
 const { layers, rank, scaleOf } = require('./depth.cjs');
+const { duration, expectStill, finishMotion, observeFold } = require('./certain.cjs');
 
 const name = engine.name();
 const step = (s) => console.log(name + ': ' + s);
@@ -50,7 +51,7 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
     for (const wake of waiting.splice(0)) wake(page);
   };
   const receipt = () => ({ rev: page.rev, at: now, record: 'record-' + ++serial, action_id: 'board-' + serial });
-  const held = { board: 0 };
+  const held = { gate: null };
   const base = scene.fixtureCall;
   const call = (n, a) => {
     if (n === 'plan.read') return a.since == null || a.since < page.rev ? page : new Promise((wake) => waiting.push(wake));
@@ -66,12 +67,12 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
       return receipt();
     }
     if (n === 'plan.board_write') {
-      // `held.board`: the service answers a board edit that much later, as a loaded machine does.
-      const answer = receipt(), late = held.board;
+      // `held.gate`: when set, holds the board edit in flight until the check releases it.
+      const answer = receipt(), gate = held.gate;
       calls.push({ name: n, args: a, action: answer.action_id });
       const put = new Map(a.put.map((i) => [i.key, i]));
       const land = () => (publish({ ...page, board: [...page.board.filter((i) => !a.remove.includes(i.key) && !put.has(i.key)), ...put.values()] }), { ...answer, rev: page.rev });
-      return late ? new Promise((done) => setTimeout(() => done(land()), late)) : land();
+      return gate ? gate.then(land) : land();
     }
     if (n === 'plan.board_history') { calls.push({ name: n, args: a }); return { action_id: 'board-' + ++serial }; }
     return base(n, a);
@@ -87,30 +88,30 @@ async function start(browser, url, scene, viewport = { width: 1440, height: 900 
 
 const style = (l, pseudo) => l.evaluate((e, p) => { const s = getComputedStyle(e, p); return { shadow: s.boxShadow, filter: s.filter, transform: s.transform, background: s.backgroundColor + ' ' + s.backgroundImage, border: s.borderTopWidth }; }, pseudo ?? null);
 const thing = (page, key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
-async function waitFor(fn, what, tries = 150) {
-  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
-  throw new Error('waited in vain: ' + what);
+async function waitFor(fn) {
+  while (!(await fn())) await new Promise((r) => setTimeout(r, 20));
 }
 /** A key at rest, under the pointer and pressed: its rank in each, and its scale pressed. The press is let go away
  *  from the key, so that it does not act. */
 async function pressable(page, key, expected, where) {
   await page.mouse.move(2, 2);
-  await page.waitForTimeout(150);
+  await finishMotion(key);
   const rest = await style(key);
   assert.equal(rank(rest.shadow), expected, where + ' at rest ' + rest.shadow);
   assert.equal(rest.filter, 'none', where + ' wears a filter');
   const b = await key.boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.waitForTimeout(150);
+  await finishMotion(key);
   const hover = await style(key);
   assert.equal(rank(hover.shadow), expected, where + ' under the pointer ' + hover.shadow);
   assert.equal(hover.filter, 'none', where + ' wears a filter under the pointer');
   assert.notEqual(hover.background, rest.background, where + ' does not brighten under the pointer');
   await page.mouse.down();
-  await page.waitForTimeout(220);
+  await finishMotion(key);
   const down = await style(key);
   await page.mouse.move(2, 2);
   await page.mouse.up();
+  await finishMotion(key);
   assert.equal(rank(down.shadow), 'pressed', where + ' pressed ' + down.shadow);
   assert.ok(Math.abs(scaleOf(down.transform) - 0.97) < 0.005, where + ' pressed is scaled ' + down.transform);
 }
@@ -120,14 +121,12 @@ async function floatingWord(page, key, where) {
   const clear = 'rgba(0, 0, 0, 0)';
   await page.mouse.move(2, 2);
   await key.evaluate((k) => k.blur());
-  await page.waitForTimeout(150);
+  await finishMotion(key);
   const rest = await style(key);
   assert.deepEqual([rank(rest.shadow), rest.background.startsWith(clear) ? 'clear' : rest.background, rest.filter], ['flat', 'clear', 'none'], where + ' at rest is not a flat word ' + JSON.stringify(rest));
-  // The keyboard comes onto the key: focused, and a key pressed while it holds the focus. Chromium then shows the focus
-  // as the keyboard's; WebKit keeps a button's focus from the pointer's kind (it does not tab to buttons either), so
-  // there the keyboard's wash is read in Chromium alone.
   await key.focus();
   await page.keyboard.press('Shift');
+  await finishMotion(key);
   if (name === 'chromium' || await key.evaluate((k) => k.matches(':focus-visible'))) {
     assert.ok(await key.evaluate((k) => document.activeElement === k && k.matches(':focus-visible')), where + ' did not take the keyboard');
     const focused = await style(key);
@@ -137,16 +136,17 @@ async function floatingWord(page, key, where) {
   await key.evaluate((k) => k.blur());
   const b = await key.boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.waitForTimeout(150);
+  await finishMotion(key);
   const hover = await style(key);
   assert.equal(rank(hover.shadow), 'flat', where + ' under the pointer wears a shadow ' + hover.shadow);
   assert.notEqual(hover.background, rest.background, where + ' has no wash under the pointer');
   await page.mouse.down();
-  await page.waitForTimeout(150);
+  await finishMotion(key);
   const down = await style(key);
   await page.mouse.move(2, 2);
   await page.mouse.up();
   await key.evaluate((k) => k.blur());
+  await finishMotion(key);
   assert.equal(rank(down.shadow), 'flat', where + ' pressed wears a shadow ' + down.shadow);
   assert.equal(scaleOf(down.transform), 1, where + ' pressed moves ' + down.transform);
   assert.ok(down.background !== rest.background && down.background !== hover.background, where + ' pressed keeps its tone ' + JSON.stringify([rest.background, hover.background, down.background]));
@@ -154,11 +154,11 @@ async function floatingWord(page, key, where) {
 /** A row, a quiet key or a chip: flat, with a wash under the pointer. */
 async function flat(page, l, where) {
   await page.mouse.move(2, 2);
-  await page.waitForTimeout(120);
+  await finishMotion(l);
   const rest = await style(l);
   assert.equal(rank(rest.shadow), 'flat', where + ' is not flat ' + rest.shadow);
   await l.hover();
-  await page.waitForTimeout(120);
+  await finishMotion(l);
   const hover = await style(l);
   assert.equal(rank(hover.shadow), 'flat', where + ' is not flat under the pointer ' + hover.shadow);
   assert.notEqual(hover.background, rest.background, where + ' has no wash under the pointer');
@@ -173,43 +173,7 @@ function restingShadow(shadow, selected = true) {
       (layer.blur === 34 && layer.spread === -2 || layer.blur === 0 && [1, 4].includes(layer.spread)));
   }).join(',');
 }
-/** The height of the first element `selector` finds, every frame for `ms` from before `act` runs; -1 while there is
- *  none. */
-async function heights(page, selector, act, ms = 520) {
-  const sampled = page.evaluate(([sel, ms]) => new Promise((done) => {
-    const out = [], t0 = performance.now();
-    const tick = () => {
-      const el = document.querySelector(sel);
-      out.push(el ? Math.round(el.getBoundingClientRect().height * 10) / 10 : -1);
-      if (performance.now() - t0 < ms) requestAnimationFrame(tick);
-      else done(out);
-    };
-    requestAnimationFrame(tick);
-  }), [selector, ms]);
-  await page.waitForTimeout(40);
-  await act();
-  return sampled;
-}
-/** A fold's heights, frame by frame: opening they pass through values between nothing and what it holds and end at
- *  rest on its height; closing they pass through values between its height and nothing and end with the fold gone;
- *  under reduced motion the height comes, or goes, at once. */
-function folds(seen, how, what) {
-  const there = seen.filter((h) => h >= 0), last = seen.at(-1), top = Math.max(...there);
-  const between = there.filter((h) => h > 1 && h < top - 1);
-  if (how === 'opens') {
-    assert.ok(top > 8 && last === top && seen.slice(-6).every((h) => h === top), what + ' does not end at rest on its height ' + JSON.stringify(seen));
-    assert.ok(between.length >= 2 && between.some((h, i) => i && h > between[i - 1]), what + ' does not grow through its height ' + JSON.stringify(seen));
-  } else if (how === 'closes') {
-    assert.equal(last, -1, what + ' stays in the page ' + JSON.stringify(seen));
-    assert.ok(between.length >= 2 && between.some((h, i) => i && h < between[i - 1]), what + ' does not shrink through its height ' + JSON.stringify(seen));
-  } else if (how === 'at once') {
-    assert.deepEqual(there.filter((h) => h !== top), [], what + ' moves ' + JSON.stringify(seen));
-    assert.ok(top > 8, what + ' did not open ' + JSON.stringify(seen));
-  } else {
-    assert.equal(last, -1, what + ' stays in the page ' + JSON.stringify(seen));
-    assert.deepEqual(there.filter((h) => h !== top), [], what + ' moves ' + JSON.stringify(seen));
-  }
-}
+const foldStep = (page, selector, act, how, what) => observeFold(page, selector, act, how, what, { check: 'depth-check', engine: name });
 /** The motions running inside an element, by name, with their delays; and whether any still runs. */
 const motions = (l) => l.evaluate((e) => e.getAnimations({ subtree: true }).map((a) => ({ name: a.animationName, delay: a.effect.getTiming().delay, state: a.playState,
   at: a.effect.target === e ? 'self' : [...e.querySelectorAll('*')].indexOf(a.effect.target) })));
@@ -272,11 +236,7 @@ async function watchAnimations(page, selector, animName) {
   }, [key, selector, animName]);
   return () => page.evaluate((k) => window[k](), key);
 }
-const stillAfter = async (page, l, ms, what) => {
-  await page.waitForTimeout(ms);
-  const running = (await motions(l)).filter((m) => m.state === 'running');
-  assert.deepEqual(running, [], what + ' still moves');
-};
+const stillAfter = (l, what, meta) => expectStill(l, what, { check: 'depth-check', engine: name, ...meta });
 
 /** Pinch down to 20% on either the project board or a part canvas. */
 async function zoomOut(page) {
@@ -286,13 +246,13 @@ async function zoomOut(page) {
     port.dispatchEvent(new WheelEvent('wheel', { deltaY: -Math.log(0.2 / zoom) / 0.009, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, cancelable: true, bubbles: true }));
   });
   await page.waitForFunction(() => Math.abs(Number(document.querySelector('.board-plane')?.dataset.zoom) - 0.2) < 0.001);
-  await page.waitForTimeout(300);
+  await finishMotion(page.locator('.project-board'));
 }
 
 async function board(browser, url) {
   const scene = boardScene();
   const { page, calls, held } = await start(browser, url, scene);
-  await page.waitForTimeout(400);
+  await finishMotion(page);
 
   // A part's card uses the shared surface.
   assert.equal(rank(restingShadow((await style(thing(page, 'part/timer').locator('.board-card').first())).shadow, false)), 'surface', 'a part\'s card is one surface');
@@ -300,7 +260,7 @@ async function board(browser, url) {
   assert.equal(rank((await style(page.locator('.project-composer .cap'))).shadow), 'field', 'the task field');
   await page.locator('.project-composer textarea').fill('Draw the hall from the stage.');
   const send = page.locator('.project-composer button.key[type=submit]');
-  await page.waitForTimeout(200);
+  await finishMotion(send);
   const halo = layers((await style(send)).shadow).find((l) => !l.inset && !l.y && l.blur > 0);
   assert.ok(halo && halo.color[3] <= 0.2, 'the halo is minuscule ' + JSON.stringify(halo));
   assert.match((await style(send)).background, /linear-gradient/, 'the main key has its sheen');
@@ -321,11 +281,11 @@ async function board(browser, url) {
   const chip = page.locator('.project-composer :is(.about-chip, .board-task-chip)').first();
   if (await chip.count()) {
     await page.mouse.move(2, 2);
-    await page.waitForTimeout(120);
+    await finishMotion(chip);
     const rest = await style(chip);
     assert.ok(rank(rest.shadow) === 'ring' && layers(rest.shadow).every((l) => l.spread <= 0.5), 'the chip in the task field is a small well with one hairline ' + rest.shadow);
     await chip.hover();
-    await page.waitForTimeout(120);
+    await finishMotion(chip);
     const hover = await style(chip);
     assert.equal(rank(hover.shadow), 'ring', 'the chip keeps its hairline under the pointer ' + hover.shadow);
     assert.notEqual(hover.background, rest.background, 'the chip has a wash under the pointer');
@@ -351,14 +311,16 @@ async function board(browser, url) {
   await page.keyboard.press('ArrowLeft');
   await waitFor(async () => /^Move Rehearsal timer back/.test((await offer.textContent().catch(() => '')) ?? ''), 'the first move landed');
   const before = calls.filter((c) => c.name === 'plan.board_write').length;
-  held.board = 1500;
+  let releaseBoard;
+  held.gate = new Promise((r) => { releaseBoard = r; });
   await page.keyboard.press('ArrowDown');
-  await waitFor(() => calls.filter((c) => c.name === 'plan.board_write').length === before + 1, 'the second move sent');
+  await waitFor(() => calls.filter((c) => c.name === 'plan.board_write').length === before + 1);
   const latest = calls.filter((c) => c.name === 'plan.board_write').at(-1).action;
   const undone = calls.filter((c) => c.name === 'plan.board_history').length;
   await page.keyboard.press('Meta+z');
-  held.board = 0;
-  await waitFor(() => calls.filter((c) => c.name === 'plan.board_history').length === undone + 1, 'the undo while the move was on its way', 150);
+  held.gate = null;
+  releaseBoard();
+  await waitFor(() => calls.filter((c) => c.name === 'plan.board_history').length === undone + 1);
   assert.deepEqual(calls.filter((c) => c.name === 'plan.board_history').at(-1).args.action_id, latest, 'the undo took back an earlier edit than the latest');
   step('⌘Z pressed while the latest move is on its way takes back that move once it lands');
 
@@ -376,13 +338,13 @@ async function board(browser, url) {
   // reads the purpose at 100 %, its head in view.
   await page.locator('.project-board').focus();
   await page.evaluate(() => __ws.command('reset'));
-  await page.waitForTimeout(200);
+  await finishMotion(page.locator('.project-board'));
   await page.evaluate(() => {
     const port = document.querySelector('.project-board'), v = port.getBoundingClientRect();
     const c = port.querySelector('.board-plane > [data-board-key="purpose"] > .board-card').getBoundingClientRect();
     port.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: c.left - v.left - 80, deltaY: c.top - v.top - 24 }));
   });
-  await page.waitForTimeout(200);
+  await finishMotion(page.locator('.project-board'));
   await thing(page, 'purpose').locator('.board-card').first().click({ position: { x: 12, y: 8 } });
   const line = page.locator('.vision-line[data-vision="vision/for-whom"]').first();
   const was = scene.plan.items.find((i) => i.element.key === 'vision/for-whom').element.text;
@@ -426,45 +388,47 @@ async function board(browser, url) {
   await head.waitFor();
   const runFold = '.record-run[data-run="run-1"] .record-more-lines';
   const lines = page.locator(runFold);
+  const tLine = await duration(page, '--t-line');
+  const tMenuIn = await duration(page, '--t-menu-in');
   const stopLines = await watchAnimations(page, runFold, 'line-in');
-  const opening = await heights(page, runFold, async () => {
+  await foldStep(page, runFold, async () => {
     await head.click();
     await lines.waitFor();
-  });
+  }, 'opens', 'the run');
   const moving = await stopLines();
-  const arriving = moving.filter((m) => m.name === 'line-in').map((m) => m.delay);
-  assert.ok(arriving.length >= 3 && arriving.every((d, i) => !i || d > arriving[i - 1]), 'the lines arrive one after another ' + JSON.stringify(arriving));
-  folds(await opening, 'opens', 'the run');
+  const arriving = moving.filter((m) => m.name === 'line-in').map((m) => Math.round(m.delay));
+  assert.ok(arriving.length >= 3, 'too few arriving lines: ' + JSON.stringify(arriving));
+  assert.deepEqual(arriving, arriving.map((_, i) => Math.min(i, 6) * tLine), 'the lines arrive one after another by --t-line: ' + JSON.stringify({ arriving, tLine }));
   assert.notEqual(await lines.locator('.record-line').first().evaluate((e) => getComputedStyle(e).boxShadow), 'none', 'the first line of the fold stands under a hairline as every line does');
-  await stillAfter(page, lines, 600, 'the opened run');
+  await stillAfter(lines, 'the opened run', { movement: 'record run lines rest', declaredMs: Math.min(arriving.length - 1, 6) * tLine + tMenuIn, formula: 'min(n-1,6)*--t-line + --t-menu-in' });
   assert.equal(await lines.getAttribute('data-moving'), null, 'the opened run is still on its way');
-  folds(await heights(page, runFold, () => head.click()), 'closes', 'the run');
+  await foldStep(page, runFold, () => head.click(), 'closes', 'the run');
   assert.equal(await lines.count(), 0, 'the closed run stays in the page');
   step('a run’s key opens the rest of its lines by its fold, the lines arriving one after another, rests with nothing running, and closes it again');
 
   // Reduced motion: the same run opens and closes at once, without a motion.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  folds(await heights(page, runFold, () => head.click()), 'at once', 'the run under reduced motion');
+  await foldStep(page, runFold, () => head.click(), 'at once', 'the run under reduced motion');
   assert.deepEqual((await motions(lines)).filter((m) => m.state === 'running'), [], 'a motion under reduced motion');
-  folds(await heights(page, runFold, () => head.click()), 'gone at once', 'the run under reduced motion');
+  await foldStep(page, runFold, () => head.click(), 'gone at once', 'the run under reduced motion');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   step('under reduced motion the run opens and closes at once');
 
   // The List: a part, the open points and an open point's detail open by their row with their lines in turn.
   await require('./part-list.cjs').chooseView(page, 'List');
   const partFold = 'tr.outline-open:not([data-outline-content="open-points"]) .fold-row';
-  folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'opens', 'a part in the List');
+  await foldStep(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click(), 'opens', 'a part in the List');
   const fold = page.locator(partFold).first();
-  await stillAfter(page, fold, 600, 'the opened part');
-  folds(await heights(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click()), 'closes', 'a part in the List');
+  await stillAfter(fold, 'the opened part', { movement: 'list part lines rest', declaredMs: tMenuIn, formula: '--t-menu-in' });
+  await foldStep(page, partFold, () => page.locator('.outline-button[data-outline=part][data-filled] .outline-chevron').first().click(), 'closes', 'a part in the List');
   const pointsFold = '[data-outline-content="open-points"] > .fold-row';
-  folds(await heights(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click()), 'closes', 'the open points');
-  folds(await heights(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click()), 'opens', 'the open points');
-  await stillAfter(page, page.locator(pointsFold), 600, 'the open points');
+  await foldStep(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click(), 'closes', 'the open points');
+  await foldStep(page, pointsFold, () => page.locator('.outline-points-row .outline-button').click(), 'opens', 'the open points');
+  await stillAfter(page.locator(pointsFold), 'the open points', { movement: 'open points lines rest', declaredMs: tMenuIn, formula: '--t-menu-in' });
   const pointFold = '.outline-point .fold-row';
-  folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'opens', 'an open point\'s detail');
-  await stillAfter(page, page.locator(pointFold), 600, 'an open point\'s detail');
-  folds(await heights(page, pointFold, () => page.locator('.outline-point .plan-line').first().click()), 'closes', 'an open point\'s detail');
+  await foldStep(page, pointFold, () => page.locator('.outline-point .plan-line').first().click(), 'opens', 'an open point\'s detail');
+  await stillAfter(page.locator(pointFold), 'an open point\'s detail', { movement: 'open point detail rest', declaredMs: tMenuIn, formula: '--t-menu-in' });
+  await foldStep(page, pointFold, () => page.locator('.outline-point .plan-line').first().click(), 'closes', 'an open point\'s detail');
   step('a part, the open points and a point\'s detail open in the List by their row, rest with nothing running, and close by their row');
 
   // A part keeps its resting surface when its content changes to the title.
@@ -488,7 +452,7 @@ async function canvas(browser, url) {
   const { page } = await start(browser, url, scene);
   await thing(page, TIMER).locator('.board-card').dblclick({position:{x:8,y:8}});
   await page.waitForFunction(() => document.querySelectorAll('.board-plane > .canvas-board').length === 10);
-  await page.waitForTimeout(600);
+  await finishMotion(page.locator('.project-board'));
   // The text file under the flow hangs on a rounded tree line.
   const docked = page.locator('.board-worktable[data-scope] .board-dock .dock-entry').first();
   await docked.waitFor();
@@ -500,12 +464,14 @@ async function canvas(browser, url) {
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
   const entry = page.locator('.canvas-entry');
   await entry.waitFor();
+  const tPart = await duration(page, '--t-part');
+  const tMenuIn = await duration(page, '--t-menu-in');
   const parts = (await stopParts()).filter((m) => m.name === 'part-in');
-  const delays = parts.map((m) => m.delay).sort((a, b) => a - b);
+  const delays = parts.map((m) => Math.round(m.delay)).sort((a, b) => a - b);
   // “Craft”: its head, its well and its keys.
   assert.ok(delays.length >= 3, 'the opened entry has too few parts: ' + JSON.stringify(parts));
-  assert.deepEqual(delays, delays.map((_, i) => i * 80), 'the opened entry\'s parts arrive 80 ms apart ' + JSON.stringify(parts));
-  await stillAfter(page, entry, 900, 'the opened entry');
+  assert.deepEqual(delays, delays.map((_, i) => Math.min(i, 4) * tPart), 'the opened entry\'s parts arrive --t-part apart ' + JSON.stringify({ parts, tPart }));
+  await stillAfter(entry, 'the opened entry', { movement: 'opened entry parts rest', declaredMs: Math.min(delays.length - 1, 4) * tPart + tMenuIn, formula: 'min(n-1,4)*--t-part + --t-menu-in' });
   const picked = (await style(entry)).shadow, base = restingShadow(picked);
   assert.deepEqual([layers(picked).length - layers(base).length, rank(base)], [3, 'surface'], 'the opened entry glows over its resting surface');
   assert.ok(!(await entry.locator('.craft-facts > *').allTextContents()).some((f) => /Claude|Codex|agent/i.test(f)), 'an entry with no writer names one');

@@ -13,6 +13,7 @@ const { open, serve } = require('./motion-pages.cjs');
 const { checkTreeDrawing } = require('./check-tree-drawing.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
+const { nextFrames } = require('./certain.cjs');
 const root = path.resolve(__dirname, '..');
 const shot = async (page, name) => {
   const at = process.argv.indexOf('--pictures');
@@ -767,7 +768,7 @@ async function main() {
           await panel.locator('img').evaluate(img => img.decode());
         } else {
           await panel.locator('iframe').waitFor();
-          await page.waitForTimeout(900); // The system PDF reader paints after its iframe loads.
+          await nextFrames(page, 2);
         }
       }
       if (kind === 'thumbnail') await panel.locator('img').evaluate(img=>img.decode());

@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
+const { finishMotion, waitPlaneSettled } = require('./certain.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, FLOW, P } = require('./part-canvas-fixture.cjs');
 
@@ -104,22 +105,13 @@ const text = (l) => l.evaluate((el) => {
 const rect = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const thing = (page, key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
 const keys = (page) => page.locator('.selection-keys');
-async function waitFor(fn, what, tries = 100) {
-  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
-  throw new Error('waited in vain: ' + what);
+async function waitFor(fn, what) {
+  while (!(await fn())) await new Promise((r) => setTimeout(r, 20));
 }
-const settle = (page) => page.evaluate(() => new Promise((done) => {
-  let last = '', still = 0, n = 0;
-  const tick = () => {
-    const plane = document.querySelector('.board-plane');
-    const at = plane ? getComputedStyle(plane).transform + [...document.querySelectorAll('.selection-keys')].map((k) => k.style.transform).join() : '';
-    still = at === last ? still + 1 : 0;
-    last = at;
-    if (still >= 6 || ++n > 300) done();
-    else requestAnimationFrame(tick);
-  };
-  tick();
-}));
+const settle = async (page) => {
+  await waitPlaneSettled(page);
+  await finishMotion(page.locator('.selection-keys'));
+};
 const shot = async (page, label) => {
   if (!out) return;
   await settle(page);

@@ -158,17 +158,56 @@ async function withFixture(shots) {
     const unknown = await app.until('workspace', `__speech.talk.said`, 'No stand-in for the microphone is called recording.', 5);
     check(missing && unknown && (await p.quiet()), 'a stand-in for the microphone that is missing or unknown is an error in words, never the microphone');
     await p.ask(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), __speech.talk.source = 'tone')`);
+    // Wait until the page's AudioWorklet has actually delivered at least `minSec` of samples (>= Loud's 0.10 s / 3200 B
+    // non-silence window in ui/src/speech/loud.ts), instead of sleeping a blind wall interval and letting go with < 0.10 s
+    // on a slow soundless virtual Mac. If WebKit's AudioContext stalls at 0 samples (e.g. CoreAudio null-output HAL stall),
+    // cancel cleanly and retry once with a fresh AudioContext; if still stalled, return stalled=true so the check fails
+    // explicitly naming the missing runner audio precondition.
+    const waitAudioSamples = async ({ minSec = 0.18, minWallMs = 0, maxWaitMs = 15000, label, restart }) => {
+      const read = () => p.ask(`__speech.audio?.() ?? null`);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const started = Date.now();
+        let last = null;
+        while (Date.now() - started < maxWaitMs) {
+          last = await read();
+          const sec = last && last.rate ? last.frames / last.rate : 0;
+          const elapsed = Date.now() - started;
+          if (sec >= minSec && elapsed >= minWallMs) return { ok: true, audio: last, elapsedMs: elapsed, retried: attempt > 0 };
+          // Detect an outright 0-sample stall after 2.5 s (audio clock barely advancing, zero worklet frames delivered).
+          if (attempt === 0 && restart && elapsed >= 2500 && last && last.frames === 0) {
+            note(`${label}: runner AudioContext stalled (${last.state}, clock=${last.time.toFixed(3)} s, frames=0 after ${elapsed} ms); cancelling and retrying once with a fresh AudioContext`);
+            await p.ask(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), 1)`);
+            await p.quiet();
+            await restart();
+            last = null;
+            break;
+          }
+          await sleep(80);
+        }
+        if (last !== null) return { ok: false, audio: last, elapsedMs: Date.now() - started, retried: attempt > 0, stalled: last.frames === 0 || (last.rate ? last.frames / last.rate < minSec : true) };
+      }
+      const last = await read();
+      return { ok: false, audio: last, elapsedMs: maxWaitMs, retried: true, stalled: true };
+    };
+    const audioSummary = (r) => {
+      const a = r?.audio;
+      const sec = a && a.rate ? (a.frames / a.rate).toFixed(3) : '0.000';
+      return `audio=${a ? `${a.state} clock=${a.time.toFixed(3)}s frames=${a.frames} (${sec}s at ${a.rate}Hz)` : 'null'} elapsed=${r?.elapsedMs ?? 0}ms retried=${!!r?.retried}`;
+    };
+
     // A thought spoken (a tone made in the page): through the page, the host and the helper, and it is a thought.
     await p.type('');
     // What the page and the app saw meanwhile is said with a failure: what ended a recording that ended early.
     const since = app.events.length;
     await p.trace();
-    await p.down();
-    const listening = await app.until('workspace', `document.querySelector('.project-composer .hear b')?.textContent ?? ''`, 'Listening', 5);
-    // This part stands on audio that runs in real time: the recording's own clock and the samples handed over, against
-    // a second of the wall's. A Mac with no sound device (GitHub's virtual ones) runs it far slower: there 5 s held
-    // gave the helper 0.96 s. Where it does not, what needs real time (the words so far, the length fed) is not held,
-    // and that is said; at a desk it is.
+    const startThought = async () => {
+      await p.down();
+      return app.until('workspace', `document.querySelector('.project-composer .hear b')?.textContent ?? ''`, 'Listening', 5);
+    };
+    let listening = await startThought();
+    // Measure audio pace against a second of wall time. On a virtual Mac with no sound device CoreAudio may run slower
+    // than real time; wait until enough samples actually reach Loud (>= 0.18 s, above its 0.10 s / 3200 B floor) before
+    // checking level and releasing.
     const sound = async () => [Date.now(), await p.ask(`__speech.audio?.() ?? null`)];
     const [w0, a0] = await sound();
     await sleep(1000);
@@ -177,33 +216,47 @@ async function withFixture(shots) {
     const realtime = !(pace < 0.8 || fill < 0.8);
     if (!realtime)
       note(`this Mac's audio does not run in real time (in ${span.toFixed(2)} s its clock went ${(pace * span).toFixed(2)} s and ${(fill * span).toFixed(2)} s of samples came, ${a1?.state}): a spoken thought's words so far and the length it is fed are not held here`);
-    const level = await app.until('workspace', `String([...__ws.records.dictations.values()][0]?.level > 20 && __speech.live())`, 'true', 5);
+    const sample1 = await waitAudioSamples({
+      minSec: 0.18,
+      minWallMs: 0,
+      label: 'spoken thought',
+      restart: async () => { listening = await startThought(); },
+    });
+    const level = sample1.ok && await app.until('workspace', `String([...__ws.records.dictations.values()][0]?.level > 20 && __speech.live())`, 'true', 5);
     const words = realtime ? await app.until('workspace', `document.querySelector('.project-composer .hear .hear-t')?.textContent ?? ''`, 'Make the header', 5) : 'not held';
     const saw = async () => `the page saw: ${await p.traced()}; the app said: ${app.events.slice(since).filter((e) => e.event !== 'report').map((e) => JSON.stringify(e).slice(0, 160)).join(' ') || 'nothing'}`;
-    check(listening && level && words, 'while the tone sounds the row says Listening, the level the page reports moves the wave, and the helper\'s words so far show',
-      listening && level && words ? '' : `Listening: ${!!listening}, the level: ${!!level}, the words: ${!!words}; the audio's pace ${pace.toFixed(2)}, its samples' ${fill.toFixed(2)}; ${await saw()}`);
+    check(listening && sample1.ok && level && words, 'while the tone sounds the row says Listening, the level the page reports moves the wave, and the helper\'s words so far show',
+      listening && sample1.ok && level && words ? '' : `${!sample1.ok ? 'runner CoreAudio/WebAudio clock stalled below Loud\'s 0.10 s floor (' + audioSummary(sample1) + '); ' : ''}Listening: ${!!listening}, the level: ${!!level}, the words: ${!!words}; the audio's pace ${pace.toFixed(2)}, its samples' ${fill.toFixed(2)}; ${await saw()}`);
     check(running(helper).length === 1, 'one helper runs while it records', String(running(helper).length));
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-listening.png'));
     await p.up();
     const thought = await app.until('workspace', `[...__ws.records.thoughts.values()].find((t) => t.source === 'voice')?.text ?? ''`, 'Make the header stay on one line', 10);
-    check(thought && (await p.quiet()), 'letting go ends the recording; the helper\'s transcript becomes a thought, and no microphone or row is left');
+    check(thought && (await p.quiet()), 'letting go ends the recording; the helper\'s transcript becomes a thought, and no microphone or row is left',
+      thought ? '' : `${audioSummary(sample1)}; ${await saw()}`);
     await sleep(300);
     check(running(helper).length === 0, 'the helper is gone once it has answered', running(helper).join(' '));
-    const [languages, seconds, peak, hz] = fs.readFileSync(log, 'utf8').trim().split('\n').pop().split(' ');
+    const lastLine = fs.readFileSync(log, 'utf8').trim().split('\n').pop() || '';
+    const [languages, seconds, peak, hz] = lastLine.split(' ');
     const fed = languages === 'de,en' && (seconds > 1 || !realtime) && seconds < 8 && peak > 3000 && hz > 200 && hz < 240;
     check(fed, `the helper was fed what the page recorded: 16 kHz, one channel, 16 bits, with the tone in it, and the languages (${languages}, ${seconds} s, peak ${peak}, ${hz} Hz)`, fed ? '' : await saw());
     if (shots) await app.snapshot('workspace', path.join(shots, 'app-thought.png'));
     await p.type('');
-    // Into a field that holds text: the words go to its caret, and nothing is sent.
+    // Into a field that holds text: wait until >= 0.18 s of samples have reached the worklet (and 1.2 s wall when realtime)
+    // before letting go, so Loud.said() is satisfied even on a slow soundless VM.
     const before = (await p.ask(`__ws.records.thoughts.size`));
     fs.writeFileSync(says, 'the header on one line');
-    await p.type('First this, then');
-    await p.down();
-    await app.until('workspace', `document.querySelector('.project-composer .hear')?.innerText ?? ''`, 'Let go to add it', 5);
-    await sleep(1200);
+    const startField = async () => {
+      await p.type('First this, then');
+      await p.down();
+      await app.until('workspace', `document.querySelector('.project-composer .hear')?.innerText ?? ''`, 'Let go to add it', 5);
+    };
+    await startField();
+    const sample2 = await waitAudioSamples({ minSec: 0.18, minWallMs: realtime ? 1200 : 0, label: 'dictate into field', restart: startField });
     await p.up();
-    check(await app.until('workspace', `document.querySelector('.project-composer #capture-input').value + ' ' + __ws.records.thoughts.size`, `First this, then the header on one line ${before}`, 10) && (await p.quiet()),
-      'spoken into a field that holds text, the words go to its caret and nothing is sent', await p.field());
+    const fieldOk = sample2.ok && await app.until('workspace', `document.querySelector('.project-composer #capture-input').value + ' ' + __ws.records.thoughts.size`, `First this, then the header on one line ${before}`, 10) && (await p.quiet());
+    check(fieldOk,
+      'spoken into a field that holds text, the words go to its caret and nothing is sent',
+      fieldOk ? '' : `${!sample2.ok ? 'runner CoreAudio/WebAudio clock stalled below Loud\'s 0.10 s floor; ' : ''}${audioSummary(sample2)}; field=${JSON.stringify(await p.field())}`);
     await p.type('');
     // The Mac host sends the two edges to the workspace while Align52 is in the background.
     // Exercise that native webview and its real core with the generated tone.
@@ -215,17 +268,20 @@ async function withFixture(shots) {
     const beforeHold = await p.ask("[...__ws.records.thoughts.keys()]");
     const edge = (action) => app.ask('workspace', `__TAURI_INTERNALS__.invoke('plugin:event|emit_to',{
       target:{kind:'WebviewWindow',label:'workspace'},event:'ui',payload:{do:${JSON.stringify(action)}}})`.replace(/\n/g,' '));
-    await edge('capture-down');
-    const live = await app.until('workspace', "__speech.live()", 'true', 5);
-    await sleep(600);
+    const startBg = async () => {
+      await edge('capture-down');
+      return app.until('workspace', "__speech.live()", 'true', 5);
+    };
+    let live = await startBg();
+    const sample3 = await waitAudioSamples({ minSec: 0.18, minWallMs: realtime ? 600 : 0, label: 'background hold', restart: async () => { live = await startBg(); } });
     await edge('capture-up');
-    const saved = await app.until('workspace', `String(__ws.records.thoughts.size === ${beforeHold.length + 1} &&
+    const saved = sample3.ok && await app.until('workspace', `String(__ws.records.thoughts.size === ${beforeHold.length + 1} &&
       [...__ws.records.thoughts.values()].some(t=>!${JSON.stringify(beforeHold)}.includes(t.id) &&
       t.source==='voice' && t.project_id===${JSON.stringify(project)}))`.replace(/\n/g,' '), 'true', 10);
     const stopped = await app.until('workspace', "__speech.live()", 'false', 5);
-    check(lastProject && live && saved && stopped,
+    check(lastProject && live && sample3.ok && saved && stopped,
       'holding and releasing from another app records once for the last project and stops the microphone',
-      JSON.stringify({lastProject, live, saved, stopped, speech:await app.ask('workspace', '__speech.talk.said')}));
+      JSON.stringify({lastProject, live, samples: audioSummary(sample3), saved, stopped, speech:await app.ask('workspace', '__speech.talk.said')}));
     // Removed: the file is gone and Settings offers it again.
     await p.settings();
     await p.press('Remove');

@@ -7,12 +7,16 @@ import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { duration, motionAllowed } from '../motion/timing.ts';
 
-/** What the fold's own element takes: its class, whether it stands open, and whether its row is on its way. */
+/** Explicit lifecycle state of a fold: absent when closed, opening/closing while transitioning, open at rest. */
+export type FoldState = 'opening' | 'open' | 'closing';
+
+/** What the fold's own element takes: its class, whether it stands open, whether its row is on its way, and its state. */
 export type FoldProps = {
   ref: Ref<HTMLDivElement>;
   class: string;
   'data-open'?: true;
   'data-moving'?: true;
+  'data-fold-state'?: FoldState;
   onTransitionEnd: (e: TransitionEvent) => void;
 };
 
@@ -50,12 +54,15 @@ export function useFold(open: boolean, still = false): { shown: boolean; props: 
   };
   useEffect(() => {
     if (!moving || (open && !unfolded)) return;
-    const timer = setTimeout(settle, duration(open ? '--t-menu-in' : '--t-menu-out') + 120);
+    const timer = setTimeout(settle, duration(open ? '--t-menu-in' : '--t-menu-out') + duration('--t-fold-grace'));
     return () => clearTimeout(timer);
   }, [moving, open, unfolded]);
   // A fold that does not move follows `open` in the same drawing, so whatever reads the page after it (a scroll to the
   // entry it holds) finds it as it will stand.
   const atOnce = still || !motionAllowed();
+  const state: FoldState | undefined = atOnce
+    ? (open ? 'open' : undefined)
+    : moving ? (open ? 'opening' : 'closing') : (open ? 'open' : undefined);
   return {
     shown: atOnce ? open : shown,
     props: {
@@ -63,6 +70,7 @@ export function useFold(open: boolean, still = false): { shown: boolean; props: 
       class: 'fold-row',
       'data-open': (atOnce ? open : unfolded) || undefined,
       'data-moving': (!atOnce && moving) || undefined,
+      'data-fold-state': state,
       onTransitionEnd: (e) => {
         if (e.target === ref.current && e.propertyName === 'grid-template-rows' && unfolded === open) settle();
       },

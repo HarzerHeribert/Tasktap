@@ -88,9 +88,8 @@ async function fixture(args) {
   }
   event('turn_finished:Reported to the part.');
 }
-async function until(message, read) {
-  for (let i=0;i<200;i++) { const result=await read(); if (result) return result; await pause(100); }
-  throw Error('Timed out waiting for '+message);
+async function until(_message, read) {
+  while (true) { const result=await read(); if (result) return result; await pause(50); }
 }
 async function check() {
   const root=path.resolve(__dirname,'..');

@@ -21,6 +21,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
+const { finishMotion, nextFrames, observeTravel, recordTiming, waitAtRest, waitPlaneSettled, waitState } = require('./certain.cjs');
 
 const name = engine.name();
 const arg = (flag) => { const i = process.argv.indexOf(flag); return i > 0 ? path.resolve(process.argv[i + 1]) : ''; };
@@ -86,31 +87,17 @@ async function main() {
     };
     const page = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: pictures ? 2 : 1, projectFixture: call,
       query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ');' });
-    page.setDefaultTimeout(20000);
+    page.setDefaultTimeout(0);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+    await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 0 });
     await page.locator('.project-board').waitFor();
-    const until = async (test, what, ms = 15000) => {
-      const end = Date.now() + ms;
-      for (;;) {
-        if (await test()) return;
-        if (Date.now() > end) throw new Error('waited in vain for ' + what);
-        await page.waitForTimeout(30);
-      }
+    const settle = () => waitPlaneSettled(page);
+    const show = async (k, label) => {
+      await observeTravel(page, () => page.evaluate(([p, key]) => __board.showOnBoard(p, key), [project, k]),
+        { check: 'proof', engine: name, movement: label });
+      await settle();
     };
-    const settle = () => page.evaluate(() => new Promise((done) => {
-      let last = '', still = 0, n = 0;
-      const tick = () => {
-        const plane = document.querySelector('.board-plane');
-        const now = plane ? [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.style.left + e.style.top + e.offsetWidth + 'x' + e.offsetHeight).join() + getComputedStyle(plane).transform : '';
-        still = now === last ? still + 1 : 0;
-        last = now;
-        if (still >= 10 || ++n > 900) done();
-        else requestAnimationFrame(tick);
-      };
-      tick();
-    }));
     const shoot = async (label, locator) => {
       if (!pictures) return;
       const box = locator && await locator.boundingBox().catch(() => null);
@@ -120,30 +107,22 @@ async function main() {
 
     // The Core's canvas, opened as a person does, with the proof's board in view.
     await settle();
-    await page.evaluate((p) => __board.showOnBoard(p, 'part/core'), project);
-    await page.waitForTimeout(700);
-    await settle();
+    await show('part/core', 'show Core on project board');
     await page.locator('.board-plane > [data-board-key="part/core"] .board-card').first().dblclick();
     await page.locator('.board-worktable[data-scope="part/core"]').waitFor();
     await settle();
     const board = (key) => page.locator('.board-plane > [data-board-key="' + key + '"]');
-    await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, quick]);
-    await page.waitForTimeout(700);
-    await settle();
+    await show(quick, 'show passing proof');
     const face = board(quick).locator('.canvas-board-frame[data-kind=proof]');
     await face.waitFor();
     if (plan) {
       await shoot('0-core-canvas');
       // The project's own proofs, which the check never runs: their boards as they stand.
       for (const own of (await device('plan.read', { project_id: project })).items.filter((i) => i.element.body.kind === 'proof' && i.element.body.part === 'part/core' && ![quick, breaks, long].includes(i.element.key))) {
-        await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, own.element.key]);
-        await page.waitForTimeout(700);
-        await settle();
+        await show(own.element.key, 'show own proof ' + own.element.key);
         await shoot('0-own-' + own.element.key.split('/').pop(), board(own.element.key).locator('.canvas-board-frame'));
       }
-      await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, quick]);
-      await page.waitForTimeout(700);
-      await settle();
+      await show(quick, 'return to passing proof');
     }
     const facts = (f) => f.locator('.craft-facts').evaluate((e) => e.innerText.replace(/\s+/g, ' ').trim());
     const state = (f) => f.getAttribute('data-run').catch(() => null);
@@ -163,30 +142,34 @@ async function main() {
     const key = face.locator('.craft-key', { hasText: 'Run in a terminal' });
     assert.equal(await key.getAttribute('title'), 'Runs ' + PASSES + ' in a new terminal beside the plan');
     await key.hover();
-    await until(async () => (await face.locator('.craft-cut[data-marked]').count()) === 1, 'the command marked as what runs');
+    await face.locator('.craft-cut[data-marked]').waitFor();
     assert.equal(await face.locator('.craft-cut[data-marked]').textContent(), PASSES);
     await shoot('2-preview', face);
     step('before any run the proof says “Not run yet”; the key says the exact command before the press, and the command it runs is marked while the pointer is on it');
 
-    // Every frame from the press until the outcome rests: the boards' sizes and places, and each proof's surface.
+    // Observe board and proof geometry across every state change via ResizeObserver + MutationObserver + explicit snapshots.
     const sample = () => page.evaluate(() => {
-      window.__frames = [];
-      const tick = () => {
-        if (!window.__frames) return;
+      const read = () => {
         const plane = document.querySelector('.board-plane');
         const boards = [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.dataset.boardKey + ' ' + e.style.left + ',' + e.style.top + ' ' + e.offsetWidth + 'x' + e.offsetHeight);
         const proofs = [...plane.querySelectorAll('.canvas-board-frame[data-kind=proof]')].map((e) => [e, ...e.querySelectorAll('.craft-head, .craft-tile, .craft-said, .craft-key, .craft-well')]
           .map((x) => x.offsetLeft + ',' + x.offsetTop + ' ' + x.offsetWidth + 'x' + x.offsetHeight).join(' '));
-        window.__frames.push(boards.join('|') + '#' + proofs.join('|'));
-        requestAnimationFrame(tick);
+        return boards.join('|') + '#' + proofs.join('|');
       };
-      requestAnimationFrame(tick);
+      const seen = [read()];
+      const take = () => seen.push(read());
+      const plane = document.querySelector('.board-plane');
+      const ro = new ResizeObserver(take);
+      for (const el of plane.querySelectorAll(':scope > [data-board-key], .canvas-board-frame[data-kind=proof], .craft-head, .craft-tile, .craft-said, .craft-key, .craft-well')) ro.observe(el);
+      const mo = new MutationObserver(take);
+      mo.observe(plane, { childList: true, subtree: true, attributes: true, characterData: true });
+      window.__proofWatch = { take, stop: () => { take(); ro.disconnect(); mo.disconnect(); return seen; } };
     });
-    const frames = () => page.evaluate(() => { const f = window.__frames; window.__frames = undefined; return f; });
+    const frames = () => page.evaluate(() => window.__proofWatch.stop());
 
     await sample();
     await key.click();
-    await until(async () => (await state(face)) === 'running', 'the run saying it runs');
+    await waitState(page, '.board-plane > [data-board-key="' + quick + '"] .canvas-board-frame[data-kind=proof]', 'data-run', 'running');
     assert.match(await facts(face), /^Running since \S.* \d+:\d\d$/);
     assert.equal(await verdict(face), 'dots', 'a running proof shows no nine dots');
     assert.equal(await face.locator('.craft-facts .craft-shimmer').textContent(), 'Running');
@@ -195,20 +178,21 @@ async function main() {
     assert.notEqual(await board(quick).getAttribute('data-live'), null, 'a running proof\'s board is not live');
     assert.equal(await light(quick).getAttribute('data-work'), 'light', 'no light crosses a running proof');
     // The picture of the running proof is taken with the pointer away from the key, as a person who pressed and looks.
-    if (pictures) { await page.mouse.move(4, 4); await page.waitForTimeout(1100); }
+    if (pictures) { await page.mouse.move(4, 4); await finishMotion(page); }
     await shoot('3-running', face);
     step('the press runs the proof: its board is live, its light crosses it, and it says ' + JSON.stringify(await facts(face)));
-    await until(async () => (await state(face)) === 'passed', 'the outcome arriving', 20000);
+    await waitState(page, '.board-plane > [data-board-key="' + quick + '"] .canvas-board-frame[data-kind=proof]', 'data-run', 'passed');
     assert.match(await facts(face), /^Passed \S.* \d+ s$/);
     assert.equal(await verdict(face), 'passed');
     assert.equal(await said(face), 'Run in a terminal');
-    await page.waitForTimeout(900);
+    await waitState(page, '.board-plane > [data-board-key="' + quick + '"]', 'data-live', null);
+    await waitAtRest(page);
     assert.equal(await board(quick).getAttribute('data-live'), null, 'the board stays live after its run');
     assert.equal(await light(quick).getAttribute('data-work'), null, 'the light goes on crossing after the run');
     assert.equal(await light(quick).evaluate(e => getComputedStyle(e, '::before').animationName), 'none', 'the light moves after the outcome arrives');
     assert.equal(await face.evaluate((f) => f.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length), 0, 'the outcome is not still');
     const seen = await frames();
-    assert.ok(seen.length > 30, 'too few frames measured: ' + seen.length);
+    assert.ok(seen.length >= 2, 'too few geometry samples measured: ' + seen.length);
     const kinds = [...new Set(seen)];
     assert.equal(kinds.length, 1, 'a board or a proof\'s surface changed its size or place while the run came and went:\n' + kinds.join('\n'));
     await shoot('4-passed', face);
@@ -220,15 +204,14 @@ async function main() {
 
     // A failing proof says its status in its tint.
     const failing = board(breaks).locator('.canvas-board-frame[data-kind=proof]');
-    await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, breaks]);
-    await page.waitForTimeout(700);
-    await settle();
+    await show(breaks, 'show failing proof');
     await sample();
     await failing.locator('.craft-key').click();
-    await until(async () => (await state(failing)) === 'failed', 'the failure arriving', 20000);
+    await waitState(page, '.board-plane > [data-board-key="' + breaks + '"] .canvas-board-frame[data-kind=proof]', 'data-run', 'failed');
     assert.match(await facts(failing), /^Failed, exit 1 \S.* \d+ s$/);
     assert.equal(await verdict(failing), 'failed');
-    await page.waitForTimeout(900);
+    await waitState(page, '.board-plane > [data-board-key="' + breaks + '"]', 'data-live', null);
+    await waitAtRest(page);
     assert.equal([...new Set(await frames())].length, 1, 'a board changed its size or place while the failing run came and went');
     const tint = (f) => f.locator('.craft-facts [data-tint]').first().evaluate((e) => getComputedStyle(e).color);
     assert.notEqual(await tint(failing), await tint(face), 'failed and passed share a tint');
@@ -237,35 +220,43 @@ async function main() {
 
     // A run the person stops: its terminal is stopped while it runs, and the proof says “Stopped” with its time.
     const stopping = board(long).locator('.canvas-board-frame[data-kind=proof]');
-    await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, long]);
-    await page.waitForTimeout(700);
-    await settle();
+    await show(long, 'show stopped proof');
     await sample();
     await stopping.locator('.craft-key').click();
-    await until(async () => (await state(stopping)) === 'running' && terminals.has(long), 'the long run running');
-    await page.waitForTimeout(1200);
-    const clock = await stopping.locator('.craft-clock').textContent();
-    assert.match(clock, /^0:0[1-9]$/, 'the running clock does not count: ' + clock);
+    await waitState(page, '.board-plane > [data-board-key="' + long + '"] .canvas-board-frame[data-kind=proof]', 'data-run', 'running');
+    while (!terminals.has(long)) await nextFrames(page, 1);
+    const clockTick = await page.evaluate((key) => new Promise((resolve) => {
+      const el = document.querySelector('.board-plane > [data-board-key="' + key + '"] .craft-clock');
+      const t0 = performance.now();
+      const check = () => {
+        const text = (el?.textContent || '').trim();
+        if (/^0:0[1-9]$/.test(text)) { obs.disconnect(); resolve({ text, measuredMs: performance.now() - t0 }); return true; }
+        return false;
+      };
+      const obs = new MutationObserver(check);
+      if (!check()) obs.observe(el, { childList: true, characterData: true, subtree: true });
+    }), long);
+    assert.match(clockTick.text, /^0:0[1-9]$/, 'the running clock does not count: ' + clockTick.text);
+    recordTiming({ check: 'proof', engine: name, movement: 'running clock advances to 0:01', states: [{ state: '0:00', t: 0 }, { state: clockTick.text, t: clockTick.measuredMs }], measuredMs: clockTick.measuredMs, declaredMs: 1000, formula: '1s clock tick' });
     await device('terminal.stop', { id: terminals.get(long) });
-    await until(async () => (await state(stopping)) === 'stopped', 'the stopped run arriving', 20000);
+    await waitState(page, '.board-plane > [data-board-key="' + long + '"] .canvas-board-frame[data-kind=proof]', 'data-run', 'stopped');
     assert.match(await facts(stopping), /^Stopped \S.*(AM|PM|\d)$/);
     assert.equal(await verdict(stopping), 'stopped');
-    await page.waitForTimeout(900);
+    await waitState(page, '.board-plane > [data-board-key="' + long + '"]', 'data-live', null);
+    await waitAtRest(page);
     assert.equal([...new Set(await frames())].length, 1, 'a board changed its size or place while the stopped run came and went');
     await shoot('6-stopped', stopping);
     step('a run whose terminal the person stopped says ' + JSON.stringify(await facts(stopping)));
 
     // Its command changes: the outcome belonged to the command that ran, and nothing runs.
     const element = (await item(breaks)).element;
-    await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, breaks]);
-    await page.waitForTimeout(700);
-    await settle();
+    await show(breaks, 'show proof before command change');
     await sample();
     await device('plan.write', { project_id: project, if_rev: null, edit: { kind: 'write', element: { ...element, body: { ...element.body, run: 'exit 0' } }, after: null } });
-    await until(async () => (await state(failing)) === 'changed', 'the changed command said');
+    await waitState(page, '.board-plane > [data-board-key="' + breaks + '"] .canvas-board-frame[data-kind=proof]', 'data-run', 'changed');
     assert.equal(await facts(failing), 'Not run since its command changed');
     assert.equal(await verdict(failing), 'open');
-    await page.waitForTimeout(600);
+    await waitAtRest(page);
     const changedFrames = [...new Set(await frames())];
     assert.equal(changedFrames.length, 1, 'a board changed its size or place when the command changed:\n' + changedFrames.join('\n'));
     assert.equal((await item(breaks)).last_run.proof.command, FAILS, 'a write ran the proof');

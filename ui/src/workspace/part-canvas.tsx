@@ -10,6 +10,7 @@ import { AuthorMark, authorName, knownWriter } from './authored.tsx';
 import { WriterMark } from './writer-mark.tsx';
 import { foretell } from './outcome.tsx';
 import { arriving } from './arrivals.ts';
+import { duration } from '../motion/timing.ts';
 import { EntryCard, EntryDetail, detailOf, entryOf } from './board-pin.tsx';
 import { pinnedFile } from './board-scope.ts';
 import { FacePicture, PinThumbnail } from './picture.tsx';
@@ -98,13 +99,14 @@ export function ChangeText({ text, words = false }: { text: string; words?: bool
     last.current = text;
     if (!arriving()) return setPhase(undefined);
     setPhase({ was, now: false });
-    const next = window.setTimeout(() => setPhase({ was, now: true }), 1000);
-    const rest = window.setTimeout(() => setPhase(undefined), 1700);
+    const strike = duration('--draw-title-strike');
+    const next = window.setTimeout(() => setPhase({ was, now: true }), strike);
+    const rest = window.setTimeout(() => setPhase(undefined), strike + duration('--draw-title-now'));
     return () => (clearTimeout(next), clearTimeout(rest));
   }, [text]);
   const split = (t: string) => (words ? t.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i}>{w}</span> : w)) : t);
-  if (phase && !phase.now) return <s class="arrival-was" title={text}>{split(phase.was)}</s>;
-  if (phase?.now) return <span class="arrival-now">{split(text)}</span>;
+  if (phase && !phase.now) return <s class="arrival-was" data-title-state="was" title={text}>{split(phase.was)}</s>;
+  if (phase?.now) return <span class="arrival-now" data-title-state="now">{split(text)}</span>;
   return <>{split(text)}</>;
 }
 

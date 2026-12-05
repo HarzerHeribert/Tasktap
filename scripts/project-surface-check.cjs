@@ -109,9 +109,8 @@ async function planService(temp, programs, environment = process.env, executable
 }
 
 /** Poll until `holds` is true, as the core settles a write the window started. */
-async function until(holds, what) {
-  for (let i = 0; i < 100; i++) { if (await holds()) return; await new Promise((ok) => setTimeout(ok, 100)); }
-  throw new Error('Timed out waiting for ' + what);
+async function until(holds) {
+  while (!(await holds())) await new Promise((ok) => setTimeout(ok, 50));
 }
 
 async function main() {

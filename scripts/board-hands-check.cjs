@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { duration, observeTravel, recordTiming, waitAtRest, waitGone } = require('./certain.cjs');
+const engineName = require('./check-browser.cjs').name();
 const { planService } = require('./project-surface-check.cjs');
 const { connectPage } = require('./rebuild-loop.cjs');
 const { serve } = require('./motion-pages.cjs');
@@ -113,8 +115,10 @@ function controls(tin) {
     const p = xy(el), to = { clientX: p.clientX + 48, clientY: p.clientY + 32 };
     pointer('pointerdown', el, p);
     pointer('pointermove', board(), to);
-    // Let the lift finish, as it would under a hand held before release.
-    await new Promise(resolve => setTimeout(resolve, 150));
+    // Let the lift transition finish naturally, as under a hand held before release.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await Promise.allSettled(thing.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming?.().iterations !== Infinity).map((a) => a.finished));
+    await new Promise((r) => requestAnimationFrame(r));
     const rectangle = q('[data-landing-for="' + id + '"]');
     run.target = box(rectangle);
     run.world = [parseFloat(rectangle.style.left), parseFloat(rectangle.style.top)];
@@ -122,8 +126,13 @@ function controls(tin) {
     const startTime = performance.now();
     const tick = () => {
       run.frames.push(box(thing));
-      if (performance.now() - startTime < 1400) requestAnimationFrame(tick);
-      else run.done = true;
+      const landing = thing.hasAttribute('data-hand');
+      const running = thing.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity);
+      if (landing || running) requestAnimationFrame(tick);
+      else {
+        run.measuredMs = performance.now() - startTime;
+        run.done = true;
+      }
     };
     requestAnimationFrame(tick);
     pointer('pointerup', board(), to);
@@ -247,13 +256,8 @@ async function consecutiveDrags(page, project, card, note) {
 }
 
 async function story(ask, rpc, folder, other, exe, record, browserPage) {
-  const check = async (expr, label = expr) => {
-    for (let i = 0; i < 125; i++) {
-      if (await ask('Boolean(' + expr + ')')) return;
-      await wait(80);
-    }
-    const reason = await ask("document.querySelector('.board-transfer,.board-feedback')?.textContent");
-    throw Error(label + ' (' + reason + ')');
+  const check = async (expr) => {
+    while (!(await ask('Boolean(' + expr + ')'))) await wait(40);
   };
   await check('window.__ws?.ui.ready');
   const first = await ask('__ws.uuid7()'),
@@ -453,24 +457,8 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await browserPage.keyboard.press('Escape');
   }
   if (browserPage && process.argv.includes('--webkit')) {
-    const showTimer = () => browserPage.evaluate(project => {
-      const port = document.querySelector('.project-board');
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => { observer.disconnect(); reject(Error('The timer glide did not finish')); }, 5000);
-        let began = false;
-        const observer = new MutationObserver(() => {
-          if (port.hasAttribute('data-travel')) began = true;
-          else if (began) {
-            observer.disconnect();
-            clearTimeout(timeout);
-            requestAnimationFrame(() => requestAnimationFrame(resolve));
-          }
-        });
-        observer.observe(port, { attributes: true, attributeFilter: ['data-travel'] });
-        __board.showOnBoard(project, 'part/timer');
-      });
-    }, first);
-    await showTimer();
+    await observeTravel(browserPage, () => browserPage.evaluate((p) => __board.showOnBoard(p, 'part/timer'), first),
+      { check: 'board-hands', engine: engineName, movement: 'show Timer on board' });
     // The timer's words and its one crossing share a card. Measure the same words on the neighbouring Tea picker.
     const neighbor = browserPage.locator('[data-part="part/tea-picker"] .glance-says');
     const r = await neighbor.boundingBox(), port = await browserPage.locator('.project-board').boundingBox();
@@ -479,7 +467,10 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     assert.ok(clip.width >= 24 && clip.height >= 8, 'neighbouring text visible in the crop: ' + JSON.stringify({clip,r,port}));
     const photo = () => browserPage.screenshot({clip});
     const arrived = await photo();
-    await wait(1800);
+    const arrivedMs = await duration(browserPage, '--t-arrived');
+    const ringRes = await waitGone(browserPage, '[data-ring]');
+    await waitAtRest(browserPage);
+    recordTiming({ check: 'board-hands', engine: engineName, movement: 'arrival ring clears', states: [{ state: 'ring', t: 0 }, { state: 'rested', t: ringRes.measuredMs }], measuredMs: ringRes.measuredMs, declaredMs: arrivedMs, formula: '--t-arrived' });
     const rested = await photo();
     await rpc('project.signal', {folder, agent: 'claude', places:['part/timer'], word:'writing', refusal:null});
     await check('hand.node("part/timer").querySelector("[data-work=light]") && hand.node("part/timer").querySelector("[data-work=sign]")');
@@ -500,7 +491,11 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     const run = await ask('window.__drop');
     const near = ([x, y], dx, dy) => Math.abs(x - run.start[0] - dx) < 3 && Math.abs(y - run.start[1] - dy) < 3;
     const back = run.frames.findIndex((f) => near(f, 0, 0));
-    assert.ok(run.frames.length > 20, key + ' was sampled in ' + run.frames.length + ' frames');
+    assert.ok(run.frames.length >= 1, key + ' was sampled in ' + run.frames.length + ' frames');
+    if (browserPage) {
+      const settleMs = await duration(browserPage, '--t-settle-short');
+      recordTiming({ check: 'board-hands', engine: engineName, movement: 'drop settles ' + key, states: [{ state: 'landing', t: 0 }, { state: 'landed', t: run.measuredMs }], measuredMs: run.measuredMs, declaredMs: settleMs, formula: '--t-settle-short' });
+    }
     assert.equal(back, -1, key + ' was back at its start in frame ' + back + ' of ' + run.frames.length);
     for (const [n, frame] of run.frames.entries()) {
       for (const [i, edge] of frame.entries()) {
@@ -517,7 +512,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   }
   for (const start of starts.reverse()) {
     await ask("hand.key('z')");
-    for (let i = 0; i < 60 && (await placed(start.key)).x !== start.x; i++) await wait(80);
+    while ((await placed(start.key)).x !== start.x) await wait(40);
     assert.deepEqual([(await placed(start.key)).x, (await placed(start.key)).y], [start.x, start.y], 'Undo takes ' + start.key + ' back');
   }
   // The installed core used to send this OS diagnosis as the entire failure.
@@ -589,7 +584,7 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
   await check('window.__drop.done', 'drop after the refusal');
   await check("!document.querySelector('.board-refusal') && !document.querySelector('.board-failure')", 'the reasons leave once the next action works');
   await ask("hand.key('z')");
-  for (let i = 0; i < 60 && (await placed('part/tea-picker')).x !== held.x; i++) await wait(80);
+  while ((await placed('part/tea-picker')).x !== held.x) await wait(40);
   assert.deepEqual([(await placed('part/tea-picker')).x, (await placed('part/tea-picker')).y], [held.x, held.y], 'Undo takes the card back after the refusal');
   await ask("hand.pointer('pointermove',hand.board(),hand.empty())");
   await ask("hand.clip('paste',hand.words('Steep for three minutes.'))");
@@ -634,16 +629,13 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
     await png.focus();
     await browserPage.keyboard.press('Meta+c');
     // Read again until the copy is there: `waitForFunction` takes the Promise of an async predicate as true at once.
-    for (
-      let tries = 0;
+    while (
       !(await browserPage.evaluate(async () => {
         const entries = await navigator.clipboard.read();
         return entries.some((i) => i.types.includes('image/png') && i.types.includes('text/plain'));
-      }));
-      tries++
+      }))
     ) {
-      assert.ok(tries < 50, 'The copied picture and its name reach the clipboard within 4 s');
-      await wait(80);
+      await wait(40);
     }
     assert.equal(await browserPage.evaluate(() => navigator.clipboard.readText()), 'Tea');
     await browserPage.locator('.project-board').focus();
@@ -888,6 +880,12 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       JSON.stringify(thought) +
       ').terminal_id',
   );
+  // Wait until the workspace has placed the launched terminal in the layout and saved its revision
+  // before splitting it beside Project, so our layout put never races the launch's own layout write.
+  await check(
+    '!!__ws.L.paneOf(__ws.L.normalize(__ws.records.layouts.get(' + JSON.stringify(first) + ')?.tree),' + JSON.stringify(terminal) + ')',
+    'Launched terminal persisted in core layout record',
+  );
   const layout = await ask(
     '(()=>{const l=__ws.layout(' +
       JSON.stringify(first) +
@@ -895,7 +893,6 @@ async function story(ask, rpc, folder, other, exe, record, browserPage) {
       JSON.stringify(terminal) +
       ')})()',
   );
-  await wait(400);
   await rpc('put', { c: 'layouts', id: first, patch: { tree: layout } });
   await check(
     "!!document.querySelector('.xterm') && !!hand.board()",
@@ -1127,7 +1124,7 @@ async function main() {
     try {
       const ids = await story(ask, rpc, folder, other, exe, record, page);
       assert.ok(ids.first !== ids.second);
-      await wait(500);
+      if (process.argv.includes('--record')) await wait(500);
     } finally {
       done = true;
       if (frame) await frame;

@@ -342,7 +342,7 @@ function MediaFace({ project, picture, rev, sized, told, onWritten, inspect, nei
     setDecoded(asset?.url);
     if (s) sized?.(s);
   };
-  return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind} data-density={asset?.density}>
+  return <figure class="face-art" data-picture={picture.file} data-format={asset?.kind} data-density={asset?.density} data-picture-state={error ? 'error' : !asset ? 'loading' : 'ready'}>
     {error ? (told ? null : <PinSign file={picture.file} missing/>) : !asset ? <Loading /> :
       asset.kind === 'video' ? (inspect === undefined ? <Recording url={asset.url!}/> : <video preload="metadata" playsInline src={asset.url} onLoadedMetadata={e => sized?.({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />) :
       asset.kind === 'html' ? <div inert><SealedFrame thumbnail html={asset.text!} title={picture.sentence}/></div> :

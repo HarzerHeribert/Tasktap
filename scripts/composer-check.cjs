@@ -1,6 +1,7 @@
 // “Routing”: exercise the shared Composer with both browser engines.
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { finishMotion } = require('./certain.cjs');
 const checkEngines = require('./check-engines.cjs');
 const { serve, open, projectComposer: showComposer } = require('./motion-pages.cjs');
 
@@ -121,7 +122,7 @@ async function projectComposer(browser, url, name) {
     await corner();
     await page.keyboard.press('/');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'capture-input', where + '"/" puts the caret into the Composer');
-    await page.waitForTimeout(300);
+    await finishMotion(page.locator('.project-composer .cap'));
     const focused = await page.evaluate(() => {
       const cap = document.querySelector('.project-composer .cap'), s = getComputedStyle(cap);
       const lum = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = '#0a0a0b'; x.fillRect(0, 0, 1, 1); x.fillStyle = c; x.fillRect(0, 0, 1, 1); const [r2, g, b] = x.getImageData(0, 0, 1, 1).data; return 0.2126 * r2 + 0.7152 * g + 0.0722 * b; };

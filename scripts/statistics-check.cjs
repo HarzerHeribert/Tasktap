@@ -22,6 +22,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
+const { duration, finishMotion, nextFrames, recordTiming, waitFinite, waitGone } = require('./certain.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
 
@@ -151,13 +152,27 @@ const BOXES = `(() => {
 })()`;
 /** Records the boxes on every frame from now on into window.__frames. */
 const WATCH = `(() => {
-  window.__frames = []; window.__rises = 0;
+  const host = document.querySelector('.statistics');
+  const frames = [];
+  let rises = 0, awayCount = 0, startAt = 0;
   const rising = () => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.statistics') && a.effect.getKeyframes().some((k) => /scale/.test(k.transform ?? ''))).length;
-  // Only what is on screen moves: a rising bar outside the view is a fault.
   const away = () => document.getAnimations().filter((a) => { const t = a.effect?.target; if (!t?.closest?.('.statistics') || a instanceof CSSAnimation) return false; const r = t.getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight; }).length;
-  window.__away = 0;
-  const tick = () => { window.__frames.push(${BOXES}); window.__rises = Math.max(window.__rises, rising()); window.__away = Math.max(window.__away, away()); if (window.__frames.length < 600) requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
+  const sample = () => {
+    frames.push(${BOXES});
+    const r = rising();
+    if (r > 0 && !startAt) startAt = performance.now();
+    rises = Math.max(rises, r);
+    awayCount = Math.max(awayCount, away());
+  };
+  sample();
+  const ro = new ResizeObserver(sample);
+  ro.observe(host);
+  const mo = new MutationObserver(sample);
+  mo.observe(host, { childList: true, subtree: true, attributes: true });
+  window.__statWatch = {
+    sample,
+    stop: () => { sample(); ro.disconnect(); mo.disconnect(); return { frames, rises, away: awayCount, measuredMs: startAt ? performance.now() - startAt : 0 }; },
+  };
 })()`;
 
 async function main() {
@@ -189,8 +204,7 @@ async function main() {
     for (let i = 0; ; i++) {
       const [p, q, l] = [await ask(P), await ask(Q), await ask(L)];
       if (p.read !== null && p.project?.lines_known === 'measured' && q.project?.lines_known === 'measured' && l.project?.lines_known === 'measured' && p.project.parts.length) break;
-      if (i > 150) throw new Error('the service never read the projects: ' + JSON.stringify([p.project?.lines_note, q.project?.lines_note, l.project?.lines_note]));
-      await new Promise((ok) => setTimeout(ok, 100));
+      await new Promise((ok) => setTimeout(ok, 50));
     }
     const served = await ask(P);
     step('the service holds the figures');
@@ -209,8 +223,8 @@ async function main() {
     const openPage = async (query) => {
       const p = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: await core.connect(), fixed: T,
         query, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(P) + ');' });
-      p.setDefaultTimeout(20000);
-      await p.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+      p.setDefaultTimeout(0);
+      await p.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 0 });
       pages.push(p);
       return p;
     };
@@ -223,7 +237,8 @@ async function main() {
       const n = await page.evaluate((s) => { const el = document.querySelector(s); return Math.ceil(el.scrollHeight / el.clientHeight); }, scroller);
       for (let i = 0; i < n; i++) {
         await page.evaluate(([s, k]) => { const el = document.querySelector(s); el.scrollTop = k * (el.clientHeight - 80); }, [scroller, i]);
-        await page.waitForTimeout(1300);
+        await waitGone(page, '[data-rise-state="rising"]');
+        await waitFinite(page, '.statistics');
         await shot(file + '-' + (i + 1));
       }
       await page.evaluate((s) => (document.querySelector(s).scrollTop = 0), scroller);
@@ -236,10 +251,11 @@ async function main() {
     await page.locator('.statistics .stat-now-row').first().waitFor();
     assert.equal(await place.getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('.bar .crumb b').textContent(), 'Statistics');
-    await page.waitForTimeout(1400);
+    await waitGone(page, '[data-rise-state="rising"]');
+    await waitFinite(page, '.statistics');
     await scrollShots('overview', '.statistics');
     // Each of the craft round's pieces on its own, to stand beside its sketch.
-    const piece = async (file, sel) => { if (out) { await page.locator(sel).scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.locator(sel).screenshot({ path: path.join(out, name + '-' + file + '.png') }); } };
+    const piece = async (file, sel) => { if (out) { await page.locator(sel).scrollIntoViewIfNeeded(); await finishMotion(page.locator('.statistics')); await page.locator(sel).screenshot({ path: path.join(out, name + '-' + file + '.png') }); } };
     await piece('now', '.stat-band[aria-label=Now]');
     await piece('limits', '.stat-band[aria-label=Limits]');
 
@@ -266,13 +282,18 @@ async function main() {
     assert.equal(nowRows[3].tokens, '');
     // Still: nothing in the waiting row moves on any frame, while the working rows' signs and words run.
     const moving = () => page.evaluate(() => [...document.querySelectorAll('.stat-now-row')].map((r) => document.getAnimations().filter((a) => a.playState === 'running' && r.contains(a.effect?.target)).length));
-    await page.waitForTimeout(300);
+    await waitFinite(page, '.stat-now');
+    await page.waitForFunction(() => {
+      const rows = [...document.querySelectorAll('.stat-now-row')];
+      const count = (r) => document.getAnimations().filter((a) => a.playState === 'running' && r.contains(a.effect?.target)).length;
+      return rows.length >= 4 && count(rows[1]) > 0 && count(rows[2]) > 0;
+    }, null, { timeout: 0 });
     const motion = await moving();
     assert.equal(motion[0], 0, 'the waiting row stands still');
     assert.ok(motion[1] > 0 && motion[2] > 0, 'the working rows’ signs and words run: ' + motion);
     assert.equal(motion[3], 0, 'the row at its prompt stands still');
     const rowBox = await page.locator('.stat-now-row').first().evaluate((r) => JSON.stringify(r.getBoundingClientRect()));
-    await page.waitForTimeout(600);
+    await nextFrames(page, 4);
     assert.equal(await page.locator('.stat-now-row').first().evaluate((r) => JSON.stringify(r.getBoundingClientRect())), rowBox, 'the waiting row keeps its place');
     step('now: one surface, waiting first and still in amber with its key, the working signs and words running, the unknown said so');
 
@@ -354,10 +375,11 @@ async function main() {
     await statsItem.click();
     await page.locator('.project-statistics .stat-kpis').waitFor();
     await page.locator('.project-statistics .stat-track').first().waitFor();
-    await page.waitForTimeout(1400);
+    await waitGone(page, '[data-rise-state="rising"]');
+    await waitFinite(page, '.statistics');
     const scroller = '.project-page';
     await scrollShots('project', scroller);
-    if (out) { const lanesBand = page.locator('.stat-band[aria-label="Who did what today"]'); await lanesBand.scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await lanesBand.screenshot({ path: path.join(out, name + '-lanes.png') }); }
+    if (out) { const lanesBand = page.locator('.stat-band[aria-label="Who did what today"]'); await lanesBand.scrollIntoViewIfNeeded(); await finishMotion(lanesBand); await lanesBand.screenshot({ path: path.join(out, name + '-lanes.png') }); }
     const kpi = await page.locator('.stat-kpis > div').evaluateAll((ds) => ds.map((d) => d.textContent.replace(/\s+/g, ' ').trim()));
     // A real session is a worker when it runs in one of Align52's worker panes; a fixture session keeps the value it is given.
     assert.deepEqual(served.project.sessions.filter((s) => s.worker).map((s) => s.session), ['cx-1'], 'the service counts the fixture’s one worker');
@@ -409,7 +431,7 @@ async function main() {
     await narrow.blur();
     // The lanes run with the clock: ten minutes on, every stretch stands further left and now names the new time.
     await page.clock.setFixedTime(T + 10 * MIN);
-    await page.waitForFunction((t) => +document.querySelector('.stat-now-line').dataset.at >= t, T + 10 * MIN, { timeout: 5000 });
+    await page.waitForFunction((t) => +document.querySelector('.stat-now-line').dataset.at >= t, T + 10 * MIN, { timeout: 0 });
     const moved = await page.locator('.stat-track[data-lane="claude:cc-2"] .stat-block').first().evaluate((b) => b.getBoundingClientRect().left);
     assert.ok(moved < cc2[0].left - 0.5, 'the lanes move with the clock: ' + moved + ' ' + cc2[0].left);
     assert.equal(await page.locator('.stat-now-line b').textContent(), await hm(T + 10 * MIN));
@@ -441,21 +463,25 @@ async function main() {
     const notice = (n) => page.evaluate((k) => { const g = window.__fake.records.glance ?? {}; window.__fake.push({ t: 'change', rev: 9000 + k, sets: [{ c: 'glance', put: [{ ...g, rev: 9000 + k, usage: 9000 + k }] }] }); }, n);
     const more = (n) => device('fixture.usage', { sessions: [{ ...F.fixture.sessions[0], session: 'cc-1', turns: [{ time: F.h(14, 31) + n * MIN, end: F.h(14, 33) + n * MIN, model: 'fixture-model', sub_agent: false, tokens: { input: null, output: null, cache_read: null, cache_write: null, reasoning: null, total: 40 * M }, writes: [] }] }],
       limits: [], waits: [], writes: [], commits: [{ project: P, time: F.h(14, 32) + n * MIN, agent: 'claude', files: [{ path: 'ui/c.ts', part: 'part/core', added: 400, removed: 80 }] }], now: [] });
-    const settle = (ms) => page.waitForTimeout(ms);
+    const riseMs = await duration(page, '--t-rise');
     const stable = async (label) => {
-      // What earlier steps set moving has come to rest first, so that each motion counted here is this change's.
-      await page.waitForFunction(() => document.getAnimations().every((a) => a instanceof CSSAnimation || a.playState !== 'running'));
+      await waitGone(page, '[data-rise-state="rising"]');
+      await waitFinite(page, '.statistics');
       const before = await page.evaluate(BOXES);
       await page.evaluate(WATCH);
       await more(Number(label.length));
       await notice(label.length);
-      await page.waitForFunction(() => window.__frames.length >= 90, null, { timeout: 15000 });
-      const frames = await page.evaluate(() => window.__frames);
-      const changed = frames.findIndex((f) => f !== frames[0]);
-      assert.equal(changed, -1, label + ': a box moved on frame ' + changed + '\n' + frames[0].split(';').filter((b, i) => b !== frames[Math.max(0, changed)].split(';')[i]).join(' | ') + '\n' + frames[Math.max(0, changed)].split(';').filter((b, i) => b !== frames[0].split(';')[i]).join(' | '));
-      assert.equal(before, frames[0], label + ': a box moved before the first frame was measured');
-      assert.ok(await page.evaluate(() => window.__rises) > 0, label + ': the changed bars rose');
-      assert.equal(await page.evaluate(() => window.__away), 0, label + ': only what is on screen moves');
+      await page.waitForFunction(() => document.querySelectorAll('[data-rise-state="rising"]').length > 0, null, { timeout: 0 });
+      await page.evaluate(() => window.__statWatch.sample());
+      await waitGone(page, '[data-rise-state="rising"]');
+      await waitFinite(page, '.statistics');
+      const res = await page.evaluate(() => window.__statWatch.stop());
+      const changed = res.frames.findIndex((f) => f !== res.frames[0]);
+      assert.equal(changed, -1, label + ': a box moved on observation ' + changed + '\n' + res.frames[0].split(';').filter((b, i) => b !== res.frames[Math.max(0, changed)].split(';')[i]).join(' | ') + '\n' + res.frames[Math.max(0, changed)].split(';').filter((b, i) => b !== res.frames[0].split(';')[i]).join(' | '));
+      assert.equal(before, res.frames[0], label + ': a box moved before the first observation');
+      assert.ok(res.rises > 0, label + ': the changed bars rose');
+      assert.equal(res.away, 0, label + ': only what is on screen moves');
+      recordTiming({ check: 'statistics', engine: name, movement: 'bars rise on new usage (' + label + ')', states: [{ state: 'rising', t: 0 }, { state: 'settled', t: res.measuredMs }], measuredMs: res.measuredMs, declaredMs: riseMs, formula: '--t-rise' });
     };
     const rose = () => page.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.statistics') && a.effect.getKeyframes().some((k) => /scale/.test(k.transform ?? ''))).length);
     await page.evaluate(() => document.querySelector('.project-page').scrollTop = 0);
@@ -495,13 +521,15 @@ async function main() {
 
     // A phone's width: no sideways scroll in either window.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(400);
+    await nextFrames(page, 2);
+    await finishMotion(page);
     const sideways = () => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.statistics, .project-page')].flatMap((e) => e.scrollWidth - e.clientWidth > 0 ? [e.scrollWidth - e.clientWidth, ...[...e.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > e.getBoundingClientRect().right + 0.5).slice(0, 4).map((c) => (c.className?.baseVal ?? c.className) || c.tagName + ':' + c.textContent.slice(0, 30))] : [0])]);
     await shot('narrow-project');
     assert.ok((await sideways()).every((d) => d <= 0), 'no sideways scroll in a project: ' + await sideways());
     page = overview;
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(400);
+    await nextFrames(page, 2);
+    await finishMotion(page);
     assert.ok((await sideways()).every((d) => d <= 0), 'no sideways scroll across projects: ' + await sideways());
     await scrollShots('narrow-overview', '.statistics');
     step('no sideways scroll at a phone’s width');

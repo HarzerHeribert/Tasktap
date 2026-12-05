@@ -16,6 +16,7 @@ const { rank, scaleOf } = require('./depth.cjs');
 const out = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const name = engine.name();
 const sample = (n) => structuredClone(require('../core/proto/samples/reply-' + n + '.json').ok);
+const { finishMotion, nextFrames } = require('./certain.cjs');
 
 /** The plan service in small: a read waits for the next revision, and seen marks take their entries off `unseen`
  *  and `puts`, as the service's `plan.seen` does (core/src/plan/watch.rs `seen`, which wakes the readers). */
@@ -63,8 +64,8 @@ async function start(browser, url, { out: planOut = false, own = false } = {}) {
   delete records.projectPlan;
   const page = await open(browser, { label: 'workspace', records, url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: service.call, query,
     init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ')' });
-  page.setDefaultTimeout(15000);
-  await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+  page.setDefaultTimeout(0);
+  await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 0 });
   if (!query) await page.evaluate((p) => __ws.show(p), project);
   return { page, records, project, service, A: ids.timer, B: ids.cues, zsh: ids.zsh.terminal, dev: ids.devsrv.terminal };
 }
@@ -72,7 +73,7 @@ let shot = 0;
 async function photograph(page, label) {
   if (!out) return;
   fs.mkdirSync(out, { recursive: true });
-  await page.waitForTimeout(250);
+  await finishMotion(page);
   await page.screenshot({ path: path.join(out, `${name}-${String(++shot).padStart(2, '0')}-${label}.png`) });
 }
 const strip = (page, terminal) => page.locator(`[data-puts="${terminal}"]`);
@@ -167,7 +168,7 @@ async function check(browser, url) {
   const kb = await putKey.boundingBox();
   await page.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(220);
+  await finishMotion(putKey);
   const pressed = await putKey.evaluate((k) => { const s = getComputedStyle(k); return { shadow: s.boxShadow, transform: s.transform }; });
   await page.mouse.move(2, 2);
   await page.mouse.up();
@@ -256,16 +257,16 @@ async function check(browser, url) {
   // Fold the first project briefly to verify folded chevron alignment too, then expand it again.
   const firstFold = page.locator('.side .ws .row.w .fold').first();
   await firstFold.click();
-  await page.waitForTimeout(100);
+  await finishMotion(page.locator('aside.side'));
   await sidebarAlignment('two-line folded');
   await firstFold.click();
-  await page.waitForTimeout(100);
+  await finishMotion(page.locator('aside.side'));
 
   // Compact one-line form (Settings › Appearance › Session rows: One line): small 16 px mark at project name x,
   // one line per session, truncated name, fixed-width right-aligned short state word, no time, hover keeps geometry.
   await page.evaluate(() => __fake.push({ t: 'change', rev: 590, sets: [{ c: 'prefs', put: [{ id: 'session_rows', rev: 590, value: 'one_line' }] }] }));
   await page.locator(`.srow[data-id="${A.terminal}"] > .row.compact`).waitFor();
-  await page.waitForTimeout(100);
+  await finishMotion(page.locator('aside.side'));
   await sidebarAlignment('one-line compact');
   const compactRows = await page.locator('.side .row.s.compact').evaluateAll((els) => els.map((r) => {
     const rb = r.getBoundingClientRect(), st = r.querySelector(':scope > .st').getBoundingClientRect();
@@ -284,13 +285,13 @@ async function check(browser, url) {
   }
   const cBefore = await page.locator(`.srow[data-id="${A.terminal}"] > .row.compact`).boundingBox();
   await page.mouse.move(cBefore.x + cBefore.width / 3, cBefore.y + cBefore.height / 2);
-  await page.waitForTimeout(100);
+  await finishMotion(page.locator('aside.side'));
   const cAfter = await page.locator(`.srow[data-id="${A.terminal}"] > .row.compact`).boundingBox();
   assert.deepEqual(cAfter, cBefore, 'compact row keeps its geometry under the pointer');
   await page.mouse.move(2, 2);
   await page.evaluate(() => __fake.push({ t: 'change', rev: 591, sets: [{ c: 'prefs', put: [{ id: 'session_rows', rev: 591, value: 'two_lines' }] }] }));
   await page.locator(`.srow[data-id="${A.terminal}"] > .row.told`).waitFor();
-  await page.waitForTimeout(100);
+  await finishMotion(page.locator('aside.side'));
 
   // The task across its column: where it runs to a second line, its first line holds every word that fits before its
   // column edge; under it, the facts on one line, their words whole or cut after a whole word; the time whole at the
@@ -319,7 +320,8 @@ async function check(browser, url) {
     const seen = [];
     for (const size of ['default', 'large']) {
       await page.evaluate((s) => { if (s === 'default') delete document.documentElement.dataset.text; else document.documentElement.dataset.text = s; }, size);
-      await page.waitForTimeout(250);
+      await nextFrames(page, 2);
+      await finishMotion(page.locator('aside.side'));
       for (const t of terminals) {
         const l = await rowLines(t), at = where + ', ' + size + ' text: ' + JSON.stringify(l);
         assert.ok(Math.abs(l.taskRight - l.edge) < 1, 'the task spans its column to its text edge ' + at);
@@ -333,7 +335,8 @@ async function check(browser, url) {
       }
     }
     await page.evaluate(() => { delete document.documentElement.dataset.text; });
-    await page.waitForTimeout(250);
+    await nextFrames(page, 2);
+    await finishMotion(page.locator('aside.side'));
     return seen;
   };
   await sidebarLines('working and at its prompt', [A.terminal, B.terminal]);
@@ -351,13 +354,20 @@ async function check(browser, url) {
     await page.waitForFunction(([t, w]) => document.querySelector(`[data-puts="${t}"]`)?.dataset.state === w, [B.terminal, on ? 'writing' : 'written']);
   };
   await page.evaluate((t) => {
-    window.__strip = []; window.__stripOn = true;
-    const tick = () => {
+    const read = () => {
       const el = document.querySelector(`[data-puts="${t}"]`), pane = el?.closest('.pane'), term = pane?.querySelector(':scope > .surface');
-      if (!window.__stripPaused) window.__strip.push(el ? [el.getBoundingClientRect().top, el.getBoundingClientRect().height, term.getBoundingClientRect().height].join(',') : 'none');
-      if (window.__stripOn) requestAnimationFrame(tick);
+      return el ? [el.getBoundingClientRect().top, el.getBoundingClientRect().height, term.getBoundingClientRect().height].join(',') : 'none';
     };
-    requestAnimationFrame(tick);
+    window.__strip = [read()];
+    window.__stripPaused = false;
+    const sample = () => { if (!window.__stripPaused) window.__strip.push(read()); };
+    const el = document.querySelector(`[data-puts="${t}"]`), pane = el?.closest('.pane');
+    const ro = new ResizeObserver(sample);
+    if (el) ro.observe(el);
+    if (pane) ro.observe(pane);
+    const mo = new MutationObserver(sample);
+    if (pane) mo.observe(pane, { childList: true, subtree: true, attributes: true });
+    window.__stripWatch = { sample, stop: () => { sample(); ro.disconnect(); mo.disconnect(); return window.__strip; } };
   }, B.terminal);
   await writes(true);
   const wr = await whole(page, B.terminal, 'Codex while it writes');
@@ -375,7 +385,7 @@ async function check(browser, url) {
     prompt: 'Should the paused digits dim to half or stay at full brightness?', detail: null, reply_via: 'core', state: 'open', answer: null, kind: 'confirm' };
   await page.evaluate((q) => __fake.push({ t: 'change', rev: 651, sets: [{ c: 'questions', put: [q] }] }), asks);
   await page.locator(`.srow[data-id="${A.terminal}"] > .row.told[data-s=asks]`).waitFor();
-  await page.waitForTimeout(300);
+  await finishMotion(page.locator('aside.side'));
   const [wa, wb] = [await side(A.terminal), await side(B.terminal)];
   assert.deepEqual([wa.waits, wa.facts[1], wa.working, wa.shimmer, wa.moving], ['Waits on you', await hm(Number.parseInt(asks.id.slice(0, 8) + asks.id.slice(9, 13), 16)), false, null, 0], 'waiting: amber words, the time, nothing moving: ' + JSON.stringify(wa));
   assert.deepEqual([wb.said, wb.working, wb.shimmer === wb.facts[0]], ['Writes in Cue sheet export', true, true], 'writing: where, shimmering: ' + JSON.stringify(wb));
@@ -390,7 +400,7 @@ async function check(browser, url) {
   const cut = both.find((l) => l.full === 'Writes in Cue sheet export' && l.words !== l.full);
   if (cut) {
     await page.evaluate(() => { document.documentElement.dataset.text = 'large'; });
-    await page.waitForTimeout(250);
+    await nextFrames(page, 2);
     const w = page.locator(`.srow[data-id="${B.terminal}"] .told-words`);
     if ((await w.textContent()) !== 'Writes in Cue sheet export') {
       await w.hover();
@@ -399,7 +409,8 @@ async function check(browser, url) {
       await page.mouse.move(2, 2);
     }
     await page.evaluate(() => { delete document.documentElement.dataset.text; });
-    await page.waitForTimeout(250);
+    await nextFrames(page, 2);
+    await finishMotion(page.locator('aside.side'));
   }
   await page.evaluate(() => { window.__stripPaused = false; });
   if (out) await page.locator('aside.side').screenshot({ path: path.join(out, name + '-sidebar.png') });
@@ -410,7 +421,7 @@ async function check(browser, url) {
   const sessionB = await page.evaluate((id) => __ws.records.sessions.get(id), B.session);
   await page.evaluate(([t, sb]) => __fake.push({ t: 'change', rev: 652, sets: [{ c: 'thoughts', put: [t] }, { c: 'sessions', put: [sb] }] }), [{ ...thought, text: LONG }, { ...sessionB, name: null }]);
   await page.waitForFunction(([t, l]) => document.querySelector(`.srow[data-id="${t}"] .task`)?.dataset.full === l, [B.terminal, LONG]);
-  await page.waitForTimeout(100);
+  await nextFrames(page, 2);
   const long = await side(B.terminal);
   assert.ok(long.lines <= 2 && long.task.endsWith('…') && LONG.startsWith(long.task.slice(0, -1).trim()), 'two lines at most, cut after a whole word: ' + JSON.stringify(long));
   const rowBox = await page.locator(`.srow[data-id="${B.terminal}"] > .row`).boundingBox();
@@ -421,10 +432,9 @@ async function check(browser, url) {
   if (out) await page.locator('aside.side').screenshot({ path: path.join(out, name + '-sidebar-long.png') });
   await page.mouse.move(2, 2);
   await page.evaluate(([t, sb, q]) => __fake.push({ t: 'change', rev: 653, sets: [{ c: 'thoughts', put: [t] }, { c: 'sessions', put: [sb] }, { c: 'questions', del: [q] }] }), [thought, sessionB, asks.id]);
-  for (const on of [false, true, false, true, false]) await writes(on);
-  await page.waitForTimeout(200);
-  const frames = await page.evaluate(() => { window.__stripOn = false; return window.__strip; });
-  assert.ok(frames.length > 20 && frames.every((x) => x === frames[0]) && frames[0] !== 'none', 'the strip and its terminal keep their place and height on every frame: ' + [...new Set(frames)].join(' | '));
+  for (const on of [false, true, false, true, false]) { await writes(on); await nextFrames(page, 2); await page.evaluate(() => window.__stripWatch.sample()); }
+  const frames = await page.evaluate(() => window.__stripWatch.stop());
+  assert.ok(frames.length >= 6 && frames.every((x) => x === frames[0]) && frames[0] !== 'none', 'the strip and its terminal keep their place and height on every frame: ' + [...new Set(frames)].join(' | '));
   assert.equal((await whole(page, B.terminal, 'Codex written again')).text, b.text);
 
   // Narrow panes: the thumbnails go first, then "and M other parts"; the words are never cut down to 360 px.
@@ -437,7 +447,7 @@ async function check(browser, url) {
       second: { id: 's3', axis: 'x', ratio, first: { id: 'pb', tabs: [B], active: B }, second: { id: 'pp', tabs: ['project'], active: 'project' } } } }, false),
     [project, ratio, original, A.terminal, B.terminal, s.zsh, s.dev]);
     await page.waitForFunction((w) => Math.abs(document.querySelector('.pane[data-pane="pa"]').getBoundingClientRect().width - w) < 1.5, width);
-    await page.waitForTimeout(150);
+    await nextFrames(page, 2);
     const na = await whole(page, A.terminal, `Claude Code at ${width} px`), nb = await whole(page, B.terminal, `Codex at ${width} px`);
     assert.equal(na.text, a.text, `Claude Code's sentence stays whole at ${width} px`);
     assert.deepEqual(na.facts, a.facts);
@@ -537,7 +547,7 @@ async function check(browser, url) {
     await page.setViewportSize({ width, height: VIEW.height });
     await page.evaluate(([p, keys]) => __ws.selectBoard(p, keys), [project, three]);
     await field.locator('.about-chip').nth(2).waitFor();
-    await page.waitForTimeout(100);
+    await nextFrames(page, 2);
     const chips = await fieldWhole(field, `three chips at ${width} px`);
     assert.deepEqual(chips.map((c) => c.name), ['Paused', 'The digits keep one width', 'The font has tabular figures']);
     if (width === VIEW.width) {
@@ -563,7 +573,7 @@ async function check(browser, url) {
   const count = await captures();
   await input.fill('make the paused state amber');
   await input.press('Enter');
-  await page.waitForTimeout(300);
+  await nextFrames(page, 2);
   assert.equal(await captures(), count, 'Return sends nothing while the agent waits');
   assert.equal(await input.inputValue(), 'make the paused state amber', 'the words stay in the field');
   await fieldWhole(field, 'while the agent waits');

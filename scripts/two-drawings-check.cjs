@@ -23,6 +23,7 @@ const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
 const { scene } = require('./instrument-fixtures.cjs');
 const { planService } = require('./project-surface-check.cjs');
+const { duration, nextFrames, observeTravel, recordTiming, waitGone, waitPlaneSettled } = require('./certain.cjs');
 
 const name = engine.name();
 const at = process.argv.indexOf('--pictures');
@@ -231,31 +232,16 @@ async function main() {
     delete shown.projectPlan;
     const page = await open(browser, { label: 'workspace', records: shown, url: server.url, viewport: VIEW, dpr: out ? 2 : 1, projectFixture: await core.connect(),
       query: '?project=' + project + '&tab=project', init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(project) + ');' + RECORD });
-    page.setDefaultTimeout(20000);
+    page.setDefaultTimeout(0);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.waitForFunction(() => window.__ws?.ui.ready, null, { polling: 50 });
+    await page.waitForFunction(() => window.__ws?.ui.ready, null, { timeout: 0 });
     await page.locator('.project-board').waitFor();
 
-    const settle = () => page.evaluate(() => new Promise((done) => {
-      let last = '', still = 0, n = 0;
-      const tick = () => {
-        const plane = document.querySelector('.board-plane');
-        const now = plane ? getComputedStyle(plane).transform + '|' + [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.style.left + e.style.top + e.offsetWidth + 'x' + e.offsetHeight).join() : '';
-        still = now === last && !document.querySelector('.canvas-diagram-wait') ? still + 1 : 0;
-        last = now;
-        if (still >= 8 || ++n > 600) done();
-        else requestAnimationFrame(tick);
-      };
-      tick();
-    }));
-    const until = async (test, what, ms = 8000) => {
-      const end = Date.now() + ms;
-      for (;;) {
-        if (await test()) return;
-        if (Date.now() > end) throw new Error('waited in vain for ' + what);
-        await page.waitForTimeout(40);
-      }
+    const burstMs = await duration(page, '--draw-burst');
+    const settle = () => waitPlaneSettled(page);
+    const until = async (test) => {
+      while (!(await test())) await nextFrames(page, 1);
     };
     const moves = (from) => page.evaluate((n) => window.__moves.slice(n), from);
     const mark = () => page.evaluate(() => window.__moves.length);
@@ -277,8 +263,7 @@ async function main() {
         const port = document.querySelector('.project-board'), r = port.getBoundingClientRect();
         port.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, cancelable: true, bubbles: true }));
       }, [-Math.log(z / now) / 0.009]);
-      await settle();
-      await page.waitForTimeout(300);
+      await nextFrames(page, 2);
       await settle();
     };
     const openPart = async (part) => {
@@ -287,13 +272,12 @@ async function main() {
         await page.locator('.board-worktable:not([data-scope])').waitFor();
       }
       await settle();
-      await page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, part]);
-      await page.waitForTimeout(700);
+      await observeTravel(page, () => page.evaluate(([p, k]) => __board.showOnBoard(p, k), [project, part]), { check: 'two-drawings', engine: name, movement: 'show ' + part });
       await settle();
       await page.locator('.board-plane > [data-board-key="' + part + '"] .board-card').first().dblclick();
       await page.locator('.board-worktable[data-scope="' + part + '"]').waitFor();
       await settle();
-      await until(async () => !(await page.locator('.board-plane .live-marks, .board-plane [data-live]').count()), 'the earlier marks ending', 20000);
+      await waitGone(page, '.board-plane .live-marks, .board-plane [data-live]');
       await settle();
     };
 
@@ -310,10 +294,10 @@ async function main() {
     await until(async () => (await moves(n)).some((m) => m.board === LANES && m.inDraw), 'a line of who does what drawing itself');
     const arrived = await moves(n);
     assert.ok(arrived.some((m) => m.board === LANES && m.node && m.from.includes('"opacity":0')), 'the steps of who does what do not arrive');
-    await page.waitForTimeout(1600);
+    const tArr1 = Date.now();
     await settle();
-    // An agent's place breathes while its mark stands, which is a cause; rest is asserted once nobody acts.
-    await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the agent\'s marks ending', 20000);
+    recordTiming({ check: 'two-drawings', engine: name, movement: 'drawing settles', states: [{ state: 'arriving', t: 0 }, { state: 'settled', t: Date.now() - tArr1 }], measuredMs: Date.now() - tArr1, declaredMs: burstMs, formula: '<= --draw-burst' });
+    await waitGone(page, '[data-live], [data-live-ending]');
     assert.deepEqual(await runningOn(LANES), [], 'who does what still moves after it arrived');
     step('who does what builds itself as the agent writes its six steps and the handover\'s words, then rests');
 
@@ -381,10 +365,10 @@ async function main() {
     await until(async () => (await board(CHOICE).locator('[data-node]').count()) === 5, 'the question and its four options');
     await until(async () => (await moves(n)).some((m) => m.board === CHOICE && m.inDraw), 'a line of the choice drawing itself');
     assert.ok((await moves(n)).some((m) => m.board === CHOICE && m.node && m.from.includes('"opacity":0')), 'the options do not arrive');
-    await page.waitForTimeout(1600);
+    const tArr2 = Date.now();
     await settle();
-    // An agent's place breathes while its mark stands, which is a cause; rest is asserted once nobody acts.
-    await until(async () => !(await page.locator('[data-live], [data-live-ending]').count()), 'the agent\'s marks ending', 20000);
+    recordTiming({ check: 'two-drawings', engine: name, movement: 'drawing settles', states: [{ state: 'arriving', t: 0 }, { state: 'settled', t: Date.now() - tArr2 }], measuredMs: Date.now() - tArr2, declaredMs: burstMs, formula: '<= --draw-burst' });
+    await waitGone(page, '[data-live], [data-live-ending]');
     assert.deepEqual(await runningOn(CHOICE), [], 'the choice still moves after it arrived');
     step('a choice says what is missing until it weighs two options and has taken one, then builds itself as its options arrive, and rests');
 

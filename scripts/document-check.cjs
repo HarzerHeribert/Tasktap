@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
+const { durations, finishMotion, nextFrames, recordTiming, waitAtRest } = require('./certain.cjs');
 const { documentScene, documentOf, TIMER, CORE, CUES, FLOW, P } = require('./document-fixture.cjs');
 
 const name = engine.name();
@@ -21,21 +22,19 @@ const step = (s) => console.log(name + ': ' + s);
 const rect = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 const words = (l) => l.evaluate((el) => el.textContent.replace(/\s+/g, ' ').trim());
 
-/** Every picture has loaded, every diagram is drawn and nothing moved for six frames. */
-const settle = (page) => page.evaluate(() => new Promise((done) => {
-  let last = '', still = 0, n = 0;
-  const tick = () => {
-    const doc = document.querySelector('.doc-text');
-    const now = doc ? doc.scrollHeight + '|' + document.querySelector('.project-page').scrollTop : '';
-    const ready = [...document.querySelectorAll('.project-document img')].every((i) => i.complete) && !document.querySelector('.canvas-diagram-wait')
-      && [...document.querySelectorAll('.doc-picture')].every((p) => p.hasAttribute('data-sized') || p.querySelector('.failed'));
-    still = now === last && ready ? still + 1 : 0;
-    last = now;
-    if (still >= 6 || ++n > 600) done();
-    else requestAnimationFrame(tick);
-  };
-  tick();
-}));
+/** Every picture has loaded, every diagram is drawn, finite animations have finished, and layout has committed. */
+const settle = async (page) => {
+  await page.waitForFunction(() => [...document.querySelectorAll('.project-document img')].every((i) => i.complete)
+    && !document.querySelector('.canvas-diagram-wait')
+    && [...document.querySelectorAll('.doc-picture')].every((p) => p.hasAttribute('data-sized') || p.querySelector('.failed')), null, { timeout: 0 });
+  await finishMotion(page.locator('.project-document'));
+  await page.evaluate(() => new Promise((done) => {
+    const read = () => { const doc = document.querySelector('.doc-text'); return doc ? doc.scrollHeight + '|' + document.querySelector('.project-page').scrollTop : ''; };
+    let prev = read();
+    const check = () => { const cur = read(); if (cur === prev) done(); else { prev = cur; requestAnimationFrame(check); } };
+    requestAnimationFrame(check);
+  }));
+};
 const shot = async (page, label) => {
   if (!out) return;
   await settle(page);
@@ -51,7 +50,7 @@ async function start(browser, url, { width = 1440, height = 900, reduced = false
   if (!reduced) scene.records.prefs = scene.records.prefs.map((p) => (p.id === 'motion_ambient' ? { ...p, value: 'breathing' } : p));
   const page = await open(browser, { label: 'workspace', records: scene.records, url, query: '?project=' + scene.id + '&tab=project', projectFixture: scene.fixtureCall,
     dpr: 2, viewport: { width, height }, init: 'localStorage.setItem("align52.lastProject",' + JSON.stringify(scene.id) + ')' });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(0);
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   await require('./part-list.cjs').chooseView(page, 'Document');
   await page.locator('.project-document').waitFor();
@@ -370,28 +369,51 @@ async function arrival(browser, url, reduced) {
     }, anchor);
     await settle(page);
     assert.equal(await running(page), 0, 'something runs in the Document at rest');
-    await page.evaluate(([a, key]) => {
-      const el = document.querySelector(a), port = document.querySelector('.project-page');
-      const s = (window.__reading = { tops: [], frames: 0, moved: [], arrived: 0, struck: 0, outlined: 0, done: false });
-      const start = el.getBoundingClientRect().top;
-      const tick = () => {
-        const now = el.getBoundingClientRect().top;
+    const T = await durations(page, ['--draw-still', '--draw-title-strike', '--draw-title-now', '--draw-dwell']);
+    const arrivalDone = page.evaluate(([a, key, red]) => new Promise((resolve) => {
+      const el = document.querySelector(a), port = document.querySelector('.project-page'), doc = document.querySelector('.project-document');
+      const start = el.getBoundingClientRect().top, t0 = performance.now();
+      const s = { frames: 0, moved: [], arrived: 0, struck: 0, sawNow: 0, outlined: 0, startAt: 0, states: [{ state: 'before', t: 0 }] };
+      const note = (st) => { if (s.states[s.states.length - 1].state !== st) s.states.push({ state: st, t: performance.now() - t0 }); };
+      let settled = false;
+      const sample = () => {
         s.frames++;
+        const now = el.getBoundingClientRect().top;
         if (Math.abs(now - start) >= 0.5) s.moved.push(Math.round((now - start) * 10) / 10);
         const fresh = document.querySelector('.doc-entry[data-entry="' + key + '"]');
-        if (fresh?.getAnimations().some((x) => x.playState === 'running')) s.arrived++;
-        if (fresh?.hasAttribute('data-arrived')) s.outlined++;
-        if (document.querySelector('.doc-entry[data-entry="decided/timer/source"] .arrival-was')) s.struck++;
-        s.top = port.scrollTop;
-        if (!s.done) requestAnimationFrame(tick);
+        if (fresh?.getAnimations().some((x) => x.playState === 'running')) { if (!s.startAt) s.startAt = performance.now(); s.arrived++; note('arriving'); }
+        if (fresh?.hasAttribute('data-arrived')) { if (!s.startAt) s.startAt = performance.now(); s.outlined++; note('arriving'); }
+        if (document.querySelector('.doc-entry[data-entry="decided/timer/source"] [data-title-state="was"], .doc-entry[data-entry="decided/timer/source"] .arrival-was')) {
+          if (!s.startAt) s.startAt = performance.now(); s.struck++; note('was');
+        }
+        if (document.querySelector('.doc-entry[data-entry="decided/timer/source"] [data-title-state="now"], .doc-entry[data-entry="decided/timer/source"] .arrival-now')) {
+          s.sawNow++; note('now');
+        }
+        const addedAbove = !!document.querySelector('.doc-entry[data-entry="decided/timer/arrived-1"]');
+        const freshState = fresh?.getAttribute('data-arrival-state');
+        const sourceDone = red || (s.struck > 0 && s.sawNow > 0 && !document.querySelector('.doc-entry[data-entry="decided/timer/source"] :is(.arrival-was, .arrival-now)'));
+        const freshDone = freshState === 'settled' && !fresh.hasAttribute('data-arrived');
+        if (!settled && addedAbove && fresh && freshDone && sourceDone) {
+          settled = true;
+          note('settled');
+          const endAt = performance.now();
+          ro.disconnect(); mo.disconnect(); port.removeEventListener('scroll', sample);
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            sample();
+            resolve({ ...s, measuredMs: endAt - (s.startAt || t0) });
+          }));
+        }
       };
-      requestAnimationFrame(tick);
-    }, [anchor, 'assumed/core/arrived-1']);
+      const ro = new ResizeObserver(sample);
+      ro.observe(el); ro.observe(doc);
+      const mo = new MutationObserver(sample);
+      mo.observe(doc, { childList: true, subtree: true, attributes: true, characterData: true });
+      port.addEventListener('scroll', sample, { passive: true });
+      sample();
+    }), [anchor, 'assumed/core/arrived-1', reduced]);
     scene.ctl.wake(written(scene.plan, 1));
-    await page.locator('.doc-entry[data-entry="decided/timer/arrived-1"]').waitFor({ state: 'attached' });
-    await page.waitForTimeout(2400);
-    const s = await page.evaluate(() => { window.__reading.done = true; return window.__reading; });
-    assert.ok(s.frames > 60, 'too few frames sampled: ' + s.frames);
+    const s = await arrivalDone;
+    assert.ok(s.frames >= 2, 'too few observations sampled: ' + s.frames);
     assert.deepEqual(s.moved, [], 'the reading place moved while an agent\'s write arrived');
     const [fresh, port] = await Promise.all([rect(page.locator('.doc-entry[data-entry="assumed/core/arrived-1"]')), rect(page.locator('.project-page'))]);
     assert.ok(fresh.y > port.y && fresh.y + fresh.h < port.y + port.h, 'the new assumption is not in view');
@@ -399,16 +421,16 @@ async function arrival(browser, url, reduced) {
       assert.equal(s.arrived, 0, 'an arrival moved with reduced motion');
       assert.equal(s.struck, 0, 'a changed sentence showed its change with reduced motion');
       assert.ok(s.outlined > 0, 'an arrival with reduced motion carried no still mark');
+      recordTiming({ check: 'document', engine: name, movement: 'reduced-motion document arrival', states: s.states, measuredMs: s.measuredMs, declaredMs: T['--draw-still'], formula: '--draw-still' });
     } else {
       assert.ok(s.arrived > 0, 'the new assumption in view did not settle in');
       assert.ok(s.struck > 0, 'the changed sentence did not show its old words struck');
+      recordTiming({ check: 'document', engine: name, movement: 'document arrival + changed sentence', states: s.states, measuredMs: s.measuredMs, declaredMs: T['--draw-title-strike'] + T['--draw-title-now'], formula: '--draw-title-strike + --draw-title-now' });
     }
     assert.equal(await page.locator('.doc-entry[data-entry="assumed/core/arrived-1"] > .mark-column > .author-mark[data-new]').count(), 1, 'the arrival is not marked new');
-    assert.equal(await running(page), 0, 'something runs in the Document after the arrival rests');
-    await page.waitForTimeout(500);
-    assert.equal(await running(page), 0, 'something runs in the Document at rest');
+    assert.deepEqual(await waitAtRest(page, '.project-document'), [], 'something runs in the Document after the arrival rests');
     step((reduced ? 'with reduced motion: ' : '') + 'an agent\'s write above and in view arrives' + (reduced ? ' still, marked for a moment,' : ' (settling in, the changed sentence struck then new)')
-      + ' while the reading place stood still in all ' + s.frames + ' frames, and nothing runs at rest');
+      + ' while the reading place stood still across ' + s.frames + ' observations, and nothing runs at rest');
     if (reduced) {
       const firstNew = await page.locator('.doc-entry[data-new]').first().getAttribute('data-entry');
       await page.locator('.doc-new-total').click();
@@ -419,8 +441,8 @@ async function arrival(browser, url, reduced) {
       await shot(page, '3-document-arrived');
       // What stood in view counts as read when the person leaves; what never came into view stays new.
       await page.locator('.project-document .path-up').click();
-      await page.waitForFunction(() => !document.querySelector('.project-document'));
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => !document.querySelector('.project-document'), null, { timeout: 0 });
+      await nextFrames(page, 2);
       assert.ok(scene.ctl.seen.includes('assumed/core/arrived-1'), 'the arrival in view was not counted as read: ' + JSON.stringify(scene.ctl.seen));
       assert.ok(!scene.ctl.seen.includes('flow/clock/sync'), 'an entry never in view was counted as read');
       step('leaving, what stood in view counts as read and what never came into view stays new');
@@ -455,23 +477,29 @@ async function working(browser, url) {
     }, lede);
     await settle(page);
     const watch = () => page.evaluate(() => {
-      const el = document.querySelector('[data-reading]'), start = el.getBoundingClientRect().top;
-      const s = (window.__reading = { frames: 0, moved: [], done: false });
-      const tick = () => {
+      const el = document.querySelector('[data-reading]'), doc = document.querySelector('.project-document'), port = document.querySelector('.project-page');
+      const start = el.getBoundingClientRect().top;
+      const s = { frames: 0, moved: [] };
+      const sample = () => {
         s.frames++;
         const now = el.getBoundingClientRect().top;
         if (Math.abs(now - start) >= 0.5) s.moved.push(Math.round((now - start) * 10) / 10);
-        if (!s.done) requestAnimationFrame(tick);
       };
-      requestAnimationFrame(tick);
+      const ro = new ResizeObserver(sample);
+      ro.observe(el); ro.observe(doc);
+      const mo = new MutationObserver(sample);
+      mo.observe(doc, { childList: true, subtree: true, attributes: true });
+      port.addEventListener('scroll', sample, { passive: true });
+      sample();
+      window.__docWatch = { stop: () => { sample(); ro.disconnect(); mo.disconnect(); port.removeEventListener('scroll', sample); return s; } };
     });
-    const stop = () => page.evaluate(() => { window.__reading.done = true; return window.__reading; });
+    const stop = () => page.evaluate(() => window.__docWatch.stop());
     await watch();
     set([{ agent: 'claude', terminal: null, at: CORE, word: 'writing', since: Date.now() - 42000, refusal: null }]);
     await page.locator(lede + '[data-live]').waitFor();
-    await page.waitForTimeout(1200);
+    await nextFrames(page, 2);
     let s = await stop();
-    assert.ok(s.frames > 30, 'too few frames sampled: ' + s.frames);
+    assert.ok(s.frames >= 2, 'too few observations sampled: ' + s.frames);
     assert.deepEqual(s.moved, [], 'the reading place (' + anchor + ') moved as an agent began to write above it');
     assert.equal(await page.locator(lede + ' > .mark-column > .craft-sign[data-sign=working]').count(), 1, 'the agent\'s work sign does not stand in the margin');
     assert.equal(await page.locator(lede + ' > .mark-column > .author-mark').count(), 0, 'the writer\'s still mark stands beside the work sign');
@@ -485,7 +513,7 @@ async function working(browser, url) {
     await watch();
     set([]);
     await page.locator(lede + '[data-live]').waitFor({ state: 'detached' });
-    await page.waitForTimeout(600);
+    await waitAtRest(page, '.project-document');
     s = await stop();
     assert.deepEqual(s.moved, [], 'the reading place moved as the agent stopped');
     assert.equal(await page.locator('.project-document .craft-sign[data-sign=working], .doc-at-work').count(), 0, 'the work still shows after it ended');

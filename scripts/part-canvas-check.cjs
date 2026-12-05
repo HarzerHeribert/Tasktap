@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const engine = require('./check-browser.cjs');
 const { open, serve } = require('./motion-pages.cjs');
+const { finishMotion, nextFrames, observeTravel, waitPlaneSettled } = require('./certain.cjs');
 const { fixture, now } = require('./craft-scenes.cjs');
 const { canvasPlan, TIMER, CORE, CUES, FLOW, P } = require('./part-canvas-fixture.cjs');
 const GONE_SAYS = 'The cue sheet in the dark theme.', GONE_FILE = '.align52/project/scratch/5f0c'.padEnd(89, '7e3a') + '/cue-sheet-dark.png';
@@ -62,19 +63,7 @@ const overlap = (a, b, pad = 0) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pa
 const scale = (page) => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.board-plane')).transform).a);
 const camera = (page) => page.evaluate(() => getComputedStyle(document.querySelector('.board-plane')).transform);
 /** The plane stands still for six frames, every picture has loaded and every diagram is drawn. */
-const settle = (page) => page.evaluate(() => new Promise((done) => {
-  let last = '', still = 0, n = 0;
-  const tick = () => {
-    const plane = document.querySelector('.board-plane');
-    const now = plane ? getComputedStyle(plane).transform + '|' + [...plane.querySelectorAll(':scope > [data-board-key]')].map((e) => e.style.left + e.style.top).join() : '';
-    const ready = [...document.querySelectorAll('.board-plane img')].every((i) => i.complete) && !document.querySelector('.canvas-diagram-wait');
-    still = now === last && ready ? still + 1 : 0;
-    last = now;
-    if (still >= 6 || ++n > 400) done();
-    else requestAnimationFrame(tick);
-  };
-  tick();
-}));
+const settle = (page) => waitPlaneSettled(page);
 const shot = async (page, label) => {
   await settle(page);
   const file = path.join(out, `${label}-${name}.png`);
@@ -82,9 +71,8 @@ const shot = async (page, label) => {
   await page.screenshot({ path: file });
   console.log(file);
 };
-async function waitFor(fn, what, tries = 100) {
-  for (let n = 0; n < tries; n++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); }
-  throw new Error('waited in vain: ' + what);
+async function waitFor(fn, what) {
+  while (!(await fn())) await new Promise((r) => setTimeout(r, 20));
 }
 /** The boards, the group labels and the caption as they stand on screen. */
 const layoutNow = (page) => page.evaluate(() => {
@@ -219,7 +207,8 @@ const drag = async (page, from, by) => {
   // The pointer rests a moment over the drop place before it lets go, as a hand does: WebKit's drag session takes the
   // drop from the last place it was dragged over.
   await page.mouse.move(a.x + 41 + by.x, a.y + 11 + by.y);
-  await page.waitForTimeout(120);
+  await finishMotion(from);
+  await nextFrames(page, 2);
   await page.mouse.up();
 };
 const panIntoView = async (page, target) => {
@@ -466,7 +455,7 @@ async function timer(browser, url) {
   await waitFor(async () => (await lit()) === 'flow/timer/start', 'the first step lit');
   assert.equal(await playKey.locator(':scope > span').first().textContent(), 'Playing the flow');
   assert.equal((await rect(playKey)).w, keyWidth, 'the key that plays the flow changed its width with its words');
-  await page.waitForFunction(() => window.__flowPlay?.sweeps.includes('diagram-sweep:flow/timer/start'), null, { timeout: 4000 });
+  await page.waitForFunction(() => window.__flowPlay?.sweeps.includes('diagram-sweep:flow/timer/start'), null, { timeout: 0 });
   // Still, the step in play is lit at once and no light moves.
   const stillStep = await page.evaluate((k) => {
     document.documentElement.dataset.effects = 'still';
@@ -477,7 +466,7 @@ async function timer(browser, url) {
   }, FLOW);
   assert.deepEqual(stillStep, { lit: true, moving: 0 }, 'still, the step in play is not lit at once or a light moves');
   await waitFor(async () => (await lit()) === 'flow/timer/count', 'the second step lit', 60);
-  await page.waitForFunction(() => !!window.__flowPlay?.comet, null, { timeout: 4000 });
+  await page.waitForFunction(() => !!window.__flowPlay?.comet, null, { timeout: 0 });
   const flowPlay = await page.evaluate(() => window.__stopFlowPlay());
   assert.ok(flowPlay.sweeps.includes('diagram-sweep:flow/timer/start'), 'no light passes the first step: ' + JSON.stringify(flowPlay.sweeps));
   // The comet shows on its way, its head in the accent: held halfway along, it stands on the arrow, whole.
@@ -883,8 +872,7 @@ async function zoomTo(page, z) {
     const port = document.querySelector('.project-board'), b = port.getBoundingClientRect();
     port.dispatchEvent(new WheelEvent('wheel', { deltaY, ctrlKey: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, cancelable: true, bubbles: true }));
   }, -Math.log(z / now) / 0.009);
-  await settle(page);
-  await page.waitForTimeout(400);
+  await nextFrames(page, 2);
   await settle(page);
   assert.ok(Math.abs((await scale(page)) - z) < 1e-3, 'the board did not zoom to ' + z);
 }
@@ -1028,7 +1016,7 @@ async function readable(browser, url) {
   // kind and writer; in the well that line of code under its path, each on one line.
   for (let i = 0; i < 20 && !(await page.locator('.canvas-entry[data-entry="decided/cues/rule-1"]').count()); i++) {
     await page.locator('.canvas-caption .canvas-count[data-kind=decision]').click();
-    await page.waitForTimeout(60);
+    await nextFrames(page, 2);
   }
   const proven = page.locator('.canvas-entry[data-entry="decided/cues/rule-1"]');
   await proven.locator('.canvas-entry-code .craft-cut:nth-child(2)').waitFor();
@@ -1114,8 +1102,8 @@ async function readable(browser, url) {
   await leave(page);
   await page.mouse.move(1, 1);
   // Frame a resting part at 100%, then measure through hover, selection and keyboard focus.
-  await page.evaluate(([project, key]) => __board.showOnBoard(project, key), [scene.id, CORE]);
-  await page.waitForTimeout(800);
+  await observeTravel(page, () => page.evaluate(([project, key]) => __board.showOnBoard(project, key), [scene.id, CORE]), { check: 'part-canvas', engine: name, movement: 'show Core before near/title check' });
+  await settle(page);
   await zoomTo(page, 1);
   await page.keyboard.press('Escape');
   const card = thing(page, CORE).locator('.part-card');

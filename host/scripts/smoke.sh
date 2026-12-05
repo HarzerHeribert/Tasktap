@@ -104,7 +104,7 @@ if out="$(node "$root/scripts/speech-check.cjs" 2>&1)"; then pass "$(echo "$out"
 
 section "Speech on this Mac, in the app (a short launch of its own; a tone and generated recordings, never the microphone)"
 out="$(node "$root/scripts/speech-app-check.cjs" ${SPEECH_MODEL:+--model "$SPEECH_MODEL"} 2>&1)"
-if [ $? = 0 ]; then echo "$out" | grep -E '^(PASS|NOTE)' | sed '$d'; pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep '^FAIL' | sed 's/^FAIL  /  /'; fail "speech on this Mac in the app" "$(echo "$out" | grep -q '^FAIL' || echo "$out" | grep -v '^ *at ' | tail -4 | tr '\n' '|' | cut -c1-400)"; fi
+if [ $? = 0 ]; then echo "$out" | grep -E '^(PASS|NOTE)' | sed '$d'; pass "$(echo "$out" | tail -1 | sed 's/^PASS  //')"; else echo "$out" | grep -E '^(NOTE|FAIL)' | sed -E 's/^(NOTE|FAIL)  /  \1: /'; fail "speech on this Mac in the app" "$(echo "$out" | grep -q '^FAIL' || echo "$out" | grep -v '^ *at ' | tail -4 | tr '\n' '|' | cut -c1-400)"; fi
 
 if [ -n "${SPEECH_MODEL:-}" ]; then
   section "Speech on this Mac is written in the language it is said in (the real helper and model; the Mac's voices in files)"

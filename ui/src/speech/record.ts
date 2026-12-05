@@ -90,9 +90,26 @@ export const loudness = () => Math.max(0, ...[...records.dictations.values()].fi
 export const recording = () => [...records.dictations.values()].some((d) => d.phase === 'recording');
 
 async function open(): Promise<Ear> {
-  const ctx = new AudioContext();
-  let deaf = () => {};
+  // Validate the stand-in or acquire the microphone stream BEFORE creating an AudioContext, so refused permissions or
+  // invalid test sources never allocate and fire-and-forget close CoreAudio/WebAudio contexts back to back.
+  let stream: MediaStream | null = null;
+  let clipSamples: Int16Array | null = null;
+  if (talk.source === 'clip') {
+    if (!talk.clip) throw new Error('The recording that stands in for the microphone is missing.');
+    const bytes = Uint8Array.from(atob(talk.clip), (c) => c.charCodeAt(0));
+    clipSamples = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  } else if (talk.source === 'microphone') {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This window offers no microphone.');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } else if (talk.source !== 'tone') {
+    // A check named a stand-in this page does not know: an error, never the microphone.
+    throw new Error(`No stand-in for the microphone is called ${String(talk.source)}.`);
+  }
+
+  let ctx: AudioContext | null = null;
+  let deaf = () => stream?.getTracks().forEach((t) => t.stop());
   try {
+    ctx = new AudioContext();
     let heard: AudioNode;
     if (talk.source === 'tone') {
       // A voice-like tone: 220 Hz that swells three times a second.
@@ -107,27 +124,19 @@ async function open(): Promise<Ear> {
       swell.start();
       heard = level;
       deaf = () => (tone.stop(), swell.stop());
-    } else if (talk.source === 'clip') {
-      if (!talk.clip) throw new Error('The recording that stands in for the microphone is missing.');
+    } else if (clipSamples) {
       // The recording plays into the worklet at the pace it was spoken, and ends as letting go does.
-      const bytes = Uint8Array.from(atob(talk.clip), (c) => c.charCodeAt(0)), samples = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
-      const clip = ctx.createBuffer(1, Math.max(1, samples.length), 16000), play = ctx.createBufferSource();
-      clip.copyToChannel(Float32Array.from(samples, (v) => v / 32768), 0);
+      const clip = ctx.createBuffer(1, Math.max(1, clipSamples.length), 16000), play = ctx.createBufferSource();
+      clip.copyToChannel(Float32Array.from(clipSamples, (v) => v / 32768), 0);
       play.buffer = clip;
       play.onended = () => end();
       play.start();
       heard = play;
       deaf = () => ((play.onended = null), play.stop());
-    } else if (talk.source !== 'microphone') {
-      // A check named a stand-in this page does not know: an error, never the microphone.
-      throw new Error(`No stand-in for the microphone is called ${String(talk.source)}.`);
     } else {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('This window offers no microphone.');
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      deaf = () => stream.getTracks().forEach((t) => t.stop());
       // Unplugged, or its permission taken back: the recording ends with what it has.
-      for (const t of stream.getTracks()) t.onended = () => end();
-      heard = ctx.createMediaStreamSource(stream);
+      for (const t of stream!.getTracks()) t.onended = () => end();
+      heard = ctx.createMediaStreamSource(stream!);
     }
     await ctx.audioWorklet.addModule(new URL('pcm-worklet.js', document.baseURI).href);
     const node = new AudioWorkletNode(ctx, 'pcm');
@@ -136,10 +145,10 @@ async function open(): Promise<Ear> {
     mute.gain.value = 0;
     heard.connect(node).connect(mute).connect(ctx.destination);
     void ctx.resume();
-    return { node, rate: ctx.sampleRate, ctx, deaf, close: () => (deaf(), (node.port.onmessage = null), void ctx.close()) };
+    return { node, rate: ctx.sampleRate, ctx, deaf, close: () => (deaf(), (node.port.onmessage = null), void ctx!.close()) };
   } catch (e) {
     deaf();
-    void ctx.close();
+    if (ctx) await ctx.close().catch(() => {});
     throw e;
   }
 }

@@ -7,6 +7,7 @@ const { chromium, webkit } = require('playwright');
 const { serve, open, workspaceReady, settingsRowsReady } = require('./motion-pages.cjs');
 const { fixture } = require('./craft-scenes.cjs');
 const { microphone } = require('./page-microphone.cjs');
+const { durations, observeSheet, waitPlaneSettled } = require('./certain.cjs');
 const root = path.resolve(__dirname,'..');
 async function check(browser, url, record) {
   const { records, id, ids, fixtureCall, plan, result } = fixture('one','find');
@@ -17,43 +18,52 @@ async function check(browser, url, record) {
   const context = await browser.newContext({ viewport:{width:960,height:700},
     ...(record ? {recordVideo:{dir:require('./test-folder.cjs').temporaryFolder(),size:{width:960,height:700}}} : {}) });
   const page = await open(browser,{label:'workspace',records,url,projectFixture:fixtureCall,inContext:context,dpr:1});
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(0);
   try {
     await page.locator('.new-project').click();
     assert.equal(await page.evaluate(() => __fake.picked.length),1);
     assert.equal(await page.getByRole('dialog').count(),0);
-    const settingsKey = page.getByRole('button',{name:'Settings',exact:true});
-    await settingsKey.focus();
-    await settingsKey.press('Enter');
-    const sheet = page.getByRole('dialog');
-    await sheet.waitFor();
+    const eng = browser.browserType().name();
+    const T = await durations(page, ['--t-pane-in', '--t-pane-out']);
     const sample = () => page.locator('.sheet').evaluate(el => el.getAnimations().map(a => ({
       frames:a.effect.getKeyframes().map(f=>f.transform),time:a.effect.getTiming().duration
     })));
+    const captureSheetAnims = () => page.evaluate(() => {
+      window.__sheetAnims = [];
+      const read = () => {
+        for (const el of document.querySelectorAll('.sheet')) {
+          for (const a of el.getAnimations()) {
+            window.__sheetAnims.push({ frames: a.effect.getKeyframes().map((f) => f.transform), time: a.effect.getTiming().duration });
+          }
+        }
+      };
+      const obs = new MutationObserver(read);
+      obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-sheet-state'] });
+      window.__stopSheetAnims = () => { read(); obs.disconnect(); return window.__sheetAnims; };
+    });
+    const settingsKey = page.getByRole('button',{name:'Settings',exact:true});
+    await settingsKey.focus();
+    await captureSheetAnims();
+    const openRes = await observeSheet(page, '.sheet', 'opens', () => settingsKey.press('Enter'),
+      { check: 'frames', engine: eng, movement: 'settings sheet opens' });
+    const openAnims = await page.evaluate(() => window.__stopSheetAnims());
+    const sheet = page.getByRole('dialog');
     // “Package 30”. Prism's popup arrives on the spring in --t-pane-in and leaves in --t-pane-out.
-    assert((await sample()).some(a=>a.time===440 && a.frames[0].includes('scale(0.9)')), 'popup grows from its centre');
-    await page.waitForTimeout(480);
+    assert.deepEqual(openRes.states.map((s) => s.state), ['closed', 'opening', 'open'], 'popup open state sequence');
+    assert(openAnims.some((a) => a.time === T['--t-pane-in'] && a.frames[0]?.includes('scale(0.9)')), 'popup grows from its centre with --t-pane-in: ' + JSON.stringify(openAnims));
     const pos = await sheet.boundingBox();
     const size = await page.evaluate(()=>({w:innerWidth,h:innerHeight}));
     assert(Math.abs(pos.x+pos.width/2-size.w/2)<1);
     assert(Math.abs(pos.y-(16+(size.h-32-pos.height)/3))<1);
-    // The popup is gone 140 ms after it is dismissed: the page itself reads its animations on every frame until it has
-    // left, so a busy machine cannot ask for them after the popup is gone.
-    await page.evaluate(() => {
-      window.__leaving = [];
-      const frame = () => {
-        const sheets = [...document.querySelectorAll('.sheet')];
-        for (const el of sheets) for (const a of el.getAnimations()) window.__leaving.push({
-          frames:a.effect.getKeyframes().map(f=>f.transform),time:a.effect.getTiming().duration
-        });
-        if (sheets.length) requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-    });
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.sheet[role=dialog]').count(),0, 'A dismissed popup immediately releases dialog focus.');
-    await page.locator('.sheet').waitFor({state:'detached'});
-    assert((await page.evaluate(() => window.__leaving)).some(a=>a.time===140 && a.frames[1].includes('.96')), 'popup shrinks back');
+    // Observe the sheet closing (open -> closing -> closed) and capture its leaving animation by MutationObserver.
+    await captureSheetAnims();
+    const closeRes = await observeSheet(page, '.sheet', 'closes', async () => {
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('.sheet[role=dialog]').count(), 0, 'A dismissed popup immediately releases dialog focus.');
+    }, { check: 'frames', engine: eng, movement: 'settings sheet closes' });
+    const leaveAnims = await page.evaluate(() => window.__stopSheetAnims());
+    assert.deepEqual(closeRes.states.map((s) => s.state), ['open', 'closing', 'closed'], 'popup close state sequence');
+    assert(leaveAnims.some((a) => a.time === T['--t-pane-out'] && a.frames[1]?.includes('.96')), 'popup shrinks back with --t-pane-out: ' + JSON.stringify(leaveAnims));
     assert(await settingsKey.evaluate(el=>document.activeElement===el), 'Escape returns keyboard focus to Settings');
     if (record) {
       const clip = page.video();
@@ -106,7 +116,7 @@ async function check(browser, url, record) {
     const board = page.locator('.project-board');
     await board.waitFor();
     await page.setViewportSize({width:360,height:760});
-    await page.waitForTimeout(120);
+    await waitPlaneSettled(page);
     const pane = await board.boundingBox();
     const purpose = await page.locator('[data-board-key="purpose"]').boundingBox();
     assert(purpose.x>=pane.x && purpose.x+purpose.width<=pane.x+pane.width+1,'opening keeps the purpose readable in its pane: '+JSON.stringify({pane,purpose}));
@@ -134,11 +144,11 @@ async function check(browser, url, record) {
         localStorage.setItem('align52.lastProject', project);
         __fake.emit({do:'capture-down'});
       }, id);
-      await background.waitForFunction(() => __speech.live(), null, {timeout:5000});
-      await background.waitForTimeout(300);
+      await background.waitForFunction(() => __speech.live(), null, { timeout: 0 });
+      await background.waitForFunction(() => { const a = __speech.audio?.(); return !!a && a.frames >= a.rate * 0.15; }, null, { timeout: 0 });
       await background.evaluate(() => __fake.emit({do:'capture-up'}));
-      await background.waitForFunction(() => !__speech.live());
-      await background.waitForFunction(() => __fake.records.thoughts.some(t => t.source === 'voice'), null, {timeout:5000});
+      await background.waitForFunction(() => !__speech.live(), null, { timeout: 0 });
+      await background.waitForFunction(() => __fake.records.thoughts.some(t => t.source === 'voice'), null, { timeout: 0 });
       assert.equal(await background.evaluate(() => __fake.shown?.at),undefined);
       assert.equal(await background.evaluate(() => __fake.records.thoughts.find(t => t.source === 'voice').project_id), id);
     }

@@ -243,10 +243,14 @@ export function SpeechSheet() {
   const at = server.trim().replace(/\/+$/, ''), asks = model.trim();
   const done = () => {
     open({ kind: 'settings', at: 'voice' });
-    const row = `.set:has(>.t[title="${WHERE}"])`;
     // “Frames”. Voice rebuilds its controls after the consent sheet closes.
     // Return to Change for a saved service or the visible service choice.
-    page.focus = by ? row+' .btn' : row+' .surface-chip, '+row+' .seg button:last-child';
+    page.focus = (scope) => {
+      const row = [...scope.querySelectorAll('.set > .t')].find((t) => t.getAttribute('title') === WHERE)?.closest('.set');
+      if (!row) return null;
+      const sel = by ? '.btn' : '.surface-chip, .seg button:last-child';
+      return [...row.querySelectorAll<HTMLElement>(sel)].find((n) => n.getClientRects().length && getComputedStyle(n).visibility === 'visible') ?? null;
+    };
   };
   const same = !!by && by.server === at && by.model === asks && !key.trim();
   const allow = async () => {

@@ -36,7 +36,7 @@ export function ToolPlace({ agent, action, tool }: { agent: string; action: stri
   // “Package 30”, point 6. The agent's light travels once from the tool it used to this place.
   useLayoutEffect(() => {
     const label = ref.current;
-    const lit = label?.closest('.board-worktable')?.querySelector('.tool-tray button:has([data-sign=arrived])');
+    const lit = label?.closest('.board-worktable')?.querySelector('.tool-tray [data-sign=arrived]')?.closest('button');
     if (!label || label.hidden || !lit) return;
     const impact = tool === 'challenge'
       ? label.parentElement?.querySelector('.challenge-count [data-sign=challenge-point]') ?? label

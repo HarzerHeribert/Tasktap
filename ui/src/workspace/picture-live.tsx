@@ -240,7 +240,7 @@ export function MediaKeys({ media, kind }: { media: {current: HTMLMediaElement|n
     <button type="button" class="btn" onClick={()=>playing ? media.current?.pause() : void media.current?.play().catch(e=>say(String(e)))}>{playing?'Pause':'Play'} {kind}</button>
     {length>0 && <input class="picture-range" type="range" aria-label={'Position in '+kind} min={0} max={length} step=".05" value={at} onInput={e=>{if(media.current)media.current.currentTime=e.currentTarget.valueAsNumber;}}/>}
     <button type="button" class="btn" aria-pressed={muted} onClick={()=>{if(media.current)media.current.muted=!muted;}}>{muted?'Unmute':'Mute'}</button>
-    {kind==='video' && document.fullscreenEnabled && <button class="btn" onClick={()=>void (media.current?.closest('.picture-panel:has(.picture-zoom)') ?? media.current?.parentElement)?.requestFullscreen().catch(e=>say(String(e)))}>Full screen</button>}
+    {kind==='video' && document.fullscreenEnabled && <button class="btn" onClick={()=>{const panel=media.current?.closest('.picture-panel');void (panel?.querySelector('.picture-zoom') ? panel : media.current?.parentElement)?.requestFullscreen().catch(e=>say(String(e)));}}>Full screen</button>}
     {error && <Failed as="span">{error}</Failed>}
   </div>;
 }

@@ -800,7 +800,7 @@ export function ProjectBoard(props: Props) {
       !port.current?.getClientRects().length ||
       (target !== document.body &&
         !target.closest('.project-page') &&
-        !target.closest('.pane:has(.project-board)'))
+        !target.closest('.pane')?.querySelector('.project-board'))
     )
       return;
     if (target.closest('.path-heading, .stage-head') && e.key !== 'Escape') return;

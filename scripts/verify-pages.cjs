@@ -94,17 +94,68 @@ async function pages(browser, url, save) {
       ['GitHub', 'https://github.com/align52/align52'],
       ['Full license', 'https://github.com/align52/align52/blob/main/LICENSE'],
     ]);
-    const topKeyInView = await page.locator('.top .key').evaluate(key => {
-      const r = key.getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
-        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === key;
+    const topCheck = await page.evaluate(() => {
+      const top = document.querySelector('.top');
+      const brand = document.getElementById('brand');
+      const wm = brand?.querySelector('svg.wordmark');
+      const links = [...document.querySelectorAll('.top nav a')];
+      const br = brand?.getBoundingClientRect();
+      const tr = top?.getBoundingClientRect();
+      const navRects = links.map(a => {
+        const r = a.getBoundingClientRect();
+        return { text: a.textContent, x: r.x, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height,
+          hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === a };
+      });
+      return {
+        label: brand?.getAttribute('aria-label'),
+        href: brand?.getAttribute('href'),
+        hasImg: !!brand?.querySelector('img'),
+        glyphs: wm?.querySelectorAll(':scope > g').length ?? 0,
+        hasFilter: !!wm?.querySelector('filter'),
+        hasA: !!wm?.querySelector('.wm-a'),
+        brandRight: br?.right ?? 0,
+        brandW: br?.width ?? 0,
+        brandH: br?.height ?? 0,
+        topH: tr?.height ?? 0,
+        nav: navRects,
+      };
     });
-    assert.ok(topKeyInView, width + ' top Install key in view');
+    assert.equal(topCheck.label, 'Align52');
+    assert.equal(topCheck.href, '#main');
+    assert.equal(topCheck.hasImg, false, 'top brand uses vector wordmark, not img');
+    assert.equal(topCheck.glyphs, 7, 'wordmark has 7 glyphs (ALIGN52)');
+    assert.equal(topCheck.hasFilter, false, 'top-bar wordmark has no blur filters');
+    assert.equal(topCheck.hasA, true, 'wordmark A group present for morph');
+    assert.deepEqual(topCheck.nav.map(n => n.text), ['Guide', 'GitHub', 'Install']);
+    for (const n of topCheck.nav) {
+      assert.ok(n.w > 0 && n.h > 0 && n.h < 48, `${width} nav "${n.text}" visible and unwrapped (${n.w}x${n.h})`);
+      assert.ok(n.top >= 0 && n.bottom <= topCheck.topH + 1 && n.right <= width + 0.5, `${width} nav "${n.text}" inside top bar`);
+      assert.ok(n.hit, `${width} nav "${n.text}" unobstructed`);
+    }
+    assert.ok(topCheck.brandW > 50 && topCheck.brandRight < topCheck.nav[0].x - 4, `${width} wordmark clear of nav`);
     assert.equal(await page.locator('iframe').count(), 0);
     if (screens.some(s => s[0] === width)) await save(page, 'first-' + width);
 
     for (const suffix of ['', 'docs/']) {
-      if (suffix) await page.goto(url + suffix);
+      if (suffix) {
+        await page.goto(url + suffix);
+        const guideBar = await page.evaluate(() => {
+          const brand = document.querySelector('.bar .brand');
+          const wm = brand?.querySelector('svg.wordmark');
+          const nav = [...document.querySelectorAll('.bar-nav a')].map(a => {
+            const r = a.getBoundingClientRect();
+            return { text: a.textContent, x: r.x, right: r.right, h: r.height };
+          });
+          return { label: brand?.getAttribute('aria-label'), href: brand?.getAttribute('href'),
+            glyphs: wm?.querySelectorAll(':scope > g').length ?? 0, brandRight: brand?.getBoundingClientRect().right ?? 0, nav };
+        });
+        assert.equal(guideBar.label, 'Align52');
+        assert.equal(guideBar.href, '../');
+        assert.equal(guideBar.glyphs, 7, 'guide top bar uses 7-glyph wordmark');
+        assert.deepEqual(guideBar.nav.map(n => n.text), ['Guide', 'GitHub', 'Install']);
+        assert.ok(guideBar.brandRight < guideBar.nav[0].x - 4, `${width} guide wordmark clear of nav`);
+        for (const n of guideBar.nav) assert.ok(n.h > 0 && n.h < 48 && n.right <= width + 0.5, `${width} guide nav "${n.text}" fits`);
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), suffix + ' fits ' + width);
       assert.equal(await page.locator('h1').count(), 1);
     }
@@ -164,12 +215,30 @@ async function pages(browser, url, save) {
   for (const k of ['x', 'y', 'width', 'height']) {
     assert.ok(Math.abs(heroAfter[k] - heroBefore[k]) < 1, `hero ${k} shifted: ${heroBefore[k]} -> ${heroAfter[k]}`);
   }
+  const brandBefore = await page.locator('#brand').boundingBox();
   await page.locator('#brand').hover();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(350);
+  const morphState = await page.evaluate(() => {
+    const hm = document.querySelector('#brand .brandmark');
+    const a = hm?.querySelector('.wm-a');
+    const fx = document.getElementById('markfx');
+    return { play: hm?.classList.contains('play'), aOp: a ? parseFloat(getComputedStyle(a).opacity) : -1,
+      fxOp: fx ? parseFloat(getComputedStyle(fx).opacity) : -1 };
+  });
+  assert.equal(morphState.play, true, 'hover plays wordmark A morph');
+  assert.ok(morphState.aOp < 0.2 && morphState.fxOp > 0.8, 'static A hides while #markfx plays');
   const heroHover = await page.locator('#hero').boundingBox();
+  const brandHover = await page.locator('#brand').boundingBox();
   for (const k of ['x', 'y', 'width', 'height']) {
     assert.ok(Math.abs(heroHover[k] - heroAfter[k]) < 1, `hero ${k} shifted on mark morph: ${heroAfter[k]} -> ${heroHover[k]}`);
+    assert.ok(Math.abs(brandHover[k] - brandBefore[k]) < 1, `brand ${k} shifted on mark morph: ${brandBefore[k]} -> ${brandHover[k]}`);
   }
+  await page.waitForTimeout(1800);
+  assert.equal(await page.locator('#brand .brandmark').evaluate(el => el.classList.contains('play')), false, 'morph returns to static wordmark');
+  // Keyboard focus triggers the morph too without moving the bar.
+  await page.locator('#brand').focus();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#brand .brandmark').evaluate(el => el.classList.contains('play')), true, 'focus plays wordmark A morph');
   for (const sel of ['#plan', '#holds', '#yours', '#stats', '#agents', '#more', '#install', 'footer']) {
     await page.evaluate(s => {
       const r = document.querySelector(s).getBoundingClientRect();

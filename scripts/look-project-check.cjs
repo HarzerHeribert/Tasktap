@@ -214,7 +214,7 @@ cases.column = async (browser,url) => {
         const art = document.querySelector('.project-page article');
         const figure = document.querySelector('.path-heading + figure.rendered');
         const picture = figure && figure.getBoundingClientRect().left + parseFloat(getComputedStyle(figure).paddingLeft);
-        const groups = [...document.querySelectorAll('.expanded .theme-groups>section:has(>.token-colors)')].map(s => {
+        const groups = [...document.querySelectorAll('.expanded .theme-groups > section')].filter(s => !!s.querySelector(':scope > .token-colors')).map(s => {
           const c = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
           return Math.abs(c(s.querySelector('h4')) - c(s.querySelector('.token-colors i')));
         });

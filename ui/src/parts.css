@@ -139,7 +139,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .ring-o text{font:var(--f-key)}
 /* One letter, in a ring too small for two: larger, so that it reads at 16 px on a plain display. */
 .ring-o text.one{font-size:calc(15px * var(--ts));font-weight:600}
-.agent-list [aria-selected=false] .ring-o path{opacity:.62}
+.agent-list [aria-selected=false] .ring-o :is(path,image,text){opacity:.62}
 .agent-list [aria-selected=true] .ring-o{--ring:url(#ring-lit)}
 [data-s=asks] .turn{stroke:#ffe6c8}
 [data-s=off]{--arc:.72}

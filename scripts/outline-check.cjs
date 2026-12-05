@@ -206,9 +206,13 @@ async function check(browser, url, width) {
     const toggles = content('part/timer').locator('.section-toggle');
     assert.deepEqual(await toggles.evaluateAll((es) => es.map((e) => e.closest('.part-section').getAttribute('aria-label') + ' ' + e.querySelector('.section-count').textContent)), KINDS);
     assert.deepEqual([...new Set(await toggles.evaluateAll((es) => es.map((e) => e.getAttribute('aria-expanded'))))], ['false']);
+    // WebKit 26.4 intermittently caches false negatives for SelectorQuery :has() calls; check the exact same structure directly.
     assert.equal(await toggles.evaluateAll(heads => heads.every(head =>
-      head.firstElementChild.matches('.outline-chevron:has(.section-chevron)') &&
-      head.lastElementChild.matches('.section-label:has(.section-count)') && head.children.length === 3)), true);
+      head.children.length === 3 &&
+      head.firstElementChild.matches('.outline-chevron') &&
+      !!head.firstElementChild.querySelector('.section-chevron') &&
+      head.lastElementChild.matches('.section-label') &&
+      !!head.lastElementChild.querySelector('.section-count'))), true);
     assert.ok(Math.abs(await aligned(toggles.locator(':scope > :nth-child(2)'), 'Kind glyphs') - nameX) < 1, 'Kind glyphs stand under the part name');
     await nothingCut(page);
     await shot('part');

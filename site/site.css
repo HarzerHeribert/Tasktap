@@ -20,18 +20,18 @@ a:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .skip:focus{top:12px}
 
 /* ---- top ---- */
-.top{position:fixed;inset:0 0 auto 0;z-index:10;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 var(--pad);
+.top{position:fixed;inset:0 0 auto 0;z-index:10;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 var(--pad);
   background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,0));transition:background-color .25s,border-color .25s;border-bottom:1px solid transparent}
 .top.solid{background:rgba(10,10,11,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom-color:var(--line)}
-.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-size:17px;letter-spacing:-.01em}
-.brand b{font-weight:650}
-/* the mark plays the morph in place on hover and focus; the canvas lies over the mark and takes no room */
-.brandmark{position:relative;display:block;width:22px;height:22px;flex:none}
-.brandmark img{transition:opacity .12s}
-#markfx{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;opacity:0;pointer-events:none;transition:opacity .12s;mix-blend-mode:screen}
-.brandmark.play #markfx{opacity:1}.brandmark.play img{opacity:0}
-.top nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,28px);font-size:14px}
-.top nav a{text-decoration:none;color:var(--fg-text);padding:8px 2px}
+.brand{--wm-h:20px;display:flex;align-items:center;flex:none;text-decoration:none}
+/* the A of the wordmark plays the morph in place on hover and focus; the canvas lies over the A and takes no room */
+.brandmark{position:relative;display:block;height:var(--wm-h);flex:none}
+.brandmark .wordmark{display:block;height:var(--wm-h);width:auto;overflow:visible}
+.brandmark .wm-a{transition:opacity .12s}
+#markfx{position:absolute;left:9.294%;top:50%;width:calc(var(--wm-h) * 2.5);height:calc(var(--wm-h) * 2.5);transform:translate(-50%,-50%);opacity:0;pointer-events:none;transition:opacity .12s;mix-blend-mode:screen}
+.brandmark.play #markfx{opacity:1}.brandmark.play .wm-a{opacity:0}
+.top nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,28px);font-size:14px;flex:none}
+.top nav a{text-decoration:none;color:var(--fg-text);padding:8px 2px;white-space:nowrap}
 .top nav a:hover{color:var(--fg)}
 .top nav a.key{color:#0a0a0b;background:var(--fg);padding:7px 15px;border-radius:999px;font-weight:600}
 .top nav a.key:hover{background:#fff}
@@ -231,7 +231,6 @@ footer nav a:hover{color:var(--fg)}
   .hero .copy span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 }
 @media (max-width:860px){
-  .top nav a:not(.key):nth-child(2){display:none}
   .arrive{margin-top:-22vh}
   .ui{--u:12.5px}
   .scene{grid-template-columns:minmax(0,1fr)!important;row-gap:26px}
@@ -253,12 +252,24 @@ footer nav a:hover{color:var(--fg)}
   .inst{grid-template-columns:minmax(0,1fr)}
   .lines>div{grid-template-columns:1fr;gap:6px}
 }
-@media (max-width:520px){.grid,.grid.four{grid-template-columns:minmax(0,1fr)}.mini{height:auto;min-height:92px}}
+@media (max-width:520px){
+  .brand{--wm-h:16px}
+  .top nav{gap:12px;font-size:13.5px}
+  .top nav a.key{padding:6px 13px}
+  .grid,.grid.four{grid-template-columns:minmax(0,1fr)}
+  .mini{height:auto;min-height:92px}
+}
+@media (max-width:360px){
+  .top{padding:0 14px}
+  .brand{--wm-h:14.5px}
+  .top nav{gap:9px;font-size:13px}
+  .top nav a.key{padding:5px 11px}
+}
 @media (prefers-reduced-motion:reduce){
   #passage{height:100vh;height:100svh}
   .arrive{margin-top:0}
   .cue{display:none}
-  .top,.brandmark img,#markfx{transition:none}
+  .top,.brandmark .wm-a,#markfx{transition:none}
   .px{transform:none}
   .js .scene .rise,.js .scene .resolve,.js .scene .flow .step,.js .scene .flow .arrow{opacity:1!important;transform:none!important;animation:none!important;transition:none!important}
   .js .scene .typed{max-width:64ch!important;transition:none}.js .scene .wire path{stroke-dashoffset:0!important;transition:none}

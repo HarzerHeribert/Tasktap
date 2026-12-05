@@ -52,9 +52,11 @@ let redrawn = () => {};
 export const redraw = () => redrawn();
 export const onRedraw = (f: () => void) => (redrawn = f);
 
+export type FocusTarget = string | HTMLElement | ((scope: ParentNode) => HTMLElement | null | undefined);
+
 export const page = {
-  /** The element to focus after the next render, by selector. */
-  focus: '' as string | HTMLElement,
+  /** The element to focus after the next render, by selector, node, or lookup inside the active scope. */
+  focus: '' as FocusTarget,
   /** The last call that failed, said once. */
   error: '',
 };
@@ -81,10 +83,16 @@ export const sentence = (s: string) => s.replace(/^./, (c) => c.toUpperCase()).r
 /** A focus move made by script never shows the keyboard ring. A sheet of the window
  *  is over all else and holds the keyboard: what is named is the one in it (the New Task sheet's field, not Home's
  *  behind it), and nothing behind it is given the keyboard by name while it is up. */
-export function focus(target: string | HTMLElement | null | undefined) {
-  const sheet = typeof target === 'string' ? document.querySelector('.sheet[role=dialog]') : null;
+const visibleFocus = (node: HTMLElement) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible';
+export function focus(target: FocusTarget | null | undefined) {
+  const sheet = typeof target === 'string' || typeof target === 'function' ? document.querySelector('.sheet[role=dialog]') : null;
+  if (typeof target === 'function') {
+    const el = target(sheet ?? document);
+    el?.focus({ preventScroll: true, focusVisible: false });
+    return sheet ? true : !!el;
+  }
   if (sheet && typeof target === 'string') {
-    const el = [...sheet.querySelectorAll<HTMLElement>(target)].find(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible');
+    const el = [...sheet.querySelectorAll<HTMLElement>(target)].find(visibleFocus);
     el?.focus({ preventScroll: true, focusVisible: false });
     return true;
   }

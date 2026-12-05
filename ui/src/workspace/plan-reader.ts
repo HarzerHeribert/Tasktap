@@ -129,7 +129,7 @@ export class PlanReader {
     const base = 'if_rev' in args && args.if_rev != null ? args.if_rev : this.page?.rev;
     const pending = call(name, args).then(result => {
       if (result && typeof result === 'object') {
-        if (this.readers) {
+        if (this.readers && typeof result.rev === 'number') {
           this.writeSeq++;
           this.lastLocalRev = result.rev;
           if (base != null) this.localRevisions.set(base, result.rev);
@@ -200,7 +200,7 @@ export class PlanReader {
     // The watch can answer after the reversal reply, or stay parked when an A -> B -> A cycle returns to
     // the revision the standing watch asked for. Wait for the reversed snapshot so a queued edit builds
     // on it instead of the stale page before undo/redo.
-    if (this.readers && this.readSeq === beforeRead) {
+    if (typeof result?.rev === 'number' && this.readers && this.readSeq === beforeRead) {
       if (this.readingSince === result.rev || !this.waiting) await this.read(true);
       else await this.nextRead(beforeRead);
     }

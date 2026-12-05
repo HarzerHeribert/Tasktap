@@ -87,7 +87,7 @@ export const ui = {
  *  away sends the keyboard somewhere else. */
 let opener: Element | null = null;
 // “Frames”. Setup opened from a draft returns to that draft and its opening key.
-let draftBehindSettings: {sheet:Extract<Sheet,{kind:'capture'}>; key:string; agentMenu:boolean} | null = null;
+let draftBehindSettings: {sheet:Extract<Sheet,{kind:'capture'}>; key:import('../page.ts').FocusTarget; agentMenu:boolean} | null = null;
 export const reportViews = new Map<string, boolean>();
 type PaneCommand = { kind: 'find'; id: string } | { kind: 'open-workspace'; drawing?: DrawIntent };
 export const open = (d: Sheet | PaneCommand | { kind:'review'; thought:string; report?:boolean }) => {
@@ -136,7 +136,13 @@ export const dismiss = () => {
 export function openDraftSettings(sheet:Extract<Sheet,{kind:'capture'}>, row?:HTMLButtonElement) {
   // The sign-in control can disappear after setup. Its selected agent is then the return key.
   const choice = row?.dataset.agent ? `button[data-agent="${CSS.escape(row.dataset.agent)}"]` : 'button.sign';
-  const key = row ? `.agent-list ${choice},.agent-list:not(:has(${choice})) [aria-selected=true]` : '.task-actions .mic';
+  const key: import('../page.ts').FocusTarget = row
+    ? (scope) => {
+        const list = scope.querySelector('.agent-list');
+        if (!list) return null;
+        return list.querySelector<HTMLElement>(choice) ?? list.querySelector<HTMLElement>('[aria-selected=true]');
+      }
+    : '.task-actions .mic';
   draftBehindSettings = {sheet,key,agentMenu:!!row};
   open({kind:'settings',at:row ? 'agents' : 'voice'});
 }

@@ -349,3 +349,23 @@ test('a stale echo from the undone edit arriving during reverseBoard is skipped 
     stop();
   }
 });
+
+test('reverseBoard resolves without hanging when plan.board_history returns no rev', async () => {
+  pending.length = 0;
+  const reader = new PlanReader('proj-no-rev-history');
+  const stop = reader.listen();
+  try {
+    const initial = await takeCall('plan.read');
+    initial.resolve(makePage('proj-no-rev-history', 100, []));
+    await takeCall('plan.read');
+
+    const undoing = reader.reverseBoard('act-1', 'undo');
+    const history = await takeCall('plan.board_history');
+    history.resolve({ action_id: 'redo-1' });
+
+    const receipt = await undoing;
+    assert.equal(receipt.action_id, 'redo-1');
+  } finally {
+    stop();
+  }
+});

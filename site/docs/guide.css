@@ -6,7 +6,7 @@
   --site-w:1120px;                 /* the page's column */
   --gut:clamp(20px,5vw,48px);
   --gap:clamp(88px,11vw,152px);    /* between sections */
-  --bar:52px;                      /* the bar's height, which anchors scroll clear of */
+  --bar:64px;                      /* the bar's height, which anchors scroll clear of */
 }
 *,::before,::after{box-sizing:border-box}
 html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:calc(var(--bar) + var(--sp4))}
@@ -25,16 +25,19 @@ img,picture{display:block}
 :not(pre)>code{font-family:var(--mono);font-size:.875em;white-space:nowrap}
 kbd{background:var(--lit) 0 100%/100% 1px no-repeat,var(--key);color:var(--ink);box-shadow:var(--key-edge)}
 kbd{display:inline-grid;place-items:center;min-width:var(--key-h);height:var(--key-h);padding:0 4px;margin:0 1px;border-radius:var(--r1);font:var(--f-key);vertical-align:2px}
-.mark{display:inline-grid;flex:none;width:22px;height:22px}
-.mark img{grid-area:1/1;width:100%;height:100%}
-.bar{position:sticky;z-index:5;top:0;height:var(--bar);background:rgb(10 10 11/.94);box-shadow:0 1px 0 var(--line)}
-.bar-in{display:flex;align-items:center;gap:var(--sp5);height:100%;max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding-inline:var(--gut)}
-.brand{display:inline-flex;align-items:center;gap:10px;height:var(--row-h);font:var(--f-title);color:var(--fg)}
-.bar-nav{display:flex;align-items:center;gap:var(--sp1);margin-left:auto}
-.bar-nav a,.foot nav a{display:inline-flex;align-items:center;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
-:is(.bar-nav,.foot nav) a:hover{background:var(--hover);color:var(--fg)}
+.bar{position:sticky;z-index:5;top:0;height:var(--bar);background:rgb(10 10 11/.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.bar-in{display:flex;align-items:center;justify-content:space-between;gap:12px;height:100%;max-width:calc(var(--site-w) + 2 * var(--gut));margin-inline:auto;padding-inline:var(--gut)}
+.brand{--wm-h:20px;display:inline-flex;align-items:center;flex:none}
+.brand .wordmark{display:block;height:var(--wm-h);width:auto;overflow:visible}
+.bar-nav{display:flex;align-items:center;gap:clamp(14px,2.2vw,28px);margin-left:auto;font-size:14px;flex:none}
+.bar-nav a{display:inline-flex;align-items:center;padding:8px 2px;color:#d3d4d9;white-space:nowrap}
+.bar-nav a:hover{color:var(--fg)}
 .bar-nav [aria-current]{color:var(--fg)}
-:is(.bar-nav,.foot nav) a:active{background:var(--sel)}
+.bar-nav a.key{color:#0a0a0b;background:var(--fg);padding:7px 15px;border-radius:999px;font-weight:600}
+.bar-nav a.key:hover{background:#fff;color:#0a0a0b}
+.foot nav a{display:inline-flex;align-items:center;height:var(--row-h);padding:0 var(--sp2);border-radius:var(--r1);font:var(--f-small);color:var(--fg2)}
+.foot nav a:hover{background:var(--hover);color:var(--fg)}
+.foot nav a:active{background:var(--sel)}
 h1{font:var(--f-display);letter-spacing:var(--ls-display);color:var(--fg);text-wrap:balance}
 .lead{margin-top:var(--sp5);font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg2);max-width:27em;text-wrap:pretty}
 .license a,.doc article a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;text-decoration-thickness:1px}
@@ -78,12 +81,15 @@ h2{color:var(--fg);text-wrap:balance}
   .foot nav{margin:0 0 0 calc(-1 * var(--sp2))}
 }
 @media(max-width:520px){
-  :root{--bar:48px}
+  .brand{--wm-h:16px}
+  .bar-nav{gap:12px;font-size:13.5px}
+  .bar-nav a.key{padding:6px 13px}
   .lead{font:var(--f-prose);font-size:17px;line-height:26px}
   .doc .rows>div{grid-template-columns:minmax(0,1fr)}
   .keys{grid-template-columns:minmax(0,1fr)}
 }
 @media(hover:none),(pointer:coarse){
   .foot nav a{height:36px}
-  .bar-nav a,.brand{height:44px}
+  .bar-nav a:not(.key),.brand{height:44px}
 }
+@media(max-width:360px){.bar-in{padding-inline:14px}.brand{--wm-h:14.5px}.bar-nav{gap:9px;font-size:13px}.bar-nav a.key{padding:5px 11px}}

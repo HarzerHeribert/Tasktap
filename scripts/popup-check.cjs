@@ -217,7 +217,9 @@ async function tabMarkChecks(browser, url) {
       id: agyId, start: { project: proj.id, argv: [], title: 'Antigravity', agent: 'agy' }, cols: 80, rows: 24, credit: 1 << 20,
     } });
     const agyTab = page.locator(`.tab[data-id="${agyId}"]`);
-    await agyTab.locator('.st.of svg.amark image[href="marks/antigravity.svg"]').waitFor();
+    const agyMark = agyTab.locator('.st.of svg.amark image[data-mark="marks/antigravity.svg"]');
+    await agyMark.waitFor();
+    assert.ok((await agyMark.getAttribute('href') || '').startsWith('data:image/svg+xml;base64,'), 'antigravity mark is inlined as a data URI');
     assert.equal(await agyTab.locator('svg.amark[data-working]').count(), 0, 'started agent mark does not animate before a session reports');
     assert.equal(await agyTab.locator('.st[data-s="shell"] svg.i').count(), 0, 'started agent tab does not show plain-shell sign');
 

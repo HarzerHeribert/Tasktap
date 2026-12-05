@@ -117,7 +117,8 @@
   (function () {
     var brand = $('brand'), holder = brand.querySelector('.brandmark'), fx = $('markfx'), small = null, playing = false;
     function play() { if (playing || reduce.matches || !window.A52Engine) return;
-      if (!small) { small = window.A52Engine(fx, { density: 0.3, noFine: true, float0: 0, size0: 0.4, sizeHero: 0.4 }); if (!small) return; small.setPalette(PALETTE, true); small.resize(56 * DPR, 56 * DPR); }
+      if (!small) { small = window.A52Engine(fx, { density: 0.3, noFine: true, float0: 0, size0: 0.3966, sizeHero: 0.3966 }); if (!small) return; small.setPalette(PALETTE, true); }
+      var side = Math.max(36, Math.round((fx.clientWidth || 50) * DPR)); small.resize(side, side);
       playing = true; small.render(0, { still: true }); holder.classList.add('play'); var t0 = performance.now();
       (function step(now) { var u = Math.min(1, (now - t0) / 1900), up = sm(0, 0.42, u), down = sm(0.6, 1, u), p = 0.47 * up * (1 - down), bell = sm(0.3, 0.5, u) * (1 - sm(0.62, 0.84, u));
         small.render(p, { t: now / 1000, pix: 1.3 * bell, dith: bell, lv: 2 });

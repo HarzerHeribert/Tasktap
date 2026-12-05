@@ -5,7 +5,7 @@ import { Dots, Turning, turnOf } from './craft/sign.tsx';
 import type { Workdir } from '../../core/proto/protocol.ts';
 import type { ComponentChildren } from 'preact';
 import { BrandMark } from './brand.tsx';
-import { hasMark, MARK_FILES, MARKS } from './marks.ts';
+import { hasMark, MARK_FILES, markHref, MARKS } from './marks.ts';
 export { BrandMark };
 import { spell } from './keys.ts';
 import { ownName, records } from './page.ts';
@@ -144,7 +144,7 @@ function glyph(agent: string, one: boolean) {
   const product = productOf(agent);
   if (!product) return <circle cx="12" cy="12" r="3" fill="currentColor"/>;
   const file = MARK_FILES[product];
-  if (file) return <image href={file.href} x={file.x} y={file.y} width={file.size} height={file.size} />;
+  if (file) return <image href={markHref(file.href)} data-mark={file.href} x={file.x} y={file.y} width={file.size} height={file.size} />;
   const paint = { fill: agentColor(product) };
   const word = (id: string) => ownName(id) ?? id;
   const lettered = [...records.agents.keys()].filter((id) => !hasMark(productOf(id))).map(word);

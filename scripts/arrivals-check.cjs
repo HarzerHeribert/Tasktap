@@ -12,7 +12,7 @@
 // agent's write. --webkit runs WebKit; --frames <dir> keeps each arrival as a series of frames.
 const { temporaryFolder } = require('./test-folder.cjs');
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -124,6 +124,17 @@ async function main() {
       assert.equal(out.status, 0, args.join(' ') + ': ' + out.stderr);
       return out.stdout.trim();
     };
+    const A_async = (...args) => new Promise((resolve, reject) => {
+      const child = spawn(core.exe, ['project', ...args], { cwd: root, env });
+      let out = '', err = '';
+      child.stdout.on('data', (d) => { out += d; });
+      child.stderr.on('data', (d) => { err += d; });
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code !== 0) reject(new Error(args.join(' ') + ': ' + err));
+        else resolve(out.trim());
+      });
+    });
     const keyOf = (out) => out.match(/\((\S+)\)\.$/)[1];
     // What the Core holds before the window opens: an architecture of two components, the Core's lifetime, a proof.
     A('component', 'Socket', '--at', 'Core', '--says', 'The socket every window reaches the Core through.');
@@ -194,10 +205,10 @@ async function main() {
         await page.waitForTimeout(40);
       }
     };
-    /** Frames of an arrival around a place, every 70 ms. */
+    /** Frames of an arrival around a place (locator or pre-measured box), every 70 ms. */
     const film = async (label, locator, count = 14) => {
       if (!frames) return;
-      const box = await locator.boundingBox().catch(() => null);
+      const box = locator && typeof locator.boundingBox === 'function' ? await locator.boundingBox().catch(() => null) : locator;
       const clip = box ? { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 60), width: Math.min(VIEW.width - Math.max(0, box.x - 40), box.width + 80), height: Math.min(VIEW.height - Math.max(0, box.y - 60), box.height + 120) } : undefined;
       for (let i = 0; i < count; i++) {
         await page.screenshot({ path: path.join(frames, label + '-' + name + '-' + String(i).padStart(2, '0') + '.png'), clip });
@@ -336,20 +347,91 @@ async function main() {
     await film('5-title', title, 10);
     await until(async () => (await moves(n)).filter((m) => m.board?.startsWith('decided/') || m.tag === 'SPAN').length > 1, 'the title writing itself in');
     await page.waitForTimeout(BURST + 400);
-    A('change', rule, '--says', 'The Core keeps running while any terminal of any project runs.');
-    await title.locator('.arrival-was').waitFor({ timeout: 4000 });
-    assert.equal(await title.locator('.arrival-was').textContent(), 'The Core keeps running while a terminal runs.', 'the old words are not struck');
-    await film('6-changed', title, 16);
-    await until(async () => (await title.locator('.canvas-title-sentence').textContent()) === 'The Core keeps running while any terminal of any project runs.' && !(await title.locator('.arrival-was, .arrival-now').count()), 'the new sentence resting', 4000);
+    // Observe the transient struck-old -> arriving-new -> resting sentence transition from before the write is sent.
+    const nextSentence = 'The Core keeps running while any terminal of any project runs.';
+    const titleBox = frames ? await title.boundingBox() : null;
+    await page.evaluate((expected) => {
+      const el = document.querySelector('.board-plane > .canvas-title');
+      const rec = (window.__titleChange = { was: null, sawNow: false, rested: false });
+      const check = () => {
+        const wasEl = el.querySelector('.arrival-was');
+        if (wasEl && rec.was === null) rec.was = wasEl.textContent;
+        if (el.querySelector('.arrival-now')) rec.sawNow = true;
+        const sent = el.querySelector('.canvas-title-sentence');
+        if (rec.was !== null && sent?.textContent === expected && !el.querySelector('.arrival-was, .arrival-now')) {
+          rec.rested = true;
+          obs.disconnect();
+        }
+      };
+      const obs = new MutationObserver(check);
+      obs.observe(el, { childList: true, subtree: true, characterData: true });
+    }, nextSentence);
+    if (frames) await Promise.all([A_async('change', rule, '--says', nextSentence), film('6-changed', titleBox, 16)]);
+    else A('change', rule, '--says', nextSentence);
+    await page.waitForFunction(() => window.__titleChange?.rested === true, null, { timeout: 6000 });
+    const titleChange = await page.evaluate(() => window.__titleChange);
+    assert.equal(titleChange.was, 'The Core keeps running while a terminal runs.', 'the old words are not struck');
+    assert.ok(titleChange.sawNow, 'the new words did not arrive after the old words were struck');
+    assert.equal(await title.locator('.canvas-title-sentence').textContent(), nextSentence, 'the new sentence did not rest');
+    assert.equal(await title.locator('.arrival-was, .arrival-now').count(), 0, 'the title arrival state lingered');
     step('a title writes itself in, and its changed sentence shows the old words struck, then the new ones, and rests');
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write: ' + 'a title writes itself in, and its ');
 
-    // 6. A removed entry leaves visibly.
+    // 6. A removed entry leaves visibly: install the observer before the removal is sent, because the leaving face
+    // lives only for --draw-leave (300 ms) before `leave.finished` removes it.
     n = await mark();
-    A('remove', 'proofs/core/restart');
-    await page.locator('.board-plane > .arrival-leaving[data-board-key="proofs/core/restart"]').waitFor({ timeout: 4000 });
-    await film('7-removed', page.locator('.board-plane > .arrival-leaving'), 6);
-    await until(async () => !(await page.locator('.arrival-leaving').count()), 'the leaving board going', 3000);
+    const leaveBox = frames ? await board('proofs/core/restart').boundingBox() : null;
+    await page.evaluate((key) => {
+      const plane = document.querySelector('.board-plane');
+      const existing = plane.querySelector(':scope > [data-board-key="' + key + '"]');
+      const b0 = existing ? existing.getBoundingClientRect() : null;
+      const rec = (window.__leaving = {
+        key,
+        before: b0 ? { left: b0.left, top: b0.top, width: b0.width, height: b0.height } : null,
+        appeared: false,
+        startAt: null,
+        rect: null,
+        went: false,
+        endAt: null,
+      });
+      const obs = new MutationObserver((records) => {
+        for (const r of records) {
+          for (const added of r.addedNodes) {
+            if (added instanceof HTMLElement && added.dataset.boardKey === key && added.classList.contains('arrival-leaving')) {
+              rec.appeared = true;
+              rec.startAt = performance.now();
+              const b = added.getBoundingClientRect();
+              rec.rect = { left: b.left, top: b.top, width: b.width, height: b.height };
+            }
+          }
+          for (const gone of r.removedNodes) {
+            if (gone instanceof HTMLElement && gone.dataset.boardKey === key && gone.classList.contains('arrival-leaving') && rec.appeared) {
+              rec.went = true;
+              rec.endAt = performance.now();
+              obs.disconnect();
+            }
+          }
+        }
+      });
+      obs.observe(plane, { childList: true });
+    }, 'proofs/core/restart');
+    if (frames) await Promise.all([A_async('remove', 'proofs/core/restart'), film('7-removed', leaveBox, 6)]);
+    else A('remove', 'proofs/core/restart');
+    await page.waitForFunction(() => window.__leaving?.went === true, null, { timeout: 6000 });
+    const leaving = await page.evaluate(() => window.__leaving);
+    const leaveMoves = (await moves(n)).filter((m) => m.board === 'proofs/core/restart' && m.cls.includes('arrival-leaving'));
+    assert.ok(leaving.appeared && leaving.went, 'the removed board did not appear as leaving and then go: ' + JSON.stringify(leaving));
+    assert.ok(leaving.before && leaving.rect &&
+      Math.abs(leaving.rect.left - leaving.before.left) <= 1 &&
+      Math.abs(leaving.rect.top - leaving.before.top) <= 1 &&
+      Math.abs(leaving.rect.width - leaving.before.width) <= 1 &&
+      Math.abs(leaving.rect.height - leaving.before.height) <= 1,
+      'the leaving face did not fade where it stood: ' + JSON.stringify(leaving));
+    assert.ok(leaving.endAt - leaving.startAt >= 200, 'the leaving face went before its fade duration: ' + JSON.stringify(leaving));
+    assert.ok(leaveMoves.some((m) => m.keys.includes('opacity') && m.keys.includes('transform') && m.from.includes('"opacity":1') && m.duration === 300),
+      'the leaving face did not run its 300 ms opacity/transform fade: ' + JSON.stringify(leaveMoves));
+    assert.equal(await page.locator('.arrival-leaving').count(), 0, 'a leaving face stayed in the plane');
+    assert.equal(await board('proofs/core/restart').count(), 0, 'the removed board stayed in the plane');
     step('a removed board leaves: its face fades where it stood, then goes');
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write: ' + 'a removed board leaves: its face f');
 
@@ -433,11 +515,25 @@ async function main() {
     step('ten writes in one: the ' + burst.length + ' on screen arrive staggered ' + Math.round(Math.max(...gaps)) + ' ms apart at most and are done in ' + Math.round(span) + ' ms, the rest are marked new without moving');
     assert.equal(await camera(), view, 'the camera moved for an agent\'s write: ' + "ten writes in one: the ' + burst.l");
 
-    // 9. Reduced motion: the end state, one still emphasis, no movement.
+    // 9. Reduced motion: the end state, one still emphasis (--draw-still: 700 ms, observed from before the write), no movement.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     n = await mark();
+    await page.evaluate(() => {
+      const plane = document.querySelector('.board-plane');
+      const rec = (window.__stillArrived = { count: 0 });
+      const check = () => {
+        const hit = plane.querySelectorAll('[data-arrived]').length;
+        if (hit > 0) rec.count += hit;
+      };
+      const obs = new MutationObserver(check);
+      obs.observe(plane, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-arrived'] });
+      window.__stopStillArrived = () => { obs.disconnect(); return rec.count; };
+    });
     A('component', 'Speech feed', '--at', 'Core', '--says', 'Spoken words reach the Core.');
-    await until(async () => (await page.locator('.board-plane [data-arrived]').count()) > 0, 'the still emphasis');
+    await page.locator('[data-node="components/core/speech-feed"]').waitFor();
+    await page.waitForFunction(() => window.__stillArrived?.count > 0, null, { timeout: 6000 });
+    const stillEmphasis = await page.evaluate(() => window.__stopStillArrived());
+    assert.ok(stillEmphasis > 0, 'reduced motion arrival showed no still emphasis');
     assert.deepEqual((await moves(n)).filter((m) => m.keys.includes('transform') && m.duration > 0 && !m.cls.includes('connection')), [], 'something moves under reduced motion');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     step('with reduced motion an arrival is its end state with one still emphasis');

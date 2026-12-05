@@ -399,15 +399,74 @@ async function timer(browser, url) {
   const playKey = page.locator('.canvas-group-label[data-group="Flow"] .craft-key');
   const keyWidth = (await rect(playKey)).w;
   // The check's page stands still; the flow plays with the window's effects on.
-  const stillWas = await page.evaluate(() => { const was = document.documentElement.dataset.effects; document.documentElement.dataset.effects = 'full'; return was; });
+  // Observe diagram-sweep and the 360 ms diagram-comet from before play begins so a late WebKit await cannot miss them.
+  const stillWas = await page.evaluate((k) => {
+    const was = document.documentElement.dataset.effects;
+    document.documentElement.dataset.effects = 'full';
+    const rec = (window.__flowPlay = { sweeps: [], comet: null, lineState: null });
+    const scanSweep = () => {
+      const board = document.querySelector('[data-board-key="' + k + '"]');
+      if (!board) return;
+      for (const a of board.getAnimations({ subtree: true })) {
+        if (a.animationName !== 'diagram-sweep') continue;
+        const node = a.effect?.target?.closest?.('[data-node]')?.dataset.node;
+        const tag = 'diagram-sweep:' + node;
+        if (node && !rec.sweeps.includes(tag)) rec.sweeps.push(tag);
+      }
+    };
+    const onStart = (e) => {
+      if (e.animationName !== 'diagram-sweep') return;
+      const target = e.target;
+      if (!(target instanceof Element) || !target.closest('[data-board-key="' + k + '"]')) return;
+      const node = target.closest('[data-node]')?.dataset.node;
+      const tag = 'diagram-sweep:' + node;
+      if (node && !rec.sweeps.includes(tag)) rec.sweeps.push(tag);
+    };
+    const obs = new MutationObserver(scanSweep);
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] });
+    document.addEventListener('animationstart', onStart, true);
+    const origAnimate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const a = origAnimate.call(this, frames, options);
+      if (this instanceof Element && this.classList.contains('diagram-comet') && this.closest('[data-board-key="' + k + '"]') && !rec.comet) {
+        const c = this;
+        const stop = document.getElementById(c.getAttribute('fill').slice(5, -1))?.querySelector('stop:last-child');
+        const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--draw-active)' }));
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        a.pause();
+        a.currentTime = Number(a.effect.getComputedTiming().duration) / 2;
+        const r = c.getBoundingClientRect();
+        const lineEl = document.querySelector('[data-board-key="' + k + '"] [data-line][data-to="flow/timer/count"]');
+        const line = lineEl?.getBoundingClientRect();
+        rec.comet = {
+          running: true,
+          opacity: Number(getComputedStyle(c).opacity),
+          head: stop ? getComputedStyle(stop).stopColor === accent : false,
+          onLine: !!line && r.left >= line.left - 1 && r.right <= line.right + 13 && Math.abs(r.top + r.height / 2 - (line.top + line.height / 2)) < 2,
+        };
+        rec.lineState = lineEl?.closest('.diagram-line')?.dataset.state ?? 'plain';
+        a.currentTime = 0;
+        a.play();
+      }
+      return a;
+    };
+    window.__stopFlowPlay = () => {
+      scanSweep();
+      obs.disconnect();
+      document.removeEventListener('animationstart', onStart, true);
+      Element.prototype.animate = origAnimate;
+      delete window.__stopFlowPlay;
+      return rec;
+    };
+    return was;
+  }, FLOW);
   await playKey.click();
   const lit = () => page.locator('[data-board-key="' + FLOW + '"] [data-node][data-state=current]').getAttribute('data-node').catch(() => null);
   await waitFor(async () => (await lit()) === 'flow/timer/start', 'the first step lit');
   assert.equal(await playKey.locator(':scope > span').first().textContent(), 'Playing the flow');
   assert.equal((await rect(playKey)).w, keyWidth, 'the key that plays the flow changed its width with its words');
-  const passing = () => page.evaluate((k) => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('[data-board-key="' + k + '"]'))
-    .map((a) => (a.animationName ?? 'comet') + ':' + (a.effect.target.closest('[data-node]')?.dataset.node ?? a.effect.target.getAttribute('class'))), FLOW);
-  assert.ok((await passing()).includes('diagram-sweep:flow/timer/start'), 'no light passes the first step: ' + await passing());
+  await page.waitForFunction(() => window.__flowPlay?.sweeps.includes('diagram-sweep:flow/timer/start'), null, { timeout: 4000 });
   // Still, the step in play is lit at once and no light moves.
   const stillStep = await page.evaluate((k) => {
     document.documentElement.dataset.effects = 'still';
@@ -418,25 +477,12 @@ async function timer(browser, url) {
   }, FLOW);
   assert.deepEqual(stillStep, { lit: true, moving: 0 }, 'still, the step in play is not lit at once or a light moves');
   await waitFor(async () => (await lit()) === 'flow/timer/count', 'the second step lit', 60);
-  const comet = await passing();
-  assert.ok(comet.includes('comet:diagram-comet'), 'no comet runs along the arrow to the second step: ' + comet);
+  await page.waitForFunction(() => !!window.__flowPlay?.comet, null, { timeout: 4000 });
+  const flowPlay = await page.evaluate(() => window.__stopFlowPlay());
+  assert.ok(flowPlay.sweeps.includes('diagram-sweep:flow/timer/start'), 'no light passes the first step: ' + JSON.stringify(flowPlay.sweeps));
   // The comet shows on its way, its head in the accent: held halfway along, it stands on the arrow, whole.
-  const seen = await page.evaluate((k) => {
-    const c = document.querySelector('[data-board-key="' + k + '"] .diagram-comet'), stop = document.getElementById(c.getAttribute('fill').slice(5, -1))?.querySelector('stop:last-child');
-    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--draw-active)' })), accent = getComputedStyle(probe).color;
-    probe.remove();
-    const a = c.getAnimations()[0];
-    if (!a) return { running: false };
-    a.pause();
-    a.currentTime = Number(a.effect.getComputedTiming().duration) / 2;
-    const r = c.getBoundingClientRect(), line = document.querySelector('[data-board-key="' + k + '"] [data-line][data-to="flow/timer/count"]').getBoundingClientRect();
-    const out = { running: true, opacity: Number(getComputedStyle(c).opacity), head: stop ? getComputedStyle(stop).stopColor === accent : false,
-      onLine: r.left >= line.left - 1 && r.right <= line.right + 13 && Math.abs(r.top + r.height / 2 - (line.top + line.height / 2)) < 2 };
-    a.finish();
-    return out;
-  }, FLOW);
-  assert.deepEqual(seen, { running: true, opacity: 1, head: true, onLine: true }, 'the comet does not show along the arrow in the accent');
-  assert.equal(await page.locator('[data-board-key="' + FLOW + '"] [data-line][data-to="flow/timer/count"]').evaluate((p) => p.closest('.diagram-line').dataset.state ?? 'plain'), 'plain', 'the arrow the comet runs along is not plain');
+  assert.deepEqual(flowPlay.comet, { running: true, opacity: 1, head: true, onLine: true }, 'the comet does not show along the arrow in the accent');
+  assert.equal(flowPlay.lineState, 'plain', 'the arrow the comet runs along is not plain');
   await page.evaluate((was) => { if (was === undefined) delete document.documentElement.dataset.effects; else document.documentElement.dataset.effects = was; }, stillWas);
   await shot(page, '3-flow-playing');
   await waitFor(async () => (await page.locator('[data-board-key="' + FLOW + '"] [data-node][data-state=current]').count()) === 0, 'the flow done playing', 150);

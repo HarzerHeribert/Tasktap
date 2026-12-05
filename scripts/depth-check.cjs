@@ -213,6 +213,65 @@ function folds(seen, how, what) {
 /** The motions running inside an element, by name, with their delays; and whether any still runs. */
 const motions = (l) => l.evaluate((e) => e.getAnimations({ subtree: true }).map((a) => ({ name: a.animationName, delay: a.effect.getTiming().delay, state: a.playState,
   at: a.effect.target === e ? 'self' : [...e.querySelectorAll('*')].indexOf(a.effect.target) })));
+/** Record every CSS animation named `animName` inside `selector` from before the action that triggers it, via both
+ *  `getAnimations({ subtree: true })` (on mutation and every frame) and `animationstart`, so short `backwards`-filled
+ *  animations (220 ms `line-in` / `part-in`) are never missed if the check's next await resolves late. */
+async function watchAnimations(page, selector, animName) {
+  const key = '__watchAnim_' + Math.random().toString(36).slice(2);
+  await page.evaluate(([k, sel, anim]) => {
+    const seen = new Map();
+    const recordTarget = (root, target, delay, state) => {
+      if (!(target instanceof Element) || seen.has(target)) return;
+      const all = [...root.querySelectorAll('*')];
+      seen.set(target, { name: anim, delay, state, at: target === root ? -1 : all.indexOf(target) });
+    };
+    const scan = () => {
+      const root = document.querySelector(sel);
+      if (!root) return;
+      void getComputedStyle(root).opacity;
+      for (const a of root.getAnimations({ subtree: true })) {
+        if (a.animationName !== anim) continue;
+        recordTarget(root, a.effect?.target, Number(a.effect.getTiming().delay) || 0, a.playState);
+      }
+    };
+    const onStart = (e) => {
+      if (e.animationName !== anim) return;
+      const root = document.querySelector(sel);
+      if (!root || !root.contains(e.target)) return;
+      scan();
+      if (!seen.has(e.target)) {
+        const delayMs = Math.round((parseFloat(getComputedStyle(e.target).animationDelay) || 0) * 1000);
+        recordTarget(root, e.target, delayMs, 'running');
+      }
+    };
+    let active = true;
+    let raf = 0;
+    const tick = () => {
+      if (!active) return;
+      scan();
+      raf = requestAnimationFrame(tick);
+    };
+    const obs = new MutationObserver(scan);
+    obs.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('animationstart', onStart, true);
+    raf = requestAnimationFrame(tick);
+    window[k] = async () => {
+      scan();
+      if (seen.size === 0) {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        scan();
+      }
+      active = false;
+      cancelAnimationFrame(raf);
+      obs.disconnect();
+      document.removeEventListener('animationstart', onStart, true);
+      const out = [...seen.values()].sort((a, b) => a.at - b.at);
+      delete window[k];
+      return out;
+    };
+  }, [key, selector, animName]);
+  return () => page.evaluate((k) => window[k](), key);
+}
 const stillAfter = async (page, l, ms, what) => {
   await page.waitForTimeout(ms);
   const running = (await motions(l)).filter((m) => m.state === 'running');
@@ -367,12 +426,12 @@ async function board(browser, url) {
   await head.waitFor();
   const runFold = '.record-run[data-run="run-1"] .record-more-lines';
   const lines = page.locator(runFold);
-  let moving = [];
+  const stopLines = await watchAnimations(page, runFold, 'line-in');
   const opening = await heights(page, runFold, async () => {
     await head.click();
     await lines.waitFor();
-    moving = await motions(lines);
   });
+  const moving = await stopLines();
   const arriving = moving.filter((m) => m.name === 'line-in').map((m) => m.delay);
   assert.ok(arriving.length >= 3 && arriving.every((d, i) => !i || d > arriving[i - 1]), 'the lines arrive one after another ' + JSON.stringify(arriving));
   folds(await opening, 'opens', 'the run');
@@ -437,10 +496,11 @@ async function canvas(browser, url) {
   assert.deepEqual(tree, { radius: '6px', left: '1px', bottom: '1px' }, 'the text file hangs on a rounded tree line');
 
   await flat(page, thing(page, FLOW).locator('.canvas-badge').first(), 'a badge');
+  const stopParts = await watchAnimations(page, '.canvas-entry', 'part-in');
   await thing(page, FLOW).locator('.canvas-badge[data-kind=decision]').click();
   const entry = page.locator('.canvas-entry');
   await entry.waitFor();
-  const parts = (await motions(entry)).filter((m) => m.name === 'part-in');
+  const parts = (await stopParts()).filter((m) => m.name === 'part-in');
   const delays = parts.map((m) => m.delay).sort((a, b) => a - b);
   // “Craft”: its head, its well and its keys.
   assert.ok(delays.length >= 3, 'the opened entry has too few parts: ' + JSON.stringify(parts));

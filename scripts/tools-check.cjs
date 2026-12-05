@@ -218,9 +218,21 @@ async function main() {
       await drop.mouse.down();
       await drop.mouse.move(moved.x + 150, moved.y - 46, { steps: 16 });
       await drop.waitForTimeout(150);
+      await drop.evaluate(() => {
+        window.__springDrop = false;
+        const orig = Element.prototype.animate;
+        Element.prototype.animate = function (frames, options) {
+          const a = orig.call(this, frames, options);
+          if (this instanceof Element && this.matches('[data-board-key="part/timer"] .board-card') &&
+            (typeof options === 'object' ? options?.duration : options) === 560) {
+            window.__springDrop = true;
+            Element.prototype.animate = orig;
+          }
+          return a;
+        };
+      });
       await drop.mouse.up();
-      await drop.waitForFunction(() => document.querySelector('[data-board-key="part/timer"] .board-card').getAnimations()
-        .some(a => a.effect.getTiming().duration === 560));
+      await drop.waitForFunction(() => window.__springDrop === true);
       await drop.waitForTimeout(1300);
       await finishVideo(drop, 'prism-drop');
     }

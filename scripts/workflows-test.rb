@@ -192,6 +192,13 @@ class WorkflowTest < Minitest::Test
     end
     assert_equal %w[checks site], pipeline.fetch('deploy').fetch('needs').sort
     assert_equal ['deploy'], pipeline.fetch('mac-line').fetch('needs')
+    # A change to the site alone skips every other worker, and a job after a skipped one is skipped unless it says
+    # which results it stands on.
+    publish = pipeline.fetch('deploy').fetch('if')
+    ['!cancelled()', "needs.checks.result == 'success'", "needs.site.result == 'success'",
+     "github.event_name != 'pull_request'", "github.ref == 'refs/heads/main'"].each { |part| assert_includes publish, part }
+    line = pipeline.fetch('mac-line').fetch('if')
+    ['!cancelled()', "needs.deploy.result == 'success'", "needs.deploy.outputs.published == 'true'"].each { |part| assert_includes line, part }
   end
 
   def test_check_rejects_missing_results_and_disagreements_with_the_plan

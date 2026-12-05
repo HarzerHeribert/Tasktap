@@ -355,7 +355,9 @@ jobs:
   deploy:
     name: Publish GitHub Pages
     needs: [checks, site]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Without !cancelled() a job is skipped when any job before it was skipped, and a change to the site alone skips
+    # every worker but the site: so the results it stands on are named here.
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.site.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     outputs:
       published: ${{ steps.ready.outputs.publish }}
     runs-on: ubuntu-latest
@@ -410,7 +412,7 @@ jobs:
   mac-line:
     name: The Mac line installs the newest release
     needs: [deploy]
-    if: needs.deploy.outputs.published == 'true'
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.published == 'true' }}
     runs-on: macos-26
     timeout-minutes: 20
     steps:

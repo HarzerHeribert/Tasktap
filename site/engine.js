@@ -101,6 +101,41 @@ function A52Engine(canvas, layout) {
     }
   });
 
+  /* ---------- the resting emitter (layout.rest): at scroll 0 the A sends out a sweep of strands that lie in its own plane ----------
+     Front leg down and left, fold and rear leg up and right, turning outward; a second, thinner set is woven in and drawn as dither cells.
+     Every strand starts inside its face, so it reaches the letter, and ends at its own place with a long fade, so no edge forms anywhere.
+     World units: the A is one unit high around the origin. */
+  const rv = [], ri = [];
+  if (L.rest) {
+    let rs = 5207; const rr = () => { rs |= 0; rs = rs + 0x6D2B79F5 | 0; let t = Math.imul(rs ^ rs >>> 15, 1 | rs); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const DEG = Math.PI / 180, STEP = 0.02, MAIN = 390, WOVEN = 130, sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const nz = (x, y) => .5 * (Math.sin(x + 1.7 * Math.sin(y * .6 + .3)) + Math.sin(y * 1.3 + 1.2 * Math.sin(x * .8 + 2.1)));
+    const tab = Array.from({ length: 256 }, rr), n1 = x => { const i = Math.floor(x), f = x - i, g = f * f * (3 - 2 * f); return tab[i & 255] + (tab[(i + 1) & 255] - tab[i & 255]) * g; };
+    // the counter stays empty: a strand that would cross it is left out
+    const CT = [[233.74, 30], [137.74, 352], [156, 346.8], [176, 292], [228, 241.6], [250.48, 232], [218.28, 124], [241, 29]].map(q => [(q[0] - 212) / 464, -(q[1] - 232) / 464]);
+    const inCounter = (x, y) => { let c = false; for (let i = 0, j = CT.length - 1; i < CT.length; j = i++) if ((CT[i][1] > y) !== (CT[j][1] > y) && x < (CT[j][0] - CT[i][0]) * (y - CT[i][1]) / (CT[j][1] - CT[i][1]) + CT[i][0]) c = !c; return c; };
+    const faces = FACES.map(F => { const segs = parse(MARK[F.id]), A = resample(dense(segs.slice(0, F.split)), MS).map(world), B = resample(dense(segs.slice(F.split)).reverse(), MS).map(world);
+      let wmax = 0, wsum = 0, len = 0; for (let i = 0; i <= MS; i++) { const w = Math.hypot(A[i][0] - B[i][0], A[i][1] - B[i][1]); wmax = Math.max(wmax, w); wsum += w;
+        if (i) len += Math.hypot((A[i][0] + B[i][0] - A[i - 1][0] - B[i - 1][0]) / 2, (A[i][1] + B[i][1] - A[i - 1][1] - B[i - 1][1]) / 2); }
+      return { A, B, wmax, area: wsum / (MS + 1) * len }; });
+    const total = faces.reduce((a, f) => a + f.area, 0); let vb = 0;
+    faces.forEach((F, f) => { const sg = f === 0 ? -1 : 1, gain = [1, 1.3, 1.7][f];
+      for (let k = 0, n = Math.round((MAIN + WOVEN) * F.area / total), nm = Math.round(MAIN * F.area / total); k < n; k++) { const woven = k >= nm;
+        let a, b; do { const u = rr(); a = at(F.A, u); b = at(F.B, u); } while (rr() > Math.hypot(a[0] - b[0], a[1] - b[1]) / F.wmax);
+        const v = rr(); let x = a[0] + (b[0] - a[0]) * v, y = a[1] + (b[1] - a[1]) * v, len = 0, bad = 0;
+        const jit = (rr() - .5) * (woven ? 9 : 7) * DEG, seed = rr(), seed2 = rr(), tc = .3 + .6 * rr(), q = rr() * rr(), maxLen = 2.857 * (woven ? .3 + 1.1 * q : .38 + 1.25 * q);
+        const wb = (x * .907 - y * .422) * 7.676, bright = gain * (.25 + 1.5 * Math.pow(.6 * n1(wb) + .4 * n1(wb * 2.9 + 31), 2.2)) * (woven ? .9 : 1);
+        const pts = [[x, y]];
+        while (len < maxLen) { const th = (sg > 0 ? -65 : 115) * DEG + 38 * DEG * sm(-.06, .42, sg * x / 1.42) + 9 * DEG * nz(x * 1.167 + 2.3, -y * 1.167 + 1.05 + sg * 9) + jit;
+          x += Math.cos(th) * STEP; y -= Math.sin(th) * STEP; len += STEP; pts.push([x, y]); if (inCounter(x, y)) bad++; if (x < -4.4 || x > 2.2 || y < -1.6 || y > 2.4) break; }
+        if (pts.length < 6 || bad > 2) continue;
+        for (let j = 0; j < pts.length; j++) { const p0 = pts[Math.max(0, j - 1)], p1 = pts[Math.min(pts.length - 1, j + 1)]; let tx = p1[0] - p0[0], ty = p1[1] - p0[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+          for (const side of [-1, 1]) rv.push(pts[j][0], pts[j][1], tx, ty, j * STEP, side, seed, seed2, f, tc, bright, maxLen, woven ? 1 : 0, 0);
+          if (j < pts.length - 1) { const i0 = vb + j * 2; ri.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); } }
+        vb += pts.length * 2;
+      } });
+  }
+
   /* ---------- GL helpers ---------- */
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s), src); return s; };
   const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
@@ -162,19 +197,57 @@ void main(){ float q=vUVF.y*46.+hash(vUVF.z)*.5, k=floor(q), r=hash(k+vUVF.z*31.
   const FSV = H + `out vec2 vUV; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vUV=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
   const downP = prog(FSV, H + `in vec2 vUV; uniform sampler2D uT; uniform vec2 uTexel; out vec4 o; void main(){ vec2 d=uTexel; o=.25*(texture(uT,vUV+d*vec2(-1.,-1.))+texture(uT,vUV+d*vec2(1.,-1.))+texture(uT,vUV+d*vec2(-1.,1.))+texture(uT,vUV+d*vec2(1.,1.))); }`);
   const blurP = prog(FSV, H + `in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; out vec4 o; void main(){ o=texture(uT,vUV)*.227027+(texture(uT,vUV+uDir*1.384615)+texture(uT,vUV-uDir*1.384615))*.316216+(texture(uT,vUV+uDir*3.230769)+texture(uT,vUV-uDir*3.230769))*.070270; }`);
-  const compP = prog(FSV, H + `in vec2 vUV; uniform sampler2D uS,uB1,uB2,uB3,uB4; uniform float uBloom,uGrain,uSeed,uExp; out vec4 o;
+  const compP = prog(FSV, H + `in vec2 vUV; uniform sampler2D uS,uB1,uB2,uB3,uB4,uCT,uMk; uniform float uBloom,uGrain,uSeed,uExp,uCell,uCellSz,uCast; uniform vec2 uCastOff; out vec4 o;
 ${A52_PIX}
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+// tone map: partly per channel (bright cores go white-hot), partly on brightness alone (overlapping strands keep their hue)
+vec3 tone(vec3 x){ float mx=max(x.r,max(x.g,x.b)); vec3 c=mix(1.-exp(-x), mx>1e-5 ? x/mx*(1.-exp(-mx)) : vec3(0.), .66); c=pow(c,vec3(.94));
+  float lum=dot(c,vec3(.3,.59,.11)); return clamp(mix(vec3(lum),c,1.14),0.,1.); }
+// at rest the A casts a soft shadow down and to the right on its own light, and no light shows through the hairlines between its faces
+float veil(vec2 uv){ return (1.-smoothstep(.56,.85,texture(uMk,uv).r))*(1.-uCast*smoothstep(.04,.7,texture(uMk,uv+uCastOff).r)); }
 void main(){ float lvl; vec2 cc; vec2 uv=pxCell(gl_FragCoord.xy,lvl,cc);
   vec3 c = lvl<.5 ? texture(uS,uv).rgb : (lvl<1.5 ? texture(uB1,uv).rgb : (lvl<2.5 ? texture(uB2,uv).rgb : (lvl<3.5 ? texture(uB3,uv).rgb : texture(uB4,uv).rgb)));
   vec3 b=texture(uB1,uv).rgb*.55+texture(uB2,uv).rgb*.45+texture(uB3,uv).rgb*.4+texture(uB4,uv).rgb*.35;
-  c+=b*uBloom; vec3 x=c*uExp; float mx=max(x.r,max(x.g,x.b));
-  // tone map: partly per channel (bright cores go white-hot), partly on brightness alone (overlapping strands keep their hue)
-  c=mix(1.-exp(-x), mx>1e-5 ? x/mx*(1.-exp(-mx)) : vec3(0.), .66); c=pow(c,vec3(.94));
-  float lum=dot(c,vec3(.3,.59,.11)); c=clamp(mix(vec3(lum),c,1.14),0.,1.);
+  c+=b*uBloom; if(uCast>0.) c*=veil(vUV); c=tone(c*uExp);
   vec2 q=vUV-.5; c*=1.-.32*dot(q,q)*2.; c=pxDither(c,cc);
+  if(uCell>0.){   // the woven strands as cells: whole squares of device pixels in the strand's full hue, lit or not; where the strand fades, fewer are lit
+    vec2 c2=floor(gl_FragCoord.xy/uCellSz), u2=(c2+.5)*uCellSz/uRes;
+    vec3 d=tone(texture(uCT,u2).rgb*uCell*veil(u2)*uExp); float v=max(d.r,max(d.g,d.b));
+    float on=step(1.,clamp((v-.05)*1.2,0.,.8)+mix(pxBayer(c2),pxHash(c2+7.),.12));
+    c+=d/max(v,1e-4)*.62*(.55+.45*smoothstep(.1,.7,v))*on*(1.-c); }
   float n=hash(gl_FragCoord.xy+uSeed*vec2(37.,91.))-.5; float l=dot(c,vec3(.3,.6,.1));
   c+=n*uGrain*(.03+.05*sqrt(l))*(1.-.75*uDith); o=vec4(max(c,0.),1.); }`);
+
+  // The resting emitter's strands: clean ones into the scene, the woven ones' cores into a second target that the composite turns into cells.
+  // The core is one to two device pixels wide and anti-aliased like the passage's strands, on any pixel ratio.
+  const restP = L.rest ? prog(H + `
+layout(location=0) in vec2 aPos; layout(location=1) in vec2 aTan; layout(location=2) in vec4 aPar; layout(location=3) in vec3 aCol; layout(location=4) in vec3 aMisc;
+uniform mat4 uMV, uP; uniform vec2 uShift, uRes; uniform float uPx, uTime, uAmt, uCorePx, uSig; uniform vec3 uPal[9]; uniform vec3 uHot; uniform vec4 uCalm; uniform vec3 uCalmF;
+out float vD; out vec3 vK; out vec3 vColC; out vec3 vColG; out float vW;
+void main(){
+  float l=aPar.x, side=aPar.y, seed=aPar.z, seed2=aPar.w, len=aMisc.x, s=l/len, ph=seed*6.2831; vW=aMisc.y;
+  float r3=fract(seed*91.7+seed2*13.3), r4=fract(seed*37.1+seed2*71.9);
+  vec2 pw=aPos+vec2(-aTan.y,aTan.x)*.008*(.4+r4)*sin(l*(6.1-2.7*r3)-uTime*.2094*(1.+floor(r4*2.99))+ph)*smoothstep(0.,.6,l);
+  vec3 vp=(uMV*vec4(pw,0.,1.)).xyz; vec3 vt=mat3(uMV)*vec3(aTan,0.);
+  float dist=max(-vp.z,.03);
+  vec3 sd=cross(vt,vp); float sl=length(sd); sd = sl>1e-6 ? sd/sl : vec3(1.,0.,0.);
+  float core=clamp(uCorePx*(.75+.7*seed2), .95, 2.8), sig=uSig*(.7+.9*seed2), hc=core*.5, sf=.55, wd=max(sig*2.4,hc+sf)+1.;
+  float g=.5+.85*pow(.5+.5*sin(l*6.2831/(.337+.596*seed)-uTime*.2094*(1.+floor(r3*3.99))+ph),3.);
+  // each strand fades toward its own end over the far half of its length
+  float env=smoothstep(0.,.03,l)*(1.-.35*smoothstep(.25,1.,s))*smoothstep(0.,.55*len,len-l);
+  float b=(.22+1.5*pow(seed2,3.))*g*env*aCol.z*uAmt;
+  int f=int(aCol.x+.5)*3; vec3 col = aCol.y<.5 ? mix(uPal[f],uPal[f+1],aCol.y*2.) : mix(uPal[f+1],uPal[f+2],aCol.y*2.-1.);
+  col=mix(col,uHot,step(.9,r3)*.45);
+  // the copy and the top bar keep their ground: the light is gone well before it reaches them
+  vec4 cp=uP*vec4(vp,1.); cp.xy+=uShift*cp.w; vec2 sp=(cp.xy/cp.w*.5+.5)*uRes; sp.y=uRes.y-sp.y;
+  vec2 q=abs(sp-.5*(uCalm.xy+uCalm.zw))-.5*(uCalm.zw-uCalm.xy);
+  b*=mix(.03,1.,smoothstep(0.,uCalmF.x,length(max(q,0.))+min(max(q.x,q.y),0.)))*mix(.12,1.,smoothstep(uCalmF.y,uCalmF.z,sp.y));
+  vColC=mix(col,uHot,.12)*b*1.15; vColG=col*b*.5;
+  vD=side*wd; vK=vec3(hc,sf,sig);
+  vp+=sd*side*wd*dist*uPx;
+  gl_Position=uP*vec4(vp,1.); gl_Position.xy+=uShift*gl_Position.w;
+}`, H + `in float vD; in vec3 vK; in vec3 vColC; in vec3 vColG; in float vW; layout(location=0) out vec4 o; layout(location=1) out vec4 o1;
+void main(){ float d=abs(vD); float c=1.-smoothstep(vK.x-vK.y,vK.x+vK.y,d); float g=exp(-d*d/(2.*vK.z*vK.z)); float w=step(.5,vW); o=vec4((vColC*c+vColG*g)*(1.-w),1.); o1=vec4(vColC*c*w,1.); }`) : null;
 
   const mkBuf = (data, attribs, stride, idx) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     let off = 0; attribs.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, off * 4); off += n; });
@@ -182,8 +255,9 @@ void main(){ float lvl; vec2 cc; vec2 uv=pxCell(gl_FragCoord.xy,lvl,cc);
   const strandCount = si.length, strandAll = si.length + siF.length, strandVAO = mkBuf(sv, [3, 3, 3, 4, 3], 16, si.concat(siF));
   const solidVAO = mkBuf(fv, [3, 3], 6, fi);
   const emptyVAO = gl.createVertexArray();
+  const restVAO = L.rest ? mkBuf(rv, [2, 2, 4, 3, 3], 14, ri) : null, restCount = ri.length;
 
-  let W = 0, Hh = 0, scene = null, levels = [];
+  let W = 0, Hh = 0, scene = null, levels = [], cellT = null, cellLv = [], restFb = null, mask = null;
   const mkTarget = (w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, HF ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, HF ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -191,7 +265,12 @@ void main(){ float lvl; vec2 cc; vec2 uv=pxCell(gl_FragCoord.xy,lvl,cc);
   const freeTarget = o => { if (o) { gl.deleteTexture(o.t); gl.deleteFramebuffer(o.fb); } };
   function resize(w, h) { w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); if (w === W && h === Hh) return; W = w; Hh = h; canvas.width = w; canvas.height = h;
     freeTarget(scene); levels.forEach(l => { freeTarget(l.a); freeTarget(l.b); }); scene = mkTarget(w, h); levels = [];
-    let lw = w, lh = h; for (let i = 0; i < 4; i++) { lw = Math.max(2, lw >> 1); lh = Math.max(2, lh >> 1); levels.push({ a: mkTarget(lw, lh), b: mkTarget(lw, lh) }); } }
+    let lw = w, lh = h; for (let i = 0; i < 4; i++) { lw = Math.max(2, lw >> 1); lh = Math.max(2, lh >> 1); levels.push({ a: mkTarget(lw, lh), b: mkTarget(lw, lh) }); }
+    if (L.rest) {   // the emitter's second target (what becomes cells) with its averages, and the A's blurred silhouette for its shadow
+      freeTarget(cellT); cellLv.forEach(freeTarget); if (mask) { freeTarget(mask.a); freeTarget(mask.b); } if (restFb) gl.deleteFramebuffer(restFb);
+      cellT = mkTarget(w, h); cellLv = levels.slice(0, 3).map(l => mkTarget(l.a.w, l.a.h)); mask = { a: mkTarget(levels[1].a.w, levels[1].a.h), b: mkTarget(levels[1].a.w, levels[1].a.h) };
+      restFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, restFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, scene.t, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, cellT.t, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } }
 
   /* ---------- matrices ---------- */
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
@@ -232,14 +311,15 @@ void main(){ float lvl; vec2 cc; vec2 uv=pxCell(gl_FragCoord.xy,lvl,cc);
       shift: [mix(L.shift0[0], L.shiftHero[0], tilt) * (1 - sm(.5, .8, p)), mix(L.shift0[1], L.shiftHero[1], tilt) * (1 - sm(.5, .8, p))],
       depth: sm(.02, .3, p), strands: sm(.07, .3, p) * (1 - .15 * sm(.95, 1, p)), color: sm(.14, .38, p), scatter: sm(.14, .42, p), explode: pe * .8 + open * .4, band: mix(.12, .42, push), fine: sm(.5, .78, p),
       tail: .02 * sm(.2, .4, p) + .08 * sm(.6, .9, p), morph: sm(.07, .31, p), solid: 1 - sm(.27, .35, p), shade: sm(.03, .14, p),
-      bloom: sm(.08, .36, p) * (1 - .25 * push), grain: sm(.03, .2, p), focusMix: push, ap: 30 * sm(.15, .4, p) * (1 + .3 * push), flow: 1 + 2.2 * push, ui: 1 - sm(.46, .6, p) };
+      bloom: sm(.08, .36, p) * (1 - .25 * push), grain: sm(.03, .2, p), focusMix: push, ap: 30 * sm(.15, .4, p) * (1 + .3 * push), flow: 1 + 2.2 * push, ui: 1 - sm(.46, .6, p),
+      rest: L.rest ? 1 - sm(.005, .11, p) : 0 };   // the resting emitter leaves as the scroll begins and returns the same way
   }
 
   /* ---------- render ---------- */
   const U = (P, n) => P.u[n];
   function render(p, env) {
     env = env || {}; const st = timeline(p, env), asp = W / Hh; if (env.lite) st.fine = 0;
-    if (env.flatMark) { st.solid = 1; st.morph = 0; st.strands = 0; st.shade = 0; st.depth = 0; st.grain = 0; }   // check only: the flat mark at this pose
+    if (env.flatMark) { st.solid = 1; st.morph = 0; st.strands = 0; st.shade = 0; st.depth = 0; st.grain = 0; st.rest = 0; }   // check only: the flat mark at this pose
     for (let i = 0; i < 11; i++) for (let c = 0; c < 3; c++) palCur[i][c] += (palTarget[i][c] - palCur[i][c]) * (env.palSnap ? 1 : 0.12);
     for (let i = 0; i < 9; i++) palFlat.set(palCur[i], i * 3);
     const M = mul(rotZ(st.roll), mul(rotX(st.pitch), rotY(st.yaw)));
@@ -247,7 +327,13 @@ void main(){ float lvl; vec2 cc; vec2 uv=pxCell(gl_FragCoord.xy,lvl,cc);
     const MV = mul(trans(-tg[0], -tg[1], -(tg[2] + st.dist)), M), PR = persp(asp, 0.02, 60, st.th);
     const scale = Hh / 900, focus = mix(Math.abs(st.dist) + tg[2], Math.max(.42, st.dist * .95), st.focusMix);
     // strands into the HDR target
-    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb); gl.viewport(0, 0, W, Hh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    const resting = st.rest > 0.002, cellLevel = Math.min(3, Math.max(2, 1 + Math.round(L.dpr || Hh / 900)));   // cells of four CSS pixels: 4 device pixels at 1x, 8 at 2x
+    gl.bindFramebuffer(gl.FRAMEBUFFER, resting ? restFb : scene.fb); gl.viewport(0, 0, W, Hh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (resting) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(restP.p); const k = Math.pow(scale, .6), c = L.calm || [-1e5, -1e5, -1e5, -1e5], cf = L.calmF || [1, -2, -1];
+      gl.uniformMatrix4fv(U(restP, 'uMV'), false, MV); gl.uniformMatrix4fv(U(restP, 'uP'), false, PR); gl.uniform2f(U(restP, 'uShift'), st.shift[0], st.shift[1]); gl.uniform2f(U(restP, 'uRes'), W, Hh);
+      gl.uniform1f(U(restP, 'uPx'), 2 * st.th / Hh); gl.uniform1f(U(restP, 'uTime'), env.still ? 0 : (env.t || 0)); gl.uniform1f(U(restP, 'uAmt'), 0.62 * st.rest); gl.uniform1f(U(restP, 'uCorePx'), 1.35 * k); gl.uniform1f(U(restP, 'uSig'), 0.95 * k);
+      gl.uniform3fv(U(restP, 'uPal'), palFlat); gl.uniform3fv(U(restP, 'uHot'), palCur[9]); gl.uniform4f(U(restP, 'uCalm'), c[0], c[1], c[2], c[3]); gl.uniform3f(U(restP, 'uCalmF'), cf[0], cf[1], cf[2]);
+      gl.bindVertexArray(restVAO); gl.drawElements(gl.TRIANGLES, restCount, gl.UNSIGNED_INT, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb); }
     const lit = st.strands > 0.002;
     if (lit) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(strandP.p);
       gl.uniformMatrix4fv(U(strandP, 'uMV'), false, MV); gl.uniformMatrix4fv(U(strandP, 'uP'), false, PR); gl.uniform2f(U(strandP, 'uShift'), st.shift[0], st.shift[1]);
@@ -257,15 +343,27 @@ void main(){ float lvl; vec2 cc; vec2 uv=pxCell(gl_FragCoord.xy,lvl,cc);
       gl.uniform1f(U(strandP, 'uFlow'), st.flow); gl.uniform1f(U(strandP, 'uGain'), 0.20); gl.uniform3fv(U(strandP, 'uPal'), palFlat); gl.uniform3fv(U(strandP, 'uHot'), palCur[9]); gl.uniform3fv(U(strandP, 'uDeep'), palCur[10]);
       gl.uniform1f(U(strandP, 'uBand'), st.band); gl.uniform1f(U(strandP, 'uFine'), st.fine); gl.uniform1f(U(strandP, 'uCorePx'), 1.35);
       gl.bindVertexArray(strandVAO); gl.drawElements(gl.TRIANGLES, st.fine > 0.002 ? strandAll : strandCount, gl.UNSIGNED_INT, 0); }
-    gl.disable(gl.BLEND); gl.bindVertexArray(emptyVAO);
-    if (lit) { let src = scene;
+    gl.disable(gl.BLEND);
+    if (resting) {   // the A's silhouette, blurred, for its shadow on the emitter's light
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mask.a.fb); gl.viewport(0, 0, mask.a.w, mask.a.h); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(solidP.p);
+      gl.uniformMatrix4fv(U(solidP, 'uMV'), false, MV); gl.uniformMatrix4fv(U(solidP, 'uP'), false, PR); gl.uniform2f(U(solidP, 'uShift'), st.shift[0], st.shift[1]);
+      gl.uniform1f(U(solidP, 'uDepth'), st.depth); gl.uniform1f(U(solidP, 'uMorph'), 0); gl.uniform1f(U(solidP, 'uShade'), 0); gl.uniform1f(U(solidP, 'uAlpha'), 1);
+      gl.bindVertexArray(solidVAO); gl.drawElements(gl.TRIANGLES, fi.length, gl.UNSIGNED_INT, 0); }
+    gl.bindVertexArray(emptyVAO);
+    if (resting) { gl.useProgram(blurP.p); gl.bindFramebuffer(gl.FRAMEBUFFER, mask.b.fb); gl.bindTexture(gl.TEXTURE_2D, mask.a.t); gl.uniform2f(U(blurP, 'uDir'), 1 / mask.a.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mask.a.fb); gl.bindTexture(gl.TEXTURE_2D, mask.b.t); gl.uniform2f(U(blurP, 'uDir'), 0, 1 / mask.a.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      let src = cellT; gl.useProgram(downP.p);   // the woven strands' light, averaged down to the size of one cell
+      for (let i = 0; i < cellLevel; i++) { const d = cellLv[i]; gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb); gl.viewport(0, 0, d.w, d.h); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform2f(U(downP, 'uTexel'), 1 / src.w, 1 / src.h); gl.drawArrays(gl.TRIANGLES, 0, 3); src = d; } }
+    if (lit || resting) { let src = scene;
       for (const l of levels) { gl.bindFramebuffer(gl.FRAMEBUFFER, l.a.fb); gl.viewport(0, 0, l.a.w, l.a.h); gl.useProgram(downP.p); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform2f(U(downP, 'uTexel'), 1 / src.w, 1 / src.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.useProgram(blurP.p); gl.bindFramebuffer(gl.FRAMEBUFFER, l.b.fb); gl.bindTexture(gl.TEXTURE_2D, l.a.t); gl.uniform2f(U(blurP, 'uDir'), 1 / l.a.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindFramebuffer(gl.FRAMEBUFFER, l.a.fb); gl.bindTexture(gl.TEXTURE_2D, l.b.t); gl.uniform2f(U(blurP, 'uDir'), 0, 1 / l.a.h); gl.drawArrays(gl.TRIANGLES, 0, 3); src = l.a; } }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, Hh); gl.useProgram(compP.p);
-    const tex = [scene.t, levels[0].a.t, levels[1].a.t, levels[2].a.t, levels[3].a.t], names = ['uS', 'uB1', 'uB2', 'uB3', 'uB4'];
+    const tex = [scene.t, levels[0].a.t, levels[1].a.t, levels[2].a.t, levels[3].a.t, L.rest ? cellLv[cellLevel - 1].t : scene.t, L.rest ? mask.a.t : scene.t], names = ['uS', 'uB1', 'uB2', 'uB3', 'uB4', 'uCT', 'uMk'];
     tex.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(U(compP, names[i]), i); }); gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1f(U(compP, 'uBloom'), lit ? st.bloom * 0.72 : 0); gl.uniform1f(U(compP, 'uGrain'), st.grain); gl.uniform1f(U(compP, 'uSeed'), env.still ? 1 : Math.floor((env.t || 0) * 24) % 97); gl.uniform1f(U(compP, 'uExp'), 1.15);
+    gl.uniform1f(U(compP, 'uBloom'), (lit ? st.bloom * 0.72 : 0) + 0.16 * st.rest); gl.uniform1f(U(compP, 'uGrain'), Math.max(st.grain, 0.2 * st.rest));
+    gl.uniform1f(U(compP, 'uCell'), resting ? (cellLevel > 2 ? 5.6 : 4.2) : 0); gl.uniform1f(U(compP, 'uCellSz'), 1 << cellLevel); gl.uniform1f(U(compP, 'uCast'), resting ? 0.5 * sm(0, .3, st.rest) : 0);
+    gl.uniform2f(U(compP, 'uCastOff'), -5.1 * scale / W, 7.5 * scale / Hh); gl.uniform1f(U(compP, 'uSeed'), env.still ? 1 : Math.floor((env.t || 0) * 24) % 97); gl.uniform1f(U(compP, 'uExp'), 1.15);
     gl.uniform2f(U(compP, 'uRes'), W, Hh); gl.uniform1f(U(compP, 'uPix'), lit ? (env.pix || 0) : 0); gl.uniform1f(U(compP, 'uDith'), lit ? (env.dith || 0) : 0); gl.uniform1f(U(compP, 'uCut'), env.cut || 0);
     gl.uniform1f(U(compP, 'uLv'), env.lv || 2); gl.uniform1f(U(compP, 'uNoise'), env.noise || 0); gl.uniform1f(U(compP, 'uPSeed'), env.still ? 3 : Math.floor((env.t || 0) * 12) % 61);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

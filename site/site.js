@@ -87,7 +87,7 @@
   function playStats() { if (reduce.matches) { statDone = true; drawStats(1); return; } statT0 = performance.now(); (function step(now) { var t = Math.min(1, (now - statT0) / 1900), e = 1 - Math.pow(1 - t, 3); drawStats(e); if (t < 1) requestAnimationFrame(step); else statDone = true; })(statT0); }
 
   /* ---------- the hero ---------- */
-  var eng = window.A52Engine ? window.A52Engine(canvas, {}) : null;
+  var eng = window.A52Engine ? window.A52Engine(canvas, { rest: true }) : null;
   if (eng) { eng.setPalette(q.get('pal') || PALETTE, true); var pc = eng.palettes().filter(function (p) { return p.name === eng.palette; })[0]; if (pc) colours = pc.css; }
   colours.forEach(function (c, i) { root.style.setProperty('--c' + i, c); });
   function redraw() { each(bands, drawBand); buildStats(); }
@@ -131,7 +131,7 @@
   if (q.has('bare')) { top.style.display = hero.style.display = cue.style.display = 'none'; }
 
   var quality = 1, p = 0, mx = 0, my = 0, tmx = 0, tmy = 0, last = 0, running = false, onScreen = true, slow = 0;
-  var fixedP = q.has('p') ? parseFloat(q.get('p')) : null, fixedS = q.has('s') ? parseFloat(q.get('s')) : null, STILL_P = 0.43;
+  var fixedP = q.has('p') ? parseFloat(q.get('p')) : null, fixedS = q.has('s') ? parseFloat(q.get('s')) : null, STILL_P = 0;   // without motion the hero is one still of the resting A
   var frames = [], renderMs = [], px1 = new Uint8Array(4);
   // p is the scroll fraction of the hero. The last 30 % holds the parted strands almost still while the dither steps to coarser cells and drops out.
   var pose = function (s) { return fixedP != null ? fixedP : (s < 0.70 ? s * (0.84 / 0.70) : 0.84 + (s - 0.70) / 0.30 * 0.09); };
@@ -144,6 +144,11 @@
     if (q.has('center')) { L.shift0 = L.shiftHero = [0, 0]; L.size0 = L.sizeHero = 0.62; }
     else if (asp > 1.15 && w > 860) { L.shift0 = L.shiftHero = [0.38, -0.01]; L.size0 = L.sizeHero = 0.56; }
     else { var s = Math.min(0.42, 0.66 * asp / 0.914); L.shift0 = L.shiftHero = [0, -0.34]; L.size0 = L.sizeHero = s; }
+    // the resting emitter's light stays clear of the copy and the top bar: it fades out before the copy's lines and under the bar
+    var sb = stage.getBoundingClientRect(), box = null, range = document.createRange(), pad = 14 * dpr;
+    each(hero.children, function (el) { range.selectNodeContents(el); var r = el.classList.contains('cmd') ? el.getBoundingClientRect() : range.getBoundingClientRect(); if (!r.width) return;
+      box = box ? [Math.min(box[0], r.left), Math.min(box[1], r.top), Math.max(box[2], r.right), Math.max(box[3], r.bottom)] : [r.left, r.top, r.right, r.bottom]; });
+    L.dpr = dpr; L.calm = box && [(box[0] - sb.left) * dpr - pad, (box[1] - sb.top) * dpr - pad, (box[2] - sb.left) * dpr + pad, (box[3] - sb.top) * dpr + pad]; L.calmF = [150 * dpr, 56 * dpr, 170 * dpr];
     eng.resize(w * dpr, h * dpr);
   }
   function target() { var range = sec.offsetHeight - window.innerHeight; return range < 8 ? 0 : Math.min(1, Math.max(0, -sec.getBoundingClientRect().top / range)); }

@@ -34,7 +34,7 @@ const GATES = [
   [/Answer opens|Answer in Align52|answer the question on Home|Answer a mark to record|Read answer back/, 'Answer on a plan question'],
   [/\b(?:choose|press|Choose|Press) Keep\b|\bKeep (?:brings|merges|advances|takes|succeeds|names)\b|Stop and keep|Keep or discard|until you choose Keep|changes to keep|\d+ to keep/, 'Keep as a step'],
   [/Show the plan first|Do the task and leave a note|Sending off work|Before ending a running session|Build without asking|Count down 10 s|Ask for confirmation|End at once/, 'an asking choice in Settings'],
-  [/\bEarlier\b|Back to Home|\bWaits\b|Mark ready and review any marks/, 'a screen or heading that waited'],
+  [/\bEarlier\b|Back to Home|\bWaits\b(?! on you)|Mark ready and review any marks/, 'a screen or heading that waited'],
 ];
 
 test('no sentence tells the person to take, leave, agree, answer, keep or confirm before work goes on', () => {
@@ -145,7 +145,8 @@ test('challengers read their frozen part and enabled rules, and the drawing agen
 test('the guide follows the rehearsal task from its terminal to the changed files', () => {
   assert.match(section('questions'), /Choosing a prompt puts the keyboard in that terminal/);
   assert.match(section('terminals-first'), /The Result tab shows the files that changed/);
-  assert.match(words(product), /coding agents show you their plans as pictures/);
+  assert.match(words(product), /You can see your agent’s plan before the screen exists\./);
+  assert.match(words(product), /plan appears on a board beside its terminal/);
   assert.doesNotMatch(words(product) + words(guide), /·/);
 });
 

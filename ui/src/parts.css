@@ -53,12 +53,11 @@ i{font-style:normal}
    colours (above): the attention colour while it asks, white for a result not yet seen, the failure colour. */
 .st.of{width:calc(var(--seat,16) * 1px);height:calc(var(--seat,16) * 1px);gap:0}
 
-/* The voice meter blends four light positions according to microphone level. */
-.brand-m{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;width:var(--m,14px);height:var(--m,14px)}
-.brand-m>img{grid-area:1/1;width:var(--m,14px);height:var(--m,14px)}
-.brand-m>img:not(.p0){opacity:0}
+/* The voice meter pairs the flat A mark with a level halo. */
+.brand-m{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;width:var(--m,14px);height:var(--m,14px);color:var(--fg)}
+.brand-m>svg{grid-area:1/1;width:var(--m,14px);height:var(--m,14px)}
 /* Still and Off hold the current pose. */
-:root:is([data-effects=still],[data-effects=off]) :is(.brand-m>img,.ring-o .turn,.amark){animation:none}
+:root:is([data-effects=still],[data-effects=off]) :is(.ring-o .turn,.amark){animation:none}
 
 /* ——— Materials (tokens.css; NOTES §5). Every control is one of these ———
    Metal: the key and the caps that show a key. Two sizes of key: 24 px and 34 px. The one main key of a surface wears
@@ -110,7 +109,7 @@ button:is(.act,.btn).danger:active{color:var(--fail);background:color-mix(in srg
 .amark text.one{font-size:calc(15px * var(--ts));font-weight:600}
 .amark[data-tone=fail]{color:var(--fail)}
 .amark[data-tone=asks]{color:var(--asks)}
-.amark[data-tone=quiet]{color:var(--fg3)}
+.amark[data-tone=quiet]{color:var(--fg3);opacity:.55}
 /* An agent's ring (ui.tsx Ring): its mark in a fine circle. Whole when the agent can run; open, in the attention
    colour, when it is not signed in; lit for the one that runs the next thought; a short arc turns on it while its
    sessions work; the attention colour when one of them asks. */

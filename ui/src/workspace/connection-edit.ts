@@ -12,7 +12,6 @@ import { blankPad, keepStep } from './pad-store.ts';
 import { inkColors } from './scratch-canvas.tsx';
 import type { XY } from './board-view.ts';
 import type { Side } from './connection-route.ts';
-import { call } from './model.ts';
 import { planFor, boardOf } from './plan-reader.ts';
 import { offer, withdrawBoardOffer } from './board-keys.tsx';
 import { foretell } from './outcome.tsx';
@@ -134,7 +133,7 @@ export function useBoardHistory(project: string, scope: string | undefined, sele
     await history.writing;
     const step = history[direction].at(-1);
     if (!step) return;
-    const result = await call('plan.board_history', { project_id: project, action_id: step.id, direction });
+    const result = await planFor(project).reverseBoard(step.id, direction);
     history[direction].pop();
     if (result.action_id) keepStep(history[direction === 'undo' ? 'redo' : 'undo'], {...step, id:result.action_id});
     if (mounted.current) select(direction === 'undo' ? step.before : step.after);

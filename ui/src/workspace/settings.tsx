@@ -18,7 +18,7 @@ import { type Answering, TALK, answerUsual, hit, keyName, recorder, tip } from '
 import { serves, talkKey } from '../page.ts';
 import { CALM, HERE, KEPT, KEYS_KEPT, mac } from '../system.ts';
 import { ready as hearsHere } from '../speech/local.ts';
-import { I, Key } from '../ui.tsx';
+import { BrandMark, I, Key } from '../ui.tsx';
 import { BehaviourPane } from './behaviour.tsx';
 import { AgentsPane } from './agents.tsx';
 import { ProjectsPane } from './projects.tsx';
@@ -260,6 +260,7 @@ function AboutPane() {
   const kept = `${KEYS_KEPT[0]!.toLowerCase()}${KEYS_KEPT.slice(1)}`;
   return (
     <>
+      <div class="about-brand"><BrandMark size={96} shaded /><div class="about-brand-name">Align52</div></div>
       {version.failed ? <ReadFailure name="the Align52 version" retry={version.retry} /> :
         <Row name="Align52 version">{version.value ? <span class="v">{version.value}</span> : <Loading local label="Reading Align52 version" />}</Row>}
       <UpdateRow />

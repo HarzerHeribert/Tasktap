@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { hasResultChanges, settling, Status, Told } from '../changes.tsx';
 import { Ask } from '../question.tsx';
 import { plain } from './markdown.ts';
-import { Answer, Glyph, I, Key, Seat, ago, madeAt, when } from '../ui.tsx';
+import { Answer, BrandMark, Glyph, I, Key, Seat, ago, madeAt, when } from '../ui.tsx';
 import { COMMANDS, tip } from '../keys.ts';
 import { putFacts, putWords } from './beside.ts';
 import { Clock, Shimmer, Surface, WorkSign } from '../craft/index.tsx';
@@ -408,7 +408,7 @@ function Tab({ project, pane, id }: { project: string; pane: L.Pane; id: string 
           setLayout(project, L.select(layout(project), pane.id, next));
           requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tab[data-id="${next}"]`)?.focus());
         }}>
-        {result || id === L.DRAW ? <i class="st" aria-hidden="true"><I n={result ? 'ret' : 'pad'} /></i> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><i class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
+        {result || id === L.DRAW ? <i class="st" aria-hidden="true"><I n={result ? 'ret' : 'pad'} /></i> : plan ? <i class="st plan-tab-icon" aria-hidden="true"><BrandMark size={14} class="plan-mark" /></i> : shows ? <i class="st by" data-by={shows.by} role="img" aria-label={openedBy(shows) || 'Preview'}>{shows.by !== 'agent' ? <I n="view" /> : sessionOf(shows.terminal_id) ? <Glyph agent={sessionOf(shows.terminal_id)!.agent} size={14} /> : <I n="term" />}</i>
           : <Seat agent={sessionOf(id)?.agent} started={records.terminals.get(id)?.agent ?? ui.starting.get(id)?.agent} s={c.s} label={c.words} />}<span class="lbl" data-name data-full={typeof words === 'string' && words !== name ? name : undefined}>{words}</span>{plan && pane.tabs.length > 1 && <Key k="⌘U" />}{plan && !active && planFor(project).unread && <i class="plan-unread" aria-label="Plan changed" />}
       </button>
       {plan ? <button type="button" class="x" title="Open Project tab in new window" aria-label="Open Project tab in new window" onMouseDown={(e) => e.preventDefault()} onClick={() => popOut(project, 'project')}><I n="window" /></button>

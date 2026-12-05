@@ -188,7 +188,7 @@ fn refresh(app: &AppHandle) -> tauri::Result<()> {
         let text = description(waits, level);
         let image = picture(waits, level, light);
         #[cfg(target_os = "macos")]
-        mac::draw(&image, level.is_some() || !waits, text);
+        mac::draw(&image, level.is_some() || !waits, !waits && level.is_none(), text);
         #[cfg(not(target_os = "macos"))]
         if let Some(tray) = app.tray_by_id(ID) {
             tray.set_icon(Some(image))?;
@@ -248,19 +248,41 @@ mod mac {
         })
     }
 
-    pub fn draw(image: &Image<'_>, template: bool, text: &str) {
+    fn rest_template() -> Retained<NSImage> {
         use objc2::AnyThread;
-        let mut bytes = Vec::new();
-        {
-            let mut png = png::Encoder::new(&mut bytes, image.width(), image.height());
-            png.set_color(png::ColorType::Rgba);
-            png.set_depth(png::BitDepth::Eight);
-            png.write_header().expect("status image").write_image_data(image.rgba()).expect("status pixels");
+        use objc2_app_kit::NSBitmapImageRep;
+        static T1X: &[u8] = include_bytes!("../icons/tray/template-18.png");
+        static T2X: &[u8] = include_bytes!("../icons/tray/template-36.png");
+        let size = NSSize::new(18.0, 18.0);
+        let image = NSImage::initWithSize(NSImage::alloc(), size);
+        for bytes in [T1X, T2X] {
+            if let Some(rep) = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(bytes)) {
+                rep.setSize(size);
+                image.addRepresentation(&rep);
+            }
         }
+        image.setTemplate(true);
+        image
+    }
+
+    pub fn draw(image: &Image<'_>, template: bool, rest: bool, text: &str) {
+        use objc2::AnyThread;
         let mtm = crate::native::mtm();
-        let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)).expect("status image");
-        image.setSize(NSSize::new(18.0, 18.0));
-        image.setTemplate(template);
+        let image = if rest {
+            rest_template()
+        } else {
+            let mut bytes = Vec::new();
+            {
+                let mut png = png::Encoder::new(&mut bytes, image.width(), image.height());
+                png.set_color(png::ColorType::Rgba);
+                png.set_depth(png::BitDepth::Eight);
+                png.write_header().expect("status image").write_image_data(image.rgba()).expect("status pixels");
+            }
+            let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&bytes)).expect("status image");
+            image.setSize(NSSize::new(18.0, 18.0));
+            image.setTemplate(template);
+            image
+        };
         let label = NSString::from_str(text);
         image.setAccessibilityDescription(Some(&label));
         ITEM.with(|slot| {

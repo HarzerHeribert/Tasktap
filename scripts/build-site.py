@@ -1,6 +1,6 @@
 """Build the GitHub Pages site (the product page and the guide) into build/pages.
 
-The site is static. What it takes from the app (site/app: the token file, the demo and its layered pictures)
+The site is static. What it takes from the app (site/app/tokens.css and the guide pictures under site/assets/product)
 is made on a Mac by scripts/render-site.cjs and committed, so what is published is what was looked at; this script
 copies the site and refuses to publish it incomplete or with anything private in it.
 """
@@ -35,7 +35,15 @@ for page in (site / 'index.html', site / 'docs' / 'index.html'):
             continue
         if not target.exists():
             missing.append(f'{page.relative_to(root)} names {name}')
-for name in ('tokens.css', 'window/index.html', 'planes/sizes.css'):
+for css in (site / 'site.css', site / 'docs' / 'guide.css'):
+    if css.is_file():
+        for ref in re.findall(r'url\((?:"([^"]+)"|\'([^\']+)\'|([^)"\']+))\)', css.read_text()):
+            name = next(x for x in ref if x).strip()
+            if re.match(r'(?:[a-z]+:|data:)', name):
+                continue
+            if not (css.parent / name).exists():
+                missing.append(f'{css.relative_to(root)} names {name}')
+for name in ('tokens.css',):
     if not (site / 'app' / name).is_file():
         missing.append(f'site/app/{name}')
 for name in SCRIPTS:

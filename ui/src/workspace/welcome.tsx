@@ -8,7 +8,7 @@ import { Voice } from '../motion/voice.ts';
 import { keyTimes, talkKey } from '../page.ts';
 import { local, model } from '../speech/local.ts';
 import { voiced } from '../speech/record.ts';
-import { Glyph, I, Key, Level } from '../ui.tsx';
+import { BrandMark, Glyph, I, Key, Level } from '../ui.tsx';
 import { canSignIn, signInTo } from './agents.tsx';
 import { serviceName } from './consent.tsx';
 import { Row } from './form.tsx';
@@ -86,7 +86,7 @@ function Page({ title, aside, says, primary, other, children }: { title: string;
   return (
     <div class="wc" id="wc" tabIndex={-1} onKeyDown={keys}>
       <div class="wc-i" key={welcome.step}>
-        <h1>{title}{aside && <span class="wc-k">{aside}</span>}</h1>
+        <div class="wc-head"><BrandMark size={28} class="wc-mark" /><h1>{title}{aside && <span class="wc-k">{aside}</span>}</h1></div>
         {says && <p class="wc-s">{says}</p>}
         <div class="wc-b">{children}</div>
         <div class="wc-a">

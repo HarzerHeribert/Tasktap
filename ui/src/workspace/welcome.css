@@ -7,6 +7,8 @@
 @media(prefers-reduced-motion:no-preference){
   .wc-i{animation:arrive var(--t-sheet) var(--ease) both}
 }
+.wc-head{display:flex;flex-direction:column;align-items:center;gap:var(--sp3)}
+.wc-mark{color:var(--fg)}
 .wc h1{display:flex;align-items:baseline;justify-content:center;gap:var(--sp3);font:var(--f-thought);letter-spacing:var(--ls-thought);text-wrap:balance}
 .wc-k{font:var(--f-num);letter-spacing:0;color:var(--fg3)}
 .wc-s{max-width:48ch;font:var(--f-text);color:var(--fg2);text-wrap:pretty}

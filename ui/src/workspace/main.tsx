@@ -22,7 +22,7 @@ import { cap, followSpeech, takeDrawing } from '../capture.tsx';
 import { type HostUpdate, uuid7 } from '../client.ts';
 import { LevelVoice } from '../speech/level.ts';
 import { audio, begin, cancel, end, live, loudness, recording, talk } from '../speech/record.ts';
-import { I, Key, Mark, plural } from '../ui.tsx';
+import { BrandMark, I, Key, Mark, plural } from '../ui.tsx';
 import { COMMANDS, commands, hit, keyName, recorder, tip, watchLayout } from '../keys.ts';
 import { mac, shownPath, titled } from '../system.ts';
 import { Caps, MenuButton, heard as captionSaid, openMenu } from './chrome.tsx';
@@ -385,7 +385,7 @@ function Rail() {
 }
 
 function EmptyWindow() {
-  return <section class="empty-window"><h1>{[...records.projects.values()].some(p => p.open && p.kind === 'folder') ? 'No project in this window' : 'No project open'}</h1>
+  return <section class="empty-window"><BrandMark size={28} class="empty-mark" /><h1>{[...records.projects.values()].some(p => p.open && p.kind === 'folder') ? 'No project in this window' : 'No project open'}</h1>
     <button class="key" onClick={() => open({kind:'open-workspace'})}><I n="ret"/>Open a folder…</button></section>;
 }
 

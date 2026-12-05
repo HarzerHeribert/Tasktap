@@ -1,22 +1,31 @@
-// Exercise the published files at the site root. --stamp needs neither a build nor a browser.
+// Exercise the published files at the site root in Chromium and WebKit. --stamp needs neither a build nor a browser.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createServer } = require('node:http');
 const root = path.resolve(process.env.ALIGN52_PAGES || path.join(__dirname, '../build/pages'));
 const prefix = '/';
-const screens = [[1440, 860], [1180, 720], [390, 800]];
-const words = [
-  'Align52 is a desktop app where your coding agents show you their plans as pictures.',
-  'Nothing about the agents changes. Claude Code, Codex and ten others run in their own terminals, on the subscriptions you already pay for. Align52 puts a board beside the terminals.',
-  'On the board an agent draws what it is about to build: the steps of a feature, a screen before the screen exists, the whole project. A wrong plan shows in seconds. You change the drawing, and the agent works from your change. Nothing waits for your approval.',
-  'The plan is saved in your project as plain files, so the next session, or a different agent, starts from the plan and not from zero.',
+const screens = [[1440, 900], [1280, 800], [390, 844]];
+const heroTitle = 'You can see your agent’s plan before the screen exists.';
+const stopHeadings = [
+  'Your agent’s plan appears on a board beside its terminal while the agent works.',
+  'The plan holds what you would otherwise have to imagine: the screen, the steps, the rule and what is still open.',
+  'You can change any line of the plan in place, take any change back, and hand a part to your agent with your next message.',
+  'Statistics shows what each agent used in a project, day by day, beside your subscription limits.',
+  'Align52 works with the terminal agents you already use and installs nothing into them.',
+  'What the plan holds',
+  'Around the plan',
+  'Install',
 ];
-const small = 'macOS 13 or later on Apple silicon, Windows on x64. Free with the agent subscriptions you have.';
+const supportedAgents = [
+  'Claude Code', 'Codex', 'Cursor', 'Antigravity', 'Pi', 'OpenCode',
+  'Qwen Code', 'Goose', 'Crush', 'Droid', 'Copilot', 'Aider',
+];
+const small = 'macOS 13 or later on Apple silicon, Windows on x64.';
 const release = 'https://github.com/align52/align52/releases/latest/download/';
 const mac = ['Mac', release + 'Align52_aarch64.dmg', 'curl -fsSL https://align52.com/install.sh | sh'];
 const win = ['Windows', release + 'Align52_x64-setup.exe', 'irm https://align52.com/install.ps1 | iex'];
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.txt': 'text/plain', '.woff2': 'font/woff2' };
 
 async function exercise(check) {
   const server = createServer(async (req, res) => {
@@ -47,85 +56,86 @@ async function exercise(check) {
   } finally { await new Promise(resolve => server.close(resolve)); }
 }
 
-async function controls(page, primary, other) {
-  for (const selector of ['.top .key:visible', '#download-main']) {
-    const key = page.locator(selector);
-    assert.equal(await key.textContent(), 'Download for ' + primary[0]);
-    assert.equal(await key.getAttribute('href'), primary[1]);
-  }
-  assert.equal(await page.locator('#download-other').textContent(), other[0]);
-  assert.equal(await page.locator('#download-other').getAttribute('href'), other[1]);
-  assert.equal(await page.locator('#line').textContent(), primary[2]);
+function attachGuards(page, url) {
+  const errors = [];
+  page.on('pageerror', error => errors.push('pageerror: ' + error.message));
+  page.on('console', msg => { if (msg.type() === 'error') errors.push('console.error: ' + msg.text()); });
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  page.on('request', r => { if (!r.url().startsWith(url)) errors.push('external request: ' + r.url()); });
+  return errors;
 }
 
 async function pages(browser, url, save) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
-  page.on('request', r => { if (!r.url().startsWith(url)) errors.push(r.url()); });
-  for (const [width, height] of [...screens, [320, 680], [520, 700], [521, 700], [820, 900], [980, 720], [981, 720], [1319, 720], [1320, 720]]) {
+  const errors = attachGuards(page, url);
+
+  // 1. Responsive layout, hero content, install links, and zero overflow across desktop & phone widths.
+  for (const [width, height] of [...screens, [320, 680], [520, 700], [860, 900], [1180, 720]]) {
     await page.setViewportSize({ width, height });
     await page.goto(url);
-    const keyInView = () => page.locator('.top .key:visible').evaluate(key => {
+    assert.equal(await page.evaluate(() => scrollY), 0, width + ' starts at top');
+    assert.equal(await page.locator('h1').textContent(), heroTitle);
+    assert.equal(await page.locator('#line').textContent(), mac[2]);
+    assert.equal(await page.locator('#line-mac').textContent(), mac[2]);
+    assert.equal(await page.locator('#line-win').textContent(), win[2]);
+    assert.deepEqual(await page.locator('main h2').allTextContents(), stopHeadings);
+    assert.deepEqual(await page.locator('.marquee .track').first().locator('li').allTextContents(), supportedAgents);
+    assert.equal(await page.locator('#hero .small').first().textContent(), small);
+    assert.equal(await page.locator('#install .small').textContent(), small);
+    assert.deepEqual(await page.locator('#install .links a').evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')])), [
+      ['Download for Mac', mac[1]],
+      ['Download for Windows', win[1]],
+      ['Releases', 'https://github.com/align52/align52/releases'],
+      ['Guide', 'docs/'],
+    ]);
+    assert.deepEqual(await page.locator('footer nav a').evaluateAll(as => as.map(a => [a.textContent, a.getAttribute('href')])), [
+      ['Guide', 'docs/'],
+      ['GitHub', 'https://github.com/align52/align52'],
+      ['Full license', 'https://github.com/align52/align52/blob/main/LICENSE'],
+    ]);
+    const topKeyInView = await page.locator('.top .key').evaluate(key => {
       const r = key.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
         document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === key;
     });
-    assert.equal(await page.evaluate(() => scrollY), 0);
-    assert.ok(await keyInView(), width + ' first-screen download');
-    assert.equal(await page.locator('#line').evaluate(el => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects().length;
-    }), 1, width + ' command fits one row');
-    assert.ok(await page.locator('#copy').evaluate(el => {
-      const a = el.getBoundingClientRect(), b = document.querySelector('#line').getBoundingClientRect();
-      return a.left >= b.right && a.top < b.bottom && a.bottom > b.top && a.right <= innerWidth;
-    }), width + ' Copy stays beside the line');
-    for (const img of await page.locator('.stage img').all()) {
-      const size = await img.evaluate(async el => {
-        await el.decode();
-        return [el.naturalWidth, parseFloat(getComputedStyle(el).width), el.currentSrc];
-      });
-      assert.ok(Math.abs(size[0] - size[1] * 2) <= 1, width + ' needs 2× ' + size);
-      assert.ok(size[2].endsWith(width <= 520 ? '-phone.webp' : '.webp'));
-    }
-    if (screens.some(s => s[0] === width)) await save(page, 'first-' + width);
-    assert.deepEqual(await page.locator('.words > :is(h1,p)').allTextContents(), words);
-    assert.equal(await page.locator('.small').textContent(), small);
-    await controls(page, mac, win);
-    assert.deepEqual(await page.locator('footer a').allTextContents(), ['Guide', 'Source', 'Full license']);
+    assert.ok(topKeyInView, width + ' top Install key in view');
     assert.equal(await page.locator('iframe').count(), 0);
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-    assert.ok(await keyInView(), 'sticky download after scrolling at ' + width);
+    if (screens.some(s => s[0] === width)) await save(page, 'first-' + width);
+
     for (const suffix of ['', 'docs/']) {
       if (suffix) await page.goto(url + suffix);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), suffix + ' fits ' + width);
       assert.equal(await page.locator('h1').count(), 1);
     }
   }
+
+  // 2. Copy hygiene, contrast, keyboard focus, internal links, and served install scripts on landing & guide.
   for (const suffix of ['', 'docs/']) {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(url + suffix);
     const text = await page.locator('body').innerText();
-    assert.doesNotMatch(text, /Notebook|Activity view|Session history|review[- ]first|Homebrew|Sparkle|!/i);
-    const lowContrast = await page.evaluate(() => {
+    assert.doesNotMatch(text, /Notebook|Activity view|Session history|review[- ]first|Homebrew|Sparkle|Gemini CLI|Copilot CLI|!/i);
+    const lowContrast = await page.evaluate((isGuide) => {
       const rgba = css => css.match(/[\d.]+/g).map(Number);
       const luminance = rgb => rgb.slice(0, 3).reduce((sum, channel, i) => {
         const n = channel / 255;
         return sum + [0.2126, 0.7152, 0.0722][i] * (n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
       }, 0);
       return [...document.body.querySelectorAll('*')].filter(el => {
-        if (!el.getClientRects().length || el.closest('.skip,.sr') || ![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return false;
+        if (!el.getClientRects().length || el.closest('.skip,.sr')) return false;
+        if (!isGuide && el.closest('.track,.ui')) return false;
+        if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return false;
+        const style = getComputedStyle(el);
+        if (parseFloat(style.opacity) < 0.9 || style.visibility === 'hidden') return false;
         const backgrounds = [];
         for (let node = el; node; node = node.parentElement) backgrounds.unshift(rgba(getComputedStyle(node).backgroundColor));
         const ground = backgrounds.reduce((base, [r, g, b, a = 1]) => [r, g, b].map((value, i) => value * a + base[i] * (1 - a)), [10, 10, 11]);
-        const ink = luminance(rgba(getComputedStyle(el).color));
+        const ink = luminance(rgba(style.color));
         const bg = luminance(el.closest('kbd') ? [221, 224, 229] : ground);
         return (Math.max(ink, bg) + .05) / (Math.min(ink, bg) + .05) < 4.5;
       }).map(el => el.textContent.trim().slice(0, 50));
-    });
+    }, suffix === 'docs/');
     assert.deepEqual(lowContrast, [], 'text contrast on ' + (suffix || 'landing page'));
     await page.keyboard.press(browser.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab');
     assert.equal(await page.locator(':focus').textContent(), 'Skip to content');
@@ -137,26 +147,56 @@ async function pages(browser, url, save) {
       if (ref.hash) assert.ok((await response.text()).includes('id="' + ref.hash.slice(1) + '"'), href);
     }
   }
-  await page.goto(url);
-  assert.equal((await page.locator('body').innerText()).replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').trim(),
-    ['Skip to content Align52 Guide Download for Mac', ...words, 'Download for Mac Windows', mac[2],
-      'Copy', small, 'Guide Source Full license'].join(' '), 'the complete landing page copy');
+
   for (const name of ['install.sh', 'install.ps1']) {
     const source = await fs.readFile(path.resolve(__dirname, '../site', name));
     for (const served of [name, name + '.txt']) assert.ok((await (await page.request.get(url + served)).body()).equals(source), served);
   }
   assert.equal((await page.request.get(url + 'appcast.xml')).status(), 404);
+
+  // 3. Hero layout stability (no shift across init and top-bar mark hover morph) + scroll-through in both engines.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const heroBefore = await page.locator('#hero').boundingBox();
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(350);
+  const heroAfter = await page.locator('#hero').boundingBox();
+  for (const k of ['x', 'y', 'width', 'height']) {
+    assert.ok(Math.abs(heroAfter[k] - heroBefore[k]) < 1, `hero ${k} shifted: ${heroBefore[k]} -> ${heroAfter[k]}`);
+  }
+  await page.locator('#brand').hover();
+  await page.waitForTimeout(250);
+  const heroHover = await page.locator('#hero').boundingBox();
+  for (const k of ['x', 'y', 'width', 'height']) {
+    assert.ok(Math.abs(heroHover[k] - heroAfter[k]) < 1, `hero ${k} shifted on mark morph: ${heroAfter[k]} -> ${heroHover[k]}`);
+  }
+  for (const sel of ['#plan', '#holds', '#yours', '#stats', '#agents', '#more', '#install', 'footer']) {
+    await page.evaluate(s => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + r.top - 72, behavior: 'instant' });
+    }, sel);
+    await page.waitForTimeout(sel === '#plan' ? 2400 : 350);
+  }
+  assert.ok(await page.locator('#top').evaluate(el => el.classList.contains('solid')), 'top bar turns solid below hero');
+  assert.ok(await page.locator('.scene').evaluateAll(list => list.every(s => s.classList.contains('on'))), 'all scenes activated on scroll');
+  assert.ok(await page.locator('#plan .resolve').evaluateAll(list => list.every(el => {
+    const st = getComputedStyle(el);
+    return parseFloat(st.opacity) > 0.9 && (st.maskImage === 'none' || st.webkitMaskImage === 'none');
+  })), 'resolved elements finish visible and unmasked');
+  // Marquee pause toggle works.
+  await page.locator('.holdkey').click();
+  assert.equal(await page.locator('.track').first().evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
   assert.deepEqual(errors, []);
   await context.close();
 
+  // 4. Platform install line switching and Copy button (clipboard + selection fallback) on Mac and Windows UAs.
   for (const primary of [mac, win]) {
-    const copy = await browser.newContext({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce',
+    const copy = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce',
       userAgent: primary === win ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' : 'Mozilla/5.0 (Macintosh)' });
     const systemClipboard = browser.browserType().name() === 'chromium';
     if (systemClipboard) {
       await copy.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
     } else {
-      // Linux WebKit cannot read the system clipboard. Capture what the click handler writes.
       await copy.addInitScript(() => {
         window.copyWrites = [];
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
@@ -165,40 +205,85 @@ async function pages(browser, url, save) {
       });
     }
     const p = await copy.newPage();
+    const copyErrors = attachGuards(p, url);
     await p.goto(url);
-    await controls(p, primary, primary === win ? mac : win);
-    await p.locator('#copy').click();
-    await p.waitForFunction(() => document.querySelector('#copy').textContent === 'Copied');
+    assert.equal(await p.locator('#line').textContent(), primary[2]);
+    const heroCopy = p.locator('#hero .copy');
+    await heroCopy.click();
+    await p.waitForFunction(() => document.querySelector('#hero .copy span').textContent === 'Copied');
     if (systemClipboard) assert.equal(await p.evaluate(() => navigator.clipboard.readText()), primary[2]);
     else assert.deepEqual(await p.evaluate(() => window.copyWrites), [primary[2]]);
     await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
-    await p.locator('#copy').click();
+    await heroCopy.click();
+    await p.waitForFunction(() => document.querySelector('#hero .copy span').textContent === 'Selected');
     assert.equal(await p.evaluate(() => getSelection().toString()), primary[2]);
+    assert.deepEqual(copyErrors, []);
     await copy.close();
   }
-  // Even if the deferred interaction script never arrives, the appropriate top key works at first paint.
-  const early = await browser.newPage({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', viewport: { width: 390, height: 800 } });
-  await early.route('**/site.js', route => route.abort());
-  await early.goto(url);
-  const top = early.locator('.top .key:visible');
-  assert.equal(await top.textContent(), 'Download for Windows');
-  assert.equal(await top.getAttribute('href'), win[1]);
-  await top.click({ trial: true });
-  assert.equal(await early.evaluate(() => scrollY), 0);
-  await early.close();
-  const off = await browser.newPage({ javaScriptEnabled: false });
-  await off.goto(url);
-  assert.ok(await off.locator('.plane.on .base img').evaluate(img => img.complete && img.naturalWidth > 0));
-  assert.equal(await off.locator('.top .key:visible').getAttribute('href'), mac[1]);
-  await off.close();
+
+  // 5. Reduced-motion fallback: single viewport hero, still engine, scenes visible, marquee static, footer wordmark visible.
+  const rm = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const pRm = await rm.newPage();
+  const rmErrors = attachGuards(pRm, url);
+  await pRm.goto(url);
+  await pRm.waitForTimeout(250);
+  assert.ok(await pRm.locator('#passage').evaluate(el => el.getBoundingClientRect().height <= window.innerHeight + 2), 'reduced motion collapses hero passage');
+  assert.equal(await pRm.locator('#cue').evaluate(el => getComputedStyle(el).display), 'none');
+  assert.equal(await pRm.evaluate(() => window.__a52?.running ?? false), false, 'reduced motion does not run loop');
+  assert.ok(await pRm.locator('.scene .rise, .scene .resolve').evaluateAll(list => list.every(el => parseFloat(getComputedStyle(el).opacity) > 0.9)));
+  assert.equal(await pRm.locator('.track').first().evaluate(el => getComputedStyle(el).animationName), 'none');
+  assert.ok(await pRm.locator('#wm .fc').evaluateAll(list => list.every(el => parseFloat(getComputedStyle(el).opacity) > 0.9)));
+  assert.deepEqual(rmErrors, []);
+  await rm.close();
+
+  // 6. No-JavaScript fallback: readable page, still image loads, install lines and downloads present, scenes visible.
+  const nojs = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
+  const pNojs = await nojs.newPage();
+  const nojsErrors = attachGuards(pNojs, url);
+  await pNojs.goto(url);
+  assert.ok(await pNojs.locator('html').evaluate(el => el.classList.contains('no-js')));
+  assert.equal(await pNojs.locator('#gl').evaluate(el => getComputedStyle(el).display), 'none');
+  const nojsBg = await pNojs.locator('#stage').evaluate(el => getComputedStyle(el).backgroundImage);
+  assert.match(nojsBg, /hero-still\.webp/);
+  const stillResp = await pNojs.request.get(url + 'assets/hero-still.webp');
+  assert.equal(stillResp.status(), 200);
+  assert.ok((await stillResp.body()).length > 1000);
+  assert.equal(await pNojs.locator('h1').textContent(), heroTitle);
+  assert.equal(await pNojs.locator('#line-mac').textContent(), mac[2]);
+  assert.equal(await pNojs.locator('#line-win').textContent(), win[2]);
+  assert.ok(await pNojs.locator('.scene .rise, .scene .resolve').evaluateAll(list => list.every(el => parseFloat(getComputedStyle(el).opacity) > 0.9)));
+  assert.ok(await pNojs.locator('#wm .fc').evaluateAll(list => list.every(el => parseFloat(getComputedStyle(el).opacity) > 0.9)));
+  assert.deepEqual(nojsErrors, []);
+  await nojs.close();
+
+  // 7. WebGL-failure fallback: getContext returns null -> .nogl still hero, readable page, copy keys work, zero errors.
+  const nogl = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await nogl.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
+      return get.call(this, type, ...args);
+    };
+  });
+  const pNogl = await nogl.newPage();
+  const noglErrors = attachGuards(pNogl, url);
+  await pNogl.goto(url);
+  await pNogl.waitForTimeout(250);
+  assert.ok(await pNogl.locator('html').evaluate(el => el.classList.contains('nogl')));
+  assert.equal(await pNogl.locator('#gl').evaluate(el => getComputedStyle(el).display), 'none');
+  assert.match(await pNogl.locator('#stage').evaluate(el => getComputedStyle(el).backgroundImage), /hero-still\.webp/);
+  assert.ok(await pNogl.locator('#hero .copy').isVisible(), 'copy button still works without WebGL');
+  assert.equal(await pNogl.locator('h1').textContent(), heroTitle);
+  assert.deepEqual(noglErrors, []);
+  await nogl.close();
 }
 
 if (require.main === module) (async () => {
   if (!require('./render-site.cjs').fresh()) {
-    const message = 'Run the UI build and scripts/render-site.cjs on a Mac to refresh the demo and photographs.';
+    const message = 'Run the UI build and scripts/render-site.cjs on a Mac to refresh the guide pictures and tokens.';
     if (process.argv.includes('--fresh')) throw new Error(message);
     console.log('NOTE ' + message);
-  } else console.log('PASS frozen demo and photographs match the stamp');
+  } else console.log('PASS tokens and guide pictures match the stamp');
   if (!process.argv.includes('--stamp')) await exercise(pages);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 module.exports = { exercise };

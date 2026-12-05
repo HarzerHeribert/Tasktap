@@ -20,22 +20,19 @@
   --ink:#0d0d0e;       /* text on metal */
   /* The product whose mark is drawn, including marks shipped as artwork. */
   --agent-claude:#d97757;
-  --agent-gemini:#9168c0;
-  --agent-gemini-blue:#4796e3;
-  --agent-gemini-red:#d96570;
-  --agent-agy:#749bff;
+  --agent-agy:#3186ff;
   --agent-qwen:#082dff;
   --agent-crush:#6b50ff;
   --agent-aider:#01ffac;
-  --agent-codex:var(--fg);
-  --agent-chatgpt:var(--fg);
-  --agent-cursor:var(--fg);
+  --agent-codex:#ffffff;
+  --agent-chatgpt:#ffffff;
+  --agent-cursor:#edecec;
   --agent-cursor-agent:var(--agent-cursor);
-  --agent-opencode:var(--fg);
+  --agent-opencode:#eeeeee;
   --agent-copilot:var(--fg);
-  --agent-pi:var(--fg);
+  --agent-pi:#4d9abf;
   --agent-ollama:var(--fg);
-  --agent-droid:var(--fg);
+  --agent-droid:#fafafa;
   --agent-goose:var(--fg);
   --agent-own:var(--fg);
   --agent-you:var(--lit-ice);

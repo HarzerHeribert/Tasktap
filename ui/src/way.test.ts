@@ -25,14 +25,14 @@ test('the Composer\'s list offers every agent that is here and runs on this syst
   const a = (id: string, name: string, o: object = {}) => ({ id, name, installed: true, supported: true, signed_in: true as boolean | null, ...o });
   const ids = (x: { id: string }[]) => x.map((r) => r.id).join(' ');
   const all = [a('claude', 'Claude Code'), a('codex', 'Codex', { signed_in: false }), a('agy', 'Antigravity', { installed: false }), a('pi', 'Pi', { supported: false }), a('aider', 'Aider', { signed_in: null }),
-    a('opencode', 'OpenCode'), a('qwen', 'Qwen Code'), a('gemini', 'Gemini CLI')];
+    a('opencode', 'OpenCode'), a('qwen', 'Qwen Code'), a('goose', 'Goose')];
   // Signed out is listed (its row leads to where it is signed in); not here, or not for this system, is not.
-  assert.equal(ids(listed(all, (x) => x.name)), 'claude codex aider opencode qwen gemini');
+  assert.equal(ids(listed(all, (x) => x.name)), 'claude codex aider opencode qwen goose');
   // Typing narrows by name or id, whatever the case: a name that begins with it first, then one with a word that does,
   // then the rest that hold it (the review: "co" chose Claude Code over Codex).
   assert.equal(ids(listed(all, (x) => x.name, 'CODE')), 'codex claude qwen opencode');
   assert.equal(ids(listed(all, (x) => x.name, 'co')), 'codex claude qwen opencode');
-  assert.equal(ids(listed(all, (x) => x.name, 'gem')), 'gemini');
+  assert.equal(ids(listed(all, (x) => x.name, 'goo')), 'goose');
   assert.equal(ids(listed(all, (x) => x.name, 'nothing')), '');
   assert.equal(ids(listed([], (x: { id: string; name: string; installed: boolean; supported: boolean }) => x.name)), '');
 });

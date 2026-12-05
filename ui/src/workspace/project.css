@@ -25,7 +25,8 @@
 .plan-row p{margin:var(--sp1) 0 var(--sp2);white-space:pre-wrap}
 .project-page :is(p,strong,figcaption,code,dd,span){overflow-wrap:anywhere}
 .plan-actions{flex-wrap:wrap;margin:var(--sp2) 0}
-.plan-mark{width:5px;height:14px;border-radius:var(--r1);background:var(--fg2);transform:rotate(18deg)}
+.plan-mark{display:block;width:14px;height:14px;color:var(--fg2)}
+.tabw.on .plan-mark{color:var(--fg)}
 .tabw .plan-unread{width:6px;height:6px;border-radius:var(--r-round);background:var(--arrived)}
 .plan-by{display:flex;gap:var(--sp2);margin:0 0 var(--sp1)}
 .plan-picture{display:grid;grid-template-columns:auto 1fr;gap:var(--sp1) var(--sp2);margin:var(--sp2) 0}

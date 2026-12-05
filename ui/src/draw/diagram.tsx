@@ -9,7 +9,7 @@ import type { CanvasBoard, Taken } from '../../../core/proto/protocol.ts';
 import { groundPitch, snapPoint, type Box } from '../workspace/part-canvas.ts';
 import { landAt, LandingPlace } from '../workspace/board-hands.tsx';
 import { Drawing } from '../drawings/index.tsx';
-import { Glyph } from '../ui.tsx';
+import { BrandMark, Glyph } from '../ui.tsx';
 import { flatten, fmt, mapSegs, toD, trimEnd } from './geom.ts';
 import { NUM_GAP } from './flow.ts';
 import { duration, motionAllowed, token } from '../motion/timing.ts';
@@ -353,7 +353,7 @@ export function Diagram({ project, board, movable = false, played, chosen: point
         <div key={'lane' + i} class="diagram-lane" data-lane={i} data-actor={l.actor} data-arrives-with={'lane:' + l.name}
           style={{ left: fmt(l.label.x) + 'px', top: fmt(l.label.y) + 'px', height: fmt(l.label.h) + 'px' }}>
           {l.actor === 'agent' && l.agent && <span class="diagram-lane-mark"><Glyph agent={l.agent} size={14} /></span>}
-          {l.actor === 'app' && <span class="diagram-lane-mark" data-app="" />}
+          {l.actor === 'app' && <span class="diagram-lane-mark" data-app=""><BrandMark size={14} /></span>}
           <span class="diagram-lane-name">{l.name}</span>
         </div>
       ))}

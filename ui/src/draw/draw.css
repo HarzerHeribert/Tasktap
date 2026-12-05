@@ -121,7 +121,7 @@
 .diagram-lanes line { stroke: var(--draw-lane); stroke-width: 1px; shape-rendering: crispEdges; }
 .diagram-lane { position: absolute; display: flex; align-items: center; gap: var(--draw-lane-gap); white-space: nowrap; font: var(--f-label); color: var(--fg); pointer-events: none; }
 .diagram-lane-mark { flex: none; display: flex; align-items: center; justify-content: center; width: 14px; height: 14px; color: var(--fg); }
-.diagram-lane-mark[data-app]::before { content: ""; width: 4px; height: 12px; border-radius: var(--r1); background: var(--fg2); transform: rotate(18deg); }
+.diagram-lane-mark[data-app] { color: var(--fg2); }
 .diagram-node[data-question] .diagram-text { font: var(--f-title); }
 .diagram-node[data-role=option]:not([data-taken]) { color: var(--fg2); box-shadow: 0 0 0 1px var(--draw-ring); }
 .diagram-node[data-taken] { background: var(--draw-active-fill); box-shadow: 0 0 0 1.5px var(--draw-active); }

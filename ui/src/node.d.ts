@@ -15,6 +15,7 @@ declare module 'node:assert/strict' {
 }
 declare module 'node:fs' {
   export function readFileSync(path: URL, encoding: 'utf8'): string;
+  export function readFileSync(path: URL): Uint8Array;
 }
 declare module 'node:module' {
   /** Hooks that resolve modules (pad-store.test.ts stands in for the page). */

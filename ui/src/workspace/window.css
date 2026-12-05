@@ -19,7 +19,9 @@ html{background:var(--bg)}
 
 /* ——— sidebar ——— */
 .side{position:relative;z-index:var(--layer-bar);display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);border-right:1px solid var(--line)}
-.side-top{display:flex;align-items:center;justify-content:flex-end;flex:none;height:var(--bar-h);padding:0 var(--sp2);border-bottom:1px solid var(--line)}
+.side-top{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp2);flex:none;height:var(--bar-h);padding:0 var(--sp2) 0 var(--window-lead);border-bottom:1px solid var(--line)}
+.side-brand{display:inline-flex;align-items:center;margin-right:auto;color:var(--fg2);pointer-events:none}
+:root.windows .side-top{padding-left:var(--sp2)}
 .tree{flex:0 1 auto;min-height:0;overflow:auto;padding:var(--sp2) 0 var(--sp2);
   --fold-w:20px;
   --side-indent:calc(var(--sp1) + var(--fold-w) + var(--optical-inset));
@@ -521,6 +523,8 @@ button.line.fold-l{grid-template-columns:28px 190px minmax(0,1fr)}
 .set-pane .set.fail>.c{grid-column:1/-1}
 .set-pane>.set:last-child{border-bottom-color:transparent}
 .set-pane>.note{margin:var(--sp3) var(--pad) var(--sp4)}
+.about-brand{display:flex;align-items:center;gap:var(--sp5);padding:var(--sp4);border-bottom:1px solid var(--line)}
+.about-brand-name{font:var(--f-thought);letter-spacing:var(--ls-thought);color:var(--fg)}
 .set .btn .i{width:12px;height:12px;margin-right:calc(-1 * var(--sp1));color:var(--fg3)}
 :is(.settings,.terms) .btn{background:var(--fill);box-shadow:none}
 :is(.settings,.terms) .btn:hover{background:var(--fill-hover)}
@@ -839,7 +843,8 @@ button.line.pj{grid-template-columns:28px 190px minmax(0,1fr) auto}
 
 .terms code{overflow-wrap:anywhere}
 
-.empty-window{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4)}
+.empty-window{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp4);padding-bottom:var(--sp6)}
+.empty-mark{color:var(--fg)}
 .empty-window h1{margin:0}
 
 .agent-usage{display:inline-flex;align-items:center;gap:var(--sp1);font:var(--f-num);color:var(--fg2);min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

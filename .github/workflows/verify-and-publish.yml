@@ -65,8 +65,6 @@ jobs:
           mkdir -p "$ALIGN52_SCREENSHOTS"
           node --test scripts/guide-check.cjs
           node scripts/verify-pages.cjs
-      - name: Turn the photographed window in Chromium and WebKit
-        run: ALIGN52_SCREENSHOTS="$RUNNER_TEMP/site-shots" node scripts/story-check.cjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

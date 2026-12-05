@@ -5,7 +5,7 @@
 // any number of places stay in step. With reduced motion or still effects every part stands still and bright.
 //
 // A mark's parts are wedges of the mark itself, cut where its own shape parts: between the rays of Claude's spark,
-// between the six loops of the OpenAI knot, between the four points of Gemini's star. A mark without such a shape
+// between the six loops of the OpenAI knot. A mark without such a shape
 // turns in eight even wedges. The bounds are angles in degrees, clockwise from the top, measured from each mark's path
 // (the radius of its outline by angle, its valleys taken as the bounds).
 import type { VNode } from 'preact';
@@ -18,7 +18,6 @@ const TURNS: Record<string, number[]> = {
   claude: [27, 62, 90, 115, 135, 160, 192, 220, 247, 277, 310, 348],
   codex: [15, 75, 135, 195, 255, 315],
   chatgpt: [15, 75, 135, 195, 255, 315],
-  gemini: [45, 135, 225, 315],
   cursor: [30, 90, 150, 210, 270, 330],
   droid: [35, 80, 125, 170, 215, 260, 305, 350],
   qwen: [15, 70, 130, 185, 250, 310],

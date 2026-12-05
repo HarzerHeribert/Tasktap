@@ -1,4 +1,4 @@
-# Align52
+<h1><img src="assets/brand/readme-ident.gif" width="600" alt="Align52"></h1>
 
 Align52 gives you and your coding agents a shared picture of what to build, from the first sketch to the result you check together. Each project surface shows the plan agents write through the `align52 project` command in five views (Board, List, Document, Rules and Record), alongside Statistics showing usage and limits for the agents that report them. Entries an agent writes hold at once with that agent's mark and stay marked as new until you see those entries, and Take back undoes changes on the surface in one step.
 

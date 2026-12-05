@@ -104,12 +104,37 @@ export class PlanReader {
   // arrival. A watch may answer before the write that woke it returns.
   private localRevisions = new Map<number, number>();
   private localWrites = new Set<Promise<unknown>>();
-  async ownWrite<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
-    // A take-back names no revision; the write starts from the page on screen.
+  private writeSeq = 0;
+  private lastLocalRev?: number;
+  private readSeq = 0;
+  private readWaiters = new Set<() => void>();
+  private readingSince?: number;
+  private notifyRead() {
+    for (const wake of [...this.readWaiters]) wake();
+  }
+  private nextRead(afterSeq: number): Promise<void> {
+    if (this.readSeq > afterSeq || !this.readers || !this.waiting) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        if (this.readSeq > afterSeq || !this.readers || !this.waiting) {
+          this.readWaiters.delete(done);
+          resolve();
+        }
+      };
+      this.readWaiters.add(done);
+    });
+  }
+  async ownWrite<N extends PlanWrite>(name: N, args: Args<N>, apply?: (result: Result<N>) => void): Promise<Result<N>> {
+    // A take-back or board history reversal names no revision; the write starts from the page on screen.
     const base = 'if_rev' in args && args.if_rev != null ? args.if_rev : this.page?.rev;
     const pending = call(name, args).then(result => {
-      if (base != null && result && typeof result === 'object' && this.readers) {
-        this.localRevisions.set(base, result.rev);
+      if (result && typeof result === 'object') {
+        if (this.readers) {
+          this.writeSeq++;
+          this.lastLocalRev = result.rev;
+          if (base != null) this.localRevisions.set(base, result.rev);
+        }
+        apply?.(result);
       }
       return result;
     });
@@ -136,30 +161,50 @@ export class PlanReader {
         // A late page from the previous project must never start another read.
         this.generation++;
         this.waiting = false;
+        this.readingSince = undefined;
         this.localRevisions.clear();
+        this.lastLocalRev = undefined;
+        this.notifyRead();
       }
     };
   }
   async editBoard(put: BoardItem[], remove: string[], rev: number, plan: PlanEdit[] = [], restore_order?: string[], action?: import('../../../core/proto/protocol.ts').BoardAction) {
-    const result = await this.ownWrite('plan.board_write',{project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})});
-    // The reply can precede the watched page. A second keystroke or pen stroke
-    // may build on our own acknowledged write, while foreign revisions win.
-    if(this.page?.rev===rev) {
-      const items=new Map(this.page.board?.map(i=>[i.key,i]));
-      for(const key of remove)items.delete(key);
-      for(const item of put)items.set(item.key,item);
-      const changed = new Set(plan.map(editKey));
-      for (const edit of plan) if (edit.kind === 'remove') items.delete(edit.at);
-      const entries = this.page.items.filter(i => !changed.has(i.element.key));
-      for (const edit of plan) if (edit.kind === 'write') entries.push({element:edit.element,agreement:'unagreed'});
-      if (restore_order) {
-        const ranks = new Map(restore_order.map((key, index) => [key, index]));
-        entries.sort((a,b) => (ranks.get(a.element.key) ?? Infinity) - (ranks.get(b.element.key) ?? Infinity));
-      }
-      this.page={...this.page,rev:result.rev,items:entries,board:[...items.values()]};
-      redraw();
-    }
+    const result = await this.ownWrite(
+      'plan.board_write',
+      {project_id:this.project,if_rev:rev,put,remove,action,...(plan.length ? {plan,restore_order} : {})},
+      (written) => {
+        // The reply can precede the watched page. A second keystroke or pen stroke
+        // may build on our own acknowledged write, while foreign revisions win.
+        if (this.page?.rev === rev) {
+          const items = new Map(this.page.board?.map(i => [i.key, i]));
+          for (const key of remove) items.delete(key);
+          for (const item of put) items.set(item.key, item);
+          const changed = new Set(plan.map(editKey));
+          for (const edit of plan) if (edit.kind === 'remove') items.delete(edit.at);
+          const entries = this.page.items.filter(i => !changed.has(i.element.key));
+          for (const edit of plan) if (edit.kind === 'write') entries.push({element:edit.element,agreement:'unagreed'});
+          if (restore_order) {
+            const ranks = new Map(restore_order.map((key, index) => [key, index]));
+            entries.sort((a,b) => (ranks.get(a.element.key) ?? Infinity) - (ranks.get(b.element.key) ?? Infinity));
+          }
+          this.page = {...this.page,rev:written.rev,items:entries,board:[...items.values()]};
+          redraw();
+        }
+      },
+    );
     return {...result, action_id: result.action_id ?? null};
+  }
+  async reverseBoard(action_id: string, direction: 'undo' | 'redo') {
+    const beforeRead = this.readSeq;
+    const result = await this.ownWrite('plan.board_history', { project_id: this.project, action_id, direction });
+    // The watch can answer after the reversal reply, or stay parked when an A -> B -> A cycle returns to
+    // the revision the standing watch asked for. Wait for the reversed snapshot so a queued edit builds
+    // on it instead of the stale page before undo/redo.
+    if (this.readers && this.readSeq === beforeRead) {
+      if (this.readingSince === result.rev || !this.waiting) await this.read(true);
+      else await this.nextRead(beforeRead);
+    }
+    return { ...result, action_id: result.action_id ?? null };
   }
   // One plan.read can wait on a connection. A conflict refresh replaces that wait, reads
   // all pages, and then resumes watching from the snapshot it returned.
@@ -170,10 +215,16 @@ export class PlanReader {
     this.error = '';
     this.errorDetails = undefined;
     try {
+      let forceFresh = fresh;
       while (this.readers) {
-        const since = fresh ? undefined : this.page?.rev;
-        let first = await call('plan.read', { project_id: this.project, since, since_record: this.page?.record_version ?? '' });
+        const since = forceFresh ? undefined : this.page?.rev;
+        const since_record = forceFresh ? '' : this.page?.record_version ?? '';
+        const readWriteSeq = this.writeSeq;
+        forceFresh = false;
+        this.readingSince = since;
+        let first = await call('plan.read', { project_id: this.project, since, since_record });
         if (this.generation !== generation) return;
+        this.readingSince = undefined;
         if (!first || first.project_id !== this.project) throw new Error('The project plan could not be read.');
         const items = [...first.items], board = [...first.board ?? []], challenges = [...first.challenges ?? []], unseen = [...first.unseen ?? []];
         const activity = first.activity ?? { unread: {}, unplaced: {}, different: [] };
@@ -196,17 +247,28 @@ export class PlanReader {
           challenges.push(...more.challenges ?? []);
           first = more;
         }
-        if (this.page) {
+        while (this.localWrites.size) {
           await Promise.allSettled([...this.localWrites]);
           if (this.generation !== generation) return;
-          let own = this.page.rev;
-          while (this.localRevisions.has(own)) {
-            const next = this.localRevisions.get(own)!;
-            this.localRevisions.delete(own);
-            own = next;
-            if (own === first.rev) break;
+        }
+        // A read that started before a local write landed can carry an older revision (or a
+        // pre-write snapshot). Do not replace the newer page with it; confirm the latest revision
+        // directly instead.
+        if (this.writeSeq !== readWriteSeq && this.lastLocalRev !== undefined && first.rev !== this.lastLocalRev) {
+          forceFresh = true;
+          continue;
+        }
+        if (this.page) {
+          let fromHere = first.rev === this.page.rev || first.rev === this.lastLocalRev;
+          if (!fromHere) {
+            let own = this.page.rev;
+            while (this.localRevisions.has(own)) {
+              const next = this.localRevisions.get(own)!;
+              this.localRevisions.delete(own);
+              own = next;
+              if (own === first.rev) { fromHere = true; break; }
+            }
           }
-          const fromHere = own === first.rev;
           const previous = new Map(this.page.items.map(i => [i.element.key, JSON.stringify(i)]));
           const present = new Set(items.map(i => i.element.key));
           for (const key of this.changing.keys()) if (!present.has(key)) this.changing.delete(key);
@@ -224,10 +286,17 @@ export class PlanReader {
           for (const i of items) if (previous.get(i.element.key) !== JSON.stringify(i)) affected(i.element.key, fromHere);
           if (outside) this.unread = true;
         }
+        if (!this.localWrites.size) {
+          this.localRevisions.clear();
+          this.lastLocalRev = undefined;
+        }
+        const initial = !this.page;
         // “Realignment”, decision 1: the window shows the core's unseen writes. A pair this device acknowledged
         // a moment ago stays acknowledged even when a read that started earlier still lists it.
         this.page = { ...first, items, board, challenges, activity, unseen: unseen.filter(w => !this.acknowledged.has(w.record + '\n' + w.at)) };
-        checkPictures(this.page, since === undefined);
+        this.readSeq++;
+        this.notifyRead();
+        checkPictures(this.page, initial || fresh);
         void this.offerDraft(this.page);
         redraw();
         if (fresh) return this.page;
@@ -246,6 +315,8 @@ export class PlanReader {
     } finally {
       if (this.generation === generation) {
         this.waiting = false;
+        this.readingSince = undefined;
+        this.notifyRead();
         if (fresh) void this.read();
       }
     }
@@ -259,7 +330,7 @@ export function planFor(project: string) {
 }
 
 
-type PlanWrite = 'plan.restore' | 'plan.board_write' | 'plan.write' | 'plan.take_back' | 'plan.mark';
+type PlanWrite = 'plan.restore' | 'plan.board_write' | 'plan.board_history' | 'plan.write' | 'plan.take_back' | 'plan.mark';
 export function changePlan<N extends PlanWrite>(name: N, args: Args<N>): Promise<Result<N>> {
   const reader = args.project_id && readers.get(args.project_id);
   return reader ? reader.ownWrite(name, args) : call(name, args);

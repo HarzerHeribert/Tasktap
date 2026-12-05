@@ -11,7 +11,7 @@ import {
   LOOSE, closeTerminal, closeTab, closeWorkspace, cue, details, focusSession, keepInBackground, label, layout, newTerminal, open, partOf, popOut, pref, questionOf,
   records, redraw, sessionOf, show, showTerminals, thoughtOf, ui, workspaces,
 } from './model.ts';
-import { I, Seat, madeAt, when } from '../ui.tsx';
+import { BrandMark, I, Seat, madeAt, when } from '../ui.tsx';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Clock, Shimmer, fontOf, roomBeside, wholeWords } from '../craft/index.tsx';
 import { planFor } from './plan-reader.ts';
@@ -182,6 +182,7 @@ export function Sidebar() {
     <aside class="side" id="sidebar" aria-label="Sidebar">
       <div class="side-top" data-tauri-drag-region>
         {!mac && <MenuButton run={command} />}
+        <span class="side-brand" aria-hidden="true"><BrandMark size={16} /></span>
         <button type="button" class="ib" title={tip(sidebarAction, '⌃⌘S')} aria-label={sidebarAction} onClick={() => command('sidebar')}><I n="sidebar" /></button>
       </div>
       <nav class="tree" aria-label="Projects">

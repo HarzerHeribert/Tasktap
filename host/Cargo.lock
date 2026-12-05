@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "align52-host"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "align52-proto",
  "align52-test-folder",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "align52-proto"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "align52-test-folder"
-version = "0.1.0"
+version = "3.0.0"
 dependencies = [
  "ctrlc",
  "tempfile",

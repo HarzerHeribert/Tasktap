@@ -26,6 +26,44 @@ fn main() {
         .or_else(|| read_tauri_version(tauri_conf))
         .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
     println!("cargo:rustc-env=ALIGN52_APP_VERSION={version}");
+
+    #[cfg(windows)]
+    embed_windows_resource(&version);
+}
+
+#[cfg(windows)]
+fn embed_windows_resource(version: &str) {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let mut res = tauri_winres::WindowsResource::new();
+    let icon = Path::new("../host/icons/icon.ico");
+    if icon.exists() {
+        println!("cargo:rerun-if-changed=../host/icons/icon.ico");
+        res.set_icon("../host/icons/icon.ico");
+    }
+    let numeric = pack_version(version);
+    res.set_version_info(tauri_winres::VersionInfo::FILEVERSION, numeric);
+    res.set_version_info(tauri_winres::VersionInfo::PRODUCTVERSION, numeric);
+    res.set("CompanyName", "Align52");
+    res.set("ProductName", "Align52");
+    res.set("FileDescription", "Align52 service and command");
+    res.set("FileVersion", version);
+    res.set("ProductVersion", version);
+    res.set("InternalName", "align52");
+    res.set("OriginalFilename", "align52.exe");
+    res.compile_for(&["align52"])
+        .expect("embed Windows icon and version resource for align52.exe");
+}
+
+#[cfg(windows)]
+fn pack_version(version: &str) -> u64 {
+    let mut parts = version.split('.').map(|s| s.parse::<u16>().unwrap_or(0));
+    let major = u64::from(parts.next().unwrap_or(0));
+    let minor = u64::from(parts.next().unwrap_or(0));
+    let patch = u64::from(parts.next().unwrap_or(0));
+    let build = u64::from(parts.next().unwrap_or(0));
+    (major << 48) | (minor << 32) | (patch << 16) | build
 }
 
 fn read_tauri_version(path: &Path) -> Option<String> {

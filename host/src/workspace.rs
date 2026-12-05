@@ -419,7 +419,7 @@ fn make_or_raise(app: &AppHandle, label: &str, at: Option<&str>, keyboard: Keybo
     let named = label.clone();
     window.on_window_event(move |event| {
         let label = &named;
-        if let WindowEvent::ThemeChanged(_) = event {
+        if let WindowEvent::ThemeChanged(_) | WindowEvent::ScaleFactorChanged { .. } = event {
             crate::tray::redraw(&handle);
         }
         if let WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::CloseRequested { .. } = event {

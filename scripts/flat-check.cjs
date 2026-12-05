@@ -280,7 +280,7 @@ function suite() {
         ['project-surface-check', '--pictures', out],
         ['surface-matrix'],
       ];
-      const driverLimitSec = Number(process.env.ALIGN52_FLAT_DRIVER_TIMEOUT || 420);
+      const driverLimitSec = Number(process.env.ALIGN52_FLAT_DRIVER_TIMEOUT || 600);
       for (const [file, ...args] of drivers) {
         if (engine === 'chromium' && webkitOnly.has(file)) continue;
         const driverLabel = `flat-check/${file}${engine === 'webkit' ? ' --webkit' : ''}`;

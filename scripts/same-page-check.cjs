@@ -369,7 +369,7 @@ async function terminalAndBeside(browser, url, ctx) {
     assert.match(ctx.words.B, /^Codex put 3 things in Workspace window$/);
     // “Craft”: the agent's own mark in the tile instead of the kinds' pictures, and under the statement when it wrote and
     // its things by kind, the part they were put in not one of them; their counts add up to the statement's.
-    const marks = (t) => page.locator(`[data-puts="${t}"] .craft-tile svg.amark`).count();
+    const marks = (t) => page.locator(`[data-puts="${t}"] .craft-tile .amark`).count();
     const [fa, fb] = [sa.facts, sb.facts];
     const sum = (f) => f.slice(1).reduce((n, k) => n + Number(k.split(' ')[0]), 0);
     assert.match(fa[0], /^\d{1,2}:\d\d\s?[AP]M$/, 'when it wrote: ' + JSON.stringify(fa));

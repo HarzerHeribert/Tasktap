@@ -99,7 +99,7 @@ async function whole(page, terminal, where) {
     return { text: words.textContent, cut: words.scrollWidth > words.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1,
       clear: w.right <= k.left + 0.5 || w.bottom <= k.top + 0.5, inside: k.right <= p.right + 0.5 && w.left >= p.left - 0.5, broken,
       state: el.dataset.state, surface: el.classList.contains('craft-surface'), facts: [...form.querySelector('.craft-facts').children].map((c) => c.textContent),
-      mark: tile.querySelectorAll('svg.amark').length, working: !!tile.querySelector('[data-sign=working]'), tile: getComputedStyle(tile).color,
+      mark: tile.querySelectorAll('.amark').length, working: !!tile.querySelector('[data-sign=working]'), tile: getComputedStyle(tile).color,
       thumbs: el.querySelectorAll('.put-thumb, .kind-thumb').length, key: key.textContent, height: el.getBoundingClientRect().height };
   });
   assert.ok(!said.cut && said.clear && said.inside, where + ': the words stand whole beside the key ' + JSON.stringify(said));
@@ -485,7 +485,7 @@ async function check(browser, url) {
   assert.equal(await field.locator('.cap-agent .nm').textContent(), 'Claude Code');
   assert.equal(await field.locator('.cap-agent .tt').count(), 0, 'the agent\'s name stands alone, never a cut sentence after it');
   assert.match(await field.locator('.cap-agent').getAttribute('title'), / in Make the rehearsal timer readable on mobile$/, 'the task stays in its words for the pointer');
-  assert.equal(await field.locator('.cap-agent svg.amark').count(), 1, 'the agent\'s own mark stands in the who-place');
+  assert.equal(await field.locator('.cap-agent .amark').count(), 1, 'the agent\'s own mark stands in the who-place');
   const chip = field.locator('.about-chip .about-name');
   await field.getByText('The font has tabular figures', {exact:true}).waitFor();
   await page.evaluate(p => __ws.selectBoard(p, []), project);

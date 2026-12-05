@@ -12,7 +12,7 @@ import type { VNode } from 'preact';
 import { useId } from 'preact/hooks';
 import '../draw/draw.css';
 import './craft.css';
-import { turnOf, wedgePath, wedgePolygon } from './wedge.ts';
+import { turnOf, wedgePath } from './wedge.ts';
 
 export { turnOf };
 
@@ -31,17 +31,22 @@ export function Turning({ bounds, draw }: { bounds: number[]; draw: () => VNode 
   );
 }
 
-/** A standalone mark at work as HTML layers: each wedge is a CSS-clipped span whose opacity animation WebKit
- *  composites off the main thread instead of repainting SVG clip-paths at 60 Hz. */
+/** A standalone mark at work as HTML layers: each wedge is a static SVG clipped with the exact same wedgePath
+ *  inside an HTML span whose opacity animation WebKit composites off the main thread instead of repainting SVG
+ *  clip-paths at 60 Hz, while keeping exact subpixel clip alignment in Chromium. */
 export function TurningSign({ bounds, draw, size, class: cls = 'amark craft-sign' }: {
   bounds: number[]; draw: () => VNode; size?: number; class?: string;
 }) {
+  const id = useId();
   const n = bounds.length;
   return (
     <span class={cls} data-sign="working" aria-hidden="true" data-working style={size ? { '--g': size } : undefined}>
       {bounds.map((from, k) => (
-        <span key={k} data-work="sign" style={{ '--i': k, '--n': n, clipPath: wedgePolygon(from, bounds[(k + 1) % n]!) }}>
-          <svg viewBox="4 4 16 16" aria-hidden="true">{draw()}</svg>
+        <span key={k} data-work="sign" style={{ '--i': k, '--n': n }}>
+          <svg viewBox="4 4 16 16" aria-hidden="true">
+            <defs><clipPath id={id + 'w' + k}><path d={wedgePath(from, bounds[(k + 1) % n]!)} /></clipPath></defs>
+            <g clip-path={'url(#' + id + 'w' + k + ')'}>{draw()}</g>
+          </svg>
         </span>
       ))}
     </span>

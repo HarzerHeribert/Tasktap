@@ -26,21 +26,75 @@ const PARTS = { 'part/timer': 'Rehearsal timer that keeps the remaining scene ti
 const claude = { kind: 'agent', agent: 'claude' };
 const entry = (key, nm, text, body) => ({ agreement: 'unagreed', element: { key, name: nm, text, body, pictures: [], author: claude } });
 
+/** Wait until visible terminals have attached/replayed and every box inside `scope` stays still across frames. */
+async function waitSettled(page, scope = '.win') {
+  await page.waitForFunction(() => {
+    const panes = [...document.querySelectorAll('.pane:not([hidden]) .term[data-id], .pane:not([hidden]) .term')];
+    if (!panes.length) return true;
+    const engines = window.__ws?.engines;
+    if (!engines || !engines.size) return false;
+    return [...engines.values()].every((e) => !e.opening && !e.replaying);
+  }, null, { timeout: 10000, polling: 50 }).catch(() => {});
+  await page.evaluate((root) => new Promise((resolve) => {
+    const snap = () => [...document.querySelectorAll(root + ' *')].filter((e) => !e.closest('.name-reveal'))
+      .map((e) => { const r = e.getBoundingClientRect(); return r.x + ',' + r.y + ',' + r.width + ',' + r.height; }).join(';');
+    let prev = snap(), stableSince = performance.now(), frames = 0;
+    const deadline = stableSince + 2000;
+    const step = () => {
+      const cur = snap(), now = performance.now();
+      if (cur === prev) {
+        frames++;
+        if (frames >= 3 && now - stableSince >= 180) return resolve();
+      } else {
+        prev = cur; stableSince = now; frames = 0;
+      }
+      if (now >= deadline) return resolve();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }), scope);
+}
+
 /** The boxes of everything the view lays out, frame by frame while `act` runs: none may change. */
 async function nothingMoves(page, act, what, scope = '.project-page') {
   await page.evaluate((root) => {
-    const boxes = () => [...document.querySelectorAll(root + ' *')].filter((e) => !e.closest('.name-reveal'))
-      .map((e) => { const r = e.getBoundingClientRect(); return r.x + ',' + r.y + ',' + r.width + ',' + r.height; }).join(';');
-    const first = boxes();
+    const snap = () => [...document.querySelectorAll(root + ' *')].filter((e) => !e.closest('.name-reveal'))
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        return { tag: e.tagName, cls: String(e.className?.baseVal ?? e.className ?? ''), box: r.x + ',' + r.y + ',' + r.width + ',' + r.height };
+      });
+    const first = snap();
+    const firstKey = first.map((e) => e.box).join(';');
     window.__moved = [];
+    window.__firstDiff = null;
     window.__watching = true;
-    const frame = () => { if (!window.__watching) return; if (boxes() !== first) window.__moved.push(performance.now()); requestAnimationFrame(frame); };
+    const frame = () => {
+      if (!window.__watching) return;
+      const cur = snap();
+      if (cur.map((e) => e.box).join(';') !== firstKey) {
+        window.__moved.push(performance.now());
+        if (!window.__firstDiff) {
+          if (cur.length !== first.length) window.__firstDiff = { kind: 'count', was: first.length, now: cur.length };
+          else {
+            const diff = [];
+            for (let i = 0; i < cur.length && diff.length < 3; i++) {
+              if (cur[i].box !== first[i].box) diff.push({ tag: cur[i].tag, cls: cur[i].cls, was: first[i].box, now: cur[i].box });
+            }
+            window.__firstDiff = { kind: 'box', diff };
+          }
+        }
+      }
+      requestAnimationFrame(frame);
+    };
     requestAnimationFrame(frame);
   }, scope);
   await act();
   await page.waitForTimeout(400);
-  const moved = await page.evaluate(() => { window.__watching = false; return window.__moved.length; });
-  assert.equal(moved, 0, what + ': something in the view moved or changed its box in ' + moved + ' frames');
+  const { moved, firstDiff } = await page.evaluate(() => {
+    window.__watching = false;
+    return { moved: window.__moved.length, firstDiff: window.__firstDiff };
+  });
+  assert.equal(moved, 0, what + ': something in the view moved or changed its box in ' + moved + ' frames' + (firstDiff ? ' ' + JSON.stringify(firstDiff) : ''));
 }
 
 /** The shown whole name: its words, its look, where its text starts and its box, and the pane's box. */
@@ -80,7 +134,7 @@ async function reveal(browser, url, width, reduced) {
     const row = page.locator('.side .srow button.told:has(.task[data-full="' + LONG + '"])').first();
     await row.waitFor();
     await row.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(200);
+    await waitSettled(page, '.win');
     // The cut: at most two lines, after a whole word, then “…”, and nothing more cut by the browser.
     const cut = await row.locator('.task').evaluate((s, full) => {
       const text = s.textContent, kept = text.slice(0, -1), next = full.slice(kept.length);

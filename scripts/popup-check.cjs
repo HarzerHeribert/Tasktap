@@ -209,7 +209,7 @@ async function tabMarkChecks(browser, url) {
     const shellTab = page.locator(`.tab[data-id="${shellId}"]`);
     await shellTab.waitFor();
     assert.equal(await shellTab.locator('.st[data-s="shell"] svg.i').count(), 1, 'plain shell shows shell sign');
-    assert.equal(await shellTab.locator('svg.amark').count(), 0, 'plain shell has no agent mark');
+    assert.equal(await shellTab.locator('.amark').count(), 0, 'plain shell has no agent mark');
 
     // 2. Registered agent just started with no session yet: shows its maker mark, without animation.
     const agyId = uuid7();
@@ -217,10 +217,10 @@ async function tabMarkChecks(browser, url) {
       id: agyId, start: { project: proj.id, argv: [], title: 'Antigravity', agent: 'agy' }, cols: 80, rows: 24, credit: 1 << 20,
     } });
     const agyTab = page.locator(`.tab[data-id="${agyId}"]`);
-    const agyMark = agyTab.locator('.st.of svg.amark image[data-mark="marks/antigravity.svg"]');
+    const agyMark = agyTab.locator('.st.of .amark image[data-mark="marks/antigravity.svg"]');
     await agyMark.waitFor();
     assert.ok((await agyMark.getAttribute('href') || '').startsWith('data:image/svg+xml;base64,'), 'antigravity mark is inlined as a data URI');
-    assert.equal(await agyTab.locator('svg.amark[data-working]').count(), 0, 'started agent mark does not animate before a session reports');
+    assert.equal(await agyTab.locator('.amark[data-working]').count(), 0, 'started agent mark does not animate before a session reports');
     assert.equal(await agyTab.locator('.st[data-s="shell"] svg.i').count(), 0, 'started agent tab does not show plain-shell sign');
 
     // 3. Stand-in agent that never reports hooks: mark is present right after start, stays while running, and is gone once its process ends.
@@ -229,17 +229,17 @@ async function tabMarkChecks(browser, url) {
       id: agentId, start: { project: proj.id, argv: [], title: 'Fixture', agent: 'fixture' }, cols: 80, rows: 24, credit: 1 << 20,
     } });
     const agentTab = page.locator(`.tab[data-id="${agentId}"]`);
-    await agentTab.locator('.st.of svg.amark').waitFor();
+    await agentTab.locator('.st.of .amark').waitFor();
     assert.equal(await page.evaluate(id => [...__ws.records.sessions.values()].filter(s => s.terminal_id === id).length, agentId), 0);
 
     // Run the stand-in agent in the shell so Align52's shim adopts it; it never sends hooks.
     sendBytes(opened.s, 'fixture\n');
     await page.waitForFunction(id => [...__ws.records.sessions.values()].some(s => s.terminal_id === id && s.agent === 'fixture' && s.state === 'idle'), agentId, { timeout: 10000 });
-    assert.equal(await agentTab.locator('.st.of svg.amark').count(), 1, 'adopted stand-in agent keeps its mark without reporting hooks');
-    assert.equal(await agentTab.locator('svg.amark[data-working]').count(), 0, 'agent sitting at its prompt has no working motion on its tab mark');
+    assert.equal(await agentTab.locator('.st.of .amark').count(), 1, 'adopted stand-in agent keeps its mark without reporting hooks');
+    assert.equal(await agentTab.locator('.amark[data-working]').count(), 0, 'agent sitting at its prompt has no working motion on its tab mark');
     assert.equal(await agentTab.locator('.st.of[data-s="ended"]').count(), 1, 'agent sitting at its prompt uses the quiet waiting state');
     const agentRow = page.locator(`.row.s[data-id="${agentId}"]`);
-    assert.equal(await agentRow.locator('svg.amark[data-working]').count(), 0, 'agent sitting at its prompt has no working motion in the sidebar');
+    assert.equal(await agentRow.locator('.amark[data-working]').count(), 0, 'agent sitting at its prompt has no working motion in the sidebar');
 
     // End the stand-in agent process: the terminal returns to a plain shell and the mark is gone.
     fs.unlinkSync(hold);
@@ -249,7 +249,7 @@ async function tabMarkChecks(browser, url) {
       return t && !t.agent && (!s || s.state === 'ended');
     }, agentId, { timeout: 10000 });
     await agentTab.locator('.st[data-s="shell"] svg.i').waitFor();
-    assert.equal(await agentTab.locator('svg.amark').count(), 0, 'agent mark is gone once its process ends');
+    assert.equal(await agentTab.locator('.amark').count(), 0, 'agent mark is gone once its process ends');
     assert.deepEqual(page.errors, []);
   } finally {
     if (fs.existsSync(hold)) fs.unlinkSync(hold);

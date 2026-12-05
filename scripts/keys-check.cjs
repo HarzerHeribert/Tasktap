@@ -265,7 +265,7 @@ async function whatChanged(page, width) {
   assert.ok(c.inside && !c.cut, 'the comparison is cut by the panel or the board at ' + width + ': ' + JSON.stringify(c));
   assert.ok(c.lines >= 2 && c.width <= 440 + 16, 'the long sentence does not wrap in a panel of at most 440 px: ' + JSON.stringify(c));
   assert.equal(await keys(page).getByRole('button', { name: 'Hide what changed' }).getAttribute('aria-expanded'), 'true');
-  assert.deepEqual(await keys(page).locator('.change-panel').evaluate((p) => [!!p.querySelector(':scope > .craft-head .craft-tile svg.amark'), !!p.querySelector(':scope > .craft-well > .change-words')]), [true, true],
+  assert.deepEqual(await keys(page).locator('.change-panel').evaluate((p) => [!!p.querySelector(':scope > .craft-head .craft-tile .amark'), !!p.querySelector(':scope > .craft-well > .change-words')]), [true, true],
     'the preview: a head with the writer\'s mark, the sentence in a well');
   await shot(page, '3-what-changed-after-' + width);
   // A short sentence with one word changed. A narrow board frames its notes first (F).
@@ -305,7 +305,7 @@ async function whatChanged(page, width) {
     await select(page, 'part/list');
     await keys(page).getByRole('button', { name: 'Show what changed' }).click();
     await keys(page).locator('.change-panel .change-pictures img').nth(1).waitFor();
-    const p = await keys(page).locator('.change-panel').evaluate((panel) => ({ heading: panel.querySelector('.change-heading').textContent, mark: !!panel.querySelector('.craft-head > .craft-tile svg.amark'),
+    const p = await keys(page).locator('.change-panel').evaluate((panel) => ({ heading: panel.querySelector('.change-heading').textContent, mark: !!panel.querySelector('.craft-head > .craft-tile .amark'),
       facts: [...panel.querySelector('.craft-head .craft-facts').children].map((c) => c.textContent),
       pictures: [...panel.querySelectorAll('.change-picture')].map((f) => ({ label: f.querySelector('.change-picture-label').textContent, file: f.querySelector('.face-art').dataset.picture,
         opacity: getComputedStyle(f.querySelector('.face-art')).opacity, top: Math.round(f.getBoundingClientRect().top), loaded: f.querySelector('img').naturalWidth > 0 })),

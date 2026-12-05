@@ -13,8 +13,8 @@ case " ${NODE_OPTIONS:-} " in
 esac
 mkdir -p "$out"
 
-# Generous per-check time limits (seconds), chosen from measured local runs (~3x+ local worst case, with headroom
-# for hosted macos-26 runners). Set ALIGN52_CHECK_TIMEOUT=<seconds> to override all limits (e.g. in tests).
+# Generous per-check time limits (seconds): at least 3x the slowest observed local or GitHub macos-26 run,
+# and never below 600s for any browser or real-core check. Set ALIGN52_CHECK_TIMEOUT=<seconds> to override (e.g. in tests).
 limit_for() {
   if [ -n "${ALIGN52_CHECK_TIMEOUT:-}" ]; then
     echo "$ALIGN52_CHECK_TIMEOUT"
@@ -22,29 +22,23 @@ limit_for() {
   fi
   case "$1" in
     flat-check)
-      # Runs 12 browser/real-core drivers across both engines (143s local, ~690s on macos-26); each driver also has its own limit.
+      # Runs 12 browser/real-core drivers across both engines (143s local, 359-690s on macos-26); each driver also has its own 600s limit.
+      echo 2100 ;;
+    type-check)
+      # Sweeps every screen/size/engine (~183s local, >300s on macos-26).
       echo 1500 ;;
     look-project-check)
-      # Runs 24 look views across both engines in one process (162s local).
-      echo 600 ;;
-    outline-check|window-join-check|board-hands-check|connection-check|arrivals-check|proof-check|part-delivery-shots)
-      # Heavy multi-view / real-core checks (25-73s local, up to ~250s on macos-26).
-      echo 420 ;;
-    media-range-check|media-canary-check|test-folder-check|value-check|motion-check|words-check|earlier-check|project-registry-check|same-page-service)
-      # Pure Node / non-browser checks (<=5s local).
-      echo 120 ;;
-    closing-check|part-canvas-check|terminal-controls-check|two-drawings-check|name-reveal-check|\
-    beside-check|rules-check|keys-check|depth-check|document-check|statistics-check|\
-    same-page-check|tools-check|part-view-check|challenge-check|packages-check|vision-build-check|\
-    windows-check|motion-pages|instrument-shots|settings-rows-check)
-      # Medium browser / real-core checks (5-37s local).
-      echo 300 ;;
-    models-check|late-cleanup-check|starting-check|z-shell-check|rows-check|\
-    composer-check|one-entry-check|countdown-check|type-check|frames-check|record-check)
-      # Fast single-engine browser checks (3-17s local).
+      # Runs 24 look views across both engines in one process (162s local, ~350s on macos-26).
+      echo 1200 ;;
+    settings-rows-check|window-join-check)
+      # Slowest single-lane browser checks on macos-26 (189s and 145s including cold core build).
+      echo 720 ;;
+    media-range-check|media-canary-check|test-folder-check|value-check|motion-check)
+      # Pure Node / non-browser checks (<=3s local and on macos-26).
       echo 180 ;;
     *)
-      echo 300 ;;
+      # Every other browser or real-core check (2-141s observed on macos-26; >=3x slowest, floor 600s).
+      echo 600 ;;
   esac
 }
 

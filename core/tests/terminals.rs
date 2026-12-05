@@ -552,10 +552,26 @@ fn input_reaches_the_process_and_comes_back() {
         .iter()
         .fold(fixture_fold(FNV, "hello"), |h, l| fixture_fold(h, l));
     let sum = format!("sum 2001 {hash:016x}");
-    until(&mut c, &mut v, "the sum", |v| {
-        text(&v.bytes()[v.bytes().len().saturating_sub(1000)..]).contains("sum ")
-    });
-    assert!(text(v.bytes()).contains(&sum), "{sum}");
+    // The answer is whole once its line has ended: the count, the sixteen digits of the hash and the line's end can
+    // arrive in more than one piece, so "sum " alone is not yet the answer.
+    let answer = |v: &View| {
+        // The raw end of the output: `text` drops the line breaks this looks for.
+        let tail = String::from_utf8_lossy(&v.bytes()[v.bytes().len().saturating_sub(1000)..])
+            .into_owned();
+        tail.rfind("sum ").and_then(|at| {
+            let rest = &tail[at..];
+            let end = rest.find(['\r', '\n'])?;
+            let line = &rest[..end];
+            let mut words = line.split(' ');
+            (words.next() == Some("sum")
+                && words.next().is_some_and(|n| n.parse::<u32>().is_ok())
+                && words.next().is_some_and(|h| h.len() == 16)
+                && words.next().is_none())
+            .then(|| line.to_string())
+        })
+    };
+    until(&mut c, &mut v, "the sum", |v| answer(v).is_some());
+    assert_eq!(answer(&v).as_deref(), Some(sum.as_str()));
 }
 
 const FNV: u64 = 0xcbf2_9ce4_8422_2325;
